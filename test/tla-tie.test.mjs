@@ -49,7 +49,10 @@ test("danger local warns on base..head commits only and fails on a broken map", 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8" });
   const write = (file, text) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
-  const danger = () => spawnSync(path.join(ROOT, "node_modules", ".bin", "danger"), ["local", "--base", "main", "--text-only", "--failOnErrors"], { cwd: dir, encoding: "utf8" });
+  // danger leaves danger-results-*.json in TMPDIR; a scratch dir keeps them out of the suite's leak check.
+  const scratch = path.join(dir, ".tmp");
+  mkdirSync(scratch);
+  const danger = () => spawnSync(path.join(ROOT, "node_modules", ".bin", "danger"), ["local", "--base", "main", "--text-only", "--failOnErrors"], { cwd: dir, encoding: "utf8", env: { ...process.env, TMPDIR: scratch } });
   git("init", "-q", "-b", "main");
   for (const file of ["dangerfile.ts", "tools/tla-tie.mjs"]) write(file, readFileSync(path.join(ROOT, file), "utf8"));
   symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"));
