@@ -551,7 +551,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           if (terminal || ends.has(id) || replies.has(id) || (expiresAt && expiresAt < Date.now())) continue;
           send(id, questions ? { kind: "choice", sender: item.sender, harness, text: questions[0].question, important: true }
             : { kind: "approval", sender: item.sender, harness, tool, text: summary, important: true });
-        } else if (item?.kind === "Question" && !replies.has(item.question)) {
+        } else if (item?.kind === "Question" && !replies.has(item.question) && !ends.has(item.question)) {
           const important = item.body.startsWith(IMPORTANT_PREFIX);
           send(item.question, { kind: "question", sender: item.sender, text: important ? item.body.slice(IMPORTANT_PREFIX.length) : item.body, important });
         }
