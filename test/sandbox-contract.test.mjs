@@ -1,13 +1,14 @@
-// Every OpenShell agent sandbox gets the same common tools (lib/sandbox-tools.ts COMMON_TOOLS): one test per sandbox kind.
+// The contract every OpenShell agent sandbox keeps, checked the same way for each kind: the common tools
+// (lib/sandbox-tools.ts COMMON_TOOLS); for sessions also a real clone the uploaded git reads, and work that lands on close.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMMON_TOOLS } from "../lib/sandbox-tools.ts";
-import { createClaudeSandbox } from "../runner/adapters/cli-sandbox.ts";
-import { prepareSandbox } from "../runner/adapters/cursor.mjs";
+import { createClaudeSandbox, createCodexSandbox } from "../runner/adapters/cli-sandbox.ts";
+import cursorAdapter, { sandboxName as cursorSandboxName } from "../runner/adapters/cursor.mjs";
 import openCodeAdapter from "../runner/adapters/opencode.ts";
 import { stage as stageScheduled } from "../runner/sandbox-run.mjs";
 import { stage as stageBuilder } from "../lib/builder/stage.ts";
@@ -16,70 +17,101 @@ import { harnessSandboxName, opencodeSandboxName } from "../lib/sandbox.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OPENSHELL = path.join(HERE, "helpers", "fake-openshell.mjs");
-const FORWARD = path.join(HERE, "helpers", "fake-openshell-forward.mjs");
-const SERVE = path.join(HERE, "helpers", "fake-opencode-serve.mjs");
-for (const file of [OPENSHELL, FORWARD, SERVE]) chmodSync(file, 0o755);
+const helper = (name) => path.join(HERE, "helpers", name);
+const OPENSHELL = helper("fake-openshell.mjs");
+const FORWARD = helper("fake-openshell-forward.mjs");
+const SERVE = helper("fake-opencode-serve.mjs");
+const CURSOR = helper("fake-cursor-agent.mjs");
+for (const file of [OPENSHELL, FORWARD, SERVE, CURSOR]) chmodSync(file, 0o755);
+const ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], { encoding: "utf8" }).trim();
+const quiet = { emit: () => {}, log: () => {}, signal: new AbortController().signal };
 
-// A git repo, and fake host node (with npm beside it), git-core, oncebitten and claude.
+// A git repo, and fake host node (with npm beside it), git-core, oncebitten, claude, codex and cursor installs.
 function lab() {
-  const home = tempDir({ after }, "ai-collab-common-tools-");
+  const home = tempDir({ after }, "ai-collab-sandbox-contract-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
+  execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
+  git(root, "config", "user.name", "t");
+  git(root, "config", "user.email", "t@example.invalid");
   writeFileSync(path.join(root, "host.txt"), "host\n");
-  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
-  git("init", "--quiet", "-b", "main");
-  git("add", "-A");
-  git("commit", "--quiet", "-m", "init");
-  const script = (file) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, "#!/bin/sh\n", { mode: 0o755 }); return file; };
+  git(root, "add", "-A");
+  git(root, "commit", "--quiet", "-m", "init");
+  const script = (file) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, "#!/bin/sh\nexit 0\n", { mode: 0o755 }); return file; };
   const node = script(path.join(home, "node", "bin", "node"));
   for (const cli of ["npm-cli.js", "npx-cli.js"]) script(path.join(home, "node", "lib", "node_modules", "npm", "bin", cli));
   script(path.join(home, "git-core", "git-helper"));
+  script(path.join(home, "codex-release", "bin", "codex"));
+  const cursorTree = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
+  for (const f of ["cursor-agent", "node"]) script(path.join(cursorTree, f));
   mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), '{"provider":{}}\n');
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
     AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE, AI_COLLAB_CLAUDE_BIN: script(path.join(home, "claude-2.1.0")),
+    AI_COLLAB_CODEX_TREE: path.join(home, "codex-release"), AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_CURSOR_TREE: cursorTree, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
     AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_GIT_CORE: path.join(home, "git-core"), AI_COLLAB_BUILDER_ONCEBITTEN: script(path.join(home, "oncebitten")),
-    AI_COLLAB_BUILDER_NODE_MODULES: "none",
+    AI_COLLAB_BUILDER_NODE_MODULES: "none", FAKE_CURSOR_LOG: path.join(home, "cursor.log"),
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
-  return { home, root, env, head: git("rev-parse", "HEAD").trim() };
+  return { home, root, env, head: git(root, "rev-parse", "HEAD") };
 }
 
 function assertCommon(bin, kind) {
-  for (const tool of COMMON_TOOLS) assert.ok(existsSync(path.join(bin, tool)) || isLink(path.join(bin, tool)), `${kind}: tools/bin/${tool}`);
-}
-
-function isLink(file) {
-  try { return Boolean(execFileSync("readlink", [file], { encoding: "utf8" }).trim()); } catch { return false; }
-}
-
-const boxBin = (t, box) => path.join(t.home, "sandboxes", box, "tools", "bin");
-
-test("a Claude or Codex session sandbox has the common tools", async () => {
-  const t = lab();
-  await createClaudeSandbox({ env: t.env }).open({ project: "demo", cwd: t.root, home: t.home, log: () => {} });
-  assertCommon(boxBin(t, harnessSandboxName("claude", "demo")), "claude");
-});
-
-test("a Cursor session sandbox has the common tools", async () => {
-  const t = lab();
-  await prepareSandbox({ openshell: OPENSHELL, env: t.env, sandbox: "cursor-box", cwd: t.root, home: t.home });
-  assertCommon(boxBin(t, "cursor-box"), "cursor");
-});
-
-test("an OpenCode session sandbox has the common tools", async () => {
-  const t = lab();
-  const env = { ...t.env, AI_COLLAB_OPENSHELL_BIN: FORWARD };
-  const handle = await openCodeAdapter({ env }).open({ project: "demo", cwd: t.root, place: "openshell", permissionMode: "full-access", permission: { autoReply: ["*"] }, model: "halogen/x", env },
-    { emit: () => {}, log: () => {}, signal: new AbortController().signal });
-  try {
-    assertCommon(boxBin(t, opencodeSandboxName("demo")), "opencode");
-  } finally {
-    await handle.close?.();
+  for (const tool of COMMON_TOOLS) {
+    const file = path.join(bin, tool);
+    assert.ok(existsSync(file) || lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink(), `${kind}: tools/bin/${tool}`);
   }
-});
+}
+
+// Each session kind: open one session in the project sandbox, and a close that lands its work.
+const SESSIONS = {
+  claude: async (t) => {
+    const s = await createClaudeSandbox({ env: t.env }).open({ project: "demo", cwd: t.root, home: t.home, log: () => {} });
+    return { box: harnessSandboxName("claude", "demo"), close: () => s.close(() => {}) };
+  },
+  codex: async (t) => {
+    const s = await createCodexSandbox({ env: t.env }).open({ project: "demo", cwd: t.root, home: t.home, log: () => {} });
+    return { box: harnessSandboxName("codex", "demo"), close: () => s.close(() => {}) };
+  },
+  cursor: async (t) => {
+    const h = await cursorAdapter({ env: t.env }).open({ project: "demo", cwd: t.root, place: "openshell", permissionMode: "full-access", permission: { force: true }, env: t.env }, quiet);
+    return { box: cursorSandboxName("demo"), close: () => h.close() };
+  },
+  opencode: async (t) => {
+    const env = { ...t.env, AI_COLLAB_OPENSHELL_BIN: FORWARD };
+    const h = await openCodeAdapter({ env }).open({ project: "demo", cwd: t.root, place: "openshell", permissionMode: "full-access", permission: { autoReply: ["*"] }, model: "halogen/x", env }, quiet);
+    return { box: opencodeSandboxName("demo"), close: () => h.close?.() };
+  },
+};
+
+for (const [kind, open] of Object.entries(SESSIONS)) {
+  test(`the ${kind} session sandbox has the common tools, a clone its git reads, and lands its work on close`, async () => {
+    const t = lab();
+    const session = await open(t);
+    const inBox = (...rest) => path.join(t.home, "sandboxes", session.box, ...rest);
+    const inside = inBox("work", "repo");
+    let closed = false;
+    try {
+      assertCommon(inBox("tools", "bin"), kind);
+      assert.ok(existsSync(path.join(inside, ".git", "HEAD")), `${kind}: the worktree goes in as a clone with its own .git`);
+      assert.equal(execFileSync(inBox("tools", "bin", "git"), ["-C", inside, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim(), "main", `${kind}: the uploaded git reads the clone`);
+      writeFileSync(path.join(inside, "committed.txt"), "one\n");
+      git(inside, "add", "committed.txt");
+      git(inside, "commit", "--quiet", "-m", "work inside");
+      writeFileSync(path.join(inside, "loose.txt"), "two\n");
+      await session.close();
+      closed = true;
+      assert.equal(readFileSync(path.join(t.root, "committed.txt"), "utf8"), "one\n", `${kind}: the inside commit lands`);
+      assert.equal(readFileSync(path.join(t.root, "loose.txt"), "utf8"), "two\n", `${kind}: loose edits land`);
+      assert.ok(git(t.root, "log", "--format=%s").split("\n").includes("work inside"), `${kind}: the commit keeps its message`);
+      assert.equal(git(t.root, "status", "--porcelain"), "", `${kind}: the host worktree is clean after landing`);
+    } finally {
+      if (!closed) await session.close().catch(() => {});
+    }
+  });
+}
 
 test("a scheduled run's staged tools have the common tools", async () => {
   const t = lab();
@@ -91,8 +123,8 @@ test("a scheduled run's staged tools have the common tools", async () => {
 
 test("a builder's staged tools have the common tools", async () => {
   const t = lab();
-  execFileSync("git", ["-C", t.root, "branch", "builder"]);
-  const paths = builderPaths("common-tools", t.env);
+  git(t.root, "branch", "builder");
+  const paths = builderPaths("contract", t.env);
   await stageBuilder({ root: t.root, worktree: t.root, branch: "builder", base: t.head, harness: "claude", project: "demo" }, paths, { env: t.env, log: () => {} });
   assertCommon(path.join(paths.stage, "tools", "bin"), "builder");
 });

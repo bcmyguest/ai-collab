@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { sharedLibs, toolSources } from "./builder/stage.ts";
 import { execArgv, runTool, TOOLS, uploadFile, uploadTree } from "./sandbox.ts";
 
-/** What every agent sandbox has under TOOLS/bin, builders included (test/sandbox-common-tools.test.mjs). */
+/** What every agent sandbox has under TOOLS/bin, builders included (test/sandbox-contract.test.mjs). */
 export const COMMON_TOOLS = ["git", "npm", "npx", "oncebitten"] as const;
 /** The env a process in the sandbox needs to find the uploaded tools. */
 export const TOOL_ENV = {
