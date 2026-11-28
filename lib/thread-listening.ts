@@ -20,3 +20,8 @@ export function listens({ role, member, listening }: ListenCase): boolean {
 export function delivered(c: ListenCase): boolean {
   return c.mentioned === true || listens(c);
 }
+
+/** True when the session the operator is reading needs its own copy of a thread post: a session address the channel missed. */
+export function readerCopy(target: string, delivered: ReadonlySet<string>): boolean {
+  return target.includes("#") && !delivered.has(target);
+}

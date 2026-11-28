@@ -189,7 +189,7 @@ Closing the new-session composer (its X or Escape) returns to the chat it was op
 
 A subagent run row under a session in the sidebar opens the run's transcript as the main chat ([Subagents](phone-ui.md#subagents)).
 
-A post from an open session's chat reaches that session once even when it muted the thread, as long as the session is a member: the operator is looking at it.
+A post from an open session's chat reaches that session once even when it muted the thread, member or not (a member's subagent in the thread tree included): the operator is looking at it.
 
 ### Listening toggle
 
