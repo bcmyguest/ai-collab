@@ -34,7 +34,6 @@ import { harnessProcess } from "./process.ts";
 import { threadListen, threadMessages } from "./thread-channels.ts";
 import { MESSAGES_MAX } from "./thread-channel-store.ts";
 import { runnerRequest, runnerSocket } from "./runner-request.ts";
-import { runnerClient } from "../runner/client.ts";
 
 export const USAGE = `usage: ai-collab <command>
   setup [--agent claude,codex,cursor,opencode] [--port N] [--no-ui]
@@ -324,7 +323,8 @@ async function interrupt([address, ...extra]: string[], env: Env, { out, err }: 
   if (owned && owned.address === address && owned.status !== "ended") {
     let r: Json;
     try {
-      r = await runnerClient({ socket: runnerSocket(env) }).interrupt(address);
+      const [harness, label] = address.split("#");
+      r = await runnerRequest("POST", `/v1/sessions/${encodeURIComponent(harness)}/${encodeURIComponent(label)}/interrupt`, {}, { socket: runnerSocket(env) });
     } catch {
       out.write("failed\tThe session runner is unavailable\n");
       return 1;
