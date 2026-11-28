@@ -28,9 +28,14 @@ jobs:
       - run: npm run tlc
       - run: npm run tlc -- --switches
 
-  # tools/tla-tie.mjs: changes to code in spec/tla/MAP.json touch the spec or carry a TLA trailer; fixes name a new switch.
+  # dangerfile.ts: warns when code in spec/tla/MAP.json changes without its spec or a fix adds no switch; fails on a broken map.
+  # Danger comments the result on the pull request.
   tla-tie:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,11 +43,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      - env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ -n "$BASE" ]; then node tools/tla-tie.mjs --base "$BASE" --head "$HEAD"; else node tools/tla-tie.mjs; fi
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx danger ci --failOnErrors
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   test:
     runs-on: ubuntu-latest

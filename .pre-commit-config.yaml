@@ -34,12 +34,12 @@ repos:
       - id: conventional-pre-commit
         stages: [commit-msg]
 
-  # Blocks a push whose commits change spec-mapped code without its spec or a TLA trailer (docs/verification.md#tying-code-to-specs).
+  # Danger: warns when spec-mapped code changes without its spec, and blocks a broken spec/tla/MAP.json (docs/verification.md#tying-code-to-specs).
   - repo: local
     hooks:
       - id: tla-tie
         name: tla-tie
-        entry: node tools/tla-tie.mjs
+        entry: npm run -s tla-tie
         language: system
         stages: [pre-push]
         pass_filenames: false
