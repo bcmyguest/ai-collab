@@ -51,7 +51,8 @@ const SUBAGENT_RUN = /^[A-Za-z0-9_-]{1,64}$/;
 const TEAM_NAME = /^(?=.{1,24}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const THREAD_ID = /^th_[a-f0-9]{16}$/;
 // A project-chat @tag: a harness, harness#session, harness#session/run, or harness:model.
-const AGENT_MENTION = /(^|[^\w#-])@([a-z0-9-]{1,24}(?:#[a-f0-9]{16}(?:\/[A-Za-z0-9_-]{1,64})?|:[A-Za-z0-9][A-Za-z0-9._/-]{0,119})?)(?![\w-])/g;
+// The lookahead refuses #, so a malformed @harness#label tag matches nothing rather than the whole harness.
+const AGENT_MENTION = /(^|[^\w#-])@([a-z0-9-]{1,24}(?:#[a-f0-9]{16}(?:\/[A-Za-z0-9_-]{1,64})?|:[A-Za-z0-9][A-Za-z0-9._/-]{0,119})?)(?![\w#-])/g;
 
 // The loaded config; a disabled one carries only enabled and reason.
 export type Cfg = Omit<Extract<ReturnType<typeof loadConfig>, { project: string }>, "peers"> & { peers: string[]; enabled?: boolean; reason?: string; parent?: string };
@@ -79,7 +80,7 @@ export type WaitOptions<T> = {
 export type ReadOptions = { peek?: boolean; strict?: boolean; limit?: number; accept?: (m: InboxMessage) => boolean; receipts?: boolean; settle?: boolean; claim?: Claim };
 export type SendOptions = {
   operatorThread?: boolean; system?: boolean; replyTo?: string; attachment?: AttachmentInput; urgent?: boolean; state?: string; by?: string;
-  mentionedIn?: string; forSubagent?: string; forTeam?: string; priority?: string; expectReply?: boolean; startOnly?: boolean; threadId?: string; channelOf?: string; onPublished?: (ev: TransportEvent) => void;
+  mentionedIn?: string; forSubagent?: string; forTeam?: string; priority?: string; expectReply?: boolean; startOnly?: boolean; threadId?: string; channelOf?: string; mentionOf?: string; onPublished?: (ev: TransportEvent) => void;
 };
 // A file path, or an image held in memory under a file name.
 export type AttachmentInput = string | { filename: string; data: Buffer };
@@ -422,7 +423,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     return sendToThread(cfg, target, body, options);
   }
   let { urgent } = options;
-  const { operatorThread, system, replyTo, attachment, state, by, mentionedIn, forSubagent, forTeam, priority, expectReply, startOnly, threadId, channelOf, onPublished } = options;
+  const { operatorThread, system, replyTo, attachment, state, by, mentionedIn, forSubagent, forTeam, priority, expectReply, startOnly, threadId, channelOf, mentionOf, onPublished } = options;
   const [peer, session, ...extra] = String(target).split("#");
   if (!isValidName(peer) || extra.length || (session !== undefined && (peer === "all" || !SESSION_LABEL.test(session)))) {
     throw new Error(`invalid peer name "${target}"`);
@@ -441,6 +442,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     throw new Error("system messages are ai-collab's own, sent from the operator address");
   }
   if (mentionedIn !== undefined && !MENTIONED_IN.test(mentionedIn)) throw new Error("invalid mentionedIn chat");
+  if (mentionOf !== undefined && (cfg.peer !== "operator" || !MESSAGE_ID.test(mentionOf))) throw new Error("mentionOf must be an operator copy of a message id");
   if (forSubagent !== undefined && !SUBAGENT_RUN.test(forSubagent)) throw new Error("invalid forSubagent run ID");
   if (forTeam !== undefined && !TEAM_NAME.test(forTeam)) throw new Error("invalid forTeam name");
   if (priority !== undefined && !PRIORITIES.includes(priority)) throw new Error("priority must be normal, urgent or fyi");
@@ -464,6 +466,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     ...(startOnly === true ? { startOnly: true } : {}),
     ...(by ? { by } : {}),
     ...(mentionedIn ? { mentionedIn } : {}),
+    ...(mentionOf ? { mentionOf } : {}),
     ...(forSubagent ? { forSubagent } : {}),
     ...(forTeam ? { forTeam } : {}),
     ...(threadId ? { threadId } : {}),
@@ -745,6 +748,11 @@ function applyEvents(cfg: Cfg, state: InboxState, fetched: Fetched, { inbox, all
       if (m.from === cfg.peer && (!senderSession || !cfg.session || senderSession === cfg.session)) continue;
       const wantTo = topic === inbox ? cfg.peer : "all";
       if (m.to !== wantTo || (m.toSession !== undefined && m.toSession !== cfg.session)) continue;
+      // A direct copy of a project-chat post and the broadcast itself are one message: a session takes whichever it reads first.
+      if (topic === inbox && m.from === "operator" && typeof m.mentionOf === "string" && MESSAGE_ID.test(m.mentionOf)) {
+        if (seen.has(m.mentionOf)) continue;
+        seen.add(m.mentionOf);
+      }
       // A start-only post (only @harness:model tags) addresses the sessions its tags start; no running session takes it.
       if (topic === all && m.from === "operator" && m.startOnly === true && m.toSession === undefined) continue;
       // An agent session does not take project-chat noise. The cursor has already moved past it, so it never starts a turn.
