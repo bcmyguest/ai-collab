@@ -81,8 +81,10 @@ export function deliveryWorkflow(deps: DeliveryDeps) {
     const id = message.id;
     const owner = wf.id;
     const firstAt = await wf.step("start", () => redeliver?.firstAt ?? deps.now());
-    // The first snapshot of the workflow: every resend is checked against it, so a landed push is never sent twice.
+    // The snapshot of the current push number: its retries are checked against it, so a landed copy is never sent twice.
     let snap: Snapshot | undefined;
+    // The push number snap was taken for.
+    let snapFor = 0;
     // Ms of the last redelivery wake; the next redelivery is due no earlier than this.
     let dueAt: number | null = null;
     const stateOf = (attemptNo: number): DeliveryState => ({ firstAt, pushes: attemptNo - 1, dueAt });
@@ -121,10 +123,20 @@ export function deliveryWorkflow(deps: DeliveryDeps) {
       const session = await target(stateOf(attemptNo));
       if (typeof session === "string") return session;
       const scfg = deps.scfgOf(project, session);
-      if (snap === undefined) snap = await wf.step("snapshot", () => deps.snapshot(session));
-      if (attemptNo > 1 && await wf.step("recheck", () => deps.confirmedSince(session, [id], snap))) {
-        await wf.step("mark", () => deps.markDelivered(scfg, [id]));
-        return "delivered";
+      if (snap === undefined) {
+        snap = await wf.step("snapshot", () => deps.snapshot(session));
+        snapFor = attemptNo;
+      }
+      if (attemptNo > 1) {
+        const fresh = snapFor !== attemptNo;
+        // A new push number's recheck takes its snapshot; a retry checks copies since it; an older run's recorded boolean replays as before.
+        const r = await wf.step("recheck", async (): Promise<boolean | { snapshot: Snapshot }> => fresh ? { snapshot: await deps.snapshot(session) } : deps.confirmedSince(session, [id], snap));
+        snapFor = attemptNo;
+        if (r === true) {
+          await wf.step("mark", () => deps.markDelivered(scfg, [id]));
+          return "delivered";
+        }
+        if (r !== false) snap = r.snapshot;
       }
       // A redelivery re-checks the answer before reserving, so an answer seen while waiting never gets a copy.
       if (attemptNo > 1 && !wf.replaying && await deps.acked(project, address, message)) return "answered";

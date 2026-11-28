@@ -10,7 +10,8 @@ EXTENDS Naturals
 CONSTANTS
   MaxAttempts,  \* MAX_ATTEMPTS: pushes in all, the first included
   MaxCrashes,   \* bound on runner crashes
-  ResumeChecks  \* TRUE: a push resumed after that split checks the answer and the target again
+  ResumeChecks, \* TRUE: a push resumed after that split checks the answer and the target again
+  PerPushSnapshot \* TRUE: each push number takes its own transcript snapshot; FALSE: one snapshot per workflow
 
 VARIABLES
   phase,    \* the workflow's place: first, pushing, sleep, wake, redeliver, resumed, cutLanded, cutLost, done
@@ -23,9 +24,10 @@ VARIABLES
   answered, \* the target answered the message
   expired,  \* the TTL has run out
   pushAfterAnswer, \* history: a push step started after the answer
-  pushWhileBusy    \* history: a redelivery push step started while the target was busy
+  pushWhileBusy,   \* history: a redelivery push step started while the target was busy
+  base             \* copies before the snapshot that recheck and the push's onCut confirm against
 
-vars == <<phase, status, runner, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
+vars == <<phase, status, runner, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 Phases == {"first", "pushing", "sleep", "wake", "redeliver", "resumed", "cutLanded", "cutLost", "done"}
 
@@ -41,6 +43,7 @@ TypeOK ==
   /\ expired \in BOOLEAN
   /\ pushAfterAnswer \in BOOLEAN
   /\ pushWhileBusy \in BOOLEAN
+  /\ base \in 0..MaxAttempts
 
 Init ==
   /\ phase = "first"
@@ -54,6 +57,7 @@ Init ==
   /\ expired = FALSE
   /\ pushAfterAnswer = FALSE
   /\ pushWhileBusy = FALSE
+  /\ base = 0
 
 Up == runner = "up"
 
@@ -81,16 +85,24 @@ FirstPush ==
   /\ IF expired
      THEN Finish("expired") /\ UNCHANGED <<pushAfterAnswer, pushWhileBusy>>
      ELSE StartPush /\ UNCHANGED status
-  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired>>
+  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired, base>>
 
 \* Mirrors delivery model test Tick (redelivery attempt): target() polls until nextAction says push, then the push step starts.
 Redeliver ==
   /\ Up /\ phase = "redeliver"
+  /\ RedeliverAction = "push" => copies = base
   /\ RedeliverAction # "wait"
   /\ IF RedeliverAction = "push"
      THEN StartPush /\ UNCHANGED status
      ELSE Finish(RedeliverAction) /\ UNCHANGED <<pushAfterAnswer, pushWhileBusy>>
-  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired>>
+  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired, base>>
+
+\* The recheck step finds a copy landed since the snapshot and records the push as delivered without sending one.
+Recheck ==
+  /\ Up /\ phase = "redeliver" /\ RedeliverAction = "push" /\ copies > base
+  /\ phase' = "sleep"
+  /\ pushes' = pushes + 1
+  /\ UNCHANGED <<status, runner, crashes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test Cut: the runner dies right after the reserve step of an attempt, before the push step.
 CrashAfterReserve ==
@@ -99,7 +111,7 @@ CrashAfterReserve ==
   /\ phase' = "resumed"
   /\ runner' = "down"
   /\ crashes' = crashes + 1
-  /\ UNCHANGED <<status, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<status, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 (* The replayed reserve leads straight to the push step: target() and the answer re-check skip a replayed attempt.
    With ResumeChecks the push step re-runs the redelivery checks first and fails the attempt (retry after backoff)
@@ -111,7 +123,7 @@ ResumePush ==
           THEN phase' = "redeliver" /\ UNCHANGED <<status, pushAfterAnswer, pushWhileBusy>>
           ELSE Finish(RedeliverAction) /\ UNCHANGED <<pushAfterAnswer, pushWhileBusy>>
      ELSE StartPush /\ UNCHANGED status
-  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired>>
+  /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired, base>>
 
 \* The push step completes: the copy reaches the target, which starts a turn on it; mark, then sleep redeliverMs.
 Land ==
@@ -120,13 +132,13 @@ Land ==
   /\ copies' = copies + 1
   /\ pushes' = pushes + 1
   /\ target' = "busy"
-  /\ UNCHANGED <<status, runner, crashes, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<status, runner, crashes, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* The durable redelivery sleep runs out.
 Wake ==
   /\ Up /\ phase = "sleep"
   /\ phase' = "wake"
-  /\ UNCHANGED <<status, runner, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<status, runner, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* The acked step and the wake check: answer, TTL and cap end the message; otherwise a redelivery attempt starts.
 AckedStep ==
@@ -134,6 +146,7 @@ AckedStep ==
   /\ IF answered \/ expired \/ pushes >= MaxAttempts
      THEN Finish(IF answered THEN "answered" ELSE IF expired THEN "expired" ELSE "dropped")
      ELSE phase' = "redeliver" /\ UNCHANGED status
+  /\ base' = IF PerPushSnapshot THEN copies ELSE base
   /\ UNCHANGED <<runner, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
 
 \* Mirrors delivery model test RestartRunner (crash half): a push step in flight either reached the target or not.
@@ -145,48 +158,48 @@ Crash ==
      THEN \/ phase' = "cutLanded" /\ copies' = copies + 1 /\ target' = "busy"
           \/ phase' = "cutLost" /\ UNCHANGED <<copies, target>>
      ELSE UNCHANGED <<phase, copies, target>>
-  /\ UNCHANGED <<status, pushes, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<status, pushes, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test RestartRunner (restart half): recovery resumes the workflow.
 Restart ==
   /\ runner = "down"
   /\ runner' = "up"
-  /\ UNCHANGED <<phase, status, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<phase, status, crashes, pushes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
-\* The push step's onCut: waitConfirmed finds a landed copy (delivered); an unconfirmed push is cut, never sent again.
+\* The push step's onCut: waitConfirmed finds a copy landed since the snapshot (delivered); an unconfirmed push is cut, never sent again.
 OnCut ==
   /\ Up /\ phase \in {"cutLanded", "cutLost"}
-  /\ IF phase = "cutLanded"
+  /\ IF copies > base
      THEN phase' = "sleep" /\ pushes' = pushes + 1 /\ UNCHANGED status
      ELSE Finish("cut") /\ UNCHANGED pushes
-  /\ UNCHANGED <<runner, crashes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<runner, crashes, copies, target, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test SetBusy: the target starts a turn from another source.
 TargetBusy ==
   /\ target = "idle"
   /\ target' = "busy"
-  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test SetReady: the target's turn ends.
 TargetIdle ==
   /\ target = "busy"
   /\ target' = "idle"
-  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, answered, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, answered, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test Ack: during a turn the target answers a message it has received.
 Answer ==
   /\ target = "busy" /\ copies > 0 /\ ~answered
   /\ answered' = TRUE
-  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, target, expired, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, target, expired, pushAfterAnswer, pushWhileBusy, base>>
 
 \* Mirrors delivery model test Tick past TTL_MS.
 Expire ==
   /\ ~expired
   /\ expired' = TRUE
-  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, target, answered, pushAfterAnswer, pushWhileBusy>>
+  /\ UNCHANGED <<phase, status, runner, crashes, pushes, copies, target, answered, pushAfterAnswer, pushWhileBusy, base>>
 
 Next ==
-  \/ FirstPush \/ Redeliver \/ CrashAfterReserve \/ ResumePush \/ Land \/ Wake \/ AckedStep
+  \/ FirstPush \/ Redeliver \/ Recheck \/ CrashAfterReserve \/ ResumePush \/ Land \/ Wake \/ AckedStep
   \/ Crash \/ Restart \/ OnCut
   \/ TargetBusy \/ TargetIdle \/ Answer \/ Expire
 
