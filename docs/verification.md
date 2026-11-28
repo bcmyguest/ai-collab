@@ -1,6 +1,6 @@
 # Verification
 
-Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Two TLA+ specs check the store lock and message delivery exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
+Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Three TLA+ specs check the store lock, message delivery and the spawn cap exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
 
 | Check | Code under test | Invariants |
 |---|---|---|
@@ -12,6 +12,7 @@ Four fast-check models run random command sequences against the real code and co
 | `test/messaging-routing.model.test.mjs` | `lib/messaging.ts` send and claim, `sendToThread`, a runner-style pump, on the fake bus | Every reader takes exactly the direct messages, @mentioned project-chat posts and thread copies the docs give it, once each, across capped and concurrent claims, reservation expiry and runner restarts; `reply_to` and `thread` survive |
 | `spec/tla/StoreLock.tla` | `lib/store.ts` takeLock, reclaimStale, releaseLock | `MutualExclusion` and `HolderOwnsLock` until a ceiling break; `DeadOwnerIsStale`: a crashed or reused-pid owner's lock is stale at once |
 | `spec/tla/Delivery.tla` | `runner/delivery.ts` with `lib/delivery.ts` | `NoCopyAfterAnswer`, `NoRedeliveryWhileBusy`, `AttemptCap`, `CopiesCounted`, `Terminal`, `TerminalStable` |
+| `spec/tla/SpawnCap.tla` | `runner/runner.ts` `start`, `lib/spawn.ts` | `LiveCap`, `CountCap`, `SpawningTracked` |
 
 ## Run
 
@@ -36,7 +37,31 @@ TLC 2.19 results (32 workers, 7 s for both):
 | StoreLock | 3 processes, 1 respawn per pid, 1 acquisition each | 7,990,054 | 1,489,766 | 65 |
 | SpawnCap | 4 starts, cap 3 | 56,845 | 16,240 | 21 |
 
-Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery and `DeferRelease = FALSE` in SpawnCap. TLC then finds the counterexample below.
+Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery and `DeferRelease = FALSE` in SpawnCap. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
+
+## Tying code to specs
+
+`spec/tla/MAP.json` lists entries. Each names code files (globs) and either a spec with its switches or, for a concurrency hotspot with no spec yet, `owed`: what the spec should cover. `replay` names a test that runs TLC behaviours against the real code; every entry is `null` today, so each spec is linked to its code, not replayed against it. Replay comes one spec at a time.
+
+`tools/tla-tie.mjs` checks the commits between the merge base with `origin/main` and `HEAD`. The `tla-tie` CI job checks a pull request's commits, and a prek pre-push hook checks the same locally (`--no-verify` skips only the local hook).
+
+| Change | Needs |
+|---|---|
+| A file of an entry with a spec | Its `.tla` or `.cfg` changed in the range, or a commit trailer `TLA: <Name> — <why the spec still holds>` |
+| A file of an `owed` entry | A spec added for it in the map, or `TLA: <Name> — <why this change needs none>` |
+| A `fix:` commit touching any entry's file | `TLA-fix: <Spec> <Switch>` naming a switch added to the map in the range, or `TLA-fix: none — <why it is not a concurrency bug>` |
+
+One trailer can name several entries: `TLA: SpawnCap, WakeClose — only renames a log field`. A reason is at least 10 characters. A new switch must be a `CONSTANT` of its spec and `TRUE` in its `.cfg`, so the green run holds the fix and `--switches` shows the bug.
+
+| Entry | Spec | Switches | Files |
+|---|---|---|---|
+| Delivery | `Delivery.tla` | `ResumeChecks`, `PerPushSnapshot` | `runner/delivery.ts`, `lib/delivery.ts` |
+| StoreLock | `StoreLock.tla` | `OwnerWriteExclusive` | `lib/store.ts` |
+| SpawnCap | `SpawnCap.tla` | `DeferRelease` | `runner/runner.ts`, `lib/spawn.ts` |
+| Threads | owed | | `lib/threads.ts` |
+| BusCursor | owed | | `lib/messaging.ts`, `lib/bus.ts`, `lib/bus-postgres.ts` |
+| AwaitReply | owed | | `lib/agents.ts` |
+| WakeClose | owed | | `runner/runner.ts` |
 
 ## Bugs found
 

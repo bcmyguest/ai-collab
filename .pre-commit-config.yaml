@@ -34,6 +34,17 @@ repos:
       - id: conventional-pre-commit
         stages: [commit-msg]
 
+  # Blocks a push whose commits change spec-mapped code without its spec or a TLA trailer (docs/verification.md#tying-code-to-specs).
+  - repo: local
+    hooks:
+      - id: tla-tie
+        name: tla-tie
+        entry: node tools/tla-tie.mjs
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+
   # Blocks a push that adds a violation of an active oncebitten rule; uses the oncebitten on PATH.
   - repo: https://github.com/bcmyguest/oncebitten
     rev: 5dd2feee15402866b6106b1eb5a841c2b9cc0079 # frozen: v0.5.0

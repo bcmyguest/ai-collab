@@ -21,3 +21,5 @@ A background or worktree-isolated session cannot run git in the main checkout (`
 Agents hand work to other agents with the `spawn_agent` MCP tool (`lib/spawn.ts`); sessions ai-collab starts run with native subagents and shell harness starts off (`lib/subagent-guard.ts`).
 
 For DOT workflow verification, use the harness-free trace and durable workflow tests in [Teams and patterns](docs/teams.md#verify-a-pattern-without-launching-agents).
+
+Code changes to files in `spec/tla/MAP.json` stay tied to their TLA+ spec; [Tying code to specs](docs/verification.md#tying-code-to-specs) gives the trailers that `tools/tla-tie.mjs` checks in CI and on pre-push.

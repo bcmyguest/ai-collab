@@ -1,0 +1,50 @@
+{
+  "$comment": "Links code to TLA+ specs; tools/tla-tie.mjs enforces it. docs/verification.md#tying-code-to-specs explains each field.",
+  "entries": [
+    {
+      "name": "Delivery",
+      "spec": "spec/tla/Delivery.tla",
+      "files": ["runner/delivery.ts", "lib/delivery.ts"],
+      "switches": ["ResumeChecks", "PerPushSnapshot"],
+      "replay": null
+    },
+    {
+      "name": "StoreLock",
+      "spec": "spec/tla/StoreLock.tla",
+      "files": ["lib/store.ts"],
+      "switches": ["OwnerWriteExclusive"],
+      "replay": null
+    },
+    {
+      "name": "SpawnCap",
+      "spec": "spec/tla/SpawnCap.tla",
+      "files": ["runner/runner.ts", "lib/spawn.ts"],
+      "switches": ["DeferRelease"],
+      "replay": null
+    },
+    {
+      "name": "Threads",
+      "spec": null,
+      "files": ["lib/threads.ts"],
+      "owed": "join, move and lead races; three found by review (docs/verification.md#bugs-found)"
+    },
+    {
+      "name": "BusCursor",
+      "spec": null,
+      "files": ["lib/messaging.ts", "lib/bus.ts", "lib/bus-postgres.ts"],
+      "owed": "cursor, seen ids and reservations in applyEvents; covered by fast-check models only"
+    },
+    {
+      "name": "AwaitReply",
+      "spec": null,
+      "files": ["lib/agents.ts"],
+      "owed": "peek then claim in awaitReply; two lost-reply bugs found by review"
+    },
+    {
+      "name": "WakeClose",
+      "spec": null,
+      "files": ["runner/runner.ts"],
+      "owed": "wake, send and close on one owned session; two lost-input bugs"
+    }
+  ]
+}
