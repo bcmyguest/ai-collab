@@ -15,6 +15,7 @@ import {
 } from "../../lib/sandbox.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { syncSandboxBack, uploadClone } from "./cursor.mjs";
+import { TOOL_ENV, uploadToolchain } from "./cli-sandbox.ts";
 
 import type { SessionContext } from "../types.d.ts";
 
@@ -47,8 +48,9 @@ const TRAILER = "Assisted-by: OpenCode:opencode";
 const STOP_OLD = `p=${PID_IN}; if [ -f "$p" ]; then k=$(cat "$p"); kill "$k" 2>/dev/null; i=0; while kill -0 "$k" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; rm -f "$p"; fi; true`;
 // The password stays in a sandbox file: it never reaches argv, --env or a log.
 const SERVE = `echo $$ > ${PID_IN}; export OPENCODE_SERVER_PASSWORD="$(cat ${PASSWORD_IN})"; exec ${OPENCODE_IN} serve --hostname 127.0.0.1 --port ${SERVE_PORT}`;
+// The image has no git, so the server and its shell tools get the host's under /sandbox/tools, as Claude and Codex do.
 const SERVE_ENV = {
-  HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`, AI_COLLAB_OWNED: "opencode",
+  ...TOOL_ENV, HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`, AI_COLLAB_OWNED: "opencode",
 };
 
 /** JSON with // and /* comments and trailing commas, as opencode.json allows; strings are left alone. */
@@ -169,6 +171,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     const policy = join(box.policyDir, "policy.yaml");
     writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
     await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
+    await uploadToolchain({ openshell, env, sandbox: box.name, label: "opencode", log });
     // The binary is about 250 MB, so a sandbox that already has it keeps it.
     if ((await exec(box.name, ["test", "-x", OPENCODE_IN])).code !== 0) {
       const bin = opencodeBin();

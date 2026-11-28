@@ -129,6 +129,30 @@ export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv) {
 // cursor.mjs is untyped JS; its inferred log parameter takes no argument.
 const landWork: Json = syncSandboxBack;
 
+/** Uploads the host's git, git-core, node and npm to TOOLS unless the sandbox already has this host's set (TOOLCHAIN_MARK holds its key). */
+export async function uploadToolchain({ openshell, env, sandbox, label, log }: { openshell: string; env: NodeJS.ProcessEnv; sandbox: string; label: string; log: (line: string) => void }) {
+  const exec = (command: string[]) => runTool(openshell, execArgv({ openshell, sandbox, command }).slice(1), { env });
+  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-tools-"));
+  try {
+    const staged = await stageToolchain(dir, env);
+    if ((await exec(["cat", TOOLCHAIN_MARK])).stdout.trim() === staged.key) return;
+    if (!staged.node) log(`${label}: no node found on the host; the sandbox has none`);
+    if (!existsSync(join(staged.tools, "bin", "git"))) log(`${label}: no git found on the host; the sandbox has none`);
+    const mark = join(staged.tools, basename(TOOLCHAIN_MARK));
+    const key = readFileSync(mark, "utf8");
+    rmSync(mark);
+    await uploadTree({ openshell, env, sandbox, local: staged.tools, remote: dirname(TOOLS), gitIgnore: false });
+    if (staged.gitCore) await uploadTree({ openshell, env, sandbox, local: staged.gitCore, remote: TOOLS, gitIgnore: false });
+    if (staged.node) await uploadFile({ openshell, env, sandbox, local: staged.node, remoteDir: `${TOOLS}/node/bin` });
+    if (staged.npm) await uploadTree({ openshell, env, sandbox, local: staged.npm, remote: `${TOOLS}/node/lib/node_modules`, gitIgnore: false });
+    // The mark goes last, so an upload cut short is redone on the next start.
+    writeFileSync(mark, key);
+    await uploadFile({ openshell, env, sandbox, local: mark, remoteDir: TOOLS });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** The per-project sandboxes one harness's runner sessions share; `install` names what to upload, `label` and `trailer` mark the landing. */
 export function createCliSandbox({ env = process.env, harness, label, trailer, install }: {
   env?: NodeJS.ProcessEnv; harness: "claude" | "codex"; label: string; trailer: string; install: (env: NodeJS.ProcessEnv) => Install;
@@ -168,35 +192,12 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
         await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
       }
     }
-    await uploadToolchain(box, log);
+    await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
     for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
       await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `ai-collab-${harness}-secret-` })
         .catch((error: Error) => log(`${label}: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
     }
     box.bin = inst.bin;
-  }
-
-  // Uploads git, git-core, node and npm unless the sandbox already has this host's set (TOOLCHAIN_MARK holds its key).
-  async function uploadToolchain(box: Box, log: Log) {
-    const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-tools-`));
-    try {
-      const staged = await stageToolchain(dir, env);
-      if ((await exec(box.name, ["cat", TOOLCHAIN_MARK])).stdout.trim() === staged.key) return;
-      if (!staged.node) log(`${label}: no node found on the host; the sandbox has none`);
-      if (!existsSync(join(staged.tools, "bin", "git"))) log(`${label}: no git found on the host; the sandbox has none`);
-      const mark = join(staged.tools, basename(TOOLCHAIN_MARK));
-      const key = readFileSync(mark, "utf8");
-      rmSync(mark);
-      await uploadTree({ openshell, env, sandbox: box.name, local: staged.tools, remote: dirname(TOOLS), gitIgnore: false });
-      if (staged.gitCore) await uploadTree({ openshell, env, sandbox: box.name, local: staged.gitCore, remote: TOOLS, gitIgnore: false });
-      if (staged.node) await uploadFile({ openshell, env, sandbox: box.name, local: staged.node, remoteDir: `${TOOLS}/node/bin` });
-      if (staged.npm) await uploadTree({ openshell, env, sandbox: box.name, local: staged.npm, remote: `${TOOLS}/node/lib/node_modules`, gitIgnore: false });
-      // The mark goes last, so an upload cut short is redone on the next start.
-      writeFileSync(mark, key);
-      await uploadFile({ openshell, env, sandbox: box.name, local: mark, remoteDir: TOOLS });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   }
 
   // Links the worktree's node_modules into the sandbox clone, uploading it once per package-lock.json content.
