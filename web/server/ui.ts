@@ -610,11 +610,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   }
 
   // An @session gets the post in its direct chat; an @harness reaches its running sessions, or starts one with the post as prompt.
-  async function routeMentions(project: Json, body: Json, target: Json, by: string | undefined, sentTo: Json, attachment: Json) {
+  async function routeMentions(project: Json, body: Json, target: Json, by: string | undefined, sentTo: Json, attachment: Json, broadcastId?: string) {
     const { cfg, operator } = project;
     const teamNames = [...Object.keys(listTeams(cfg, env)), ...Object.keys(listPatterns(cfg, env))];
     const sessions = listSessions(cfg);
-    const direct = (to: Json, forSubagent?: Json) => sendMessage(operator, to, body, { operatorThread: true, mentionedIn: target, attachment, ...(by ? { by } : {}), ...(forSubagent ? { forSubagent } : {}) });
+    // mentionOf names the broadcast, so a session that reads both takes the post once.
+    const direct = (to: Json, forSubagent?: Json) => sendMessage(operator, to, body, { operatorThread: true, mentionedIn: target, attachment, ...(broadcastId ? { mentionOf: broadcastId } : {}), ...(by ? { by } : {}), ...(forSubagent ? { forSubagent } : {}) });
     const notes = attachment
       ? mentionedTeams(body, teamNames).map(name => "@" + name + " needs a text-only message to start")
       : [...(await routeTeamMentions(project, body, target, by)), ...(await routePatternMentions(project, body))];
@@ -2121,6 +2122,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const notes: string[] = [];
       let wake;
       let channelSent: Set<string> | null = null;
+      let broadcastId: string | undefined;
       try {
         if (urgent !== undefined && typeof urgent !== "boolean") reject(400, "urgent must be true or false");
         if (!reply?.quoted && replyTo !== undefined && replyTo !== null && replyTo !== ""
@@ -2156,7 +2158,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           const direct = action === "send" && to.includes("#");
           const envelopeReply = reply?.replyTo && (to === target || destinations.size === 1) ? { replyTo: reply.replyTo }
             : (!reply?.quoted && replyTo !== undefined && replyTo !== null && replyTo !== "" && to === target ? { replyTo } : {});
-          await sendMessage(sender, to, text, { onPublished: project.hub.record, operatorThread: direct, attachment, urgent: urgent === true, ...(startOnly && to === primary ? { startOnly: true } : {}), ...(thread ? { threadId: thread } : {}), ...envelopeReply, ...(by && sender.peer === "operator" ? { by } : {}) });
+          const published = await sendMessage(sender, to, text, { onPublished: project.hub.record, operatorThread: direct, attachment, urgent: urgent === true, ...(startOnly && to === primary ? { startOnly: true } : {}), ...(thread ? { threadId: thread } : {}), ...envelopeReply, ...(by && sender.peer === "operator" ? { by } : {}) });
+          if (to === "all" && typeof published?.id === "string") broadcastId = published.id;
           if (direct) {
             const result = wakeAgent(project, to, listSessions(cfg).find(item => item.id === to));
             if (destinations.size === 1) wake = result;
@@ -2171,7 +2174,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const result = () => notes.length ? { ...confirmed, status: "Sent", detail: notes.join(" · ") } : confirmed;
       if (hosted || action !== "send") return json(201, result());
       const complete = async () => {
-        notes.push(...await routeMentions(project, text, primary, by, channelSent ?? destinations, attachment));
+        notes.push(...await routeMentions(project, text, primary, by, channelSent ?? destinations, attachment, broadcastId));
         return result();
       };
       if (request.headers.get("accept") === SEND_CONFIRMATION) {

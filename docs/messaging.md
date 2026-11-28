@@ -153,7 +153,7 @@ A socket delivery with `expect_reply` is redelivered like any other push (see be
 
 ### Who a broadcast wakes
 
-An agent session takes a direct message always: one addressed to `peer#session`, or one on the peer inbox. A project-chat post wakes that session only when the body `@mentions` the session (`@peer#session`, including `@peer#session/run`) or its harness (`@peer`). Any other broadcast stays on the channel for the phone and is not claimed, so it does not start a turn. This is the default for every agent session. The operator's phone alert level is separate and unchanged. A `@peer:model` tag starts a new session and does not wake one that is already running.
+An agent session takes a direct message always: one addressed to `peer#session`, or one on the peer inbox. A project-chat post wakes that session only when the body `@mentions` the session (`@peer#session`, including `@peer#session/run`) or its harness (`@peer`). Any other broadcast stays on the channel for the phone and is not claimed, so it does not start a turn. This is the default for every agent session. The operator's phone alert level is separate and unchanged. A `@peer:model` tag starts a new session and does not wake one that is already running. A malformed session tag (`@codex#0123`, a label that is not 16 hex digits) mentions nobody, not the harness. The UI also sends each tagged session a direct copy for its session chat; the copy names the broadcast in `mentionOf`, and a session that reads both takes the post once.
 
 ### Start-only posts
 
