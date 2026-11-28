@@ -706,10 +706,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     if (builder) await finishBuilder();
     const ended = await wf.step("close", () => endSession(s, "closed by the operator"));
-    // Input batched with the close: direct messages wake the ended session; the rest are reported undelivered.
-    const woken = unread.flatMap((i: Json) => (i.wake ? [i.wake] : []));
-    if (woken.length && !builder) await startWake(project, s.record.address, woken);
-    if (!wf.replaying && unread.some((i: Json) => !i.wake)) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: ERROR, value: "input not delivered: the session closed first" }));
+    // Input batched with the close: direct messages wake the ended session, unless it is a closed spawned child;
+    // the rest are reported undelivered.
+    const wakes = !builder && !s.record.spawn;
+    const woken = wakes ? unread.flatMap((i: Json) => (i.wake ? [i.wake] : [])) : [];
+    if (woken.length) await startWake(project, s.record.address, woken);
+    if (!wf.replaying && unread.some((i: Json) => !wakes || !i.wake)) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: ERROR, value: "input not delivered: the session closed first" }));
     return ended;
   }
 
@@ -1683,7 +1685,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (s.record.project !== cfg.project) return;
     if (from === s.record.harness && (!sender || sender === s.record.label)) return;
     if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
-      if (isDirect && !s.record.builder) await wake(cfg, s, message);
+      // A spawned child its parent is closing stays closed: a wake would rerun a finished task.
+      if (isDirect && !s.record.builder && !(s.closing && s.record.spawn)) await wake(cfg, s, message);
       return;
     }
     // A live session gets the message only after any attachment is in the shared cache, so it reads the file
@@ -1692,7 +1695,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const text = formatInbox([cached as Json], { session: s.record.label, peer: s.record.harness });
     await send(s.record.address, { text, steer: message.priority !== "fyi", messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
       // A close that began while the attachment cached turns the delivery into a wake.
-      if (s.closing && isDirect && !s.record.builder) return wake(cfg, s, message);
+      if (s.closing && isDirect && !s.record.builder && !s.record.spawn) return wake(cfg, s, message);
       log(`delivery failed: ${error.message}`);
     });
   }
