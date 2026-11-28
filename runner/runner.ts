@@ -320,7 +320,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     else delete record.managed;
     let wakeAll = () => {};
     const s: Json = {
-      record, cfg: sessionCfg(record.project, record.harness, record.label), live: holder.live || null, pending: new Map(), timers: new Map(),
+      record, workflowId: wf.id, cfg: sessionCfg(record.project, record.harness, record.label), live: holder.live || null, pending: new Map(), timers: new Map(),
       publishing: Promise.resolve(), finished: new Map(), signal: wf.signal,
       wake: () => wakeAll(),
       changed: () => new Promise<void>((resolve) => { wakeAll = resolve; }),
@@ -603,10 +603,15 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       await finishOwnedBuilder(builder, staged, finished?.outcome === "success" ? 0 : 1, env, log, undefined, finished?.usageLimit, wf.signal);
     });
     let next: Json = { text: spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt, messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    let unread: Json[] = [];
     for (;;) {
       if (!next) {
         const batch = await wf.recv("input", { all: true });
-        if (batch.some((i: Json) => i.close)) break;
+        if (batch.some((i: Json) => i.close)) {
+          s.closing = true;
+          unread = batch.filter((i: Json) => !i.close);
+          break;
+        }
         next = merge(batch);
       }
       const turn = next;
@@ -690,7 +695,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }
     }
     if (builder) await finishBuilder();
-    return wf.step("close", () => endSession(s, "closed by the operator"));
+    const ended = await wf.step("close", () => endSession(s, "closed by the operator"));
+    // Input batched with the close: direct messages wake the ended session; the rest are reported undelivered.
+    const woken = unread.flatMap((i: Json) => (i.wake ? [i.wake] : []));
+    if (woken.length && !builder) await startWake(project, s.record.address, woken);
+    if (!wf.replaying && unread.some((i: Json) => !i.wake)) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: ERROR, value: "input not delivered: the session closed first" }));
+    return ended;
   }
 
   // A registry entry online in a process other than this runner: the user resumed the session outside the runner.
@@ -729,6 +739,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let finished = false;
     try {
       if (previous) await previous.done;
+      // A wake started while the session workflow closes waits for that close, which writes the ended record.
+      const closing = sessions.get(address);
+      if (closing?.closing && closing.workflowId !== wf.id) await durable.result(closing.workflowId).catch(() => {});
       const cfg = sessionCfg(project, harness, label);
       const scfg = { ...configs.get(project), peer: harness, session: label };
       if (adopt) {
@@ -742,6 +755,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const record: Json = readOwned(cfg, label) || fail(500, `no owned record for ${address}`);
       const holder: Json = { s: null, live: null };
       const s = runtime(wf, record, holder);
+      s.woken = true;
       for (let batch = first; ; ) {
         // Reserved under this workflow's id before the turn: the hooks and the waiter skip these messages.
         let got;
@@ -1365,10 +1379,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   }
 
   /** Queues input as a durable message, or steers the running run when asked and supported. */
-  async function send(address: string, { text, steer = false, messageIds = [], dedupe = null }: Json = {}) {
+  async function send(address: string, { text, steer = false, messageIds = [], dedupe = null, wake = null }: Json = {}) {
     const s = find(address);
     if (typeof text !== "string" || !text.trim() || text.length > TEXT_MAX) fail(400, "Enter 1–4000 characters");
     if (s.record.status === "ended") fail(409, "The owned session has ended");
+    // A wake reads only its own bus messages and closes after its run: input queued for it would be lost.
+    if (s.woken) fail(409, "The session is answering a woken direct message and closes after it; send a direct message");
+    if (s.closing) fail(409, "The owned session is closing");
     if (steer && s.record.status === "running" && adapterOf(s.record.harness).capabilities.steer) {
       const handle = await liveHandle(s);
       if (handle.steer) {
@@ -1377,7 +1394,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         return { status: "steered" };
       }
     }
-    const fresh = await durable.send(s.record.workflowId, "input", { text, messageIds }, { dedupe });
+    const fresh = await durable.send(s.workflowId, "input", { text, messageIds, ...(wake ? { wake } : {}) }, { dedupe });
     if (!fresh) return { status: "duplicate" };
     return { status: s.record.status === "running" ? "queued" : "sent" };
   }
@@ -1514,9 +1531,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     await reconcileFailedBuilder(s.record);
     if (s.record.status === "ended") return { status: "ended" };
     if (s.record.status === "running") await s.live?.interrupt().catch(() => {});
-    await durable.send(s.record.workflowId, "input", { close: true }).catch(() => {});
+    // A wake closes itself after its run, so only the session workflow takes the close input.
+    if (!s.woken) {
+      s.closing = true;
+      await durable.send(s.workflowId, "input", { close: true }).catch(() => {});
+    }
     const timer = new AbortController();
-    await Promise.race([durable.result(s.record.workflowId).catch(() => {}), delay(CLOSE_WAIT_MS, null, { signal: timer.signal }).catch(() => {})]);
+    await Promise.race([durable.result(s.workflowId).catch(() => {}), delay(CLOSE_WAIT_MS, null, { signal: timer.signal }).catch(() => {})]);
     timer.abort();
     await reconcileFailedBuilder(s.record);
     return { status: s.record.status === "ended" ? "ended" : "closing" };
@@ -1642,7 +1663,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   async function deliver(cfg: Json, s: Json, message: Json, urgent: Json, from: Json, sender: Json, isDirect = false) {
     if (s.record.project !== cfg.project) return;
     if (from === s.record.harness && (!sender || sender === s.record.label)) return;
-    if (s.record.status === "ended" || wakeTail.has(s.record.address)) {
+    if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
       if (isDirect && !s.record.builder) await wake(cfg, s, message);
       return;
     }
@@ -1650,7 +1671,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // rather than downloading it again.
     const [cached] = await cacheAttachmentsWithin({ ...cfg, peer: s.record.harness, session: s.record.label }, [message], { budgetMs: ATTACHMENT_BUDGET_MS });
     const text = formatInbox([cached as Json], { session: s.record.label, peer: s.record.harness });
-    await send(s.record.address, { text, steer: urgent, messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}` }).catch((error: Json) => log(`delivery failed: ${error.message}`));
+    await send(s.record.address, { text, steer: urgent, messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
+      // A close that began while the attachment cached turns the delivery into a wake.
+      if (s.closing && isDirect && !s.record.builder) return wake(cfg, s, message);
+      log(`delivery failed: ${error.message}`);
+    });
   }
 
   // Streams the broadcast topic and each loaded harness's inbox from the stored cursor, reconnecting with backoff.
