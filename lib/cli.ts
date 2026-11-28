@@ -9,7 +9,7 @@ import { HISTORY_DEFAULT, HISTORY_MAX, channelHistory, readStatuses, sendMessage
 import { formatHistory, formatInbox, formatMessageLine } from "./format.ts";
 import { readInbox } from "./messaging.ts";
 import { MODES, currentModeKnown, operatorConfigs, publishMode, storedMode } from "./mode.ts";
-import { agentDirectory, listSessions, sessionDirectory, setIdentity } from "./sessions/registry.ts";
+import { agentDirectory, listSessions, readOwned, sessionDirectory, setIdentity } from "./sessions/registry.ts";
 import { respond, sendAndAwait, waitForIdle, waitForMessages, waitForReply } from "./agents.ts";
 import { interruptSession } from "./sessions/control.ts";
 import { setup } from "./setup.ts";
@@ -34,6 +34,7 @@ import { harnessProcess } from "./process.ts";
 import { threadListen, threadMessages } from "./thread-channels.ts";
 import { MESSAGES_MAX } from "./thread-channel-store.ts";
 import { runnerRequest, runnerSocket } from "./runner-request.ts";
+import { runnerClient } from "../runner/client.ts";
 
 export const USAGE = `usage: ai-collab <command>
   setup [--agent claude,codex,cursor,opencode] [--port N] [--no-ui]
@@ -53,7 +54,7 @@ export const USAGE = `usage: ai-collab <command>
   wait idle:<peer#session> [SECONDS]
                               block until that agent has no turn running (or its session ended)
   wait reply:<id> [SECONDS]   block until a reply, done or declined answer to message id arrives
-  interrupt <peer#session>    interrupt the running turn of a Codex or OpenCode session
+  interrupt <peer#session>    interrupt the running turn of any runner-owned session, and of Codex or OpenCode sessions outside the runner
   mode <peer#session> <mode>  change a runner-owned session's permission mode (supervised, accept-edits, auto, full-access)
   respond <id> <working|reply|done|declined> [message]
                               answer a message by id
@@ -307,7 +308,7 @@ function agents(env: Env, argv: string[], { out, err }: Streams): number {
   return 0;
 }
 
-// Interrupts a Codex or OpenCode session's running turn; needs only the project.
+// Interrupts a runner-owned session through the runner; outside it, a Codex or OpenCode session directly. Needs only the project.
 async function interrupt([address, ...extra]: string[], env: Env, { out, err }: Streams): Promise<number> {
   const cfg = loadConfig({ ...env, AI_COLLAB_PEER: env.AI_COLLAB_PEER || "operator" });
   if (!cfg.enabled) {
@@ -316,6 +317,23 @@ async function interrupt([address, ...extra]: string[], env: Env, { out, err }: 
   }
   if (!address || extra.length) {
     err.write("ai-collab: usage: interrupt <peer#session>\n");
+    return 1;
+  }
+  // The runner stops a turn of any session it holds; the host OpenCode service has no such session, so asking it 404s.
+  const owned = readOwned(cfg, address.split("#")[1] ?? "");
+  if (owned && owned.address === address && owned.status !== "ended") {
+    let r: Json;
+    try {
+      r = await runnerClient({ socket: runnerSocket(env) }).interrupt(address);
+    } catch {
+      out.write("failed\tThe session runner is unavailable\n");
+      return 1;
+    }
+    if (r.status === 200 || r.status === 202) {
+      out.write("succeeded\tThe runner interrupted the turn.\n");
+      return 0;
+    }
+    out.write(`failed\t${r.body?.error || "the runner refused"}\n`);
     return 1;
   }
   const session = listSessions(cfg).find((s) => s.id === address);
