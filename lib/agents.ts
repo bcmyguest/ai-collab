@@ -22,7 +22,7 @@ type Json = any;
 type Claim = typeof claimInbox;
 type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 export type MessageView = InboxMessage & { answer_with: string };
-export type AwaitedReply = { status: "replied"; reply: MessageView | InboxMessage; messages: InboxMessage[] } | { status: "pending"; note: string };
+export type AwaitedReply = { status: "replied"; reply: MessageView | InboxMessage; messages: InboxMessage[] } | { status: "pending"; note: string; messages?: InboxMessage[] };
 /** A sent message, plus the reply or a pending note when the send waited. */
 export type SendResult = { sent: boolean; to: string; id?: string; delivered?: string[] } & ({ status?: undefined } | AwaitedReply);
 export type IdleOutcome = { status: "idle" | "ended" | "timeout"; address: string };
@@ -84,14 +84,24 @@ export async function awaitReply(cfg: Cfg, id: string, { awaitSeconds, signal, c
     signal,
     stream: wait ?? streamWaiter(cfg, Date.now()),
     until: async () => {
-      const peeked = await readInbox(cfg, { peek: true, strict: false, claim }).catch((): InboxMessage[] => []);
-      if (!peeked.some(final)) return undefined;
-      const messages = await readInbox(cfg, { strict: false, claim });
-      const reply = messages.find(final);
-      return reply ? { reply, messages: messages.filter((m) => m !== reply) } : undefined;
+      // accept: other mail does not count toward the claim limit, so the peek reaches a reply behind it.
+      const peeked = await readInbox(cfg, { peek: true, strict: false, claim, accept: final }).catch((): InboxMessage[] => []);
+      if (!peeked.length) return undefined;
+      // A claim takes at most MAX_PER_CLAIM messages; claim on until the reply or an empty inbox.
+      const messages: InboxMessage[] = [];
+      let reply: InboxMessage | undefined;
+      for (;;) {
+        const batch = await readInbox(cfg, { strict: false, claim });
+        messages.push(...batch);
+        reply = batch.find(final);
+        if (reply || !batch.length) break;
+      }
+      // The claim committed; a reply taken in between (a push reserved it) must not cost the rest of the inbox.
+      return { reply, messages: messages.filter((m) => m !== reply) };
     },
   });
-  if (r.status === "hit") return { status: "replied", ...r.value };
+  if (r.status === "hit" && r.value.reply) return { status: "replied", reply: r.value.reply, messages: r.value.messages };
+  if (r.status === "hit") return { status: "pending", note: "The reply went to a push in flight; call wait to read it.", messages: r.value.messages };
   if (r.status === "aborted") signal?.throwIfAborted();
   return { status: "pending", note: "No reply yet; call wait to keep listening." };
 }
