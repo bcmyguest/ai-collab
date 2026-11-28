@@ -1,7 +1,7 @@
 // Runs TLC on every spec in spec/tla that has a .cfg (bounded models end, so deadlock is not checked); fails when TLC cannot run.
 // Java: TLC_JAVA, else $JAVA_HOME/bin/java, else java on PATH, else Docker with the pinned JRE image (TLC_DOCKER=1 forces Docker).
 // Jar: TLA2TOOLS_JAR, else ~/.cache/tlaplus/tla2tools.jar, downloaded and checked against JAR_SHA256 when missing.
-// Usage: npm run tlc [-- Spec ...]
+// Usage: npm run tlc [-- Spec ...]; npm run tlc -- --switches runs each spec/tla/MAP.json switch set FALSE and expects a violation.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -61,17 +61,42 @@ function specs(names) {
   return picked;
 }
 
-function runSpec(java, name) {
-  const args = [...java.pre, "-XX:+UseParallelGC", "-cp", java.jar, "tlc2.TLC", "-deadlock", "-workers", "auto", "-cleanup", "-metadir", `${java.meta}/${name}`, "-config", `${name}.cfg`, `${name}.tla`];
+// A switch run must end on a broken invariant or property, not on a parse or config error.
+const VIOLATION = /Invariant \w+ is violated|Temporal properties were violated/;
+
+function runSpec(java, name, config = `${name}.cfg`, label = name) {
+  const args = [...java.pre, "-XX:+UseParallelGC", "-cp", java.jar, "tlc2.TLC", "-deadlock", "-workers", "auto", "-cleanup", "-metadir", `${java.meta}/${label}`, "-config", config, `${name}.tla`];
   const run = spawnSync(java.cmd, args, { cwd: SPEC_DIR, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const out = `${run.stdout}${run.stderr}`;
   const counts = RESULT.exec(out);
   const depth = DEPTH.exec(out);
-  const ok = run.status === 0 && out.includes("No error has been found");
-  const summary = counts ? `${counts[1]} states, ${counts[2]} distinct, depth ${depth?.[1] ?? "?"}` : "no state counts";
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${summary}`);
-  if (!ok) console.log(out);
+  return { status: run.status, out, summary: counts ? `${counts[1]} states, ${counts[2]} distinct, depth ${depth?.[1] ?? "?"}` : "no state counts" };
+}
+
+function checkSpec(java, name) {
+  const run = runSpec(java, name);
+  const ok = run.status === 0 && run.out.includes("No error has been found");
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${run.summary}`);
+  if (!ok) console.log(run.out);
   return ok;
+}
+
+/** Runs the spec with one switch FALSE from a cfg copy in the meta dir; the fix it guards must be what keeps the spec green. */
+function checkSwitch(java, metaRoot, name, flag) {
+  const cfg = fs.readFileSync(path.join(SPEC_DIR, `${name}.cfg`), "utf8").replace(new RegExp(`^(\\s*${flag}\\s*=\\s*)TRUE\\s*$`, "m"), "$1FALSE");
+  const label = `${name}-${flag}`;
+  fs.writeFileSync(path.join(metaRoot, `${label}.cfg`), cfg);
+  const run = runSpec(java, name, `${java.meta}/${label}.cfg`, label);
+  const ok = run.status !== 0 && VIOLATION.test(run.out);
+  const found = VIOLATION.exec(run.out)?.[0] ?? "no violation";
+  console.log(`${ok ? "ok  " : "FAIL"} ${name} ${flag}=FALSE: ${found}`);
+  if (!ok) console.log(run.out);
+  return ok;
+}
+
+function switches() {
+  const map = JSON.parse(fs.readFileSync(path.join(SPEC_DIR, "MAP.json"), "utf8"));
+  return map.entries.filter((e) => e.spec).flatMap((e) => (e.switches ?? []).map((flag) => [path.basename(e.spec, ".tla"), flag]));
 }
 
 const metaRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tlc-"));
@@ -80,7 +105,10 @@ try {
   if (!java) throw new Error("no Java (TLC_JAVA, JAVA_HOME or java on PATH) and no Docker");
   await ensureJar();
   console.log(`tlc: java from ${java.label}`);
-  const results = specs(process.argv.slice(2)).map((name) => runSpec(java, name));
+  const argv = process.argv.slice(2);
+  const results = argv.includes("--switches")
+    ? switches().map(([name, flag]) => checkSwitch(java, metaRoot, name, flag))
+    : specs(argv).map((name) => checkSpec(java, name));
   process.exitCode = results.every(Boolean) ? 0 : 1;
 } catch (error) {
   console.log(`tlc: ${error.message}`);
