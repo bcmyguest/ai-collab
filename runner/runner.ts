@@ -55,6 +55,8 @@ type RunnerOptions = {
   projects: Json[]; adapters: Map<string, Json>; durable: Json; env?: NodeJS.ProcessEnv; git?: typeof runGit; now?: () => number;
   startGapMs?: number; approvalMs?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
   scheduleEntries?: Json[]; pumpMs?: number; delivery?: Json; startTimeoutMs?: number;
+  // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
+  spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
 };
 
 export const START_TIMEOUT_MS = 60_000;
@@ -169,10 +171,11 @@ export function createClaims({ now = Date.now } = {}) {
 }
 
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
+  const traceSpawn = (action: string, parent: Json, s: string, extra: Json = {}) => spawnTrace?.({ action, s, count: liveChildren(parent), ...extra });
   const manualAt = new Map<string, Json>();
   const sessions = new Map<string, Json>();
   const claims = createClaims({ now });
@@ -401,8 +404,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (s.live) await s.live.close().catch(() => {});
     else await Promise.resolve(adapters.get(s.record.harness)?.release?.(s.record)).catch((error: Json) => log(`${s.record.harness}: could not release ${s.record.address}: ${error.message}`));
     s.live = null;
+    const wasLive = s.record.status !== "ended";
     s.record.status = "ended";
     s.record.run = null;
+    if (wasLive && s.record.spawn) traceSpawn(s.released ? "ReleaseCancelled" : "End", s.record.parent, s.record.workflowId);
     save(s);
     await recordSession(s.cfg, { id: s.record.nativeId, cwd: s.record.cwd, harness: s.record.harness, event: "ended" }).catch(() => {});
     await enqueuePublish(s, () => publishEnded(s.cfg, s.record.harness, reason));
@@ -561,6 +566,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return { nativeId: holder.live.nativeId };
     }, builder ? {} : { onCut: () => ({ failed: "the runner stopped while the session opened" }) });
     if (opened.failed) {
+      // An open cut short by the cancel is the spec's aborted Check: the start ends without a session.
+      if (spawn && wf.signal.aborted) traceSpawn("Check", parent, wf.id, { aborted: true });
       if (builder) await wf.step("builder.fail", () => finishOwnedBuilder(builder, staged, 1, env, log, opened.failed));
       return { ended: opened.failed };
     }
@@ -574,6 +581,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       try {
         // A continuation or spawn whose start timed out was cancelled; it must not claim a session nobody waits for.
         if (continuation || spawn) wf.signal.throwIfAborted();
+        if (spawn) traceSpawn("Check", parent, wf.id, { aborted: false });
         if (builder) {
           await claimOwnedBuilder(builder, record.address, env);
           record.builder = builder.id;
@@ -582,6 +590,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (continuation) await openTasks(project, env).update(taskId, { owner: record.address, status: "building" });
       } catch (error: Json) {
         if (continuation || spawn) writeOwned(cfg, { ...record, status: "ended" });
+        if (spawn && wf.signal.aborted) traceSpawn("Check", parent, wf.id, { aborted: true });
         // A cancel aborts with the string "cancel", which has no message.
         if (builder || continuation || spawn) return { failed: String(error?.message ?? error) };
         throw error;
@@ -594,6 +603,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return { ended: claim.failed };
     }
     const s = runtime(wf, readOwned(cfg, label) || fail(500, "owned record missing"), holder);
+    if (spawn && !wf.replaying) traceSpawn("Register", parent, wf.id);
     await recordSession(cfg, { id: opened.nativeId, cwd, harness, event: "owned", proc, ...(parent ? { parent } : {}) }).catch(() => {});
     if (!wf.replaying) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: NOTICE, value: `owned session started (${permissionMode})` }));
     claims.set(wf.id, s);
@@ -1079,9 +1089,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (!patternRun && !builder && !spawned) lastStartAt = now();
     const workflowId = `session-${randomUUID()}`;
     if (spawned) {
-      if (liveChildren(parent) >= SPAWN_MAX_CHILDREN) fail(429, `this session already has ${SPAWN_MAX_CHILDREN} live spawned agents`);
+      if (liveChildren(parent) >= SPAWN_MAX_CHILDREN) {
+        traceSpawn("Refuse", parent, workflowId);
+        fail(429, `this session already has ${SPAWN_MAX_CHILDREN} live spawned agents`);
+      }
       const ids = spawning.get(parent) ?? new Set<string>();
       spawning.set(parent, ids.add(workflowId));
+      traceSpawn("Admit", parent, workflowId);
     }
     const managed = Boolean(builder || patternRun || continuation || spawned || managedInput === true);
     const claimed = claims.take(workflowId);
@@ -1089,6 +1103,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const timeout = builder ? BUILDER_START_TIMEOUT_MS : startTimeoutMs;
     let run = null;
     let cancelled = false;
+    let outcome = "OpenFail";
     try {
       run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}) });
       if (builder) watchBuilderFailure(workflowId, run);
@@ -1099,11 +1114,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         ended,
         delay(timeout, null, { signal: timer.signal }).then(() => fail(504, `${harness} did not open within ${timeout / 1000} s`)),
       ]);
+      outcome = "Return";
       return { status: "started", session: s.record.address, nativeId: s.record.nativeId, workflowId, ...(taskId ? { taskId } : {}), ...(spawned ? { cwd: s.record.cwd } : {}), detail: `${harness} owned session started` };
     } catch (error: Json) {
       // A start the caller was told failed must not leave a child running: a continuation or a spawn is cancelled.
       if ((continuation || spawned) && error.status === 504) {
         cancelled = true;
+        if (spawned) traceSpawn("Timeout", parent, workflowId);
         await durable.cancel(workflowId).catch((cancelError: Json) => log(`could not cancel ${workflowId}: ${cancelError.message}`));
         // A claim that passed its abort check just before the cancel leaves a live record; end it once the workflow stops.
         run?.catch(() => {}).finally(() => releaseCancelled(project, workflowId));
@@ -1118,6 +1135,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           const ids = spawning.get(parent);
           ids?.delete(workflowId);
           if (ids?.size === 0) spawning.delete(parent);
+          traceSpawn(cancelled ? "Settle" : outcome, parent, workflowId);
         };
         // A cancelled spawn whose claim passed its abort check registers later, so it counts until its workflow stops (spec/tla/SpawnCap.tla).
         if (cancelled && run) run.catch(() => {}).finally(drop);

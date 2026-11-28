@@ -37,7 +37,7 @@ export function checkMap(map, read) {
       if (!new RegExp(`\\b${name}\\b`).test(constants)) problems.push(`MAP entry ${entry.name}: switch ${name} is not a CONSTANT of ${entry.spec}`);
       if (!new RegExp(`^\\s*${name}\\s*=\\s*TRUE\\s*$`, "m").test(cfg)) problems.push(`MAP entry ${entry.name}: ${name} must be TRUE in the .cfg`);
     }
-    if (entry.replay != null && read(entry.replay) == null) problems.push(`MAP entry ${entry.name}: replay ${entry.replay} is missing`);
+    if (entry.trace != null && (read(entry.trace) == null || read(entry.spec.replace(/\.tla$/, "Trace.tla")) == null)) problems.push(`MAP entry ${entry.name}: trace test ${entry.trace} or its Trace.tla is missing`);
   }
   return problems;
 }

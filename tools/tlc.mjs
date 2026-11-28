@@ -1,7 +1,8 @@
 // Runs TLC on every spec in spec/tla that has a .cfg (bounded models end, so deadlock is not checked); fails when TLC cannot run.
 // Java: TLC_JAVA, else $JAVA_HOME/bin/java, else java on PATH, else Docker with the pinned JRE image (TLC_DOCKER=1 forces Docker).
 // Jar: TLA2TOOLS_JAR, else ~/.cache/tlaplus/tla2tools.jar, downloaded and checked against JAR_SHA256 when missing.
-// Usage: npm run tlc [-- Spec ...]; npm run tlc -- --switches runs each spec/tla/MAP.json switch set FALSE and expects a violation.
+// Usage: npm run tlc [-- Spec ...]; npm run tlc -- --switches runs each spec/tla/MAP.json switch set FALSE and expects a violation;
+// npm run tlc -- --trace <Spec> <log.json> checks a runner log ({ cap, events }) against <Spec>Trace.tla (trace validation).
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -55,7 +56,8 @@ async function ensureJar() {
 }
 
 function specs(names) {
-  const all = fs.readdirSync(SPEC_DIR).filter((name) => name.endsWith(".cfg")).map((name) => name.slice(0, -4)).sort();
+  // A trace spec needs a generated data module, so it runs only under --trace.
+  const all = fs.readdirSync(SPEC_DIR).filter((name) => name.endsWith(".cfg") && !name.endsWith("Trace.cfg")).map((name) => name.slice(0, -4)).sort();
   const picked = names.length ? all.filter((name) => names.includes(name)) : all;
   if (!picked.length) throw new Error(`no spec named ${names.join(", ")} in spec/tla`);
   return picked;
@@ -64,8 +66,8 @@ function specs(names) {
 // A switch run must end on a broken invariant or property, not on a parse or config error.
 const VIOLATION = /Invariant \w+ is violated|Temporal properties were violated/;
 
-function runSpec(java, name, config = `${name}.cfg`, label = name) {
-  const args = [...java.pre, "-XX:+UseParallelGC", "-cp", java.jar, "tlc2.TLC", "-deadlock", "-workers", "auto", "-cleanup", "-metadir", `${java.meta}/${label}`, "-config", config, `${name}.tla`];
+function runSpec(java, name, config = `${name}.cfg`, label = name, module = `${name}.tla`) {
+  const args = [...java.pre, "-XX:+UseParallelGC", "-cp", java.jar, "tlc2.TLC", "-deadlock", "-workers", "auto", "-cleanup", "-metadir", `${java.meta}/${label}`, "-config", config, module];
   const run = spawnSync(java.cmd, args, { cwd: SPEC_DIR, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const out = `${run.stdout}${run.stderr}`;
   const counts = RESULT.exec(out);
@@ -94,6 +96,31 @@ function checkSwitch(java, metaRoot, name, flag) {
   return ok;
 }
 
+/** A JSON value as a TLA+ expression: records, sequences, strings, integers and booleans. */
+function tlaValue(value) {
+  if (Array.isArray(value)) return `<<${value.map(tlaValue).join(", ")}>>`;
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (Number.isInteger(value)) return String(value);
+  if (value && typeof value === "object") return `[${Object.entries(value).map(([k, v]) => `${k} |-> ${tlaValue(v)}`).join(", ")}]`;
+  throw new Error(`no TLA+ form for ${JSON.stringify(value)}`);
+}
+
+/** Copies spec/tla, writes <Spec>TraceData.tla from the log and runs <Spec>Trace; TLC accepts the log by reaching its end. */
+function checkTrace(java, metaRoot, name, logFile) {
+  const log = JSON.parse(fs.readFileSync(logFile, "utf8"));
+  const dir = path.join(metaRoot, "trace");
+  fs.cpSync(SPEC_DIR, dir, { recursive: true });
+  const data = `${name}TraceData`;
+  fs.writeFileSync(path.join(dir, `${data}.tla`), `---- MODULE ${data} ----\nEXTENDS Sequences\nTraceCap == ${tlaValue(log.cap)}\nTrace == ${tlaValue(log.events)}\n====\n`);
+  const run = runSpec(java, name, `${java.meta}/trace/${name}Trace.cfg`, `${name}Trace`, `${java.meta}/trace/${name}Trace.tla`);
+  const broken = [...run.out.matchAll(/Invariant (\w+) is violated/g)].map((m) => m[1]);
+  const ok = broken.length === 1 && broken[0] === "TraceIncomplete";
+  console.log(`${ok ? "ok  " : "FAIL"} ${name} trace of ${log.events.length} events: ${ok ? "accepted" : broken.length ? `${broken.join(", ")} violated` : "rejected: no behaviour of the spec matches the log"}`);
+  if (!ok) console.log(run.out);
+  return ok;
+}
+
 function switches() {
   const map = JSON.parse(fs.readFileSync(path.join(SPEC_DIR, "MAP.json"), "utf8"));
   return map.entries.filter((e) => e.spec).flatMap((e) => (e.switches ?? []).map((flag) => [path.basename(e.spec, ".tla"), flag]));
@@ -106,9 +133,12 @@ try {
   await ensureJar();
   console.log(`tlc: java from ${java.label}`);
   const argv = process.argv.slice(2);
-  const results = argv.includes("--switches")
-    ? switches().map(([name, flag]) => checkSwitch(java, metaRoot, name, flag))
-    : specs(argv).map((name) => checkSpec(java, name));
+  const trace = argv.indexOf("--trace");
+  const results = trace >= 0
+    ? [checkTrace(java, metaRoot, argv[trace + 1], path.resolve(argv[trace + 2]))]
+    : argv.includes("--switches")
+      ? switches().map(([name, flag]) => checkSwitch(java, metaRoot, name, flag))
+      : specs(argv).map((name) => checkSpec(java, name));
   process.exitCode = results.every(Boolean) ? 0 : 1;
 } catch (error) {
   console.log(`tlc: ${error.message}`);

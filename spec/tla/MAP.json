@@ -6,21 +6,21 @@
       "spec": "spec/tla/Delivery.tla",
       "files": ["runner/delivery.ts", "lib/delivery.ts"],
       "switches": ["ResumeChecks", "PerPushSnapshot"],
-      "replay": null
+      "trace": null
     },
     {
       "name": "StoreLock",
       "spec": "spec/tla/StoreLock.tla",
       "files": ["lib/store.ts"],
       "switches": ["OwnerWriteExclusive"],
-      "replay": null
+      "trace": null
     },
     {
       "name": "SpawnCap",
       "spec": "spec/tla/SpawnCap.tla",
       "files": ["runner/runner.ts", "lib/spawn.ts"],
       "switches": ["DeferRelease"],
-      "replay": null
+      "trace": "test/spawn-cap-trace.test.mjs"
     },
     {
       "name": "Threads",

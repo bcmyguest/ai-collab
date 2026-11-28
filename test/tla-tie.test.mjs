@@ -7,7 +7,7 @@ import path from "node:path";
 import { checkMap, checkRange, checkRepo } from "../tools/tla-tie.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
-const SPEC = { name: "Lock", spec: "spec/tla/Lock.tla", files: ["lib/lock.ts"], switches: ["Fix"], replay: null };
+const SPEC = { name: "Lock", spec: "spec/tla/Lock.tla", files: ["lib/lock.ts"], switches: ["Fix"], trace: null };
 const OWED = { name: "Threads", spec: null, files: ["lib/threads/*.ts"], owed: "join and move races" };
 const MAP = { entries: [SPEC, OWED] };
 const BASE = { entries: [{ ...SPEC, switches: [] }, OWED] };
