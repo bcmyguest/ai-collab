@@ -416,7 +416,7 @@ The runner streams, per project, `ai-collab-<project>--to--all` plus `ai-collab-
 
 - A `msg` envelope with `to: <harness>` and `toSession: <label>` of an owned session (a direct message or an @mention) becomes a durable `input` message for that session.
 - A `msg` envelope with `to: "all"` on the broadcast topic, and raw operator text there that is neither a phone reply nor a question, becomes an `input` message only for an owned session the body `@mentions` (`@harness#label` or `@harness`). Other project-chat posts stay on the channel and do not start a turn. A session's own broadcast is skipped. A delivered post to an idle owned session starts a turn. A direct message still always wakes that session.
-- Every input is deduplicated by `ntfy:<event id>:<label>`. The text is `lib/format.ts` `formatInbox([message])`, the same block hooks inject, so agents answer with `reply_to_operator` or `send_to_all` as they do today. `urgent: true` steers when the adapter can steer; otherwise it queues.
+- Every input is deduplicated by `ntfy:<event id>:<label>`. The text is `lib/format.ts` `formatInbox([message])`, the same block hooks inject, so agents answer with `reply_to_operator` or `send_to_all` as they do today. A message to a running session steers into the running turn when the adapter can steer, so the agent reads it mid-run; an `fyi` message, or one to an adapter without steer, queues for the next run.
 - `reply <id> <answer>` on the broadcast topic answers the owned approval with that id (`lib/approvals.ts` `replyDecision`). Anyone who can post to the project topic may answer.
 
 ## Permission modes

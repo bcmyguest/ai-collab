@@ -64,6 +64,7 @@ import { createHostedUi } from "./hosted.ts";
 import { createAuth, type Auth } from "./auth.ts";
 import { createHub } from "./hub.ts";
 import { sendToThread } from "../../lib/thread-channels.ts";
+import { readerCopy } from "../../lib/thread-listening.ts";
 import { createPush, notice, type Notice } from "./push.ts";
 import { createDispatcher } from "./dispatch.ts";
 import { runnerClient, runnerUp } from "../../runner/client.ts";
@@ -2148,7 +2149,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           channelSent = new Set(posted.delivered);
           notes.push(`Thread: ${posted.delivered.length} listening`);
           // The session the operator is reading always gets the post, once, even when it muted the thread (docs/threads.md).
-          if (target.includes("#") && !channelSent.has(target) && posted.members.includes(target)) {
+          if (readerCopy(target, channelSent)) {
             await sendMessage(operator, target, text, { threadId: thread, channelOf: posted.id, operatorThread: true, onPublished: project.hub.record, attachment, urgent: urgent === true, ...envelopeReply, ...(by ? { by } : {}) });
             channelSent.add(target);
             notes.push("To " + target);

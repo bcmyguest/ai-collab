@@ -1635,6 +1635,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       ...(m.from === "operator" && m.system === true ? { system: true } : {}),
       ...(m.from === "operator" && broadcast ? { operatorBroadcast: true } : {}),
       ...(m.urgent === true ? { urgent: true } : {}),
+      ...(m.priority === "fyi" ? { priority: "fyi" } : {}),
       ...(m.from === "operator" && typeof m.mentionedIn === "string" ? { mentionedIn: m.mentionedIn } : {}),
       ...(attachment ? { attachment: localizedAttachment(cfg, attachment) } : {}),
     });
@@ -1689,7 +1690,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // rather than downloading it again.
     const [cached] = await cacheAttachmentsWithin({ ...cfg, peer: s.record.harness, session: s.record.label }, [message], { budgetMs: ATTACHMENT_BUDGET_MS });
     const text = formatInbox([cached as Json], { session: s.record.label, peer: s.record.harness });
-    await send(s.record.address, { text, steer: urgent, messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
+    await send(s.record.address, { text, steer: message.priority !== "fyi", messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
       // A close that began while the attachment cached turns the delivery into a wake.
       if (s.closing && isDirect && !s.record.builder) return wake(cfg, s, message);
       log(`delivery failed: ${error.message}`);

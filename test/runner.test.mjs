@@ -345,7 +345,7 @@ test("a project-chat post reaches an owned session only when it @mentions that s
     const a = await runner.start({ project: "demo", harness: "codex", prompt: "first a" });
     const b = await runner.start({ project: "demo", harness: "codex", prompt: "first b" });
     await until(() => runner.get(a.session).status === "idle" && runner.get(b.session).status === "idle", "both idle");
-    const sends = () => adapter.calls.filter((c) => c.op === "send");
+    const sends = () => adapter.calls.filter((c) => c.op === "send" || c.op === "steer");
     fake.inject(BROADCAST, JSON.stringify({ v: 1, kind: "msg", from: "claude", session: "0123456789abcdef", to: "all", ts: new Date().toISOString(), body: "team update" }));
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(sends().filter((c) => /team update/.test(c.text)).length, 0, "an unmentioned broadcast reaches no session");
