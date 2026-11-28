@@ -77,9 +77,11 @@ The thread store's `sync` (`lib/threads.ts`) gives every unassigned session a th
 |---|---|
 | has a `parent` with a thread, and runs in that thread's worktree | the parent's thread (spawn_agent children, native child sessions) |
 | has a `parent` with a thread, in another worktree | a child thread for its worktree, `parent_thread_id` set |
-| belongs to a pattern run (owned record `patternRun`) | the run's thread, found by `pattern_run` |
-| runs in a worktree under the project (`.claude/worktrees/<name>`) | the oldest thread with that worktree path, else a new one |
+| belongs to a pattern run (owned record `patternRun`) | the run's thread, found by `pattern_run`, unless archived |
+| runs in a worktree under the project (`.claude/worktrees/<name>`) | the oldest thread with that worktree path that is not archived, else a new one |
 | runs in the project root | a new thread of its own |
+
+An archived thread stays archived: a new session in its worktree starts a new thread rather than hiding in the collapsed Archived group. `moveSession` takes the same advisory lock, so a sync that read the members before a move cannot write its assignment over the move, and it clears `lead_session` on the thread the session leaves.
 
 Sessions in the project root do not share one thread: the main checkout holds unrelated work, and one thread for all of it would list every folder session together.
 

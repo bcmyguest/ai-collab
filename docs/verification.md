@@ -46,6 +46,11 @@ Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE
 
 **Spawn cap overshoot after a timed-out start** (SpawnCap, fixed in `runner/runner.ts` `start`). Trace, cap 2: s1 and s2 are admitted; s1's claim passes its abort check; s1's start times out (504), and `finally` drops it from `spawning`; s3 is admitted because the count is 1; s1 registers its session. Three children are live until `releaseCancelled` ends s1. A cancelled spawn now leaves `spawning` only when its workflow stops. Regression: `test/runner-spawn-late-claim.test.mjs` holds the late child after its claim step and gets 4 of 4 starts before the fix, 3 and a 429 after.
 
+**Thread state** (found by a code review for wrong thread state, fixed in `lib/threads.ts`):
+- A `sync` that read the members, then a UI `claim`'s `moveSession` that committed, then the sync's upsert: the session landed in a new "Untitled" thread and the prompt-titled thread stayed empty and Active. `moveSession` now takes `SYNC_LOCK`. Regression: `test/thread-sync-move-race.test.mjs`.
+- A new session in an archived thread's worktree joined that thread and hid under the collapsed Archived group. The worktree and pattern-run lookups now skip archived threads. Regression: `test/thread-sync-archived.test.mjs`.
+- Moving a thread's lead left `lead_session` on the old thread, so the old thread opened, and took its title from, a session it no longer held. `moveSession` clears it. Regression: `test/thread-move-lead.test.mjs`.
+
 Earlier fixes these checks cover: `caa522cd` (a redelivery re-checks the answer before reserving) and `614d0db7` (break a stale lock only when its owner is gone).
 
 ## Accepted behaviour
