@@ -362,8 +362,14 @@ export function createThreadStore({ pool, schema, now = Date.now }: { pool: DbPo
   async function moveSession(id: string, { session }: { session?: Json } = {}): Promise<Thread> {
     if (typeof session !== "string" || !SESSION.test(session)) throw bad("Invalid session");
     const thread = await get(id);
-    await join(pool, thread.project, session, id);
-    await touch(pool, id);
+    await inTransaction(async (client) => {
+      // Under sync's lock, so a sync that read the members before this move cannot write its stale assignment over it.
+      await client.query("SELECT pg_advisory_xact_lock($1)", [SYNC_LOCK]);
+      // A lead that leaves its thread stops leading it.
+      await client.query(`UPDATE ${schema}.threads SET lead_session = NULL WHERE project = $1 AND lead_session = $2 AND id <> $3`, [thread.project, session, id]);
+      await join(client, thread.project, session, id);
+      await touch(client, id);
+    });
     return get(id);
   }
 
@@ -398,11 +404,12 @@ export function createThreadStore({ pool, schema, now = Date.now }: { pool: DbPo
         const titled = { worktree: where, branch: branchOf(s) };
         if (parent) return open({ ...titled, title: titleOf(s, where), parentThreadId: parent.id });
         if (typeof s.patternRun === "string" && s.patternRun) {
-          const run = [...threads.values()].find((t) => t.patternRun === s.patternRun);
+          const run = [...threads.values()].find((t) => t.patternRun === s.patternRun && t.status !== "archived");
           return run || open({ ...titled, title: sessionTitle(s) || `run ${s.patternRun}`, patternRun: s.patternRun });
         }
         if (where !== base) {
-          const shared = [...threads.values()].find((t) => t.worktree === where);
+          // An archived thread stays archived: a new session in its worktree starts a new thread.
+          const shared = [...threads.values()].find((t) => t.worktree === where && t.status !== "archived");
           return shared || open({ ...titled, title: titleOf(s, where) });
         }
         return open({ ...titled, title: titleOf(s, where) });
