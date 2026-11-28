@@ -43,15 +43,16 @@ Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE
 
 `spec/tla/MAP.json` lists entries. Each names code files (globs) and either a spec with its switches or, for a concurrency hotspot with no spec yet, `owed`: what the spec should cover. `trace` names a test that checks runner logs against the spec (see [Trace validation](#trace-validation)); only SpawnCap has one so far. An entry with `trace: null` is linked to its code, not checked against it; trace tests come one spec at a time.
 
-`tools/tla-tie.mjs` checks the commits between the merge base with `origin/main` and `HEAD`. The `tla-tie` CI job checks a pull request's commits, and a prek pre-push hook checks the same locally (`--no-verify` skips only the local hook).
+[Danger](https://danger.systems/js/) runs `dangerfile.ts`, which uses the rules in `tools/tla-tie.mjs`. The `tla-tie` CI job runs `danger ci` on each pull request and comments the result on the PR; a prek pre-push hook runs `npm run tla-tie` (`danger local --base origin/main`). The dangerfile reads commit subjects from git (`base..head`), because `danger local` lists `base...head`, which takes in main's own commits when the branch is behind.
 
-| Change | Needs |
+| Change | Result |
 |---|---|
-| A file of an entry with a spec | Its `.tla` or `.cfg` changed in the range, or a commit trailer `TLA: <Name> — <why the spec still holds>` |
-| A file of an `owed` entry | A spec added for it in the map, or `TLA: <Name> — <why this change needs none>` |
-| A `fix:` commit touching any entry's file | `TLA-fix: <Spec> <Switch>` naming a switch added to the map in the range, or `TLA-fix: none — <why it is not a concurrency bug>` |
+| A file of an entry with a spec, and neither its `.tla` nor its `.cfg` changed | Warning: check that the spec still matches |
+| A file of an `owed` entry | Warning: the entry has no spec yet |
+| A `fix:` commit, a mapped file changed, and no switch added to the map | Warning: a concurrency fix needs a switch that reproduces the bug in TLC |
+| A map entry whose spec or `.cfg` is missing, or whose switch is not a `CONSTANT` set `TRUE` in the `.cfg` | Failure |
 
-One trailer can name several entries: `TLA: SpawnCap, WakeClose — only renames a log field`. A reason is at least 10 characters. A new switch must be a `CONSTANT` of its spec and `TRUE` in its `.cfg`, so the green run holds the fix and `--switches` shows the bug.
+Warnings never block a merge; the reviewer decides. A new switch is `TRUE` in its `.cfg`, so the green run holds the fix and `npm run tlc -- --switches` shows the bug.
 
 | Entry | Spec | Switches | Files |
 |---|---|---|---|

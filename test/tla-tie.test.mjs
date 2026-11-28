@@ -1,51 +1,38 @@
-// tools/tla-tie.mjs: a change to mapped code must touch its spec or say why not, and a fix needs a new TLC switch.
+// tools/tla-tie.mjs and dangerfile.ts: Danger warns when mapped code changes without its spec or a fix adds no TLC switch,
+// and fails on a broken spec/tla/MAP.json.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { checkMap, checkRange, checkRepo } from "../tools/tla-tie.mjs";
+import { fileURLToPath } from "node:url";
+import { checkMap, reviewChange } from "../tools/tla-tie.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SPEC = { name: "Lock", spec: "spec/tla/Lock.tla", files: ["lib/lock.ts"], switches: ["Fix"], trace: null };
 const OWED = { name: "Threads", spec: null, files: ["lib/threads/*.ts"], owed: "join and move races" };
 const MAP = { entries: [SPEC, OWED] };
 const BASE = { entries: [{ ...SPEC, switches: [] }, OWED] };
-const commit = (message, files, sha = "a".repeat(40)) => ({ sha, message, files });
-const range = (...commits) => checkRange({ map: MAP, baseMap: BASE, commits });
+const review = (files, subjects = ["feat: x"], baseMap = BASE) => reviewChange({ map: MAP, baseMap, files, subjects });
 
-test("unmapped changes pass", () => {
-  assert.deepEqual(range(commit("feat: x", ["lib/other.ts"])), []);
+test("unmapped changes get no warning", () => {
+  assert.deepEqual(review(["lib/other.ts"], ["fix: other"]), []);
 });
 
-test("a mapped change passes when its spec changes in the range", () => {
-  assert.deepEqual(range(commit("feat: x", ["lib/lock.ts"]), commit("docs: spec", ["spec/tla/Lock.cfg"])), []);
+test("a mapped change without its spec gets a warning; with it, none", () => {
+  assert.match(review(["lib/lock.ts"], ["feat: x"], MAP)[0], /spec\/tla\/Lock\.tla did not/);
+  assert.deepEqual(review(["lib/lock.ts", "spec/tla/Lock.cfg"], ["feat: x"], MAP), []);
 });
 
-test("a mapped change without its spec or a trailer fails", () => {
-  const [problem, ...rest] = range(commit("feat: x", ["lib/lock.ts"]));
-  assert.match(problem, /spec\/tla\/Lock\.tla did not/);
-  assert.deepEqual(rest, []);
+test("a hotspot with no spec gets a warning naming what is owed", () => {
+  assert.match(review(["lib/threads/a.ts"])[0], /Threads has no spec yet \(join and move races\)/);
 });
 
-test("a TLA trailer names entries and needs a reason", () => {
-  assert.deepEqual(range(commit("feat: x\n\nTLA: Lock, Threads — only renames a local", ["lib/lock.ts", "lib/threads/a.ts"])), []);
-  assert.match(range(commit("feat: x\n\nTLA: Lock — ok", ["lib/lock.ts"]))[0], /too short/);
-  assert.match(range(commit("feat: x\n\nTLA: Nope — a long enough reason", ["lib/other.ts"]))[0], /Nope, which is not in/);
-});
-
-test("a hotspot with no spec needs a trailer", () => {
-  assert.match(range(commit("feat: x", ["lib/threads/a.ts"]))[0], /Threads has no spec yet \(join and move races\)/);
-});
-
-test("a fix to mapped code needs a new switch or a reason it is not a concurrency bug", () => {
+test("a fix to mapped code without a new switch gets a warning", () => {
   const files = ["lib/lock.ts", "spec/tla/Lock.tla"];
-  assert.match(range(commit("fix(lock): race", files))[0], /TLA-fix: <Spec> <Switch>/);
-  assert.deepEqual(range(commit("fix(lock): race\n\nTLA-fix: Lock Fix", files)), []);
-  assert.deepEqual(range(commit("fix(lock): typo\n\nTLA-fix: none — a log message typo", files)), []);
-  assert.match(range(commit("fix(lock): race\n\nTLA-fix: Lock Other", files))[0], /not a switch/);
-  assert.match(checkRange({ map: MAP, baseMap: MAP, commits: [commit("fix(lock): race\n\nTLA-fix: Lock Fix", files)] })[0], /predates this change/);
-  assert.deepEqual(range(commit("fix: other", ["lib/other.ts"])), []);
+  assert.deepEqual(review(files, ["fix(lock): race"]), []);
+  assert.match(review(files, ["fix(lock): race"], MAP)[0], /"fix\(lock\): race" changes lib\/lock\.ts and adds no switch/);
 });
 
 test("the map's switches must be TRUE constants of their spec", () => {
@@ -57,23 +44,34 @@ test("the map's switches must be TRUE constants of their spec", () => {
   assert.match(checkMap({ entries: [{ ...OWED, owed: "" }] }, read)[0], /must say in "owed"/);
 });
 
-test("checkRepo reads the range, trailers and both maps from git", (t) => {
+test("danger local warns on base..head commits only and fails on a broken map", (t) => {
   const dir = tempDir(fileEnd, "tla-tie-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8" });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8" });
   const write = (file, text) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
+  const danger = () => spawnSync(path.join(ROOT, "node_modules", ".bin", "danger"), ["local", "--base", "main", "--text-only", "--failOnErrors"], { cwd: dir, encoding: "utf8" });
   git("init", "-q", "-b", "main");
+  for (const file of ["dangerfile.ts", "tools/tla-tie.mjs"]) write(file, readFileSync(path.join(ROOT, file), "utf8"));
+  symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"));
+  write(".gitignore", "node_modules\n");
   write("spec/tla/MAP.json", JSON.stringify(BASE));
   write("spec/tla/Lock.tla", "CONSTANTS\n  Fix\n\nVARIABLES x\n");
   write("spec/tla/Lock.cfg", "CONSTANTS\n  Fix = TRUE\n");
   write("lib/lock.ts", "1\n");
   git("add", "-A"); git("commit", "-q", "-m", "chore: base");
-  const base = git("rev-parse", "HEAD").trim();
+  git("checkout", "-q", "-b", "work");
   write("lib/lock.ts", "2\n");
   git("commit", "-q", "-am", "fix(lock): race");
-  assert.equal(checkRepo({ cwd: dir, base }).length, 2);
-  write("spec/tla/MAP.json", JSON.stringify(MAP));
-  write("spec/tla/Lock.cfg", readFileSync(path.join(dir, "spec/tla/Lock.cfg"), "utf8") + "\\* Fix = FALSE: the race\n");
-  git("commit", "-q", "-am", "fix(lock): race again\n\nTLA-fix: Lock Fix");
-  assert.deepEqual(checkRepo({ cwd: dir, base }), [`${git("rev-parse", "HEAD~1").trim().slice(0, 8)} "fix(lock): race" fixes mapped code: add "TLA-fix: <Spec> <Switch>" for the switch that reproduces the bug in TLC, or "TLA-fix: none — <why it is not a concurrency bug>"`]);
+  // main moves on, so a base...head range would list its commit too.
+  git("checkout", "-q", "main"); write("other.txt", "x\n"); git("add", "-A"); git("commit", "-q", "-m", "fix(other): on main only"); git("checkout", "-q", "work");
+  const warned = danger();
+  assert.equal(warned.status, 0, warned.stdout + warned.stderr);
+  assert.match(warned.stdout, /spec\/tla\/Lock\.tla did not/);
+  assert.match(warned.stdout, /"fix\(lock\): race" changes lib\/lock\.ts and adds no switch/);
+  assert.doesNotMatch(warned.stdout, /on main only/);
+  write("spec/tla/MAP.json", JSON.stringify({ entries: [{ ...SPEC, switches: ["Missing"] }] }));
+  git("commit", "-q", "-am", "chore: break the map");
+  const failed = danger();
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /switch Missing is not a CONSTANT/);
 });

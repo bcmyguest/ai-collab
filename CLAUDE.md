@@ -22,4 +22,4 @@ Agents hand work to other agents with the `spawn_agent` MCP tool (`lib/spawn.ts`
 
 For DOT workflow verification, use the harness-free trace and durable workflow tests in [Teams and patterns](docs/teams.md#verify-a-pattern-without-launching-agents).
 
-Code changes to files in `spec/tla/MAP.json` stay tied to their TLA+ spec; [Tying code to specs](docs/verification.md#tying-code-to-specs) gives the trailers that `tools/tla-tie.mjs` checks in CI and on pre-push.
+Code changes to files in `spec/tla/MAP.json` stay tied to their TLA+ spec; [Tying code to specs](docs/verification.md#tying-code-to-specs) lists what `dangerfile.ts` (Danger) warns about in CI and on pre-push.
