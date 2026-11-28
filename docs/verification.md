@@ -50,6 +50,9 @@ Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE
 - A `sync` that read the members, then a UI `claim`'s `moveSession` that committed, then the sync's upsert: the session landed in a new "Untitled" thread and the prompt-titled thread stayed empty and Active. `moveSession` now takes `SYNC_LOCK`. Regression: `test/thread-sync-move-race.test.mjs`.
 - A new session in an archived thread's worktree joined that thread and hid under the collapsed Archived group. The worktree and pattern-run lookups now skip archived threads. Regression: `test/thread-sync-archived.test.mjs`.
 - Moving a thread's lead left `lead_session` on the old thread, so the old thread opened, and took its title from, a session it no longer held. `moveSession` clears it. Regression: `test/thread-move-lead.test.mjs`.
+**await_reply lost or missed messages** (found by a code review of the bus clients, fixed in `lib/agents.ts` `awaitReply`):
+- The peek saw the reply, a push reserved it, and the committing claim returned only other mail; `awaitReply` dropped those claimed messages, so they were never read. It now returns them with `pending`. Regression: `test/await-reply-claim.test.mjs`.
+- The peek stopped at 20 unread messages (`MAX_PER_CLAIM`), so a reply behind them waited out the full timeout. The peek now counts only replies, and the claim repeats until it reaches the reply. Regression: `test/await-reply-past-limit.test.mjs`.
 
 Earlier fixes these checks cover: `caa522cd` (a redelivery re-checks the answer before reserving) and `614d0db7` (break a stale lock only when its owner is gone).
 
