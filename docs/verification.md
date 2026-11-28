@@ -35,13 +35,13 @@ TLC 2.19 results (32 workers, 7 s for both):
 |---|---|---|---|---|
 | Delivery | 3 attempts, 2 crashes | 2,286 | 798 | 22 |
 | StoreLock | 3 processes, 1 respawn per pid, 1 acquisition each | 7,990,054 | 1,489,766 | 65 |
-| SpawnCap | 4 starts, cap 3 | 56,845 | 16,240 | 21 |
+| SpawnCap | 4 starts, cap 3 | 99,989 | 28,912 | 21 |
 
 Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery and `DeferRelease = FALSE` in SpawnCap. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
 
 ## Tying code to specs
 
-`spec/tla/MAP.json` lists entries. Each names code files (globs) and either a spec with its switches or, for a concurrency hotspot with no spec yet, `owed`: what the spec should cover. `replay` names a test that runs TLC behaviours against the real code; every entry is `null` today, so each spec is linked to its code, not replayed against it. Replay comes one spec at a time.
+`spec/tla/MAP.json` lists entries. Each names code files (globs) and either a spec with its switches or, for a concurrency hotspot with no spec yet, `owed`: what the spec should cover. `trace` names a test that checks runner logs against the spec (see [Trace validation](#trace-validation)); only SpawnCap has one so far. An entry with `trace: null` is linked to its code, not checked against it; trace tests come one spec at a time.
 
 `tools/tla-tie.mjs` checks the commits between the merge base with `origin/main` and `HEAD`. The `tla-tie` CI job checks a pull request's commits, and a prek pre-push hook checks the same locally (`--no-verify` skips only the local hook).
 
@@ -94,6 +94,18 @@ One trailer can name several entries: `TLA: SpawnCap, WakeClose — only renames
 
 Earlier fixes these checks cover: `caa522cd` (a redelivery re-checks the answer before reserving) and `614d0db7` (break a stale lock only when its owner is gone).
 
+## Trace validation
+
+A trace test runs the real code, logs each spec action it takes, and has TLC check that the log is a behaviour of the spec. This is the method of [Cirstea, Kuppe, Loillier and Merz, *Validating Traces of Distributed Programs Against TLA+ Specifications*](https://arxiv.org/abs/2404.16075): a trace spec constrains `Next` to the logged action at each step, and TLC searches for a matching behaviour, filling in the state the log omits.
+
+| Spec | Trace spec | Log | Test |
+|---|---|---|---|
+| SpawnCap | `spec/tla/SpawnCapTrace.tla` | `createRunner({ spawnTrace })`: `Admit`, `Refuse`, `OpenFail`, `Check` (with `aborted`), `Register`, `Return`, `Timeout`, `Settle`, `ReleaseCancelled`, `End`, each with `liveChildren(parent)` after it, which must equal the spec's `Count` | `test/spawn-cap-trace.test.mjs` |
+
+`npm run tlc -- --trace SpawnCap <log.json>` copies `spec/tla`, writes the log as `SpawnCapTraceData.tla` and runs `SpawnCapTrace.cfg`. The log is accepted when TLC reaches its last event; the only invariant TLC may then report broken is `TraceIncomplete`. The test skips the TLC step when neither Java nor Docker is available. `npm run tlc` skips `*Trace.cfg`.
+
+Writing the trace test refined SpawnCap: the code drops a cancelled spawn's `spawning` entry when its workflow settles, after an aborted claim and before `releaseCancelled` ends a late session. The spec now has that step as `Settle`, where it had folded the drop into `Check` and `ReleaseCancelled`. With the drop moved back to `finally`, the code from before the spawn-cap fix, TLC rejects the 26-event log of the late-claim scenario.
+
 ## Accepted behaviour
 
 - A holder stuck for 10 x `staleMs` loses its lock at the ceiling. Its later release renames the next holder's lock away for a moment, so a third process can enter. StoreLock checks mutual exclusion only until a ceiling break.
@@ -105,3 +117,4 @@ Earlier fixes these checks cover: `caa522cd` (a redelivery re-checks the answer 
 - The pattern model leaves out the entry step's cut, and its graph cannot stall a fan-in.
 - Delivery.tla models one message and one target; `ready` folds into the target's idle state.
 - StoreLock.tla assumes no crash inside the breaker mutex, as `clearOldBreaker` does.
+- The SpawnCap log records `Timeout` just before `durable.cancel`, not when the abort takes effect; a claim check in between would log `Check` unaborted after `Timeout`, which the trace spec rejects.
