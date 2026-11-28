@@ -16,6 +16,9 @@ import {
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { MANAGED_ENV } from "../../lib/subagent-guard.ts";
 import { syncSandboxBack, uploadClone } from "./cursor.mjs";
+import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
+
+export { stageToolchain, TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- session records and SDK spawn options are JSON
 type Json = any;
@@ -33,11 +36,6 @@ const CLAUDE_QUIET = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_TE
 // SDK and ai-collab variables a sandboxed Claude keeps from the env the SDK hands its spawner; secrets never.
 const CLAUDE_PASS = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_|AI_COLLAB_(OWNED|PARENT|MANAGED)$)/;
 const SECRET = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/;
-// The sandbox image has no git or node, so a session gets the host's under /sandbox/tools, as builders do.
-export const TOOL_ENV = {
-  PATH: `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, GIT_EXEC_PATH: `${TOOLS}/git-core`, LD_LIBRARY_PATH: `${TOOLS}/lib`,
-};
-const TOOLCHAIN_MARK = `${TOOLS}/.toolchain`;
 const EXIT_WAIT_MS = 5_000;
 const STDERR_LINE_MAX = 500;
 
@@ -107,51 +105,8 @@ export function claudeSpawner({ openshell, env, sandbox, workdir, log, spawn = n
   return { spawner, stopped };
 }
 
-/** Stages the host's git, git-core, node and npm under dir, plus their non-glibc libraries; `key` changes when any of them does. */
-export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv) {
-  const src = toolSources({ root: "", harness: "" }, env);
-  const tools = join(dir, "tools");
-  mkdirSync(join(tools, "bin"), { recursive: true });
-  if (src.git) { copyFileSync(src.git, join(tools, "bin", "git")); chmodSync(join(tools, "bin", "git"), 0o755); }
-  const libs = [...new Set((await Promise.all([src.git, src.node].filter(Boolean).map((bin) => sharedLibs(bin, env)))).flat())];
-  if (libs.length) mkdirSync(join(tools, "lib"), { recursive: true });
-  // Named by the soname ldd printed, not the real file's name, or the loader misses it.
-  for (const lib of libs) copyFileSync(realpathSync(lib), join(tools, "lib", basename(lib)));
-  if (src.npm) {
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npm-cli.js`, join(tools, "bin", "npm"));
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npx-cli.js`, join(tools, "bin", "npx"));
-  }
-  const key = createHash("sha256").update([src.git, src.gitCore, src.node, src.npm].join("\n")).digest("hex").slice(0, 16);
-  writeFileSync(join(tools, basename(TOOLCHAIN_MARK)), `${key}\n`);
-  return { tools, gitCore: src.gitCore, node: src.node, npm: src.npm, key };
-}
-
 // cursor.mjs is untyped JS; its inferred log parameter takes no argument.
 const landWork: Json = syncSandboxBack;
-
-/** Uploads the host's git, git-core, node and npm to TOOLS unless the sandbox already has this host's set (TOOLCHAIN_MARK holds its key). */
-export async function uploadToolchain({ openshell, env, sandbox, label, log }: { openshell: string; env: NodeJS.ProcessEnv; sandbox: string; label: string; log: (line: string) => void }) {
-  const exec = (command: string[]) => runTool(openshell, execArgv({ openshell, sandbox, command }).slice(1), { env });
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-tools-"));
-  try {
-    const staged = await stageToolchain(dir, env);
-    if ((await exec(["cat", TOOLCHAIN_MARK])).stdout.trim() === staged.key) return;
-    if (!staged.node) log(`${label}: no node found on the host; the sandbox has none`);
-    if (!existsSync(join(staged.tools, "bin", "git"))) log(`${label}: no git found on the host; the sandbox has none`);
-    const mark = join(staged.tools, basename(TOOLCHAIN_MARK));
-    const key = readFileSync(mark, "utf8");
-    rmSync(mark);
-    await uploadTree({ openshell, env, sandbox, local: staged.tools, remote: dirname(TOOLS), gitIgnore: false });
-    if (staged.gitCore) await uploadTree({ openshell, env, sandbox, local: staged.gitCore, remote: TOOLS, gitIgnore: false });
-    if (staged.node) await uploadFile({ openshell, env, sandbox, local: staged.node, remoteDir: `${TOOLS}/node/bin` });
-    if (staged.npm) await uploadTree({ openshell, env, sandbox, local: staged.npm, remote: `${TOOLS}/node/lib/node_modules`, gitIgnore: false });
-    // The mark goes last, so an upload cut short is redone on the next start.
-    writeFileSync(mark, key);
-    await uploadFile({ openshell, env, sandbox, local: mark, remoteDir: TOOLS });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 /** The per-project sandboxes one harness's runner sessions share; `install` names what to upload, `label` and `trailer` mark the landing. */
 export function createCliSandbox({ env = process.env, harness, label, trailer, install }: {

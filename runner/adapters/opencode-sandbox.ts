@@ -15,7 +15,7 @@ import {
 } from "../../lib/sandbox.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { syncSandboxBack, uploadClone } from "./cursor.mjs";
-import { TOOL_ENV, uploadToolchain } from "./cli-sandbox.ts";
+import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
 import type { SessionContext } from "../types.d.ts";
 

@@ -20,6 +20,7 @@ import {
   commitUncommitted, destroyOwnedSandboxes, downloadTree, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool,
   sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, uploadFile, uploadLogins, uploadSecret, uploadTree,
 } from "../../lib/sandbox.ts";
+import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
 // ACP protocolVersion 1 and the method names come from the ACP spec; `agent acp` answered `initialize`
 // with protocolVersion 1 on 2026-11-22 (docs/owned-sessions-contract.md, Cursor adapter).
@@ -243,7 +244,8 @@ export async function prepareSandbox({ openshell, env, sandbox, cwd, home = home
     else await uploadTree({ openshell, env, sandbox, local: cwd, remote: remoteWork });
     if (reuseWorktree && (await exec(["touch", marker])).code !== 0) throw new Error("Could not mark team worktree ready");
   }
-  const execEnv = { HOME: SANDBOX_HOME, XDG_CONFIG_HOME: `${SANDBOX_HOME}/.config` };
+  await uploadToolchain({ openshell, env, sandbox, label: "cursor", log });
+  const execEnv = { ...TOOL_ENV, HOME: SANDBOX_HOME, XDG_CONFIG_HOME: `${SANDBOX_HOME}/.config` };
   if (cursorTree) {
     // The host install tree is about 500 MB, so it is uploaded once per sandbox and reused after that; the
     // bin/ symlink is one small upload and always replaces the old target.
@@ -260,7 +262,7 @@ export async function prepareSandbox({ openshell, env, sandbox, cwd, home = home
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    execEnv.PATH = `${SANDBOX_BIN}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
+    execEnv.PATH = `${SANDBOX_BIN}:${TOOL_ENV.PATH}`;
   } else {
     // Nothing to upload: the binary must already be on the sandbox's own PATH (an image that ships it).
     log(`cursor: no CLI install tree found for ${launcher}; the sandbox's own PATH must have it`);

@@ -96,6 +96,10 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   for (const [bin, from] of [["git", src.git], ["oncebitten", src.oncebitten]]) {
     if (from) { cpSync(from, join(tools, "bin", bin)); chmodSync(join(tools, "bin", bin), 0o755); } else log(`no ${bin} found on the host; the sandbox has none`);
   }
+  if (src.npm) {
+    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npm-cli.js`, join(tools, "bin", "npm"));
+    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npx-cli.js`, join(tools, "bin", "npx"));
+  }
   const libs = await sharedLibs(src.node, env);
   if (libs.length) {
     mkdirSync(join(tools, "lib"), { recursive: true });
@@ -134,9 +138,9 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   return { clone, base, branch, tools, home, src, layout, tree, token, workdir, policy, execEnv };
 }
 
-// The host paths stageAndUpload sends; sandbox-run sends no npm tree.
+// The host paths stageAndUpload sends, npm included, so a scheduled run has the common tools (lib/sandbox-tools.ts).
 function uploadPaths(staged) {
-  return { clone: staged.clone, tools: staged.tools, home: staged.home, workdir: staged.workdir, node: staged.src.node, gitCore: staged.src.gitCore, nodeModules: staged.src.nodeModules, ntfyToken: staged.token };
+  return { clone: staged.clone, tools: staged.tools, home: staged.home, workdir: staged.workdir, node: staged.src.node, gitCore: staged.src.gitCore, npm: staged.src.npm, nodeModules: staged.src.nodeModules, ntfyToken: staged.token };
 }
 
 // The harness layout stageAndUpload uses: its tree and login as this run resolved them.
