@@ -85,10 +85,12 @@ One workflow per owned session, id `session-<uuid>`, name `session`, input `{pro
 | `open` | `adapter.open(options, ctx)`; records `{nativeId}` | returns `nativeId`; there is no live handle until the next input | the workflow ends: "the runner stopped while the session opened" |
 | `claim` | Writes `owned/<label>.json` (status `idle`) | skipped; the record is read from disk | re-executes (idempotent) |
 | *(not a step)* | Registry entry (`lib/sessions/registry.ts` `recordSession`, pid = runner); "owned session started" notice on the first run only | runs again, so the registry shows the restarted runner's pid | |
-| `recv:input` | Waits for durable `input` messages and takes them all as one run (texts joined by a blank line, message ids merged); `{close:true}` ends the loop | returns the recorded batch | not checkpointed until consumed, so nothing is lost |
+| `recv:input` | Waits for durable `input` messages and takes them all as one run (texts joined by a blank line, message ids merged); `{close:true}` ends the loop; a direct message in the close batch (carried as `wake`) starts a wake after `close`, other input in it gets an "input not delivered" notice | returns the recorded batch | not checkpointed until consumed, so nothing is lost |
 | `run.send` | `liveHandle()` (resumes when needed), `handle.send(input)` → `{runId}`, then read receipts | returns `{runId}` | `onCut`: the run is marked interrupted ("runner restarted before the harness accepted the input"); **not resent** |
 | `run.wait` | Waits for `RUN_FINISHED` or `RUN_ERROR` with that `runId` | returns the outcome | `onCut` marks the run interrupted |
 | `close` | Cancels open approvals, `handle.close()`, record `ended`, registry pid cleared, "session ended" row | returns | re-executes |
+
+`close()` marks the runtime `closing` before it queues `{close:true}`, and the workflow marks it on receiving the close batch. From then on `send()` answers 409 and a direct message from the bus starts a wake instead of queuing input; that wake waits for the session workflow to finish before it reads the owned record. Input always goes to the runtime's own workflow (`s.workflowId`), never to `record.workflowId`, which a wake leaves pointing at the finished session workflow.
 
 The first prompt is the first input; the loop starts with it, not with `recv`.
 
@@ -221,6 +223,8 @@ One run takes every message in the batch, so a burst costs one paid turn. Messag
 | `wake.close` | `endSession`: the session is `ended` again | re-executes |
 
 Wakes of one address run in sequence (a gate per address). A woken session is owned by the runner: its events, approvals and receipts go through the same publish path as an owned session. When the wake finishes, messages that reached its queue after its last check start a new wake (`drain`), so none wait without a run.
+
+A woken runtime reads only its `wake` topic and closes after its run, so `send()` to it answers 409 (send a direct message instead), and `close()` interrupts its run and waits for the wake to end without queuing a close input.
 
 A session the user resumed outside the runner: the pump drops the adopted owned record of a session seen online in another process and serves it as live; a wake for a session seen online outside is skipped.
 
