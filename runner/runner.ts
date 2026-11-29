@@ -170,8 +170,7 @@ export function createClaims({ now = Date.now } = {}) {
   };
 }
 
-/** True for the error streamEvents throws when a healthy stream simply goes quiet (lib/messaging.ts arm()):
- * a normal periodic reconnect, not a bus outage. Any other stream error is an outage worth reporting. */
+/** True for streamEvents' quiet-stream abort (lib/messaging.ts), a normal reconnect rather than a bus outage. */
 export function isStreamIdleTimeout(error: Json): boolean {
   return error?.message === "subscription idle";
 }
@@ -1727,8 +1726,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           await durable.setKv(key, since);
         }
       } catch (error: Json) {
-        // An idle timeout is the normal periodic reconnect. Anything else is an outage: log its first failure once
-        // so a persistent rejection (auth, bad topic) leaves a trace, then stay quiet until the stream reopens.
+        // Log an outage's first failure once, so a persistent rejection leaves a trace; an idle reconnect is normal.
         if (!watchers.signal.aborted && !isStreamIdleTimeout(error) && !outageLogged) {
           outageLogged = true;
           // A failed fetch carries its reason in cause (ECONNREFUSED), not in message ("fetch failed").
