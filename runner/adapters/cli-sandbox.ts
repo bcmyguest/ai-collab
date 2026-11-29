@@ -3,17 +3,17 @@
 // worktree is uploaded as a git clone and landed on the host worktree on close, as Cursor's and OpenCode's are.
 import { spawn as nodeSpawn } from "node:child_process";
 import type { ChildProcess, SpawnOptions as NodeSpawnOptions } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  DEPS, ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
-import { claimableRecord, createClaimLedger, ensureSandboxBinary, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
+import { claimableRecord, createClaimLedger, ensureSandboxBinary, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { MANAGED_ENV } from "../../lib/subagent-guard.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
@@ -141,20 +141,6 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     box.bin = inst.bin;
   }
 
-  // Links the worktree's node_modules into the sandbox clone, uploading it once per package-lock.json content.
-  async function linkDeps(box: Box, cwd: string, workdir: string) {
-    const local = real(join(cwd, "node_modules"));
-    const lock = join(cwd, "package-lock.json");
-    if (!local || !existsSync(lock)) return;
-    const remote = `${DEPS}/${createHash("sha256").update(readFileSync(lock)).digest("hex").slice(0, 16)}`;
-    if ((await exec(box.name, ["test", "-d", `${remote}/${basename(local)}`])).code !== 0) {
-      await uploadTree({ openshell, env, sandbox: box.name, local, remote, gitIgnore: false });
-    }
-    // The repo's "node_modules/" pattern does not ignore a symlink, so the clone's own exclude file does.
-    const linked = await exec(box.name, ["sh", "-c", 'ln -sfn "$1" "$2/node_modules" && grep -qx node_modules "$2/.git/info/exclude" 2>/dev/null || { mkdir -p "$2/.git/info" && echo node_modules >> "$2/.git/info/exclude"; }', "sh", `${remote}/${basename(local)}`, workdir]);
-    if (linked.code !== 0) throw new Error(`could not link node_modules in ${box.name}: ${linked.stderr.trim()}`);
-  }
-
   async function boxFor(project: string, home: string, log: Log): Promise<Box> {
     const name = harnessSandboxName(harness, project);
     const known = boxes.get(name);
@@ -180,7 +166,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       if (existsSync(join(cwd, ".git"))) await uploadClone({ openshell, env, sandbox: box.name, cwd, remote: WORK });
       else await uploadTree({ openshell, env, sandbox: box.name, local: cwd, remote: WORK });
     }
-    await linkDeps(box, cwd, workdir);
+    await linkDeps({ openshell, env, exec, sandbox: box.name, cwd, workdir });
     box.uploaded.add(cwd);
     return workdir;
   }
