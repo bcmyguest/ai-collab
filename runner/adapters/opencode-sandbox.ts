@@ -11,7 +11,7 @@ import { builderPolicy, NTFY_HOST, OPENCODE_DIR } from "../../lib/builder/policy
 import { opencodeRequest } from "../../lib/opencode-api.ts";
 import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
-  destroyOwnedSandboxes, ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, runTool, SANDBOX, sandboxLabels, uploadFile, uploadSecret, uploadTree, WORK,
+  destroyOwnedSandboxes, ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, runTool, SANDBOX, sandboxLabels, TOOLS, uploadFile, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { syncSandboxBack, uploadClone } from "./cursor.mjs";
@@ -295,7 +295,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     return {
       ...handle,
       async syncBack() {
-        const status = await exec(box.name, ["git", "-C", `${WORK}/${basename(cwd)}`, "status", "--porcelain"]);
+        const status = await exec(box.name, [`${TOOLS}/bin/git`, "-C", `${WORK}/${basename(cwd)}`, "status", "--porcelain"]);
         if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${status.stderr.trim() || `exit ${status.code}`}`);
         if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
         if (!(await landWork({ openshell, env, sandbox: box.name, cwd, log: ctx.log, label: LABEL, trailer: TRAILER }))) {
