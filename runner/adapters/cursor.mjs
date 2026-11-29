@@ -18,7 +18,7 @@ import { builderPolicy } from "../../lib/builder.ts";
 import { MANAGED_ENV, subagentDenial } from "../../lib/subagent-guard.ts";
 import {
   commitUncommitted, destroyOwnedSandboxes, downloadTree, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool,
-  sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, uploadFile, uploadLogins, uploadSecret, uploadTree,
+  sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, TOOLS, uploadFile, uploadLogins, uploadSecret, uploadTree,
 } from "../../lib/sandbox.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 import { sandboxBus, sandboxDefaults } from "../../lib/builder/policy.ts";
@@ -790,7 +790,7 @@ export default function cursorAdapter(config = {}) {
       // Copies the sandbox's commits to the host worktree for land finish; uncommitted work is refused so the two never diverge.
       async syncBack() {
         if (!session.sandbox || !session.cwd) throw new Error("this session has no sandbox to copy back");
-        const command = ["git", "-C", `${SANDBOX_ROOT}/work/${basename(session.cwd)}`, "status", "--porcelain"];
+        const command = [`${TOOLS}/bin/git`, "-C", `${SANDBOX_ROOT}/work/${basename(session.cwd)}`, "status", "--porcelain"];
         const status = await runTool(openshellBin, sandboxExecArgv({ openshell: openshellBin, sandbox: session.sandbox, command }).slice(1), { env: session.env });
         if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${(status.stderr || "").trim() || `exit ${status.code}`}`);
         if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
