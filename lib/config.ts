@@ -112,6 +112,15 @@ export function claudePermissionSetting(env: NodeJS.ProcessEnv = process.env) {
   return error ? { error: `defaults.json ${error}` } : { mode: value };
 }
 
+// How long a running session may go with no adapter event before the runner warns its parent and deploy stops holding for it.
+export const STALL_MS_DEFAULT = 1_800_000;
+
+/** Milliseconds of silence that marks a running turn stalled: AI_COLLAB_STALL_MS, default 30 min; anything else falls back. */
+export function stallLimitMs(env: NodeJS.ProcessEnv = process.env): number {
+  const value = Number(env.AI_COLLAB_STALL_MS);
+  return Number.isFinite(value) && value > 0 ? value : STALL_MS_DEFAULT;
+}
+
 /** A folder name as a project name: lowercase, other runs become one hyphen, at most 24 chars; "" when nothing is left. */
 export function projectName(folder: string): string {
   const name = String(folder).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24).replace(/^-+|-+$/g, "");
