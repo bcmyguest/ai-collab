@@ -227,7 +227,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   if (src.ntfyToken || (state.harness === "claude" && src.node)) {
     const config = join(home, ".config", "ai-collab");
     mkdirSync(config, { recursive: true });
-    writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: src.ntfyToken ? NTFY_TOKEN_IN : "" }));
+    writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: src.ntfyToken ? NTFY_TOKEN_IN : undefined }));
   }
   const binaries = layout.binaries(inTree);
   const ntfyBinaries = src.node ? [`${TOOLS}/node/bin/node`] : [];

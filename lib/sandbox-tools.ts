@@ -20,7 +20,7 @@ export const BUS_URL = `http://${NTFY_HOST}:${NTFY_PORT}`;
 const SANDBOX_PEERS = "claude,codex,cursor,opencode";
 
 /** The defaults.json a publishing sandbox gets: the host bus, its peers, and tokenFile (the in-sandbox path) when the host has a token. */
-export function sandboxDefaults({ tokenFile = "" }: { tokenFile?: string }) {
+export function sandboxDefaults({ tokenFile }: { tokenFile?: string }) {
   return `${JSON.stringify({ url: BUS_URL, ...(tokenFile ? { tokenFile } : {}), peers: SANDBOX_PEERS }, null, 2)}\n`;
 }
 
@@ -33,6 +33,7 @@ export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv) {
     if (from) { copyFileSync(from, join(tools, "bin", bin)); chmodSync(join(tools, "bin", bin), 0o755); }
   }
   const libs = [...new Set((await Promise.all([src.git, src.node].filter(Boolean).map((bin) => sharedLibs(bin, env)))).flat())];
+  // The image lacks some of their libraries (libatomic.so.1, measured 2026-11-22); glibc itself stays the image's.
   if (libs.length) mkdirSync(join(tools, "lib"), { recursive: true });
   // Named by the soname ldd printed, not the real file's name, or the loader misses it.
   for (const lib of libs) copyFileSync(realpathSync(lib), join(tools, "lib", basename(lib)));

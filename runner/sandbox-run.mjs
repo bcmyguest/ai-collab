@@ -93,8 +93,7 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const tools = join(dir, "tools");
   mkdirSync(join(tools, "bin"), { recursive: true });
   writeFileSync(join(tools, "bin", "ai-collab"), CLI_SHIM, { mode: 0o755 });
-  // The common toolchain exactly as the session sandboxes stage it (lib/sandbox-tools.ts): git, oncebitten, npm/npx,
-  // and the non-glibc libraries of git and node both.
+  // The common toolchain as every sandbox stages it (lib/sandbox-tools.ts).
   const toolchain = await stageToolchain(dir, env);
   for (const bin of ["git", "oncebitten"]) if (!existsSync(join(tools, "bin", bin))) log(`no ${bin} found on the host; the sandbox has none`);
   for (const part of APP_PARTS) if (existsSync(join(APP_ROOT, part))) cpSync(join(APP_ROOT, part), join(tools, "ai-collab", part), { recursive: true });
@@ -107,7 +106,7 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   mkdirSync(config, { recursive: true });
   const token = hostTokenFile(env);
   const ntfy = { url: BUS_URL, ...(token ? { tokenFile: NTFY_TOKEN_IN } : {}) };
-  writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: token ? NTFY_TOKEN_IN : "" }));
+  writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: token ? NTFY_TOKEN_IN : undefined }));
   if (project) writeFileSync(join(config, "projects.json"), `${JSON.stringify([{ root: workdir, project, ...ntfy }], null, 2)}\n`);
   // The ai-collab MCP server, so set_identity, send_to_all and ask_question reach the operator over the bus.
   const mcp = { command: NODE_IN, args: [`${APP_IN}/scripts/ai-collab-mcp.mjs`], env: { ...(project ? { AI_COLLAB_PROJECT: project } : {}), AI_COLLAB_PEER: harness } };
