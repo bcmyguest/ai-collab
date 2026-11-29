@@ -37,6 +37,7 @@ import { openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
 import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
+import { padFreshness } from "../lib/pad-fresh.ts";
 import { createPadActivity, takeLines, trackEvent } from "../lib/pad-activity.ts";
 import { modelFields } from "../lib/session-events.ts";
 import { isBlockingLimit, limitFromRunError } from "../lib/limits.ts";
@@ -99,6 +100,8 @@ const WORKTREE_ATTEMPTS = 4;
 const RESTART_RESUMES = 3;
 const BRANCH_NAME = /^(?!-)[A-Za-z0-9._/-]{1,200}$/;
 const RESTART_RESUME_PROMPT = "The runner restarted during your last turn. Check what you already did (git status, files, messages), then finish the task and report as before.";
+// Cap for one pad freshness git call (piece 6); a hung git must not hold a wake, a restart or a turn end.
+const GIT_TIMEOUT_MS = 30_000;
 
 const fail: (status: Json, message: string) => never = (status, message) => { throw Object.assign(new Error(message), { status }); };
 // Approvals off outside OpenShell is an unguarded agent on the host (lib/agent-guard.ts); only the operator's env lifts it.
@@ -114,8 +117,9 @@ function selfProcess() {
   }
 }
 
-function runGit(file: Json, args: Json, options: Json) {
-  return new Promise((resolve) => execFile(file, args, options, (error) => resolve(error ? (error.code ?? 1) : 0)));
+function runGit(file: Json, args: Json, options: Json): Promise<{ code: Json; stdout: string }> {
+  return new Promise((resolve) => execFile(file, args, options, (error, stdout) =>
+    resolve(error ? { code: error.code ?? 1, stdout: "" } : { code: 0, stdout: String(stdout ?? "") })));
 }
 
 // Queued inputs as one run: texts joined, message ids merged.
@@ -215,10 +219,35 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
   const find = (address: string) => sessions.get(address) || fail(404, "Unknown owned session");
 
+  // Git in a session's worktree through the injectable helper, for the pad stamp and freshness check; null without git (piece 6).
+  function worktreeGit(cwd: Json) {
+    const gitFile = cwd && findExecutable("git", childEnv(env).PATH);
+    return gitFile ? (args: Json) => git(gitFile, ["-C", cwd, ...args], { cwd, env: childEnv(env), timeout: GIT_TIMEOUT_MS }) : null;
+  }
+
+  // The worktree HEAD to stamp the pad with; "" when git is missing or fails, and then nothing is stored (piece 6).
+  async function padHead(cwd: Json): Promise<string> {
+    const run = worktreeGit(cwd);
+    if (!run) return "";
+    const head = await run(["rev-parse", "HEAD"]).catch(() => ({ code: 1, stdout: "" }));
+    return head.code === 0 ? head.stdout.trim() : "";
+  }
+
   // The session's pad rendered for injection; "" when absent, empty, or the session opted out (roadmap stage 3, decision 5).
-  const sessionPad = (cfg: Json, record: Json) => (record.padOff === true ? "" : padText(readPad(cfg, record.address)));
+  // A stamp older than the worktree's HEAD prepends the freshness block; a failed git adds nothing and never throws (piece 6).
+  async function sessionPad(s: Json): Promise<string> {
+    if (s.record.padOff === true) return "";
+    await (s.padFlush ?? Promise.resolve());
+    const pad = readPad(s.cfg, s.record.address);
+    const text = padText(pad);
+    if (!text || typeof pad?.head !== "string" || !pad.head) return text;
+    const run = worktreeGit(s.record.cwd);
+    if (!run) return text;
+    const fresh = await padFreshness(pad, run).catch(() => "");
+    return fresh ? `${fresh}\n\n${text}` : text;
+  }
   // The restart-resume prompt with the session's pad appended, when it has one.
-  const resumePrompt = (s: Json) => [RESTART_RESUME_PROMPT, sessionPad(s.cfg, s.record)].filter(Boolean).join("\n\n");
+  const resumePrompt = async (s: Json) => [RESTART_RESUME_PROMPT, await sessionPad(s)].filter(Boolean).join("\n\n");
 
   // The record keeps the last resume data, so a write after stop() drops the handle (a late RUN_FINISHED) still carries it.
   function save(s: Json) {
@@ -232,13 +261,20 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return s.publishing;
   }
 
-  // Writes the session's buffered tool-call activity into its pad once per turn end (roadmap stage 3, piece 3).
+  // Writes the session's buffered tool-call activity into its pad once per turn end (roadmap stage 3, piece 3),
+  // then stamps the worktree HEAD beside the lines so an injection can tell whether the pad went stale since (piece 6).
   function flushPadActivity(s: Json) {
     const activity = s.padActivity;
     if (!activity || s.record.padOff) return;
     const { changes, verification } = takeLines(activity);
     if (!changes.length && !verification.length) return;
     try { recordRunnerSections(s.cfg, s.record.address, { changes, verification }); } catch (error: Json) { log(`${s.record.harness}: pad activity write failed: ${error.message}`); }
+    // The stamp rides after the lines: git is async, so it chains, and an injection awaits this chain before reading the pad.
+    s.padFlush = (s.padFlush ?? Promise.resolve()).then(async () => {
+      const head = await padHead(s.record.cwd);
+      if (!head) return;
+      try { recordRunnerSections(s.cfg, s.record.address, { head, stampedAt: now() }); } catch (error: Json) { log(`${s.record.harness}: pad stamp write failed: ${error.message}`); }
+    });
   }
 
   // The latest context token count an adapter reported on STATE_DELTA (Codex); the threshold restart reads it at turn end (piece 5).
@@ -561,7 +597,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (let attempt = 0; attempt < WORKTREE_ATTEMPTS; attempt++) {
       const suffix = attempt === 0 || patternRun ? "" : "-" + randomBytes(3).toString("hex");
       const cwd = join(root, ".claude", "worktrees", base.name + suffix);
-      code = await git(gitFile, ["-C", root, "worktree", "add", "-b", pick.branch ?? base.branch + suffix, cwd, ...(pick.base ? [pick.base] : [])], { cwd: root, env: childEnv(env) });
+      code = (await git(gitFile, ["-C", root, "worktree", "add", "-b", pick.branch ?? base.branch + suffix, cwd, ...(pick.base ? [pick.base] : [])], { cwd: root, env: childEnv(env) })).code;
       if (code === 0) return cwd;
       if (patternRun) break;
     }
@@ -760,7 +796,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }, { onCut: async () => reportCut(await cut(null, "runner restarted before the harness accepted the input")) });
       // The cut may fall after the harness accepted the input, so the resend asks the child to check before redoing it.
       if (sent.resumeChild) {
-        next = { ...turn, text: `${resumePrompt(s)}\n\nThe input of that turn, in case it never arrived:\n${turn.text}` };
+        next = { ...turn, text: `${await resumePrompt(s)}\n\nThe input of that turn, in case it never arrived:\n${turn.text}` };
         continue;
       }
       if (!sent.runId && !builder) continue;
@@ -776,13 +812,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
       if (finished?.resumeChild) {
-        next = { text: resumePrompt(s), messageIds: [], system: true };
+        next = { text: await resumePrompt(s), messageIds: [], system: true };
         continue;
       }
       if (finished?.restart) {
         // The fresh conversation opens on the original task and the pad; a spawned child keeps its self note.
         const task = s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt;
-        next = { text: [task, sessionPad(s.cfg, s.record)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
+        next = { text: [task, await sessionPad(s)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
       if (finished && !finished.cut && s.record.restartResumes) {
@@ -873,7 +909,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const s = runtime(wf, record, holder);
       s.woken = true;
       // The pad goes before the first turn's messages only: later batches of the same wake already sit in the context.
-      const pad = sessionPad(cfg, record);
+      const pad = await sessionPad(s);
       let firstTurn = true;
       for (let batch = first; ; ) {
         // Reserved under this workflow's id before the turn: the hooks and the waiter skip these messages.
