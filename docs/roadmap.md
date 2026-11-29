@@ -4,17 +4,20 @@ The operator set this order on 2026-11-29. Finish each stage before starting the
 
 ## 1. Reliability fixes (in progress)
 
-Found by two Halogen surveys and the PR #29–#32 reviews. Three Halogen children are implementing them; each fix lands with a test that fails before it.
+Found by two Halogen surveys, the PR #29–#32 reviews, and a Halogen child that stalled for nine hours. Halogen children implement them; each fix lands with a test that fails before it.
 
-| # | Change | Where |
-|---|---|---|
-| 1 | Write `deploy-last.json` atomically and treat a corrupt file as missing | `lib/land.ts:272-284` |
-| 2 | Log the first failure of each bus-stream outage | `runner/runner.ts` `watchProject` |
-| 3 | Report registry write failures instead of swallowing them | `lib/sessions/registry.ts`, `runner/runner.ts` |
-| 4 | Fail `askQuestion` when its Stop-hook hold can't be recorded | `lib/questions.ts` |
-| 5 | Name the bad flag on a `deploy` parse error | `lib/land-cli.ts` |
-| 6 | Wait for the second pending-list read in the OpenCode reconnect test | `test/runner-adapter-opencode.test.mjs` |
-| 7 | One bus config and one missing-tool log for all sandboxes | `lib/sandbox-tools.ts`, `lib/builder/policy.ts` |
+| # | Change | Where | Status |
+|---|---|---|---|
+| 1 | Write `deploy-last.json` atomically and treat a corrupt file as missing | `lib/land.ts:272-284` | #35 |
+| 2 | Log the first failure of each bus-stream outage | `runner/runner.ts` `watchProject` | #36 |
+| 3 | Report registry write failures instead of swallowing them | `lib/sessions/registry.ts`, `runner/runner.ts` | #36 |
+| 4 | Fail `askQuestion` when its Stop-hook hold can't be recorded | `lib/questions.ts` | #35 |
+| 5 | Name the bad flag on a `deploy` parse error | `lib/land-cli.ts` | #35 |
+| 6 | Wait for the second pending-list read in the OpenCode reconnect test | `test/runner-adapter-opencode.test.mjs` | #37 |
+| 7 | One bus config and one missing-tool log for all sandboxes | `lib/sandbox-tools.ts`, `lib/builder/policy.ts` | in progress |
+| 8 | Widen the durable-sleep restart margin from 60 ms to 800 ms | `test/runner-durable-sleep.test.mjs` | #38 |
+| 9 | Turn watchdog: a turn with no activity for 30 minutes is reported to its parent and stops blocking deploys | `runner/runner.ts`, `lib/land.ts` | next |
+| 10 | End a sandboxed run's whole process tree when the run ends; one child left 20+ idle test processes, the oldest at 8h45m | `runner/adapters/opencode-sandbox.ts` | next |
 
 ## 2. WakeClose TLA+ spec
 
