@@ -11,10 +11,10 @@ import { builderPolicy, NTFY_HOST, OPENCODE_DIR } from "../../lib/builder/policy
 import { opencodeRequest } from "../../lib/opencode-api.ts";
 import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
-  destroyOwnedSandboxes, ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, runTool, SANDBOX, sandboxLabels, TOOLS, uploadFile, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, SANDBOX, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
+import { claimableRecord, createClaimLedger, ensureSandboxBinary, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
-import { syncSandboxBack, uploadClone } from "./cursor.mjs";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
 import type { SessionContext } from "../types.d.ts";
@@ -124,8 +124,6 @@ export function forwardPort(text: string): number {
   return m ? Number(m[2]) : 0;
 }
 
-// cursor.mjs is untyped JS; its inferred log parameter takes no argument.
-const landWork: Json = syncSandboxBack;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ownerOf = (project: string) => `opencode-${project}`;
 
@@ -139,20 +137,15 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
 }) {
   const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
   const boxes = new Map<string, Box>(); // sandbox name -> its running server
-  const claims = new Map<string, Set<string>>(); // sandbox name -> the sessions (and restored records) that hold it
+  const ledger = createClaimLedger(); // which sessions (and restored records) hold each sandbox
+  const landing = { label: LABEL, trailer: TRAILER };
 
   const opencodeBin = () => {
     const found = env.AI_COLLAB_OPENCODE_BIN || findExecutable("opencode", env.PATH ?? process.env.PATH ?? "");
     if (!found) throw new Error("opencode is not installed on the runner host; set AI_COLLAB_OPENCODE_BIN");
     try { return realpathSync(found); } catch { return found; }
   };
-  const exec = (name: string, command: string[]) => runTool(openshell, execArgv({ openshell, sandbox: name, command }).slice(1), { env });
-
-  function claim(name: string, id: string) {
-    const set = claims.get(name) ?? new Set();
-    set.add(id);
-    claims.set(name, set);
-  }
+  const exec = makeExec(openshell, env);
 
   function stopBox(box: Box) {
     for (const child of [box.forward, box.serve]) if (child && child.exitCode === null) child.kill("SIGTERM");
@@ -172,14 +165,9 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
     await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     await uploadToolchain({ openshell, env, sandbox: box.name, label: "opencode", log });
-    // The binary is about 250 MB, so a sandbox that already has it keeps it.
+    // The binary is about 250 MB, so a sandbox that already has it keeps it; opencodeBin is only named when it is missing.
     if ((await exec(box.name, ["test", "-x", OPENCODE_IN])).code !== 0) {
-      const bin = opencodeBin();
-      await uploadFile({ openshell, env, sandbox: box.name, local: bin, remoteDir: OPENCODE_DIR });
-      if (basename(bin) !== "opencode") {
-        const moved = await exec(box.name, ["mv", `${OPENCODE_DIR}/${basename(bin)}`, OPENCODE_IN]);
-        if (moved.code !== 0) throw new Error(`could not install opencode in ${box.name}: ${moved.stderr.trim()}`);
-      }
+      await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: opencodeBin(), remoteDir: OPENCODE_DIR, bin: OPENCODE_IN, harnessName: LABEL });
     }
     const dir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-stage-"));
     const password = randomBytes(24).toString("hex");
@@ -273,40 +261,23 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
   }
 
   // Lands the session's work on its host worktree, drops its claim, and deletes the sandbox with the last claim.
-  async function releaseClaim(name: string, id: string, project: string, cwd: string, log: (line: string) => void) {
-    const set = claims.get(name);
-    if (!set?.has(id)) return true;
-    let ok = true;
-    if (cwd) ok = await landWork({ openshell, env, sandbox: name, cwd, log, label: LABEL, trailer: TRAILER });
-    boxes.get(name)?.uploaded.delete(cwd);
-    set.delete(id);
-    if (set.size) return ok;
-    claims.delete(name);
-    const box = boxes.get(name);
-    if (box) await stopBox(box);
-    const out = await destroyOwnedSandboxes({ openshell, env, project, kind: "session", owner: ownerOf(project), log });
-    if (!out.ok) log(`opencode: could not delete sandbox ${name}: ${out.detail}`);
-    return ok && out.ok;
-  }
+  const releaseClaimFor = (name: string, id: string, project: string, cwd: string, log: (line: string) => void) => releaseClaim({
+    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing,
+    forgetWork: (work: string) => { boxes.get(name)?.uploaded.delete(work); },
+    stopBox: async () => { const box = boxes.get(name); if (box) await stopBox(box); },
+  });
 
   // The inner handle with a close that lands the work and releases the sandbox, and a syncBack for land finish.
   function wrap(handle: Json, box: Box, id: string, cwd: string, ctx: SessionContext) {
     let closed = false;
     return {
       ...handle,
-      async syncBack() {
-        const status = await exec(box.name, [`${TOOLS}/bin/git`, "-C", `${WORK}/${basename(cwd)}`, "status", "--porcelain"]);
-        if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${status.stderr.trim() || `exit ${status.code}`}`);
-        if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
-        if (!(await landWork({ openshell, env, sandbox: box.name, cwd, log: ctx.log, label: LABEL, trailer: TRAILER }))) {
-          throw new Error("could not copy the sandbox commits to the host worktree");
-        }
-      },
+      syncBack: () => syncBackWork({ openshell, env, exec, sandbox: box.name, cwd, log: ctx.log, landing }),
       async close() {
         if (closed) return;
         closed = true;
         await handle.close();
-        await releaseClaim(box.name, id, box.project, cwd, ctx.log);
+        await releaseClaimFor(box.name, id, box.project, cwd, ctx.log);
       },
     };
   }
@@ -320,7 +291,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       refuseTeam(options.patternRun);
       const name = opencodeSandboxName(options.project);
       const id = randomUUID();
-      claim(name, id);
+      ledger.claim(name, id);
       let box: Box | undefined;
       try {
         box = await boxFor(options.project, options.env?.HOME || env.HOME || homedir(), ctx.log);
@@ -328,7 +299,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
         // The server runs in the sandbox, so the session is created in the sandbox's copy of the worktree.
         return wrap(await box.inner.open({ ...options, cwd: workdir }, ctx), box, id, options.cwd, ctx);
       } catch (error) {
-        await releaseClaim(name, id, options.project, box ? options.cwd : "", ctx.log);
+        await releaseClaimFor(name, id, options.project, box ? options.cwd : "", ctx.log);
         throw error;
       }
     },
@@ -338,20 +309,20 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       // A restored record already holds its claim under its address; resuming takes that claim over.
       // A failed resume keeps the claim: the sandbox holds the session's work until release lands it.
       const id = record.address || randomUUID();
-      claim(name, id);
+      ledger.claim(name, id);
       const box = await boxFor(record.project, runEnv.HOME || env.HOME || homedir(), ctx.log);
       await stageWork(box, record.cwd, true);
       return wrap(await box.inner.resume(record, ctx), box, id, record.cwd, ctx);
     },
     /** A record restored after a runner restart holds its sandbox until it resumes or is released. */
     restore(record: Json) {
-      if (record?.place !== "openshell" || record.status === "ended" || !record.address) return;
-      claim(opencodeSandboxName(record.project), record.address);
+      if (!claimableRecord(record)) return;
+      ledger.claim(opencodeSandboxName(record.project), record.address);
     },
     /** Ends a restored record that never resumed: lands its work and deletes the sandbox when no other session holds it. */
     async release(record: Json) {
-      if (record?.place !== "openshell" || !record.address) return true;
-      return releaseClaim(opencodeSandboxName(record.project), record.address, record.project, record.cwd, () => {});
+      if (!claimableRecord(record)) return true;
+      return releaseClaimFor(opencodeSandboxName(record.project), record.address, record.project, record.cwd, () => {});
     },
     // Stops every server and forward; the sandboxes stay, so their sessions resume after a restart.
     async shutdown() {
