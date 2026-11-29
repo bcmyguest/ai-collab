@@ -8,13 +8,14 @@
 // deleted at the end, also after a timeout (SIGTERM from the schedule).
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentHarness } from "../lib/agent-guard.ts";
 import { listProjects, stateDir } from "../lib/config.ts";
-import { builderPolicy, replayable, parseRecordedCall, sharedLibs, toolSources } from "../lib/builder.ts";
+import { builderPolicy, replayable, parseRecordedCall, toolSources } from "../lib/builder.ts";
 import { projectOfFolder } from "../lib/schedule-session.ts";
+import { BUS_URL, sandboxDefaults, stageToolchain } from "../lib/sandbox-tools.ts";
 import { destroyOwnedSandboxes, execArgv, executables, gitIn, HOME_IN, hostTokenFile, labelArgs, landBranch, must, NTFY_TOKEN_IN, OUT, runTool, sandboxCapRefusal, sandboxLabels, SANDBOX, stageAndUpload, TOOLS, UPLOAD_TIMEOUT_MS, WORK } from "../lib/sandbox.ts";
 
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -23,7 +24,6 @@ const APP_PARTS = ["package.json", "scripts", "lib", "web/lib"];
 const APP_IN = `${TOOLS}/ai-collab`;
 const NODE_IN = `${TOOLS}/node/bin/node`;
 const SANDBOX_PATH = `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
-const NTFY = "http://host.openshell.internal:8794";
 const NAME_PREFIX_MAX = 8;
 // Per harness: where its install goes, the launcher inside it, and where its login lives in the sandbox home.
 const LAYOUTS = {
@@ -93,20 +93,10 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const tools = join(dir, "tools");
   mkdirSync(join(tools, "bin"), { recursive: true });
   writeFileSync(join(tools, "bin", "ai-collab"), CLI_SHIM, { mode: 0o755 });
-  for (const [bin, from] of [["git", src.git], ["oncebitten", src.oncebitten]]) {
-    if (from) { cpSync(from, join(tools, "bin", bin)); chmodSync(join(tools, "bin", bin), 0o755); } else log(`no ${bin} found on the host; the sandbox has none`);
-  }
-  if (src.npm) {
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npm-cli.js`, join(tools, "bin", "npm"));
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npx-cli.js`, join(tools, "bin", "npx"));
-  }
-  const libs = await sharedLibs(src.node, env);
-  if (libs.length) {
-    mkdirSync(join(tools, "lib"), { recursive: true });
-    for (const lib of libs) {
-      try { copyFileSync(realpathSync(lib), join(tools, "lib", basename(lib))); } catch { /* a library that vanished */ }
-    }
-  }
+  // The common toolchain exactly as the session sandboxes stage it (lib/sandbox-tools.ts): git, oncebitten, npm/npx,
+  // and the non-glibc libraries of git and node both.
+  const toolchain = await stageToolchain(dir, env);
+  for (const bin of ["git", "oncebitten"]) if (!existsSync(join(tools, "bin", bin))) log(`no ${bin} found on the host; the sandbox has none`);
   for (const part of APP_PARTS) if (existsSync(join(APP_ROOT, part))) cpSync(join(APP_ROOT, part), join(tools, "ai-collab", part), { recursive: true });
   const inTree = `${layout.dir}/${basename(tree)}`;
   // Relative, so the link resolves wherever the sandbox root is mounted.
@@ -116,8 +106,8 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const config = join(home, ".config", "ai-collab");
   mkdirSync(config, { recursive: true });
   const token = hostTokenFile(env);
-  const ntfy = { url: NTFY, ...(token ? { tokenFile: NTFY_TOKEN_IN } : {}) };
-  writeFileSync(join(config, "defaults.json"), `${JSON.stringify({ ...ntfy, peers: "claude,codex,cursor,opencode" }, null, 2)}\n`);
+  const ntfy = { url: BUS_URL, ...(token ? { tokenFile: NTFY_TOKEN_IN } : {}) };
+  writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: token ? NTFY_TOKEN_IN : "" }));
   if (project) writeFileSync(join(config, "projects.json"), `${JSON.stringify([{ root: workdir, project, ...ntfy }], null, 2)}\n`);
   // The ai-collab MCP server, so set_identity, send_to_all and ask_question reach the operator over the bus.
   const mcp = { command: NODE_IN, args: [`${APP_IN}/scripts/ai-collab-mcp.mjs`], env: { ...(project ? { AI_COLLAB_PROJECT: project } : {}), AI_COLLAB_PEER: harness } };
@@ -132,7 +122,7 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const execEnv = {
     HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`,
     CODEX_HOME: `${HOME_IN}/.codex`, PATH: SANDBOX_PATH, TMPDIR: "/tmp", AI_COLLAB_SANDBOX_OUT: OUT, ...(project ? { AI_COLLAB_PROJECT: project } : {}),
-    ...(src.gitCore ? { GIT_EXEC_PATH: `${TOOLS}/git-core` } : {}), ...(libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
+    ...(src.gitCore ? { GIT_EXEC_PATH: `${TOOLS}/git-core` } : {}), ...(toolchain.libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
     ...(HARNESS_ENV[harness] ?? {}),
   };
   return { clone, base, branch, tools, home, src, layout, tree, token, workdir, policy, execEnv };

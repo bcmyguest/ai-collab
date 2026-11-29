@@ -20,7 +20,7 @@ import {
   commitUncommitted, destroyOwnedSandboxes, downloadTree, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool,
   sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, uploadFile, uploadLogins, uploadSecret, uploadTree,
 } from "../../lib/sandbox.ts";
-import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
+import { TOOL_ENV, uploadToolchain, BUS_URL, sandboxDefaults } from "../../lib/sandbox-tools.ts";
 
 // ACP protocolVersion 1 and the method names come from the ACP spec; `agent acp` answered `initialize`
 // with protocolVersion 1 on 2026-11-22 (docs/owned-sessions-contract.md, Cursor adapter).
@@ -34,8 +34,7 @@ const OWNED = { AI_COLLAB_OWNED: "cursor" };
 const SANDBOX_ROOT = "/sandbox";
 const SANDBOX_HOME = "/sandbox/home";
 const SANDBOX_BIN = "/sandbox/bin";
-// The host bus, as the runner's sandbox stage publishes it. The file is the only copy of the bearer token.
-const NTFY_URL = "http://host.openshell.internal:8794";
+// The host bus, as the runner's sandbox stage publishes it (BUS_URL, lib/sandbox-tools.ts). The file is the only copy of the bearer token.
 const TOKEN_IN = `${SANDBOX_HOME}/.config/ai-collab/ntfy-token`;
 // The name the CLI is launched by inside a sandbox, whatever it is called on the host.
 const SANDBOX_LAUNCHER = LAUNCH_BINARY.cursor;
@@ -306,10 +305,10 @@ async function stageNtfy({ openshell, env, sandbox, project, workdir, log }) {
   if (!token) return;
   const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-ntfy-"));
   try {
-    const ntfy = { url: NTFY_URL, tokenFile: TOKEN_IN };
+    const ntfy = { url: BUS_URL, tokenFile: TOKEN_IN };
     const config = join(dir, "ai-collab");
     mkdirSync(config, { recursive: true });
-    writeFileSync(join(config, "defaults.json"), `${JSON.stringify({ ...ntfy, peers: "claude,codex,cursor,opencode" }, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: TOKEN_IN }), { mode: 0o600 });
     if (project && workdir) writeFileSync(join(config, "projects.json"), `${JSON.stringify([{ root: workdir, project, ...ntfy }], null, 2)}\n`, { mode: 0o600 });
     // The directory upload replaces ai-collab/, so the token file goes in after it and is not wiped.
     await uploadTree({ openshell, env, sandbox, local: config, remote: dirname(dirname(TOKEN_IN)), gitIgnore: false });

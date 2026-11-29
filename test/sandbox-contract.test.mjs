@@ -1,5 +1,6 @@
 // The contract every OpenShell agent sandbox keeps, checked the same way for each kind: the common tools
-// (lib/sandbox-tools.ts COMMON_TOOLS); for sessions also a real clone the uploaded git reads, and work that lands on close.
+// (lib/sandbox-tools.ts COMMON_TOOLS) with git's shared libraries; for sessions also a real clone the uploaded git
+// reads, and work that lands on close; for every sandbox that publishes, defaults.json peers naming all four harnesses.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,6 +8,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSyn
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMMON_TOOLS } from "../lib/sandbox-tools.ts";
+import { sharedLibs, toolSources } from "../lib/builder.ts";
 import { createClaudeSandbox, createCodexSandbox } from "../runner/adapters/cli-sandbox.ts";
 import cursorAdapter, { sandboxName as cursorSandboxName } from "../runner/adapters/cursor.mjs";
 import openCodeAdapter from "../runner/adapters/opencode.ts";
@@ -47,6 +49,10 @@ function lab() {
   for (const f of ["cursor-agent", "node"]) script(path.join(cursorTree, f));
   mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), '{"provider":{}}\n');
+  // A host bus token, so a publishing sandbox stages its defaults.json (the cursor session checks it).
+  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  writeFileSync(path.join(home, "bus-token"), "contract-token\n", { mode: 0o600 });
+  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ tokenFile: path.join(home, "bus-token") }));
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
     AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE, AI_COLLAB_CLAUDE_BIN: script(path.join(home, "claude-2.1.0")),
@@ -63,6 +69,18 @@ function assertCommon(bin, kind) {
     const file = path.join(bin, tool);
     assert.ok(existsSync(file) || lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink(), `${kind}: tools/bin/${tool}`);
   }
+}
+
+// The staged toolchain carries git's own shared libraries next to node's, as lib/sandbox-tools.ts stages them.
+async function assertGitLibs(libDir, kind, env) {
+  const expected = await sharedLibs(toolSources({ root: "", harness: "" }, env).git, env);
+  assert.ok(expected.length, `${kind}: the host git has shared libraries to stage`);
+  for (const lib of expected) assert.ok(existsSync(path.join(libDir, path.basename(lib))), `${kind}: tools/lib/${path.basename(lib)}`);
+}
+
+// Every publishing sandbox lists all four harnesses in defaults.json peers.
+function assertDefaultsPeers(file, kind) {
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).peers, "claude,codex,cursor,opencode", `${kind}: defaults.json peers`);
 }
 
 // Each session kind: open one session in the project sandbox, and a close that lands its work.
@@ -95,6 +113,8 @@ for (const [kind, open] of Object.entries(SESSIONS)) {
     let closed = false;
     try {
       assertCommon(inBox("tools", "bin"), kind);
+      await assertGitLibs(inBox("tools", "lib"), kind, t.env);
+      if (kind === "cursor") assertDefaultsPeers(inBox("home", ".config", "ai-collab", "defaults.json"), kind);
       assert.ok(existsSync(path.join(inside, ".git", "HEAD")), `${kind}: the worktree goes in as a clone with its own .git`);
       assert.equal(execFileSync(inBox("tools", "bin", "git"), ["-C", inside, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim(), "main", `${kind}: the uploaded git reads the clone`);
       writeFileSync(path.join(inside, "committed.txt"), "one\n");
@@ -119,6 +139,8 @@ test("a scheduled run's staged tools have the common tools", async () => {
   mkdirSync(dir);
   const staged = await stageScheduled({ cwd: t.root, project: "demo", harness: "claude", dir, env: t.env, log: () => {} });
   assertCommon(path.join(staged.tools, "bin"), "scheduled run");
+  await assertGitLibs(path.join(staged.tools, "lib"), "scheduled run", t.env);
+  assertDefaultsPeers(path.join(staged.home, ".config", "ai-collab", "defaults.json"), "scheduled run");
 });
 
 test("a builder's staged tools have the common tools", async () => {
@@ -127,4 +149,6 @@ test("a builder's staged tools have the common tools", async () => {
   const paths = builderPaths("contract", t.env);
   await stageBuilder({ root: t.root, worktree: t.root, branch: "builder", base: t.head, harness: "claude", project: "demo" }, paths, { env: t.env, log: () => {} });
   assertCommon(path.join(paths.stage, "tools", "bin"), "builder");
+  await assertGitLibs(path.join(paths.stage, "tools", "lib"), "builder", t.env);
+  assertDefaultsPeers(path.join(paths.stage, "home", ".config", "ai-collab", "defaults.json"), "builder");
 });

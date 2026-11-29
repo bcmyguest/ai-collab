@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { NTFY_HOST, NTFY_PORT } from "./builder/policy.ts";
 import { sharedLibs, toolSources } from "./builder/stage.ts";
 import { execArgv, runTool, TOOLS, uploadFile, uploadTree } from "./sandbox.ts";
 
@@ -13,6 +14,15 @@ export const TOOL_ENV = {
   PATH: `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, GIT_EXEC_PATH: `${TOOLS}/git-core`, LD_LIBRARY_PATH: `${TOOLS}/lib`,
 };
 const TOOLCHAIN_MARK = `${TOOLS}/.toolchain`;
+/** The host bus as every sandbox reaches it; the one source is lib/builder/policy.ts. */
+export const BUS_URL = `http://${NTFY_HOST}:${NTFY_PORT}`;
+/** The peers every publishing sandbox lists: all four harnesses, whoever stages it. */
+const SANDBOX_PEERS = "claude,codex,cursor,opencode";
+
+/** The defaults.json a publishing sandbox gets: the host bus, its peers, and tokenFile (the in-sandbox path) when the host has a token. */
+export function sandboxDefaults({ tokenFile = "" }: { tokenFile?: string }) {
+  return `${JSON.stringify({ url: BUS_URL, ...(tokenFile ? { tokenFile } : {}), peers: SANDBOX_PEERS }, null, 2)}\n`;
+}
 
 /** Stages the host's git, git-core, oncebitten, node and npm under dir, plus their non-glibc libraries; `key` changes when any of them does. */
 export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv) {
@@ -32,7 +42,7 @@ export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv) {
   }
   const key = createHash("sha256").update([src.git, src.gitCore, src.oncebitten, src.node, src.npm].join("\n")).digest("hex").slice(0, 16);
   writeFileSync(join(tools, basename(TOOLCHAIN_MARK)), `${key}\n`);
-  return { tools, gitCore: src.gitCore, node: src.node, npm: src.npm, key };
+  return { tools, gitCore: src.gitCore, node: src.node, npm: src.npm, libs, key };
 }
 
 /** Uploads the common tools to TOOLS unless the sandbox already has this host's set (TOOLCHAIN_MARK holds its key). */
