@@ -36,7 +36,7 @@ import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
-import { padText, readPad, recordRunnerSections } from "../lib/pad.ts";
+import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
 import { createPadActivity, takeLines, trackEvent } from "../lib/pad-activity.ts";
 import { modelFields } from "../lib/session-events.ts";
 import { isBlockingLimit, limitFromRunError } from "../lib/limits.ts";
@@ -239,6 +239,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const { changes, verification } = takeLines(activity);
     if (!changes.length && !verification.length) return;
     try { recordRunnerSections(s.cfg, s.record.address, { changes, verification }); } catch (error: Json) { log(`${s.record.harness}: pad activity write failed: ${error.message}`); }
+  }
+
+  // Copies a text's rule lines into the session's pad as (brief) or (operator) lines; a failed copy never breaks a start or a delivery (piece 4).
+  function recordPadConstraints(cfg: Json, address: string, source: "brief" | "operator", text: Json) {
+    const lines = extractConstraints(String(text ?? ""));
+    if (!lines.length) return;
+    try { recordRunnerConstraints(cfg, address, { [source]: lines }); } catch (error: Json) { log(`${address}: pad constraint write failed: ${error.message}`); }
   }
 
   function onEvent(s: Json, e: Json) {
@@ -636,6 +643,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       .catch((error: Json) => log(`${harness}: could not record ${s.record.address} owned: ${error.message}`));
     if (!wf.replaying) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: NOTICE, value: `owned session started (${permissionMode})` }));
     claims.set(wf.id, s);
+    // The brief's rule lines join the pad once at start (roadmap stage 3, piece 4); a pad-off session records nothing.
+    if (!padOff) recordPadConstraints(cfg, s.record.address, "brief", input.prompt);
     const finishBuilder = (finished?: Json) => wf.step("builder.finish", async () => {
       await s.live?.close().catch(() => {});
       s.live = null;
@@ -1737,6 +1746,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   async function deliver(cfg: Json, s: Json, message: Json, urgent: Json, from: Json, sender: Json, isDirect = false) {
     if (s.record.project !== cfg.project) return;
     if (from === s.record.harness && (!sender || sender === s.record.label)) return;
+    // The operator's own words feed the pad's constraints; a peer's are untrusted and never copied (piece 4).
+    if (!s.record.padOff && (from === "operator" || message.operatorBroadcast === true)) recordPadConstraints(s.cfg, s.record.address, "operator", message.body);
     if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
       // A spawned child its parent is closing stays closed: a wake would rerun a finished task.
       if (isDirect && !s.record.builder && !(s.closing && s.record.spawn)) await wake(cfg, s, message);
