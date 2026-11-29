@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
-import { stateDir } from "./config.ts";
+import { stateDir, stallLimitMs } from "./config.ts";
 import { runnerRequest, runnerSocket } from "./runner-request.ts";
 
 export const DROP_IN = "deploy-tree.conf";
@@ -149,12 +149,16 @@ export function dbosVersion(tree: string): string | null {
   return readFileSync(file, "utf8").match(DBOS_VERSION)?.[1] ?? null;
 }
 
-/** Addresses of sessions the runner currently reports as running. */
+/** Addresses of sessions the runner reports as running; a turn idle past the stall limit no longer holds deploy. */
 export async function inFlight(env: Env, { request = runnerRequest }: { request?: typeof runnerRequest } = {}): Promise<string[]> {
   try {
     const res = await request("GET", "/v1/sessions", undefined, { socket: runnerSocket(env), timeoutMs: 3000 });
     if (res.status !== 200) return [];
-    return (res.body?.sessions ?? []).filter((s: { status?: string }) => s.status === "running").map((s: { session: string }) => s.session);
+    // A session whose view carries no lastActivityAt (an older runner) still counts as in flight.
+    const stalledBefore = Date.now() - stallLimitMs(env);
+    const live = (s: { status?: string; lastActivityAt?: number }) =>
+      s.status === "running" && !(typeof s.lastActivityAt === "number" && s.lastActivityAt < stalledBefore);
+    return (res.body?.sessions ?? []).filter(live).map((s: { session: string }) => s.session);
   } catch {
     return [];
   }
