@@ -39,6 +39,8 @@ The agent asks for the AFK wait: `ask_question` (any question) or the `wait_for_
 
 An important question survives hook and tool timeouts: the Stop hook waits one 600-second slice for the answer, then continues the agent with an instruction to call `wait_for_answer` once and end its turn, and waits again. That costs one model turn per slice. An AFK wait longer than one slice costs one turn per extra slice; on Claude Code, raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` for more than 8 slices in a row.
 
+A prompt the operator types in the session's terminal answers its open questions: the UserPromptSubmit hook closes them, so the Stop hook stops holding for a phone answer (`test/question-terminal-answer.test.mjs`). Wake prompts and ai-collab's injected text do not count.
+
 ## Coming back to the terminal
 
 AFK stays on until you turn it off in the UI or with `afk off`; typing in a session, at the terminal or through Remote Control, does not change the mode. A session in the AFK wait is running its Stop hook, so it looks busy. Either of these ends that session's wait:
