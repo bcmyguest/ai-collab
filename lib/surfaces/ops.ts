@@ -1,6 +1,7 @@
 // The operation table: each op is rendered to the MCP servers (lib/surfaces/render-mcp.ts) and to the run_code ai client.
 import { BUILDER_HARNESSES, startBuilder } from "../builder.ts";
-import { agentDirectory, sessionDirectory, setIdentity, listSessions } from "../sessions/registry.ts";
+import { agentDirectory, sessionDirectory, setIdentity, listSessions, readOwned } from "../sessions/registry.ts";
+import { PAD_SECTION_MAX, padView, readPad, updatePad } from "../pad.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
@@ -266,6 +267,28 @@ export const OPS: Op[] = [
     handler: async (args, { cfg }) => ({ identity: await setIdentity(cfg, passJs({ name: args.name, activity: args.activity, tags: args.tags })) }),
   },
   {
+    name: "session_pad",
+    description: "Read and update your session pad: a six-part recap that keeps you on course across compaction, wake and restart. Call with only session to read it. Pass objective, facts, dead_ends or plan to replace those sections (each at most 2000 characters; \"\" clears one); write them as you work. changes and verification are written by the runner and refused here.",
+    inputSchema: {
+      type: "object", required: ["session"], additionalProperties: false,
+      properties: {
+        session: IDENTITY,
+        objective: { type: "string", maxLength: PAD_SECTION_MAX },
+        facts: { type: "string", maxLength: PAD_SECTION_MAX },
+        dead_ends: { type: "string", maxLength: PAD_SECTION_MAX },
+        plan: { type: "string", maxLength: PAD_SECTION_MAX },
+      },
+    },
+    surfaces: ["mcp"],
+    needsSession: true,
+    handler: (args, { cfg }) => {
+      if (readOwned(cfg, cfg.session)?.padOff === true) throw new Error("This session started with the pad off: the pad tool and injection are both disabled.");
+      const { session: _session, ...sections } = args;
+      if (!Object.keys(sections).length) return { pad: padView(readPad(cfg, `${cfg.peer}#${cfg.session}`)) };
+      return { pad: padView(updatePad(cfg, passJs({ label: cfg.session, sections })) as never) };
+    },
+  },
+  {
     name: "team_status",
     description: "List each member of a named team with its recorded session address and whether that session is online.",
     inputSchema: {
@@ -302,12 +325,13 @@ export const OPS: Op[] = [
         model: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9._:/\\[\\]-]{0,119}$" },
         brief: BODY,
         worktree: { type: "boolean", default: false, description: "Run the child in a new git worktree instead of this folder." },
+        pad: { type: "boolean", default: true, description: "false starts the child without a session pad: no pad tool, no recap at its restart, wake or compaction." },
         session: IDENTITY,
       },
     },
     surfaces: ["mcp"],
     needsSession: true,
-    handler: (args, { cfg, env }) => spawnAgent(passJs(cfg), passJs({ harness: args.harness, brief: args.brief, worktree: args.worktree === true, ...(args.model ? { model: args.model } : {}) }), passJs({ env })),
+    handler: (args, { cfg, env }) => spawnAgent(passJs(cfg), passJs({ harness: args.harness, brief: args.brief, worktree: args.worktree === true, ...(args.pad === false ? { pad: false } : {}), ...(args.model ? { model: args.model } : {}) }), passJs({ env })),
   },
   {
     name: "close_agent",
