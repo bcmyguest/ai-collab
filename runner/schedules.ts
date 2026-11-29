@@ -152,9 +152,12 @@ export function runCommand(command: string[], { cwd, env = process.env, timeoutM
       if (pid === undefined) return;
       try {
         process.kill(-pid, sig);
-      } catch {
-        // A group signal was refused (EPERM in some sandboxes) or the group is gone; signal each member found in /proc.
-        for (const entry of readdirSync("/proc")) {
+      } catch (error) {
+        // OpenShell sandboxes refuse group signals with EPERM; signal each member found in /proc instead.
+        if ((error as NodeJS.ErrnoException).code !== "EPERM") return;
+        let entries: string[];
+        try { entries = readdirSync("/proc"); } catch { return; }
+        for (const entry of entries) {
           if (!/^\d+$/.test(entry)) continue;
           let stat: string;
           try { stat = readFileSync(`/proc/${entry}/stat`, "utf8"); } catch { continue; } // it exited mid-scan
