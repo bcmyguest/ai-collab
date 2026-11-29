@@ -170,6 +170,12 @@ export function createClaims({ now = Date.now } = {}) {
   };
 }
 
+/** True for the error streamEvents throws when a healthy stream simply goes quiet (lib/messaging.ts arm()):
+ * a normal periodic reconnect, not a bus outage. Any other stream error is an outage worth reporting. */
+export function isStreamIdleTimeout(error: Json): boolean {
+  return error?.message === "subscription idle";
+}
+
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
 export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
@@ -1706,15 +1712,25 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const key = `ntfy-cursor:${cfg.project}`;
     let since = (await durable.getKv(key)) || String(Math.floor(now() / 1000));
     let backoff = 1000;
+    // Set once the current outage has had its first failure logged; a stream open ends the outage.
+    let outageLogged = false;
     while (!watchers.signal.aborted) {
       try {
         const onReset = () => log(`bus replayed ${cfg.project} from the oldest event (unknown cursor)`);
-        for await (const ev of streamEvents(cfg, topics, { since, signal: watchers.signal, onOpen: () => { backoff = 1000; }, onReset })) {
+        for await (const ev of streamEvents(cfg, topics, { since, signal: watchers.signal, onOpen: () => { backoff = 1000; outageLogged = false; }, onReset })) {
           await onNtfy(cfg, ev.topic, ev);
           since = ev.id;
           await durable.setKv(key, since);
         }
-      } catch { /* outage or idle timeout */ }
+      } catch (error: Json) {
+        // An idle timeout is the normal periodic reconnect. Anything else is an outage: log its first failure once
+        // so a persistent rejection (auth, bad topic) leaves a trace, then stay quiet until the stream reopens.
+        if (!watchers.signal.aborted && !isStreamIdleTimeout(error) && !outageLogged) {
+          outageLogged = true;
+          // A failed fetch carries its reason in cause (ECONNREFUSED), not in message ("fetch failed").
+          log(`bus stream for ${cfg.project} failed: ${error?.cause?.code || error?.message || error}`);
+        }
+      }
       if (watchers.signal.aborted) break;
       await delay(backoff, undefined, { signal: watchers.signal }).catch(() => {});
       backoff = Math.min(backoff * 2, STREAM_RETRY_MAX_MS);
