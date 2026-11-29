@@ -33,6 +33,7 @@ import { formatInbox, hookOutput, identityLine, stopOutput } from "../lib/format
 import { currentMode, operatorPrompt, storedMode, takeModeNote } from "../lib/mode.ts";
 import { SYSTEM_PROMPT_ENV } from "../lib/machine-prompt.ts";
 import { decideStop, markStopRunning, noteHeld, takeHeld } from "../lib/stop.ts";
+import { closeQuestion, openQuestions } from "../lib/questions.ts";
 import { REQUIRE_RUN_CODE_ENV } from "../lib/code-mode.ts";
 import { readsThroughRunCode } from "../lib/code-run.ts";
 import { storeReadDenial } from "../lib/store-read.ts";
@@ -293,6 +294,8 @@ async function main() {
   const typed = (key === "userpromptsubmit" || key === "beforesubmitprompt") && operatorPrompt(msg.prompt);
   // A subagent's hooks carry the parent's session id; its cwd (often a worktree) must not rename the parent.
   const subagent = typeof msg.agent_id === "string" && msg.agent_id !== "";
+  // The operator answered at the terminal, so the session's open phone questions no longer hold its Stop.
+  if (typed && !subagent) for (const q of openQuestions(cfg)) await closeQuestion(cfg, q.id).catch(() => {});
   // The PreToolUse matcher for AskUserQuestion blocks until the phone answers or the terminal dialog takes over.
   if (key === "pretooluse" && msg.tool_name === "AskUserQuestion" && !activityOnly) {
     const ctrl = new AbortController();
