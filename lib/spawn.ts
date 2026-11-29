@@ -17,7 +17,7 @@ const CHILD_ADDRESS = /^(claude|codex|cursor|opencode)#([a-f0-9]{16})$/;
 // Socket errors that mean no runner is listening.
 const DOWN_CODES = new Set(["ECONNREFUSED", "ENOENT"]);
 
-export type SpawnInput = { harness: string; model?: string; brief: string; worktree?: boolean; pad?: boolean };
+export type SpawnInput = { harness: string; model?: string; brief: string; worktree?: boolean; pad?: boolean; padRestart?: boolean };
 export type SpawnResult = { status: "started"; session: string; harness: string; model: string; cwd: string; note: string };
 type SpawnCfg = { project: string; peer: string; session?: string };
 type Request = (method: string, path: string, body: unknown, options: { socket: string }) => Promise<{ status: number; body: Record<string, unknown> | null }>;
@@ -34,7 +34,8 @@ export async function spawnAgent(cfg: SpawnCfg, input: SpawnInput, { env = proce
   if (checked.error) throw new Error(checked.error);
   const body = {
     project: cfg.project, harness: parsed.harness, prompt: checked.text, place: input.worktree ? "worktree" : "folder",
-    managed: true, parent, spawn: true, system: false, ...(input.pad === false ? { pad: false } : {}), ...(model ? { model } : {}),
+    managed: true, parent, spawn: true, system: false, ...(input.pad === false ? { pad: false } : {}),
+    ...(input.padRestart === false ? { padRestart: false } : {}), ...(model ? { model } : {}),
   };
   let reply;
   try {
