@@ -65,7 +65,7 @@ Then open the UI on your phone: [Quick start](https://bcmyguest.github.io/ai-col
 | [Roadmap](docs/roadmap.md) | The work queued next, in order |
 | [Threads](docs/threads.md) | A thread is a channel: `send` to `thread:<id>` reaches every listening session; `thread_listen` mutes or unmutes it (subagents start muted); `thread_messages` reads it |
 | [Agents starting agents](docs/messaging.md#agents-starting-agents) | `spawn_agent` (or `ai-collab spawn`) starts a child of any harness that reports to its parent after each run |
-| [Long-session trajectories](docs/roadmap.md#long-session-trajectories) | `session_pad` keeps a six-part recap per session; the runner injects it at wake, restart and compaction (`spawn_agent` `pad: false` opts a session out) |
+| [Long-session trajectories](docs/roadmap.md#long-session-trajectories) | `session_pad` keeps a recap per session; the runner injects it at wake, restart and compaction and copies rule lines from the brief and operator messages into its constraints section (`spawn_agent` `pad: false` opts a session out) |
 | [Code mode](docs/code-mode.md) | Native code mode and `run_code` for AI Collab reads, required for new sessions launched by tags |
 | [Architecture diagrams](docs/architecture-diagrams.md) | What is off-the-shelf, what is home-grown, and where the network boundaries are |
 | [Security model](https://bcmyguest.github.io/ai-collab/security/) | What is sent and what is trusted |
