@@ -1,6 +1,6 @@
 // Host-side staging and upload: the clone, tools tree, sandbox home and policy for one builder.
 import * as S from "../sandbox.ts";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { cursorBinary } from "../harness.ts";
@@ -9,7 +9,8 @@ import { openTasks } from "../tasks.ts";
 import { HOME_IN, NTFY_TOKEN_IN, OUT, SANDBOX, TOOLS, WORK } from "../sandbox.ts";
 import { APP_ROOT, BASE_REF, GIT_TIMEOUT_MS, SYNC_TIMEOUT_MS, updateState } from "./state.ts";
 import type { BuilderPaths, BuilderState, Env } from "./state.ts";
-import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, NTFY_HOST, NTFY_PORT, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents } from "./policy.ts";
+import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents } from "./policy.ts";
+import { sandboxDefaults, stageToolchain } from "../sandbox-tools.ts";
 
 const AI_COLLAB_SHIM = `#!/bin/sh
 # Inside a builder sandbox: records task set and task progress for the host to apply after the run.
@@ -187,29 +188,8 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   writeFileSync(join(tools, "bin", "ob-capture"), CAPTURE_SHIM, { mode: 0o755 });
   for (const t of openTasks(state.project, env).list()) writeFileSync(join(tools, "tasks", `${t.id}.json`), `${JSON.stringify(t, null, 2)}\n`);
   const src = toolSources(state, env);
-  for (const [bin, from] of [["git", src.git], ["oncebitten", src.oncebitten]]) {
-    if (from) { cpSync(from, join(tools, "bin", bin)); chmodSync(join(tools, "bin", bin), 0o755); } else log(`no ${bin} found on the host; the sandbox has none`);
-  }
-  const libs = src.node ? await sharedLibs(src.node, env) : [];
-  if (libs.length) {
-    // The image lacks some of node's libraries (libatomic.so.1, measured 2026-11-22); glibc itself stays the image's.
-    mkdirSync(join(tools, "lib"), { recursive: true });
-    for (const lib of libs) {
-      let resolved;
-      try {
-        resolved = realpathSync(lib);
-      } catch {
-        continue;
-      }
-      if (!statSync(resolved).isFile()) continue;
-      // Named by the soname ldd printed (libatomic.so.1), not the real file's name (libatomic.so.1.2.0), or the loader misses it.
-      copyFileSync(resolved, join(tools, "lib", basename(lib)));
-    }
-  }
-  if (src.npm) {
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npm-cli.js`, join(tools, "bin", "npm"));
-    symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npx-cli.js`, join(tools, "bin", "npx"));
-  }
+  const toolchain = await stageToolchain(paths.stage, env);
+  for (const bin of ["git", "oncebitten"]) if (!existsSync(join(toolchain.tools, "bin", bin))) log(`no ${bin} found on the host; the sandbox has none`);
   const layout = harnessLayout(state.harness, src);
   if (!layout.tree) throw new Error(`no ${state.harness} install found on the host`);
   const inTree = `${layout.dir}/${basename(layout.tree)}`;
@@ -247,7 +227,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   if (src.ntfyToken || (state.harness === "claude" && src.node)) {
     const config = join(home, ".config", "ai-collab");
     mkdirSync(config, { recursive: true });
-    writeFileSync(join(config, "defaults.json"), `${JSON.stringify({ url: `http://${NTFY_HOST}:${NTFY_PORT}`, ...(src.ntfyToken ? { tokenFile: NTFY_TOKEN_IN } : {}), peers: "claude,codex,cursor" }, null, 2)}\n`);
+    writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: src.ntfyToken ? NTFY_TOKEN_IN : "" }));
   }
   const binaries = layout.binaries(inTree);
   const ntfyBinaries = src.node ? [`${TOOLS}/node/bin/node`] : [];
@@ -258,7 +238,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
     AI_COLLAB_PROJECT: state.project,
     AI_COLLAB_BUILDER_OUT: OUT, AI_COLLAB_BUILDER_TASKS: `${TOOLS}/tasks`, AI_COLLAB_BUILDER: state.id, AI_COLLAB_BUILDER_TASK: state.task,
     ...(src.gitCore ? { GIT_EXEC_PATH: `${TOOLS}/git-core` } : {}),
-    ...(libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
+    ...(toolchain.libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
     ...(state.harness === "claude" ? CLAUDE_ENV : {}),
     ...(state.harness === "cursor" ? CURSOR_ENV : {}),
   };
