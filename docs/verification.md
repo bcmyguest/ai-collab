@@ -37,6 +37,7 @@ TLC 2.19 results (32 workers, 7 s for both):
 | Delivery | 3 attempts, 2 crashes | 2,286 | 798 | 22 |
 | StoreLock | 3 processes, 1 respawn per pid, 1 acquisition each | 7,990,054 | 1,489,766 | 65 |
 | SpawnCap | 4 starts, cap 3 | 99,989 | 28,912 | 21 |
+| WakeClose | 2 operator sends, 2 direct messages, plain or spawned | 8,858 | 3,720 | 16 |
 
 Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery, `DeferRelease = FALSE` in SpawnCap, and `WokenSend = FALSE`, `CloseDirect = FALSE` or `ChildWake = FALSE` in WakeClose. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
 
