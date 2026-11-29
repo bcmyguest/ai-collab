@@ -94,7 +94,8 @@ export function openQuestions(cfg: Cfg): OpenQuestion[] {
 async function updateQuestions(cfg: Cfg, change: (open: OpenQuestion[]) => OpenQuestion[]): Promise<void> {
   if (!cfg.session) return;
   const file = questionsFile(cfg);
-  await withLock(file, async () => writeState(file, { open: change(openQuestions(cfg)).slice(-OPEN_MAX) }));
+  const locked = await withLock(file, async () => writeState(file, { open: change(openQuestions(cfg)).slice(-OPEN_MAX) }));
+  if (!locked.locked) throw new Error(`${file} is busy; retry`);
 }
 
 function waitFile(cfg: Cfg): string {
@@ -105,7 +106,8 @@ function waitFile(cfg: Cfg): string {
 export async function requestWait(cfg: Cfg, now: number = Date.now(), questionId: string | null = null): Promise<void> {
   if (!cfg.session) return;
   const file = waitFile(cfg);
-  await withLock(file, async () => writeState(file, { requestedAt: now, questionId }));
+  const locked = await withLock(file, async () => writeState(file, { requestedAt: now, questionId }));
+  if (!locked.locked) throw new Error(`${file} is busy; retry`);
 }
 
 /** Time of this session's pending wait request, or 0. */
@@ -161,6 +163,19 @@ export async function findAnswers(cfg: Cfg, questions: OpenQuestion[], { poll = 
   return [...found.values()];
 }
 
+// One retry, then the error reaches the caller: a published question nobody recorded is never answered.
+async function recordOrThrow(what: string, op: () => Promise<void>): Promise<void> {
+  try {
+    await op();
+  } catch {
+    try {
+      await op();
+    } catch (retryError) {
+      throw new Error(`The question was published, but recording ${what} failed: ${(retryError as Error).message}`);
+    }
+  }
+}
+
 /**
  * Asks the operator's phone. Options make a choice card (the approval envelope of lib/approvals.ts); the answer is the chosen labels.
  * Without options the phone gets a text question with a reply field.
@@ -192,8 +207,9 @@ export async function askQuestion(cfg: Cfg, question: unknown, options: AskOptio
   if (!message || Buffer.byteLength(message) > MESSAGE_MAX_BYTES) throw new Error(`The question and its options exceed ${MESSAGE_MAX_BYTES} bytes`);
   await publish(cfg, topic, message, { title, click: deepLink({ project: cfg.project }), priority: alertPriority(readAlertLevel(), "question") });
   const askedAt = options.now ?? Date.now();
-  await requestWait(cfg, askedAt, id).catch(() => {});
-  await updateQuestions(cfg, (open) => [...open, { id, important, askedAt, ...(questions ? { questions } : {}) }]).catch(() => {});
+  // The wait request and the open list are what make the Stop hook hold the session; a silent miss strands the question.
+  await recordOrThrow("the wait request", () => requestWait(cfg, askedAt, id));
+  await recordOrThrow("the open question", () => updateQuestions(cfg, (open) => [...open, { id, important, askedAt, ...(questions ? { questions } : {}) }]));
   try {
     return await waitForAnswer(cfg, id, { ...options, questions });
   } catch (error) {
