@@ -15,7 +15,7 @@ const FULL_MENTION = /(^|[^\w#-])@([a-z0-9-]{1,24}#[a-f0-9]{16})(?:\/[A-Za-z0-9_
 
 export type ThreadSendOptions = {
   attachment?: AttachmentInput; urgent?: boolean; priority?: string; replyTo?: string; by?: string; expectReply?: boolean;
-  onPublished?: (ev: TransportEvent) => void; client?: ChannelClient; sessions?: Json[]; owned?: Json[]; root?: string; [other: string]: unknown;
+  onPublished?: (ev: TransportEvent) => void; onPost?: (ev: TransportEvent) => void; client?: ChannelClient; sessions?: Json[]; owned?: Json[]; root?: string; [other: string]: unknown;
 };
 
 const clientOf = (cfg: Cfg): ChannelClient => channelClient({ url: cfg.url, token: cfg.token, timeoutMs: cfg.timeoutMs });
@@ -63,7 +63,7 @@ export function channelRecipients(channel: Channel, { sessions = [], owned = [],
 
 /** Posts body to thread:<id>: the post once on the thread topic, then a direct copy to each recipient. */
 export async function sendToThread(cfg: Cfg, target: string, body: string, options: ThreadSendOptions = {}) {
-  const { attachment, urgent, priority, replyTo, by, expectReply, onPublished, client = clientOf(cfg), sessions, owned, root, ...rest } = options;
+  const { attachment, urgent, priority, replyTo, by, expectReply, onPublished, onPost, client = clientOf(cfg), sessions, owned, root, ...rest } = options;
   const id = threadIdOf(target);
   const unsupported = Object.keys(rest).filter((key) => rest[key] !== undefined && key !== "threadId" && key !== "operatorThread");
   if (unsupported.length) throw new Error(`a thread post takes no ${unsupported.join(", ")}`);
@@ -75,7 +75,7 @@ export async function sendToThread(cfg: Cfg, target: string, body: string, optio
     sessions: sessions ?? listSessions(cfg), owned: owned ?? listOwned(cfg), body, sender: senderOf(cfg),
     root: root ?? listProjects().find(entry => entry.project === cfg.project)?.root ?? "",
   });
-  const post = await publishThreadPost(cfg, id, body, { attachment, onPublished, ...(by ? { by } : {}) });
+  const post = await publishThreadPost(cfg, id, body, { attachment, onPublished: onPost, ...(by ? { by } : {}) });
   if (!post.id) throw new Error("the bus returned no id for the thread post");
   const operator = cfg.peer === "operator";
   for (const to of recipients) {
