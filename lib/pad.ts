@@ -96,14 +96,16 @@ function capLines(lines: string[]): string {
  * Merges runner-derived lines into the session's changes and verification sections and writes the pad atomically
  * (decision 3, piece 3). This is the runner's writer: it bypasses the agent refusal, dedupes lines, replaces the
  * verification line of a repeated command, and keeps the newest lines when a section passes PAD_SECTION_MAX.
+ * A head with its stampedAt is stored beside the lines (piece 6): the worktree commit the pad was written at,
+ * so an injection can tell whether the pad went stale since. A write with only a stamp still writes.
  */
 export function recordRunnerSections(
   cfg: PadConfig, address: string,
-  { changes = [], verification = [] }: { changes?: string[]; verification?: string[] },
+  { changes = [], verification = [], head = "", stampedAt = 0 }: { changes?: string[]; verification?: string[]; head?: string; stampedAt?: number },
 ): Pad | null {
   if (!ADDRESS.test(address || "")) throw new Error("invalid session address");
   const pad = readPad(cfg, address);
-  if (!changes.length && !verification.length) return pad;
+  if (!changes.length && !verification.length && !head) return pad;
   const next: Pad = pad ?? { v: 1, address, updatedAt: 0 };
   if (changes.length) next.changes = capLines(dedupeLast([...sectionLines(next.changes), ...changes.map(cleanRunnerLine)]));
   if (verification.length) {
@@ -111,6 +113,7 @@ export function recordRunnerSections(
     const keys = new Set(fresh.map(verifyKey));
     next.verification = capLines(dedupeLast([...sectionLines(next.verification).filter((line) => !keys.has(verifyKey(line))), ...fresh]));
   }
+  if (head) { next.head = head; next.stampedAt = stampedAt; }
   next.updatedAt = Date.now();
   writeJson(padFile(cfg, address), next);
   return next;
