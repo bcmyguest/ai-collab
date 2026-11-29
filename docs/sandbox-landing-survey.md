@@ -183,6 +183,12 @@ pattern here (`runner/sandbox-run.mjs:14-18`).
 | sandbox name and owner | already unified in `lib/sandbox.ts` (`harnessSandboxName`); the module takes `name` and `owner` as arguments |
 | policy content, logins, deps linking | stay in the adapters' `startBox`/`stageWork`; only the identical parts move |
 
+### Decisions (2026-11-29)
+
+1. linkDeps for OpenCode: drift. 240993a6 added it for the Claude and Codex sandboxes and never touched opencode-sandbox.ts; the module links node_modules for OpenCode too.
+2. Cursor's bare git: fixed on its own in #44.
+3. The record.builder skip gets a test in the migration.
+
 ### Decisions to make before implementing
 
 1. linkDeps for OpenCode (note A): drift or deliberate. If drift, export `linkDeps` from the module
