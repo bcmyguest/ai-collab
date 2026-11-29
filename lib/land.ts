@@ -2,10 +2,11 @@
 // gh and git run through an injected `run(file, argv, options)` that resolves {status, stdout, stderr}.
 import { execFile, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { stateDir } from "./config.ts";
 import { findExecutable } from "./sessions/scope.ts";
+import { writeJson } from "./store.ts";
 import { reviewPacket, TITLE_MAX } from "./tasks.ts";
 import type { RunResult } from "./deploy-tree.ts";
 
@@ -268,19 +269,27 @@ export function autoDeployEntry({ nodePath = process.execPath, hostCheckout = HO
 
 const lastDeployPath = (env: Env): string => join(stateDir(env), "deploy-last.json");
 
-/** The last deploy result the CLI recorded, or null before any deploy. */
+/** The last deploy result the CLI recorded, or null before any deploy or when the file holds invalid JSON. */
 export function readLastDeploy(env: Env = process.env): Json {
+  let text: string;
   try {
-    return JSON.parse(readFileSync(lastDeployPath(env), "utf8"));
+    text = readFileSync(lastDeployPath(env), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    // A crash mid-write used to break deploy --if-moved until the file was deleted; now it reads as no record.
+    process.stderr.write(`ai-collab: deploy: ignoring ${lastDeployPath(env)}: ${(error as Error).message}\n`);
+    return null;
+  }
 }
 
+/** Records the last deploy result atomically, so a crash mid-write cannot leave a half-written file. */
 export function writeLastDeploy(env: Env, record: Json): void {
-  mkdirSync(stateDir(env), { recursive: true });
-  writeFileSync(lastDeployPath(env), `${JSON.stringify(record)}\n`);
+  writeJson(lastDeployPath(env), record);
 }
 
 /** {deployed: ref} while a tree other than main serves the services, else {}; an unreadable record counts as main. */
