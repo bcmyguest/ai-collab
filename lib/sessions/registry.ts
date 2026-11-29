@@ -107,7 +107,7 @@ export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, 
   if (!cfg.session || cfg.session !== sessionLabel(id) || id.length > 256 || !isAbsolute(cwd)) return;
   const address = `${cfg.peer}#${cfg.session}`;
   const file = ownFile(cfg);
-  await withLock(file, async () => {
+  const r = await withLock(file, async () => {
     const last = operatorPromptAt || lastOperatorPromptAt(cfg);
     const own = readOwn(cfg);
     const { parentNotifiedAt, subagentHintAt } = own;
@@ -133,6 +133,8 @@ export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, 
       ...(typeof own.identityName === "string" && NAME.test(own.identityName) ? { identityName: own.identityName } : {}),
     });
   });
+  // A busy lock drops the write (a failed "ended" write would leave a ghost live session); report it so the caller can log.
+  if (!r.locked) throw new Error("The session registry is busy; the record was not written");
   // An auto-joined repo records its root so the UI and phone starts find it (lib/config.ts listProjects).
   if (cfg.auto && isAbsolute(cfg.root || "")) writeState(join(cfg.stateDir, "auto-projects", `${cfg.project}.json`), { root: cfg.root });
 }
