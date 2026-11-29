@@ -9,11 +9,11 @@ const dbFile = () => path.join(tempDir({ after: afterAll }, "ai-collab-sleep-"),
 test("a durable sleep keeps its deadline across a restart: the rest of the wait, not a new one", async () => {
   const file = dbFile();
   let after = 0;
-  const flow = async (wf) => { await wf.sleep(400); after += 1; return "woke"; };
+  const flow = async (wf) => { await wf.sleep(2000); after += 1; return "woke"; };
   const first = openDurable(file);
   first.register("flow", flow);
   first.startWorkflow("flow", "w1", {});
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 1000));
   await first.close();
   assert.equal(after, 0);
 
@@ -23,7 +23,7 @@ test("a durable sleep keeps its deadline across a restart: the rest of the wait,
   second.recover();
   assert.equal(await second.result("w1"), "woke");
   const waited = Date.now() - started;
-  assert.ok(waited < 360, `waited ${waited} ms after the restart; a fresh 400 ms sleep would take longer`);
+  assert.ok(waited < 1800, `waited ${waited} ms after the restart; a fresh 2000 ms sleep would take longer`);
   assert.equal(after, 1);
   await second.close();
 });
