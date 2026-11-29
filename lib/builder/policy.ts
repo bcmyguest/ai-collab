@@ -37,6 +37,22 @@ export const NTFY_HOST = "host.openshell.internal";
 
 export const NTFY_PORT = 8794;
 
+// The host bus as every sandbox reaches it.
+export const BUS_URL = `http://${NTFY_HOST}:${NTFY_PORT}`;
+
+// The peers every publishing sandbox lists: all four harnesses, whoever stages it.
+const SANDBOX_PEERS = "claude,codex,cursor,opencode";
+
+/** The bus entry a sandbox config gets: the host url, and tokenFile (the in-sandbox path) only when the host has a token. */
+export function sandboxBus(tokenFile?: string) {
+  return { url: BUS_URL, ...(tokenFile ? { tokenFile } : {}) };
+}
+
+/** The defaults.json a publishing sandbox gets: the host bus, its peers, and tokenFile (the in-sandbox path) when the host has a token. */
+export function sandboxDefaults({ tokenFile }: { tokenFile?: string }) {
+  return `${JSON.stringify({ ...sandboxBus(tokenFile), peers: SANDBOX_PEERS }, null, 2)}\n`;
+}
+
 // Host hook events that feed `oncebitten capture` when the host config names none.
 const CAPTURE_EVENTS = { cursor: ["beforeSubmitPrompt", "postToolUse", "postToolUseFailure"], codex: ["UserPromptSubmit"], claude: ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure"] };
 

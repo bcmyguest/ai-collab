@@ -9,8 +9,8 @@ import { openTasks } from "../tasks.ts";
 import { HOME_IN, NTFY_TOKEN_IN, OUT, SANDBOX, TOOLS, WORK } from "../sandbox.ts";
 import { APP_ROOT, BASE_REF, GIT_TIMEOUT_MS, SYNC_TIMEOUT_MS, updateState } from "./state.ts";
 import type { BuilderPaths, BuilderState, Env } from "./state.ts";
-import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents } from "./policy.ts";
-import { sandboxDefaults, stageToolchain } from "../sandbox-tools.ts";
+import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents, sandboxDefaults } from "./policy.ts";
+import { stageToolchain } from "../sandbox-tools.ts";
 
 const AI_COLLAB_SHIM = `#!/bin/sh
 # Inside a builder sandbox: records task set and task progress for the host to apply after the run.
@@ -188,8 +188,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   writeFileSync(join(tools, "bin", "ob-capture"), CAPTURE_SHIM, { mode: 0o755 });
   for (const t of openTasks(state.project, env).list()) writeFileSync(join(tools, "tasks", `${t.id}.json`), `${JSON.stringify(t, null, 2)}\n`);
   const src = toolSources(state, env);
-  const toolchain = await stageToolchain(paths.stage, env);
-  for (const bin of ["git", "oncebitten"]) if (!existsSync(join(toolchain.tools, "bin", bin))) log(`no ${bin} found on the host; the sandbox has none`);
+  const toolchain = await stageToolchain(paths.stage, env, log);
   const layout = harnessLayout(state.harness, src);
   if (!layout.tree) throw new Error(`no ${state.harness} install found on the host`);
   const inTree = `${layout.dir}/${basename(layout.tree)}`;
