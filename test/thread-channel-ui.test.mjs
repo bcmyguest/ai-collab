@@ -65,9 +65,9 @@ async function setup(t) {
     control: async (action, session) => { wakes.push([action, session.id]); return { status: "woken" }; } });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
-  const post = body => ui.handle(new Request(`${base}/api/send`, {
+  const post = (body, target = lead.address) => ui.handle(new Request(`${base}/api/send`, {
     method: "POST", headers: { Origin: base, "Content-Type": "application/json" },
-    body: JSON.stringify({ target: lead.address, body, thread: THREAD, channel: true }),
+    body: JSON.stringify({ target, body, thread: THREAD, channel: true }),
   }), "send").then(r => r.json());
   return { fake, ui, ctrl, client, operator, lead, peer, ended, wakes, post };
 }
@@ -95,7 +95,8 @@ test("a thread session's chat shows every thread post, listening or muted", asyn
   const { ui, ctrl, client, operator, lead, peer, post } = await setup(t);
   await stateWhere(ui, `project=${operator.project}`, d => d.threads?.length === 1, ctrl.signal);
   await client.setListening(THREAD, lead.address, false);
-  await post("Operator to the thread");
+  // Posted from the peer's chat, so the muted lead gets no reader copy.
+  await post("Operator to the thread", peer.address);
   await sendMessage(peer.cfg, `thread:${THREAD}`, "Peer to the thread", { client, sessions: [{ id: lead.address }, { id: peer.address }] });
   const query = `project=${operator.project}&harness=claude&session=${encodeURIComponent(lead.address)}`;
   const data = await stateWhere(ui, query, d => ["Operator to the thread", "Peer to the thread"].every(body => d.messages?.some(m => m.body === body)), ctrl.signal);

@@ -2178,7 +2178,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         // A composer post in an open thread goes to everyone listening there (docs/threads.md "Thread channels"); #task tags keep their owners.
         if (thread && input.channel === true && !tagged.length) {
           const envelopeReply = reply?.replyTo ? { replyTo: reply.replyTo } : (!reply?.quoted && typeof replyTo === "string" && replyTo ? { replyTo } : {});
-          const posted = await sendToThread(operator, `thread:${thread}`, text, { ...(project.threads?.channels ? { client: project.threads.channels } : {}), onPublished: project.hub.record, attachment, urgent: urgent === true, ...envelopeReply, ...(by ? { by } : {}) });
+          const posted = await sendToThread(operator, `thread:${thread}`, text, { ...(project.threads?.channels ? { client: project.threads.channels } : {}), onPublished: project.hub.record, onPost: project.hub.record, attachment, urgent: urgent === true, ...envelopeReply, ...(by ? { by } : {}) });
           channelSent = new Set(posted.delivered);
           notes.push(`Thread: ${posted.delivered.length} listening`);
           // The session the operator is reading always gets the post, once, even when it muted the thread (docs/threads.md).
