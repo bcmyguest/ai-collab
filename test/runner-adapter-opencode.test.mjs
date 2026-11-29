@@ -364,6 +364,8 @@ test("opencode reconnects the event stream and surfaces asks that arrived during
     svc.streams[0].destroy();
     await until(() => approvals(ctx, APPROVAL_REQUESTED_NAME)[0], "card after reconnect");
     assert.equal(approvals(ctx, APPROVAL_REQUESTED_NAME)[0].value.interruptId, "per_late");
+    // The first connect can read the list after per_late is set, so the card alone does not prove the reconnect read it.
+    await until(() => svc.calls.filter((c) => c.path === `/api/session/${SID}/permission`).length >= 2, "second pending list read");
     assert.equal(svc.calls.filter((c) => c.path === `/api/session/${SID}/permission`).length >= 2, true, "pending list read on each connect");
   } finally {
     await adapter.shutdown();
