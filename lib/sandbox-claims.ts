@@ -1,0 +1,176 @@
+// The claim ledger and the landing the runner's OpenShell session adapters share: one sandbox per harness and project,
+// landed on the host worktree and deleted when its last claim drops. The landing half moved out of runner/adapters/cursor.mjs.
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import {
+  commitUncommitted, destroyOwnedSandboxes, downloadTree, execArgv, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
+} from "./sandbox.ts";
+import type { Env, Run } from "./sandbox.ts";
+
+export type Log = (line: string) => void;
+export type Exec = (name: string, command: string[]) => Promise<Run>;
+/** How a landing prefixes its log lines and trails its commit of loose work. */
+export type Landing = { label: string; trailer: string };
+/** Which sessions hold each sandbox; the sandbox goes with the last claim. */
+export type ClaimLedger = {
+  claim(name: string, id: string): void;
+  holds(name: string, id: string): boolean;
+  /** true when this dropped the last claim */
+  drop(name: string, id: string): boolean;
+};
+
+const GIT_TIMEOUT_MS = 120_000;
+const LOOSE_WORK_COMMIT = "chore(openshell): uncommitted work from a sandboxed session";
+
+// Runs git with a fixed argv; throws with its stderr on a non-zero exit.
+async function git(cwd: string, args: string[], env: Env): Promise<string> {
+  const out = await runTool("git", ["-C", cwd, ...args], { env, timeoutMs: GIT_TIMEOUT_MS });
+  if (out.code !== 0) throw new Error(`git ${args[0]} failed: ${(out.stderr || "").trim() || `exit ${out.code}`}`);
+  return out.stdout;
+}
+
+/**
+ * Uploads a git work tree as a self-contained clone of its checked-out branch, so git works inside the sandbox:
+ * a linked worktree's .git is a file pointing into the host repo, which the sandbox does not have (as lib/builder.ts).
+ */
+export async function uploadClone({ openshell, env, sandbox, cwd, remote }: {
+  openshell: string; env: Env; sandbox: string; cwd: string; remote: string;
+}): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-clone-"));
+  const clone = join(dir, basename(cwd));
+  try {
+    const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], env)).trim();
+    await runTool("git", ["clone", "--quiet", "--no-hardlinks", ...(branch && branch !== "HEAD" ? ["--branch", branch] : []), cwd, clone], { env, timeoutMs: GIT_TIMEOUT_MS })
+      .then((out) => { if (out.code !== 0) throw new Error(`git clone failed: ${(out.stderr || "").trim()}`); });
+    await git(clone, ["remote", "remove", "origin"], env);
+    for (const key of ["user.name", "user.email"]) {
+      const value = (await runTool("git", ["-C", cwd, "config", key], { env })).stdout.trim();
+      if (value) await git(clone, ["config", key, value], env);
+    }
+    const out = await runTool(openshell, ["sandbox", "upload", sandbox, `${clone}/`, `${remote.replace(/\/+$/, "")}/`, "--no-git-ignore"], { env, timeoutMs: SYNC_TIMEOUT_MS });
+    if (out.code !== 0) throw new Error(`openshell sandbox upload failed: ${(out.stderr || "").trim() || `exit ${out.code}`}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Lands a sandbox clone's work on the host work tree the way builders do: loose changes become one commit, then the
+// host fast-forwards to it. A branch that moved on the host keeps the download and says where it is.
+async function landClone({ openshell, env, sandbox, cwd, log, label, trailer }: {
+  openshell: string; env: Env; sandbox: string; cwd: string; log: Log; label: string; trailer: string;
+}): Promise<boolean> {
+  const incoming = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-back-"));
+  const back = join(incoming, basename(cwd));
+  let keep = false;
+  try {
+    await downloadTree({ openshell, env, sandbox, remote: `${WORK}/${basename(cwd)}`, local: back });
+    if (!existsSync(join(back, ".git"))) throw new Error("the downloaded workspace has no git repository");
+    await commitUncommitted({ git: (repo, args) => git(repo, args, env), repo: back, message: LOOSE_WORK_COMMIT, trailer });
+    const ahead = Number((await git(back, ["rev-list", "--count", "HEAD", "--not", (await git(cwd, ["rev-parse", "HEAD"], env)).trim()], env).catch(() => "0")).trim()) || 0;
+    if (!ahead) return true;
+    await git(cwd, ["fetch", "--quiet", back, "HEAD"], env);
+    try {
+      await git(cwd, ["merge", "--quiet", "--ff-only", "FETCH_HEAD"], env);
+      log(`${label}: landed ${ahead} commit(s) from the sandbox on ${cwd}`);
+    } catch (error) {
+      keep = true;
+      log(`${label}: could not fast-forward ${cwd}; the sandbox work is kept in ${back}: ${(error as Error).message}`);
+      return false;
+    }
+    return true;
+  } finally {
+    if (!keep) rmSync(incoming, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Copies the sandbox worktree back to the host after a run or on close: commits for a git work tree, files otherwise; never throws.
+ * label prefixes the log lines and trailer ends the commit of loose work; both default to Cursor's.
+ */
+export async function syncSandboxBack({ openshell, env, sandbox, cwd, log = () => {}, label = "cursor", trailer = "Assisted-by: Cursor:cursor-agent" }: {
+  openshell: string; env: Env; sandbox: string; cwd: string; log?: Log; label?: string; trailer?: string;
+}): Promise<boolean> {
+  try {
+    if (existsSync(join(cwd, ".git"))) return await landClone({ openshell, env, sandbox, cwd, log, label, trailer });
+    await downloadTree({ openshell, env, sandbox, remote: `${WORK}/${basename(cwd)}`, local: cwd });
+    return true;
+  } catch (error) {
+    log(`${label}: could not copy edits back from the sandbox: ${(error as Error).message}`);
+    return false;
+  }
+}
+
+/** The claim ledger: which sessions hold each sandbox; the sandbox goes with the last claim. */
+export function createClaimLedger(): ClaimLedger {
+  const claims = new Map<string, Set<string>>();
+  return {
+    claim(name, id) {
+      const set = claims.get(name) ?? new Set();
+      set.add(id);
+      claims.set(name, set);
+    },
+    holds: (name, id) => claims.get(name)?.has(id) === true,
+    drop(name, id) {
+      const set = claims.get(name);
+      if (!set?.delete(id)) return false;
+      if (set.size) return false;
+      claims.delete(name);
+      return true;
+    },
+  };
+}
+
+/** Whether a restored record holds a session sandbox: openshell, not ended, addressed, and not a builder's (a builder settles its own work in lib/builder/settle.ts). */
+export function claimableRecord(record: unknown): boolean {
+  const r = record as { place?: unknown; status?: unknown; address?: unknown; builder?: unknown } | null | undefined;
+  return r?.place === "openshell" && r.status !== "ended" && !!r.address && !r.builder;
+}
+
+/** `openshell sandbox exec` with no workdir and no env: the probe both adapters run. */
+export function makeExec(openshell: string, env: Env): Exec {
+  return (name, command) => runTool(openshell, execArgv({ openshell, sandbox: name, command }).slice(1), { env });
+}
+
+/** Uploads the harness binary when `test -x bin` fails, renaming it to the launcher path. */
+export async function ensureSandboxBinary(a: {
+  openshell: string; env: Env; exec: Exec; sandbox: string; local: string; remoteDir: string; bin: string; harnessName: string;
+}): Promise<void> {
+  if ((await a.exec(a.sandbox, ["test", "-x", a.bin])).code === 0) return;
+  await uploadFile({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, local: a.local, remoteDir: a.remoteDir });
+  if (basename(a.local) !== basename(a.bin)) {
+    const moved = await a.exec(a.sandbox, ["mv", `${a.remoteDir}/${basename(a.local)}`, a.bin]);
+    if (moved.code !== 0) throw new Error(`could not install ${a.harnessName} in ${a.sandbox}: ${moved.stderr.trim()}`);
+  }
+}
+
+/** Refuses uncommitted work in the sandbox clone, then lands its commits on the host worktree. */
+export async function syncBackWork(a: {
+  openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; landing: Landing;
+}): Promise<void> {
+  const status = await a.exec(a.sandbox, [`${TOOLS}/bin/git`, "-C", `${WORK}/${basename(a.cwd)}`, "status", "--porcelain"]);
+  if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${status.stderr.trim() || `exit ${status.code}`}`);
+  if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
+  if (!(await syncSandboxBack({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, cwd: a.cwd, log: a.log, label: a.landing.label, trailer: a.landing.trailer }))) {
+    throw new Error("could not copy the sandbox commits to the host worktree");
+  }
+}
+
+/** Lands the session's work, drops its claim, and with the last claim runs stopBox, forgets the staged work, and deletes the sandbox. */
+export async function releaseClaim(a: {
+  openshell: string; env: Env; ledger: ClaimLedger;
+  name: string; id: string; project: string; owner: string; cwd: string;
+  log: Log; landing: Landing;
+  forgetWork?: (cwd: string) => void;
+  stopBox?: () => Promise<void>;
+}): Promise<boolean> {
+  if (!a.ledger.holds(a.name, a.id)) return true;
+  let ok = true;
+  if (a.cwd) ok = await syncSandboxBack({ openshell: a.openshell, env: a.env, sandbox: a.name, cwd: a.cwd, log: a.log, label: a.landing.label, trailer: a.landing.trailer });
+  a.forgetWork?.(a.cwd);
+  if (!a.ledger.drop(a.name, a.id)) return ok;
+  if (a.stopBox) await a.stopBox();
+  const out = await destroyOwnedSandboxes({ openshell: a.openshell, env: a.env, project: a.project, kind: "session", owner: a.owner, log: a.log });
+  if (!out.ok) a.log(`${a.landing.label}: could not delete sandbox ${a.name}: ${out.detail}`);
+  return ok && out.ok;
+}

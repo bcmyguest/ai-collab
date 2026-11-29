@@ -17,18 +17,20 @@ import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, permissionSettings } from "../co
 import { builderPolicy } from "../../lib/builder.ts";
 import { MANAGED_ENV, subagentDenial } from "../../lib/subagent-guard.ts";
 import {
-  commitUncommitted, destroyOwnedSandboxes, downloadTree, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool,
-  sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, TOOLS, uploadFile, uploadLogins, uploadSecret, uploadTree,
+  destroyOwnedSandboxes, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool,
+  sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, uploadFile, uploadLogins, uploadSecret, uploadTree,
 } from "../../lib/sandbox.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 import { sandboxBus, sandboxDefaults } from "../../lib/builder/policy.ts";
+// The landing lives in lib/sandbox-claims.ts; re-exported so imports of cursor.mjs keep working.
+import { makeExec, syncBackWork, syncSandboxBack, uploadClone } from "../../lib/sandbox-claims.ts";
+export { syncSandboxBack, uploadClone };
 
 // ACP protocolVersion 1 and the method names come from the ACP spec; `agent acp` answered `initialize`
 // with protocolVersion 1 on 2026-11-22 (docs/owned-sessions-contract.md, Cursor adapter).
 const PROTOCOL_VERSION = 1;
 const SETUP_TIMEOUT_MS = 30_000;
 const TOOL_TIMEOUT_MS = 60_000;
-const SANDBOX_TIMEOUT_MS = 600_000;
 const CLIENT = { name: "ai-collab-runner", version: "0" };
 const OWNED = { AI_COLLAB_OWNED: "cursor" };
 // Where a sandbox session's worktree lives inside the sandbox and the home its CLI runs with.
@@ -41,7 +43,6 @@ const TOKEN_IN = `${SANDBOX_HOME}/.config/ai-collab/ntfy-token`;
 const SANDBOX_LAUNCHER = LAUNCH_BINARY.cursor;
 // The CLI marks itself non-dumpable unless this is set; OpenShell then cannot read its /proc/<pid>/exe and denies its sockets (lib/builder.ts).
 const SANDBOX_CURSOR_ENV = { CURSOR_AGENT_ALLOW_PROCESS_INSPECTION: "1" };
-const GIT_TIMEOUT_MS = 120_000;
 // How long shutdown waits for killed CLIs to exit before it waits on their sandbox releases.
 const SHUTDOWN_EXIT_WAIT_MS = 5_000;
 // The sandbox has no ai-collab hook script, so a managed child's subagentStart hook is a shell line gated on its env.
@@ -335,80 +336,6 @@ async function uploadAuth({ openshell, env, sandbox, authPath, log }) {
     log(`cursor: could not stage the sandbox auth file; the CLI will ask to log in (${error.message})`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-// Runs git with a fixed argv; throws with its stderr on a non-zero exit.
-async function git(cwd, args, env) {
-  const out = await runTool("git", ["-C", cwd, ...args], { env, timeoutMs: GIT_TIMEOUT_MS });
-  if (out.code !== 0) throw new Error(`git ${args[0]} failed: ${(out.stderr || "").trim() || `exit ${out.code}`}`);
-  return out.stdout;
-}
-
-/**
- * Uploads a git work tree as a self-contained clone of its checked-out branch, so git works inside the sandbox:
- * a linked worktree's .git is a file pointing into the host repo, which the sandbox does not have (as lib/builder.ts).
- */
-export async function uploadClone({ openshell, env, sandbox, cwd, remote }) {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-clone-"));
-  const clone = join(dir, basename(cwd));
-  try {
-    const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], env)).trim();
-    await runTool("git", ["clone", "--quiet", "--no-hardlinks", ...(branch && branch !== "HEAD" ? ["--branch", branch] : []), cwd, clone], { env, timeoutMs: GIT_TIMEOUT_MS })
-      .then((out) => { if (out.code !== 0) throw new Error(`git clone failed: ${(out.stderr || "").trim()}`); });
-    await git(clone, ["remote", "remove", "origin"], env);
-    for (const key of ["user.name", "user.email"]) {
-      const value = (await runTool("git", ["-C", cwd, "config", key], { env })).stdout.trim();
-      if (value) await git(clone, ["config", key, value], env);
-    }
-    const out = await runTool(openshell, ["sandbox", "upload", sandbox, `${clone}/`, `${remote.replace(/\/+$/, "")}/`, "--no-git-ignore"], { env, timeoutMs: SANDBOX_TIMEOUT_MS });
-    if (out.code !== 0) throw new Error(`openshell sandbox upload failed: ${(out.stderr || "").trim() || `exit ${out.code}`}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * Lands a sandbox clone's work on the host work tree the way builders do: uncommitted changes become one commit, then
- * the host branch fast-forwards to it. A branch that moved on the host keeps the download and says where it is.
- */
-async function landClone({ openshell, env, sandbox, cwd, log, label, trailer }) {
-  const incoming = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-back-"));
-  const back = join(incoming, basename(cwd));
-  let keep = false;
-  try {
-    await downloadTree({ openshell, env, sandbox, remote: `${SANDBOX_ROOT}/work/${basename(cwd)}`, local: back });
-    if (!existsSync(join(back, ".git"))) throw new Error("the downloaded workspace has no git repository");
-    await commitUncommitted({ git: (repo, args) => git(repo, args, env), repo: back, message: "chore(openshell): uncommitted work from a sandboxed session", trailer });
-    const ahead = Number((await git(back, ["rev-list", "--count", "HEAD", "--not", (await git(cwd, ["rev-parse", "HEAD"], env)).trim()], env).catch(() => "0")).trim()) || 0;
-    if (!ahead) return true;
-    await git(cwd, ["fetch", "--quiet", back, "HEAD"], env);
-    try {
-      await git(cwd, ["merge", "--quiet", "--ff-only", "FETCH_HEAD"], env);
-      log(`${label}: landed ${ahead} commit(s) from the sandbox on ${cwd}`);
-    } catch (error) {
-      keep = true;
-      log(`${label}: could not fast-forward ${cwd}; the sandbox work is kept in ${back}: ${error.message}`);
-      return false;
-    }
-    return true;
-  } finally {
-    if (!keep) rmSync(incoming, { recursive: true, force: true });
-  }
-}
-
-/**
- * Copies the sandbox worktree back to the host after a run or on close: commits for a git work tree, files otherwise; never throws.
- * label prefixes the log lines and trailer ends the commit of loose work; both default to Cursor's.
- */
-export async function syncSandboxBack({ openshell, env, sandbox, cwd, log = () => {}, label = "cursor", trailer = "Assisted-by: Cursor:cursor-agent" }) {
-  try {
-    if (existsSync(join(cwd, ".git"))) return await landClone({ openshell, env, sandbox, cwd, log, label, trailer });
-    await downloadTree({ openshell, env, sandbox, remote: `${SANDBOX_ROOT}/work/${basename(cwd)}`, local: cwd });
-    return true;
-  } catch (error) {
-    log(`${label}: could not copy edits back from the sandbox: ${error.message}`);
-    return false;
   }
 }
 
@@ -790,13 +717,10 @@ export default function cursorAdapter(config = {}) {
       // Copies the sandbox's commits to the host worktree for land finish; uncommitted work is refused so the two never diverge.
       async syncBack() {
         if (!session.sandbox || !session.cwd) throw new Error("this session has no sandbox to copy back");
-        const command = [`${TOOLS}/bin/git`, "-C", `${SANDBOX_ROOT}/work/${basename(session.cwd)}`, "status", "--porcelain"];
-        const status = await runTool(openshellBin, sandboxExecArgv({ openshell: openshellBin, sandbox: session.sandbox, command }).slice(1), { env: session.env });
-        if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${(status.stderr || "").trim() || `exit ${status.code}`}`);
-        if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
-        if (!(await syncSandboxBack({ openshell: openshellBin, env: session.env, sandbox: session.sandbox, cwd: session.cwd, log: session.ctx.log }))) {
-          throw new Error("could not copy the sandbox commits to the host worktree");
-        }
+        await syncBackWork({
+          openshell: openshellBin, env: session.env, exec: makeExec(openshellBin, session.env), sandbox: session.sandbox, cwd: session.cwd,
+          log: session.ctx.log, landing: { label: "cursor", trailer: "Assisted-by: Cursor:cursor-agent" },
+        });
       },
       // Closing a sandbox session ends its CLI, copies its edits back, then deletes the sandbox.
       async close() {
