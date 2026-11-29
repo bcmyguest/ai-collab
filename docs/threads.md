@@ -153,10 +153,11 @@ A **subagent** is a session with a `parent` in its registry entry or owned recor
 | subagent | no | none | no | no |
 | subagent | no | none | yes | yes |
 | any | any | on | any | yes |
+| ended session | any | any | any | never |
 | the sender | | | | never |
 
 - A mention is `@peer#label`, or `@peer` for a member or a session with a setting row. A non-member is reached by its full address only.
-- A recipient must be a session in the project registry. A thread lists ended sessions too; an address the registry no longer has gets nothing.
+- A recipient must be a session in the project registry. An **ended** session gets no copy and no wake: it is offline and its worktree was deleted (`worktreeGone`), the sessions the sidebar marks "ended". An address the registry no longer has gets nothing either.
 - Muted means not delivered: no inbox entry, so nothing wakes the session. It can still read the thread with `thread_messages`.
 
 ### Delivery
@@ -175,7 +176,11 @@ sequenceDiagram
 
 The post itself lives once on the thread topic with `events.thread_id` set; nothing reads that topic for delivery. Each copy is an ordinary direct message to `peer#label`, so delivery, wakes and receipts need no new path. A copy carries `threadId` and `channel` in its envelope and leaves `events.thread_id` NULL, so the thread's history holds each post once. An operator copy is an `operatorThread` message, so the agent can answer with `reply_to_operator`. An agent reading a copy sees `thread: <id>` on the message.
 
-In the UI the composer of an open thread reads "Everyone listening in <thread title>". A post there goes to the channel, not to the selected session; `@name` still sends one direct copy to that agent, and a bare `@peer` reaches that peer's running sessions as a project-chat mention does. A post that tags a task (`#task`) keeps going to the task's owner. The UI wakes the selected session when it is a recipient, as a direct send does; other recipients get their copy through the dispatcher and their hooks.
+A thread post takes no `await_reply` and no `expect_reply`: many sessions get a copy, so no single reply answers it. `send` rejects both on a `thread:<id>` target.
+
+In the UI the composer of an open thread reads "Everyone listening in <thread title>". A post there goes to the channel, not to the selected session; `@name` still sends one direct copy to that agent, and a bare `@peer` reaches that peer's running sessions as a project-chat mention does. A post that tags a task (`#task`) keeps going to the task's owner. The UI wakes every recipient the way it wakes the target of a direct message: an offline session resumes, a running one reads the copy at its next turn. An agent's post wakes recipients as an agent's direct message does: the dispatcher pushes it to running sessions.
+
+A thread session's chat shows every post of its thread, whatever that session's listening: listening decides delivery to the agent, not what the operator sees. The server reads the thread topic for the open session's thread; a post the session got a copy of shows once, as that copy, and the others carry a "to thread" badge.
 
 ### Thread view
 

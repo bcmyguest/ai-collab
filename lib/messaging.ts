@@ -477,13 +477,13 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
 }
 
 /** Publishes a thread-channel post once on its thread topic with events.thread_id set; nothing reads that topic for delivery. */
-export async function publishThreadPost(cfg: Cfg, threadId: string, body: string, { attachment, by }: { attachment?: AttachmentInput; by?: string } = {}) {
+export async function publishThreadPost(cfg: Cfg, threadId: string, body: string, { attachment, by, onPublished }: { attachment?: AttachmentInput; by?: string; onPublished?: (ev: TransportEvent) => void } = {}) {
   if (!THREAD_ID.test(threadId)) throw new Error("invalid thread id");
   if (body.length > MAX_BODY_CHARS) throw new Error(`message is over ${MAX_BODY_CHARS} characters`);
   return sendEnvelope(cfg, threadTopic(cfg.project, threadId), {
     to: `thread:${threadId}`, ts: new Date().toISOString(), body, threadId,
     ...(cfg.peer === "operator" && isGithubLogin(by) ? { by } : {}),
-  }, { attachment, threadId });
+  }, { attachment, threadId, onPublished });
 }
 
 function urgentFile(cfg: Cfg, target: string): string {

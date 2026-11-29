@@ -64,3 +64,10 @@ test("recipients: listeners, mentions by full address, never the sender or an un
   // The registry decides parentage when the list carries none, through the owned records.
   assert.deepEqual(channelRecipients(channel, { sessions: sessions.map(({ id }) => ({ id })), owned: [{ address: CHILD, parent: LEAD }], body: "x" }), [LEAD, OPTED]);
 });
+
+test("an ended session, offline in a deleted worktree, is no recipient even when listening or mentioned", () => {
+  const channel = { thread: { id: "th_00000000000000a1", project: "demo", title: "t", leadSession: LEAD }, sessions: [{ session: LEAD, member: true, listening: true }] };
+  const ended = { id: LEAD, cwd: "/nonexistent/repo/.claude/worktrees/deleted", online: false };
+  assert.deepEqual(channelRecipients(channel, { sessions: [ended], body: `@${LEAD}` }), []);
+  assert.deepEqual(channelRecipients(channel, { sessions: [{ ...ended, online: true }], body: "x" }), [LEAD], "a running session in it still counts");
+});
