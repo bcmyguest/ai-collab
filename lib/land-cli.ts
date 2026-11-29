@@ -126,20 +126,21 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
 
 type Flags = { from?: string; main?: boolean; "if-moved"?: boolean; force?: boolean; "allow-dirty"?: boolean; "install-units"?: boolean; help?: boolean };
 
-function parseDeploy(args: string[]): Flags | null {
+// Flags on success; on a refusal, message is the parseArgs text to print before the usage, absent for a rejected combination.
+function parseDeploy(args: string[]): { flags: Flags | null; message?: string } {
   let flags: Flags;
   try {
     const parsed = parseArgs({ args, options: DEPLOY_OPTIONS, strict: true, allowPositionals: true });
-    if (parsed.positionals.length && !(parsed.positionals.length === 1 && parsed.positionals[0] === "help")) return null;
+    if (parsed.positionals.length && !(parsed.positionals.length === 1 && parsed.positionals[0] === "help")) return { flags: null };
     flags = { ...parsed.values, ...(parsed.positionals[0] === "help" ? { help: true } : {}) };
-  } catch {
-    return null;
+  } catch (error) {
+    return { flags: null, message: (error as Error).message };
   }
   const modes = [flags.from !== undefined, Boolean(flags.main), Boolean(flags["install-units"])].filter(Boolean).length;
-  if (modes > 1 || (flags["if-moved"] && (flags.from !== undefined || flags.main))) return null;
-  if (flags["install-units"] && (flags.force || flags["allow-dirty"] || flags["if-moved"])) return null;
-  if (flags["allow-dirty"] && flags.from === undefined) return null;
-  return flags;
+  if (modes > 1 || (flags["if-moved"] && (flags.from !== undefined || flags.main))) return { flags: null };
+  if (flags["install-units"] && (flags.force || flags["allow-dirty"] || flags["if-moved"])) return { flags: null };
+  if (flags["allow-dirty"] && flags.from === undefined) return { flags: null };
+  return { flags };
 }
 
 export async function deploy(args: string[], {
@@ -149,12 +150,13 @@ export async function deploy(args: string[], {
   env?: NodeJS.ProcessEnv; out: Writer; err: Writer; run?: Run; hostCheckout?: string; npm?: string[]; nodePath?: string;
   publish?: Publish; cwd?: string; inflight?: InFlight;
 }): Promise<number> {
-  const flags = parseDeploy(args);
+  const { flags, message } = parseDeploy(args);
   if (flags?.help) {
     out.write(DEPLOY_USAGE);
     return 0;
   }
   if (!flags) {
+    if (message) err.write(`ai-collab: deploy: ${message}\n`);
     err.write(DEPLOY_USAGE);
     return 1;
   }
