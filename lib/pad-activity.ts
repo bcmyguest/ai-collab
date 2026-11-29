@@ -38,8 +38,11 @@ export function trackEvent(a: PadActivity, e: Json): void {
   else if (e?.type === TOOL_CALL_RESULT) trackResult(a, e);
 }
 
+/** One turn's lines for the runner-owned pad sections. */
+export type PadLines = { changes: string[]; verification: string[] };
+
 /** Drains the buffers: the change lines and the latest verification line per command, newest last. */
-export function takeLines(a: PadActivity): { changes: string[]; verification: string[] } {
+export function takeLines(a: PadActivity): PadLines {
   const changes = a.changes.splice(0);
   const verification = [...a.verify.values()];
   a.verify.clear();
