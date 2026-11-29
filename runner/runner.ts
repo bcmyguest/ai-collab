@@ -137,7 +137,7 @@ function view(s: Json) {
   const r = s.record;
   return {
     session: r.address, harness: r.harness, project: r.project, nativeId: r.nativeId, workflowId: r.workflowId, cwd: r.cwd,
-    place: r.place, status: r.status, permissionMode: r.permissionMode, ...(r.model ? { model: r.model } : {}), ...codeModeField(r.codeMode), run: r.run,
+    place: r.place, status: r.status, permissionMode: r.permissionMode, ...(r.model ? { model: r.model } : {}), ...codeModeField(r.codeMode), run: r.run, lastActivityAt: s.lastActivityAt,
     ...(r.taskId ? { taskId: r.taskId } : {}), approvals: r.approvals.map(({ id, tool, summary }: Json) => ({ id, tool, summary })), ...(r.cut ? { cut: r.cut } : {}),
   };
 }
@@ -226,6 +226,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   }
 
   function onEvent(s: Json, e: Json) {
+    // Any adapter event proves the harness is still producing; the stall watchdog reads this stamp.
+    s.lastActivityAt = now();
     // A session released after its start was cancelled stays ended; its harness's late run events must not reopen it.
     if (s.released) return;
     // Once the record is ended the session is closed for good; late harness events must not reopen it on disk.
@@ -329,7 +331,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let wakeAll = () => {};
     const s: Json = {
       record, workflowId: wf.id, cfg: sessionCfg(record.project, record.harness, record.label), live: holder.live || null, pending: new Map(), timers: new Map(),
-      publishing: Promise.resolve(), finished: new Map(), signal: wf.signal,
+      publishing: Promise.resolve(), finished: new Map(), signal: wf.signal, lastActivityAt: now(),
       wake: () => wakeAll(),
       changed: () => new Promise<void>((resolve) => { wakeAll = resolve; }),
     };
@@ -653,6 +655,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           const handle = await liveHandle(s, staged);
           while (s.switchingModel) await s.switchingModel.catch(() => {});
           s.record.status = "running";
+          s.lastActivityAt = now();
           save(s);
           const { system, ...message } = turn;
           s.systemPrompt = system;
@@ -800,6 +803,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
               const handle = await liveHandle(s);
               while (s.switchingModel) await s.switchingModel.catch(() => {});
               s.record.status = "running";
+              s.lastActivityAt = now();
               save(s);
               const { runId } = await handle.send({ text, messageIds });
               await markDelivered(scfg, messageIds);
