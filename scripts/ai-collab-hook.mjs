@@ -6,7 +6,7 @@
  * Every event also publishes activity (prompts, tool calls and results, assistant text; never thinking) to the
  * project's activity topic unless AI_COLLAB_ACTIVITY=off; that publish runs alongside delivery under a 1.5 s cap.
  * --rewake marks the Claude asyncRewake registration (lib/waiter.ts): it prints no JSON; it exits 2 with the messages on stderr.
- * --activity marks a registration that only publishes activity and returns the neutral output.
+ * --activity marks a registration that only publishes activity and returns the neutral output; PostCompact returns the session's pad as context when it has one.
  * A Stop hold publishes status "hold"; the hold's message or answer, or the session's next prompt or tool call, publishes "start".
  * InstructionsLoaded (Claude) records the instruction file it loaded in the session's context state (lib/usage.ts).
  * A prompt the operator typed records operatorPromptAt for this session; AFK mode changes only when the operator sets it.
@@ -37,7 +37,8 @@ import { closeQuestion, openQuestions } from "../lib/questions.ts";
 import { REQUIRE_RUN_CODE_ENV } from "../lib/code-mode.ts";
 import { readsThroughRunCode } from "../lib/code-run.ts";
 import { storeReadDenial } from "../lib/store-read.ts";
-import { recordSession, sessionName, standsDown } from "../lib/sessions/registry.ts";
+import { recordSession, sessionName, standsDown, readOwned } from "../lib/sessions/registry.ts";
+import { padText, readPad } from "../lib/pad.ts";
 import { CLAUDE_SUBAGENT_TOOLS, MANAGED_ENV, MANAGED_START_REFUSED, managedDenial, managedStartAllowed } from "../lib/subagent-guard.ts";
 import { harnessProcess, isRunning, processStart } from "../lib/process.ts";
 import { CLAIM_SETTLE_MS, STOP_GRACE_MS, WAITER_MAX_S, runWaiter, takeWaiterSlot } from "../lib/waiter.ts";
@@ -127,6 +128,12 @@ function emit(value) {
 function neutral(host, key) {
   if (host === "cursor" && CURSOR_PERMISSION.has(key)) return { permission: "ask" };
   return host === "cursor" && key === "beforesubmitprompt" ? { continue: true } : {};
+}
+
+// PostCompact context: the session's own pad, when it has one and has not opted out (docs/roadmap.md stage 3).
+function padOutput(cfg, host) {
+  if (readOwned(cfg, cfg.session)?.padOff === true) return {};
+  return hookOutput(host, "PostCompact", padText(readPad(cfg, `${cfg.peer}#${cfg.session}`)));
 }
 
 async function deliver(cfg, host, event, msg, key) {
@@ -267,7 +274,7 @@ async function main() {
   const cfg = loadConfig(env, { cwd, host, session });
   if (!cfg.enabled) return emit(neutral(host, key));
   // The runner drives an owned session and publishes everything itself (docs/owned-sessions-contract.md).
-  if (standsDown(cfg, { label: session })) return emit(neutral(host, key));
+  if (standsDown(cfg, { label: session })) return emit(key === "postcompact" ? padOutput(cfg, host) : neutral(host, key));
   if (argv.includes("--rewake")) return rewake(cfg, host, msg);
   // Marked before the session record and context report, so the rewake waiter yields from this hook's first moment.
   if (key === "stop" && !activityOnly && !(typeof msg.agent_id === "string" && msg.agent_id)) {
@@ -319,6 +326,8 @@ async function main() {
       output = neutral(host, key);
     }
   }
+  // The PostCompact registration is activity-only; give it the pad as context when the session has one.
+  if (key === "postcompact" && activityOnly) output = padOutput(cfg, host);
   emit(output);
   await Promise.all([activity, closing, dropped, limited, resumed, settleReceipts()]);
 }
