@@ -42,9 +42,10 @@
     },
     {
       "name": "WakeClose",
-      "spec": null,
+      "spec": "spec/tla/WakeClose.tla",
       "files": ["runner/runner.ts"],
-      "owed": "wake, send and close on one owned session; two lost-input bugs"
+      "switches": ["WokenSend", "CloseDirect", "ChildWake"],
+      "trace": null
     }
   ]
 }
