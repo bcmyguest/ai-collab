@@ -16,6 +16,8 @@ export const PAD_SECTIONS = ["objective", "facts", "changes", "verification", "d
 export const PAD_AGENT_SECTIONS = ["objective", "facts", "dead_ends", "plan"] as const;
 export const PAD_RUNNER_SECTIONS = ["changes", "verification"] as const;
 const ADDRESS = /^[a-z0-9-]+#[a-f0-9]{16}$/;
+// The command a verification line records: everything before the outcome, so a re-run replaces its line.
+const VERIFY_KEY = ": ";
 const HEADINGS: Record<(typeof PAD_SECTIONS)[number], string> = {
   objective: "Objective", facts: "Facts and decisions", changes: "Changes", verification: "Verification", dead_ends: "Dead ends", plan: "Remaining plan",
 };
@@ -58,6 +60,47 @@ export function updatePad(cfg: PadConfig, { label, sections }: { label: string; 
   pad.updatedAt = Date.now();
   writeJson(padFile(cfg, address), pad);
   return pad;
+}
+
+// The lines of a pad section; a non-string reads as none.
+const sectionLines = (value: unknown): string[] => (typeof value === "string" && value !== "" ? value.split("\n") : []);
+// One pad line per entry: control characters and embedded newlines are gone before the line joins the section.
+const cleanRunnerLine = (line: string): string => stripControl(line).replace(/\s*\n\s*/g, " ").trim();
+// Drops earlier copies so a repeated line sits at the end, where the cap keeps it.
+const dedupeLast = (lines: string[]): string[] => lines.filter((line, at) => lines.lastIndexOf(line) === at);
+// The command a verification line carries: its part before the outcome separator.
+const verifyKey = (line: string): string => line.split(VERIFY_KEY)[0];
+
+// Joins section lines under the cap; over it the oldest lines go first, so the newest survive.
+function capLines(lines: string[]): string {
+  const kept = lines.filter((line) => line !== "");
+  while (kept.length > 1 && kept.join("\n").length > PAD_SECTION_MAX) kept.shift();
+  const text = kept.join("\n");
+  return text.length > PAD_SECTION_MAX ? text.slice(0, PAD_SECTION_MAX) : text;
+}
+
+/**
+ * Merges runner-derived lines into the session's changes and verification sections and writes the pad atomically
+ * (decision 3, piece 3). This is the runner's writer: it bypasses the agent refusal, dedupes lines, replaces the
+ * verification line of a repeated command, and keeps the newest lines when a section passes PAD_SECTION_MAX.
+ */
+export function recordRunnerSections(
+  cfg: PadConfig, address: string,
+  { changes = [], verification = [] }: { changes?: string[]; verification?: string[] },
+): Pad | null {
+  if (!ADDRESS.test(address || "")) throw new Error("invalid session address");
+  const pad = readPad(cfg, address);
+  if (!changes.length && !verification.length) return pad;
+  const next: Pad = pad ?? { v: 1, address, updatedAt: 0 };
+  if (changes.length) next.changes = capLines(dedupeLast([...sectionLines(next.changes), ...changes.map(cleanRunnerLine)]));
+  if (verification.length) {
+    const fresh = verification.map(cleanRunnerLine);
+    const keys = new Set(fresh.map(verifyKey));
+    next.verification = capLines(dedupeLast([...sectionLines(next.verification).filter((line) => !keys.has(verifyKey(line))), ...fresh]));
+  }
+  next.updatedAt = Date.now();
+  writeJson(padFile(cfg, address), next);
+  return next;
 }
 
 /** The tool's view of a pad: every section present. */
