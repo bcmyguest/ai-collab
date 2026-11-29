@@ -46,7 +46,9 @@ Decisions (operator, 2026-11-29):
 | 5 | Inject the recap at compaction, wake and child restart, and restart with the recap at about 50K tokens: on by default, opt-out per session |
 | 6 | One runner-owned pad file per session in the state dir |
 
-Pieces, in order: the pad file and its MCP tool; injection at wake, restart and post-compaction start; the runner-written changes and verification; the constraint line; the 50K threshold restart; a freshness check of the pad against HEAD and tests on wake (MemTrace, [arXiv 2610.04838](https://arxiv.org/abs/2610.04838)).
+Pieces, in order: the pad file and its MCP tool (done); injection at wake, restart and post-compaction start (done); the runner-written changes and verification; the constraint line; the 50K threshold restart; a freshness check of the pad against HEAD and tests on wake (MemTrace, [arXiv 2610.04838](https://arxiv.org/abs/2610.04838)).
+
+Pieces 1 and 2: `lib/pad.ts` keeps one pad file per session under `<state>/<project>/pads/`, written atomically; the `session_pad` MCP tool reads it and writes objective, facts, dead ends and plan (2000 characters each; changes and verification are reserved for the runner); the runner appends the pad to the restart-resume prompt and prepends it to a wake's first turn; the PostCompact hook returns it as context. `spawn_agent` `pad: false` (or `pad: false` on a runner start) sets the record's `padOff` and disables the tool and every injection.
 
 Watch: open-weight children (Halogen) may lose accuracy under threshold restarts; if they do, default them to opt-out.
 
