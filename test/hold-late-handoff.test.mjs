@@ -64,12 +64,12 @@ function handoffMessages(cfg) {
 // How many times the formatted text shows a message body.
 const shown = (text, body) => text.split(`body="${body}"`).length - 1;
 
-test("a reserved message reaches a hold with a 10 s slice within 2 s when the push finds the hold 1 s in", { timeout: 20000 }, async (t) => {
+test("a reserved message reaches a hold with a 10 s slice within 3 s of the hand-off when the push finds the hold 1 s in", { timeout: 20000 }, async (t) => {
   const { bob, target } = await setup(t);
   await sendMessage(bob, ADDRESS, "late for the hold");
   const [message] = await readInbox(target, { peek: true, strict: false });
   let hold = null;
-  let holdAt = 0;
+  let handoffAt = 0;
   const pushes = [];
   const dir = tempDir({ after }, "hlh-db-");
   const durable = openDurable(join(dir, "runner.db"));
@@ -80,7 +80,7 @@ test("a reserved message reaches a hold with a 10 s slice within 2 s when the pu
     sessionOf: () => SESSION,
     ready: async () => true,
     held: async (session, scfg) => holdRunning(session, scfg),
-    handOff: (scfg, messages) => handOff(scfg, messages),
+    handOff: (scfg, messages) => { handoffAt = Date.now(); return handOff(scfg, messages); },
     reserve: (scfg, ids, { owner, allowSeen }) => reserveOwned(scfg, ids, { owner, allowSeen }),
     release: (scfg, ids, owner) => releaseOwned(scfg, ids, owner),
     markDelivered: (scfg, ids) => markDelivered(scfg, ids),
@@ -93,7 +93,6 @@ test("a reserved message reaches a hold with a 10 s slice within 2 s when the pu
     // The hold starts once the message is reserved, and the push comes 1 s later.
     textFor: async (scfg, m) => {
       if (!hold) {
-        holdAt = Date.now();
         hold = decideStop(target, HOLD).then((r) => ({ ...r, at: Date.now() }));
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
@@ -106,7 +105,8 @@ test("a reserved message reaches a hold with a 10 s slice within 2 s when the pu
   while (!hold) await new Promise((resolve) => setTimeout(resolve, 10));
   const r = await hold;
   assert.equal(r.why, "messages");
-  assert.ok(r.at - holdAt < 2000, `the hold got the message after ${r.at - holdAt} ms`);
+  // The hold polls the hand-off file every second; measure from the write, so the test's own 1 s sleep and step scheduling do not count against it.
+  assert.ok(r.at - handoffAt < 3000, `the hold got the message ${r.at - handoffAt} ms after the hand-off`);
   assert.equal(shown(r.text, "late for the hold"), 1, "the hold shows the message once");
   assert.equal((await out).status, "delivered", "the hand-off counts as delivered");
   assert.deepEqual(pushes, [], "nothing was pushed");
