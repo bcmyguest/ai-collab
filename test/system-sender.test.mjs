@@ -11,9 +11,8 @@ import { claimInbox, parseEnvelope, sendMessage } from "../lib/messaging.ts";
 import { createUi } from "../web/server/ui.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
-import { sse } from "./helpers/ui-stream.mjs";
+import { stateWhere } from "./helpers/ui-stream.mjs";
 
-const base = "http://127.0.0.1:8795";
 const SESSION_ID = "00000000-abcd-1234-9876-000000000002";
 const LABEL = sessionLabel(SESSION_ID);
 const ADDRESS = "claude#" + LABEL;
@@ -23,17 +22,8 @@ const running = { sessionId: SESSION_ID, cwd: "/tmp", harness: "claude", id: ADD
 
 /** The first state a stream sends that carries a message with this exact body. */
 async function stateWith(ui, query, body) {
-  const ctrl = new AbortController();
-  try {
-    for await (const { event, data } of sse(ui.events(new Request(`${base}/api/events?${query}`, { signal: ctrl.signal })))) {
-      if (event !== "state") continue;
-      const item = (data.messages || []).find(message => message.body === body);
-      if (item) return item;
-    }
-  } finally {
-    ctrl.abort();
-  }
-  return null;
+  const data = await stateWhere(ui, query, d => d.messages?.some(message => message.body === body));
+  return (data.messages || []).find(message => message.body === body);
 }
 
 test("a compaction request reaches the session as a system message, never as the operator's own", async (t) => {

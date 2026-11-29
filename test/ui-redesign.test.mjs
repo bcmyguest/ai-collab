@@ -8,23 +8,13 @@ import { recordSession } from "../lib/sessions/registry.ts";
 import { createUi } from "../web/server/ui.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
-import { sse } from "./helpers/ui-stream.mjs";
+import { stateWhere } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const base = "http://127.0.0.1:8795";
 const self = () => {
   const text = readFileSync("/proc/self/stat", "utf8");
   return { pid: process.pid, start: text.slice(text.lastIndexOf(")") + 2).split(" ")[19] };
 };
-
-async function stateWhere(ui, query, check, signal) {
-  const response = ui.events(new Request(`${base}/api/events?${query}`, { signal }));
-  for await (const { event, data } of sse(response)) {
-    if (event === "problem") throw new Error(data.error);
-    if (event === "state" && check(data)) return data;
-  }
-  throw new Error("stream ended");
-}
 
 async function setup(t) {
   const fake = await startFakeNtfy();
