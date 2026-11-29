@@ -127,7 +127,9 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
 type Flags = { from?: string; main?: boolean; "if-moved"?: boolean; force?: boolean; "allow-dirty"?: boolean; "install-units"?: boolean; help?: boolean };
 
 // Flags on success; on a refusal, message is the parseArgs text to print before the usage, absent for a rejected combination.
-function parseDeploy(args: string[]): { flags: Flags | null; message?: string } {
+type DeployParse = { flags: Flags | null; message?: string };
+
+function parseDeploy(args: string[]): DeployParse {
   let flags: Flags;
   try {
     const parsed = parseArgs({ args, options: DEPLOY_OPTIONS, strict: true, allowPositionals: true });
