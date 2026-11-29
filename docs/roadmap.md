@@ -24,4 +24,25 @@ Also deferred to this stage: one shared claim and landing module for `runner/ada
 
 ## 3. Feature work
 
-Not yet chosen.
+### Long-session trajectories
+
+Keep long-running and woken sessions on course across compaction, wake and restart. Today a woken session sees only its unread messages (`runner/runner.ts:779-783`), a restarted child gets a fixed "check what you already did" prompt (`runner/runner.ts:99`), and compaction hooks only log activity (`hooks/hooks.json:17,19`).
+
+Sources: smarter-compact's scratchpad, progress note and constraint note (`~/smarter-compact/docs/scratchpad.md`, `docs/configuration.md`), and NVIDIA's "You don't need long context" ([arXiv 2611.05306](https://arxiv.org/abs/2611.05306)). In that paper, the agent writes a six-part recap (objective, facts, changes, verification, dead ends, remaining plan) and restarts with only the task and the recap. Opus 4.5 rose from 70.0 to 74.8 on SWE-bench Verified; open-weight models without compaction training lost, and Qwen 3 Coder Next fell from 53.0 to 3.6 at a 16K budget.
+
+Decisions (operator, 2026-11-29):
+
+| # | Decision |
+|---|---|
+| 1 | Reimplement in ai-collab; later consider changing smarter-compact so ai-collab can adopt it |
+| 2 | All four harnesses, through the runner's wake and restart prompts |
+| 3 | Agent and runner both write the pad: the agent writes objective, decisions, dead ends and plan; the runner adds changes and verification from activity rows |
+| 4 | Ship without a trial first |
+| 5 | Inject the recap at compaction, wake and child restart, and restart with the recap at about 50K tokens: on by default, opt-out per session |
+| 6 | One runner-owned pad file per session in the state dir |
+
+Pieces, in order: the pad file and its MCP tool; injection at wake, restart and post-compaction start; the runner-written changes and verification; the constraint line; the 50K threshold restart; a freshness check of the pad against HEAD and tests on wake (MemTrace, [arXiv 2610.04838](https://arxiv.org/abs/2610.04838)).
+
+Watch: open-weight children (Halogen) may lose accuracy under threshold restarts; if they do, default them to opt-out.
+
+Later: a supervisor loop detector that resets a looping child to a git checkpoint with a short lessons note (TokenEconomizer [arXiv 2610.22732](https://arxiv.org/abs/2610.22732), RIR [arXiv 2609.18304](https://arxiv.org/abs/2609.18304)).
