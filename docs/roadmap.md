@@ -2,7 +2,7 @@
 
 The operator set this order on 2026-11-29. Finish each stage before starting the next.
 
-## 1. Reliability fixes (in progress)
+## 1. Reliability fixes (done)
 
 Found by two Halogen surveys, the PR #29–#32 reviews, and a Halogen child that stalled for nine hours. Halogen children implement them; each fix lands with a test that fails before it.
 
@@ -14,16 +14,18 @@ Found by two Halogen surveys, the PR #29–#32 reviews, and a Halogen child that
 | 4 | Fail `askQuestion` when its Stop-hook hold can't be recorded | `lib/questions.ts` | #35 |
 | 5 | Name the bad flag on a `deploy` parse error | `lib/land-cli.ts` | #35 |
 | 6 | Wait for the second pending-list read in the OpenCode reconnect test | `test/runner-adapter-opencode.test.mjs` | #37 |
-| 7 | One bus config and one missing-tool log for all sandboxes | `lib/sandbox-tools.ts`, `lib/builder/policy.ts` | in progress |
+| 7 | One bus config and one missing-tool log for all sandboxes | `lib/sandbox-tools.ts`, `lib/builder/policy.ts` | #40 |
 | 8 | Widen the durable-sleep restart margin from 60 ms to 800 ms | `test/runner-durable-sleep.test.mjs` | #38 |
-| 9 | Turn watchdog: a turn with no activity for 30 minutes is reported to its parent and stops blocking deploys | `runner/runner.ts`, `lib/land.ts` | next |
-| 10 | End a sandboxed run's whole process tree when the run ends; one child left 20+ idle test processes, the oldest at 8h45m | `runner/adapters/opencode-sandbox.ts` | next |
+| 9 | Turn watchdog: a turn with no activity for 30 minutes is reported to its parent and stops blocking deploys | `runner/runner.ts`, `lib/land.ts` | #41 |
+| 10 | End a sandboxed run's whole process tree when the run ends; one child left 20+ idle test processes, the oldest at 8h45m | `runner/adapters/opencode-sandbox.ts` | #42 |
 
-## 2. WakeClose TLA+ spec
+## 2. WakeClose TLA+ spec (done)
 
 `spec/tla/MAP.json` lists WakeClose as owed: wake, send and close on one owned session in `runner/runner.ts`, where two lost-input bugs were found. Model those steps, give each known bug a switch that reproduces it in TLC, and tie the spec in MAP.json ([Tying code to specs](verification.md#tying-code-to-specs)).
 
 Also deferred to this stage: one shared claim and landing module for `runner/adapters/cli-sandbox.ts` and `runner/adapters/opencode-sandbox.ts`, whose copies already differ on builder records.
+
+Done: the spec in #43; the survey in #45 ([Sandbox claim and landing survey](sandbox-landing-survey.md)); `lib/sandbox-claims.ts` in #48. The survey also found Cursor's sync-back running bare `git` (#44).
 
 ## 3. Feature work
 
