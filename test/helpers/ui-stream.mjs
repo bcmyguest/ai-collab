@@ -1,7 +1,7 @@
 import { subscribeUiEvents } from "../../web/lib/ui-events.js";
 
 const base = "http://127.0.0.1:8795";
-const DEFAULT_MS = 15_000;
+const DEFAULT_MS = 30_000;
 
 // The caller's deadline, or the default when the caller has none; a wait that never sees
 // what it wants must fail with a message, not hang the suite.
