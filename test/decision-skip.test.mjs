@@ -9,7 +9,7 @@ import { alertLimit, cardFile, chooseLimit, readCard } from "../lib/limit-alert.
 import { addTask, askTask, openTasks, readStore, taskStoreFile, writeStore } from "../lib/tasks.ts";
 import { createUi } from "../web/server/ui.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
-import { sse } from "./helpers/ui-stream.mjs";
+import { stateWhere as waitForState } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const base = "http://127.0.0.1:8795";
@@ -42,13 +42,7 @@ async function setup(t) {
   const post = (action, body) => ui.handle(new Request(`${base}/api/${action}`, {
     method: "POST", headers: { Origin: base, "Content-Type": "application/json" }, body: JSON.stringify({ project: "demo", ...body }),
   }), action);
-  async function stateWhere(query, check) {
-    for await (const { event, data } of sse(ui.events(new Request(`${base}/api/events?${query}`, { signal: ctrl.signal })))) {
-      if (event === "problem") throw new Error(data.error);
-      if (event === "state" && check(data)) return data;
-    }
-    throw new Error("stream ended");
-  }
+  const stateWhere = (query, check) => waitForState(ui, query, check, ctrl.signal);
   return { fake, env, cfg: projects[0], post, stateWhere };
 }
 
