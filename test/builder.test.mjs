@@ -499,10 +499,15 @@ async function ownedBuilderTest(t, prompt, { restart = false, restartFallback = 
   if (prompt === "limit") {
     if (restartFallback) {
       const workspace = path.join(l.home, "sandboxes", SANDBOX, "work", path.basename(builderPaths("smoke-task", l.env).worktree), "notes.md");
-      while (Date.now() < deadline && !(existsSync(workspace) && readFileSync(workspace, "utf8").includes("pending fallback edit"))) {
+      // The fallback staging deletes and recreates the sandbox, so notes.md can vanish between an existsSync and a read; poll with one read and its own deadline.
+      const editDeadline = Date.now() + 5000;
+      let pending = "";
+      while (Date.now() < editDeadline) {
+        try { pending = readFileSync(workspace, "utf8"); } catch { pending = ""; }
+        if (pending.includes("pending fallback edit")) break;
         await new Promise(resolve => setTimeout(resolve, 20));
       }
-      assert.match(readFileSync(workspace, "utf8"), /pending fallback edit/);
+      assert.match(pending, /pending fallback edit/);
       await runner.stop();
       assert.equal(task(l).status, "building");
       runner = makeRunner();
