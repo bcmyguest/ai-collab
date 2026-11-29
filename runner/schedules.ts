@@ -1,6 +1,6 @@
 // Scheduled commands: schedules.json entries become durable scheduled workflows that run one command per tick.
 import { spawn, type ChildProcessByStdio } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -150,7 +150,20 @@ export function runCommand(command: string[], { cwd, env = process.env, timeoutM
     const killGroup = (sig: NodeJS.Signals) => {
       const { pid } = child;
       if (pid === undefined) return;
-      try { process.kill(-pid, sig); } catch { /* the group is already gone */ }
+      try {
+        process.kill(-pid, sig);
+      } catch {
+        // A group signal was refused (EPERM in some sandboxes) or the group is gone; signal each member found in /proc.
+        for (const entry of readdirSync("/proc")) {
+          if (!/^\d+$/.test(entry)) continue;
+          let stat: string;
+          try { stat = readFileSync(`/proc/${entry}/stat`, "utf8"); } catch { continue; } // it exited mid-scan
+          // The pgid is the third field after comm, and comm may hold spaces and parentheses.
+          if (stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2] === String(pid)) {
+            try { process.kill(Number(entry), sig); } catch { /* it exited mid-kill */ }
+          }
+        }
+      }
     };
     const finish = () => {
       if (settled) return;
