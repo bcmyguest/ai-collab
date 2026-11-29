@@ -1,5 +1,4 @@
-// PostCompact hook output: the activity-only registration returns the session's pad as additional context,
-// {} when there is none, and {} when the session started with the pad off (docs/roadmap.md stage 3).
+// After a compaction Claude fires SessionStart with source "compact"; that hook's context carries the pad (docs/roadmap.md stage 3).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -31,29 +30,40 @@ async function setup(t, extra = {}) {
   return { env, session, cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "demo", peer: "alice", session } };
 }
 
-const postCompact = (env, session) => runHook(["--activity", "--host", "claude"], { hook_event_name: "PostCompact", session_id: "s-1", cwd: "/tmp" }, env);
+const sessionStart = (env, source) => runHook(["--host", "claude"], { hook_event_name: "SessionStart", source, session_id: "s-1", cwd: "/tmp" }, env);
+const context = (r) => (r.out.trim() ? JSON.parse(r.out).hookSpecificOutput?.additionalContext ?? "" : "");
 
-test("PostCompact returns the session's pad as additional context", async (t) => {
+test("SessionStart after a compaction carries the session's pad", async (t) => {
   const { env, session, cfg } = await setup(t);
   updatePad(cfg, { label: session, sections: { objective: "keep the compacted session on course", plan: "finish piece 2" } });
-  const r = await postCompact(env, session);
+  const r = await sessionStart(env, "compact");
   assert.equal(r.code, 0);
-  const obj = JSON.parse(r.out);
-  assert.equal(obj.hookSpecificOutput.hookEventName, "PostCompact");
-  assert.match(obj.hookSpecificOutput.additionalContext, /## Objective\nkeep the compacted session on course/);
-  assert.match(obj.hookSpecificOutput.additionalContext, /## Remaining plan\nfinish piece 2/);
+  assert.equal(JSON.parse(r.out).hookSpecificOutput.hookEventName, "SessionStart");
+  assert.match(context(r), /## Objective\nkeep the compacted session on course/);
+  assert.match(context(r), /## Remaining plan\nfinish piece 2/);
 });
 
-test("PostCompact prints {} when the session has no pad", async (t) => {
+test("SessionStart at startup leaves the pad out", async (t) => {
+  const { env, session, cfg } = await setup(t);
+  updatePad(cfg, { label: session, sections: { objective: "only after a compaction" } });
+  assert.doesNotMatch(context(await sessionStart(env, "startup")), /session pad/);
+});
+
+test("SessionStart after a compaction adds nothing for a session with no pad", async (t) => {
   const { env } = await setup(t);
-  const r = await postCompact(env);
-  assert.deepEqual(JSON.parse(r.out), {});
+  assert.doesNotMatch(context(await sessionStart(env, "compact")), /session pad/);
 });
 
-test("PostCompact prints {} for a session that started with the pad off", async (t) => {
+test("an owned session that started with the pad off gets no pad after a compaction", async (t) => {
   const { env, session, cfg } = await setup(t);
   updatePad(cfg, { label: session, sections: { objective: "hidden" } });
   writeOwned(cfg, { label: session, status: "running", padOff: true });
-  const r = await postCompact(env, session);
-  assert.deepEqual(JSON.parse(r.out), {});
+  assert.doesNotMatch(context(await sessionStart(env, "compact")), /session pad/);
+});
+
+test("an owned session gets its pad after a compaction", async (t) => {
+  const { env, session, cfg } = await setup(t);
+  updatePad(cfg, { label: session, sections: { objective: "owned and compacted" } });
+  writeOwned(cfg, { label: session, status: "running" });
+  assert.match(context(await sessionStart(env, "compact")), /## Objective\nowned and compacted/);
 });
