@@ -137,6 +137,8 @@ export interface Adapter {
   open(options: OpenOptions, ctx: SessionContext): Promise<SessionHandle>;
   // Reattaches to record.nativeId for the next input; a cut run is not resumed.
   resume(record: OwnedRecord, ctx: SessionContext, env: Record<string, string>): Promise<SessionHandle>;
+  // Opens a fresh native conversation for the record (the threshold restart); absent when the adapter cannot, and resume stands in.
+  restart?(record: OwnedRecord, ctx: SessionContext, env: Record<string, string>): Promise<SessionHandle>;
   listModels(env: Record<string, string>): Promise<Model[]>;
   listCommands(cwd: string, env: Record<string, string>): Promise<SlashCommand[]>;
   // Stops shared children (one Codex app-server, one ACP process) once every session closed.

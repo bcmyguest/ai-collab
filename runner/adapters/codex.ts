@@ -547,6 +547,33 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
         throw error;
       }
     },
+    // A threshold restart's fresh conversation (roadmap stage 3, piece 5): a new thread, so the old one is not resumed.
+    async restart(record: Json, ctx: SessionContext, restartEnv: Json, staged: Json) {
+      if (record.place === "openshell" && !staged?.argv?.[0]) throw new Error("Codex OpenShell threads require a prepared launcher to restart");
+      const { settings, error } = permissionSettings("codex", record.permissionMode, record.place);
+      if (error) throw new Error(error);
+      const [file, ...args] = staged?.argv ?? [];
+      const sessionPool = file ? launcherPool(file, launcherArgs(args, record.managed)) : record.managed ? managedPool : pool;
+      const session = newSession({
+        pool: sessionPool, ctx, env: restartEnv, cwd: staged?.workdir ?? record.cwd, place: record.place,
+        mode: record.permissionMode, model: record.model, settings: staged ? openshellPermission(settings) : settings, codeMode: record.codeMode,
+      });
+      session.address = record.address;
+      try {
+        const server = await currentServer(sessionPool, restartEnv);
+        const { thread } = await server.request("thread/start", {
+          cwd: session.cwd, ephemeral: false, ...threadPolicy(session.settings), ...(session.model ? { model: session.model } : {}),
+          ...threadConfig(session.codeMode), experimentalRawEvents: true,
+        });
+        session.nativeId = thread.id;
+        session.server = server;
+        server.sessions.set(thread.id, session);
+        return makeHandle(session);
+      } catch (error: Json) {
+        if (file) sessionPool.server?.child.kill();
+        throw error;
+      }
+    },
     async listModels(listEnv: Json) {
       const server = await currentServer(pool, listEnv);
       const models: Json[] = [];
@@ -576,7 +603,7 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
     release: (record: Json) => (sandbox ? sandbox.release(record) : Promise.resolve(true)),
   };
   if (!sandbox) return adapter;
-  const { open, resume } = adapter;
+  const { open, resume, restart } = adapter;
   return {
     ...adapter,
     // A builder start brings its own launcher; a plain one stages the project's sandbox.
@@ -589,6 +616,11 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
       if (record.place !== "openshell" || staged?.argv || record.builder) return resume(record, ctx, resumeEnv, staged);
       const { box, argv } = await openBox(record.project, record.cwd, resumeEnv, record.managed === true, ctx, record.address);
       return boxed(box, ctx, () => resume(record, ctx, resumeEnv, { argv, workdir: box.workdir }));
+    },
+    async restart(record: Json, ctx: SessionContext, restartEnv: Json, staged: Json) {
+      if (record.place !== "openshell" || staged?.argv || record.builder) return restart(record, ctx, restartEnv, staged);
+      const { box, argv } = await openBox(record.project, record.cwd, restartEnv, record.managed === true, ctx, record.address);
+      return boxed(box, ctx, () => restart(record, ctx, restartEnv, { argv, workdir: box.workdir }));
     },
   };
 }

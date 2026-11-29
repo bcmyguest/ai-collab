@@ -395,6 +395,16 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       });
       return started(session, "claude resume", boxed, ctx);
     },
+    // A threshold restart's fresh conversation (roadmap stage 3, piece 5): a new native id, so the old transcript is not resumed.
+    async restart(record: Json, ctx: SessionContext, childVars: Json) {
+      const { settings: runnerSettings } = permissionSettings("claude", record.permissionMode, record.place);
+      const settings = record.claudePermission ? { permissionMode: record.claudePermission } : runnerSettings;
+      const boxed = record.place === "openshell" ? await openBox(record.project, record.cwd, childVars, ctx, record.address) : null;
+      const session = startSession({
+        query, ctx, nativeId: randomUUID(), cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, allowFullAccess: record.allowFullAccess === true,
+      });
+      return started(session, "claude restart", boxed, ctx);
+    },
     async listModels(childVars: Json) {
       return probe(query, { env: childEnv(childVars) }, (init: Json) => init.models.map((m: Json) => ({ id: m.value, label: m.displayName })));
     },
