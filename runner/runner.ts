@@ -415,7 +415,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     s.record.run = null;
     if (wasLive && s.record.spawn) traceSpawn(s.released ? "ReleaseCancelled" : "End", s.record.parent, s.record.workflowId);
     save(s);
-    await recordSession(s.cfg, { id: s.record.nativeId, cwd: s.record.cwd, harness: s.record.harness, event: "ended" }).catch(() => {});
+    await recordSession(s.cfg, { id: s.record.nativeId, cwd: s.record.cwd, harness: s.record.harness, event: "ended" })
+      .catch((error: Json) => log(`${s.record.harness}: could not record ${s.record.address} ended: ${error.message}`));
     await enqueuePublish(s, () => publishEnded(s.cfg, s.record.harness, reason));
     return { ended: reason };
   }
@@ -610,7 +611,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     const s = runtime(wf, readOwned(cfg, label) || fail(500, "owned record missing"), holder);
     if (spawn && !wf.replaying) traceSpawn("Register", parent, wf.id);
-    await recordSession(cfg, { id: opened.nativeId, cwd, harness, event: "owned", proc, ...(parent ? { parent } : {}) }).catch(() => {});
+    await recordSession(cfg, { id: opened.nativeId, cwd, harness, event: "owned", proc, ...(parent ? { parent } : {}) })
+      .catch((error: Json) => log(`${harness}: could not record ${s.record.address} owned: ${error.message}`));
     if (!wf.replaying) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: NOTICE, value: `owned session started (${permissionMode})` }));
     claims.set(wf.id, s);
     const finishBuilder = (finished?: Json) => wf.step("builder.finish", async () => {
@@ -794,7 +796,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           for (let attempt = 1; ; attempt += 1) {
             try {
               s.record.status = "idle";
-              await recordSession(cfg, { id: record.nativeId, cwd: record.cwd, harness, event: "owned", proc }).catch(() => {});
+              await recordSession(cfg, { id: record.nativeId, cwd: record.cwd, harness, event: "owned", proc })
+                .catch((error: Json) => log(`${harness}: could not record ${record.address} owned: ${error.message}`));
               const handle = await liveHandle(s);
               while (s.switchingModel) await s.switchingModel.catch(() => {});
               s.record.status = "running";
@@ -1537,7 +1540,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       else {
         const cfg = sessionCfg(record.project, record.harness, record.label);
         writeOwned(cfg, { ...record, status: "ended", run: null, approvals: [] });
-        await recordSession(cfg, { id: record.nativeId, cwd: record.cwd, harness: record.harness, event: "ended" }).catch(() => {});
+        await recordSession(cfg, { id: record.nativeId, cwd: record.cwd, harness: record.harness, event: "ended" })
+          .catch((error: Json) => log(`could not record ${record.address} ended: ${error.message}`));
       }
     } catch (error: Json) {
       log(`failed to reconcile builder ${record.builder}: ${error.message}`);
