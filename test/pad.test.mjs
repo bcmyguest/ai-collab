@@ -87,7 +87,7 @@ test("session_pad reads and updates through the MCP surface", async (t) => {
   const { client } = mcp(t);
   const empty = await call(client, "session_pad", { session: LABEL });
   assert.equal(empty.pad.objective, "");
-  assert.deepEqual(Object.keys(empty.pad).sort(), ["address", "changes", "dead_ends", "facts", "objective", "plan", "updatedAt", "verification"]);
+  assert.deepEqual(Object.keys(empty.pad).sort(), ["address", "changes", "constraints", "dead_ends", "facts", "objective", "plan", "updatedAt", "verification"]);
   const written = await call(client, "session_pad", { session: LABEL, objective: "roadmap stage 3", dead_ends: "do not touch land.ts" });
   assert.equal(written.pad.objective, "roadmap stage 3");
   assert.equal(written.pad.dead_ends, "do not touch land.ts");
