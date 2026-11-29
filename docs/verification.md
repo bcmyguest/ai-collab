@@ -1,6 +1,6 @@
 # Verification
 
-Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Three TLA+ specs check the store lock, message delivery and the spawn cap exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
+Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Four TLA+ specs check the store lock, message delivery, the spawn cap and wake and close on an owned session exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
 
 | Check | Code under test | Invariants |
 |---|---|---|
@@ -13,6 +13,7 @@ Four fast-check models run random command sequences against the real code and co
 | `spec/tla/StoreLock.tla` | `lib/store.ts` takeLock, reclaimStale, releaseLock | `MutualExclusion` and `HolderOwnsLock` until a ceiling break; `DeadOwnerIsStale`: a crashed or reused-pid owner's lock is stale at once |
 | `spec/tla/Delivery.tla` | `runner/delivery.ts` with `lib/delivery.ts` | `NoCopyAfterAnswer`, `NoRedeliveryWhileBusy`, `AttemptCap`, `CopiesCounted`, `Terminal`, `TerminalStable` |
 | `spec/tla/SpawnCap.tla` | `runner/runner.ts` `start`, `lib/spawn.ts` | `LiveCap`, `CountCap`, `SpawningTracked` |
+| `spec/tla/WakeClose.tla` | `runner/runner.ts` `send`, `close`, `deliver`, `sessionWorkflow`, `wakeWorkflow` | `NoLostInput`: accepted input is read, reported undelivered or still held by a workflow that reads it; `WakeQueued`, `NoChildRerun`, `OneWorkflowLive` |
 
 ## Run
 
@@ -37,7 +38,7 @@ TLC 2.19 results (32 workers, 7 s for both):
 | StoreLock | 3 processes, 1 respawn per pid, 1 acquisition each | 7,990,054 | 1,489,766 | 65 |
 | SpawnCap | 4 starts, cap 3 | 99,989 | 28,912 | 21 |
 
-Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery and `DeferRelease = FALSE` in SpawnCap. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
+Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery, `DeferRelease = FALSE` in SpawnCap, and `WokenSend = FALSE`, `CloseDirect = FALSE` or `ChildWake = FALSE` in WakeClose. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
 
 ## Tying code to specs
 
@@ -62,7 +63,7 @@ Warnings never block a merge; the reviewer decides. A new switch is `TRUE` in it
 | Threads | owed | | `lib/threads.ts` |
 | BusCursor | owed | | `lib/messaging.ts`, `lib/bus.ts`, `lib/bus-postgres.ts` |
 | AwaitReply | owed | | `lib/agents.ts` |
-| WakeClose | owed | | `runner/runner.ts` |
+| WakeClose | `WakeClose.tla` | `WokenSend`, `CloseDirect`, `ChildWake` | `runner/runner.ts` |
 
 ## Bugs found
 
@@ -83,9 +84,11 @@ Warnings never block a merge; the reviewer decides. A new switch is `TRUE` in it
 **await_reply lost or missed messages** (found by a code review of the bus clients, fixed in `lib/agents.ts` `awaitReply`):
 - The peek saw the reply, a push reserved it, and the committing claim returned only other mail; `awaitReply` dropped those claimed messages, so they were never read. It now returns them with `pending`. Regression: `test/await-reply-claim.test.mjs`.
 - The peek stopped at 20 unread messages (`MAX_PER_CLAIM`), so a reply behind them waited out the full timeout. The peek now counts only replies, and the claim repeats until it reaches the reply. Regression: `test/await-reply-past-limit.test.mjs`.
-**Input sent to a woken session was lost** (fixed in `runner/runner.ts` `send`, `close`, `runtime`). Trace: an owned session closes; a direct message wakes it; the wake builds a runtime on the same owned record, whose `workflowId` still names the finished session workflow; the wake sets status `running`, so `send()` passes its ended check and queues `input` on the dead workflow and answers "queued"; the wake never reads `input`. `close()` during a wake queued its close input the same way. The runtime now carries its own `workflowId`; `send()` to a woken runtime answers 409, and `close()` interrupts the wake's run and waits for the wake instead. Regression: `test/runner-wake-send.test.mjs`.
+**Input sent to a woken session was lost** (fixed in `runner/runner.ts` `send`, `close`, `runtime`). Trace: an owned session closes; a direct message wakes it; the wake builds a runtime on the same owned record, whose `workflowId` still names the finished session workflow; the wake sets status `running`, so `send()` passes its ended check and queues `input` on the dead workflow and answers "queued"; the wake never reads `input`. `close()` during a wake queued its close input the same way. The runtime now carries its own `workflowId`; `send()` to a woken runtime answers 409, and `close()` interrupts the wake's run and waits for the wake instead. WakeClose `WokenSend = FALSE` reproduces it: `Close`, `DeliverCheck(d1)`, `Recv`, `EndSession`, `WakeBuild`, `WakeSend`, `Send(o1)` leaves `o1` accepted on the finished session workflow's queue and `NoLostInput` fails. Regression: `test/runner-wake-send.test.mjs`.
 
-**A direct message during a close was dropped** (fixed in `runner/runner.ts` `close`, `sessionWorkflow`, `deliver`, `wakeWorkflow`). Trace: `close()` queues `{close:true}`; `endSession` awaits the harness close before it sets `ended`; a direct message lands meanwhile, `deliver()` sees `idle` and queues `input` on the closing workflow, which never receives again; the bus cursor has already moved past the message. A close batch also discarded its other inputs. The runtime is now marked `closing` when the close is queued or received: `deliver()` then starts a wake, which waits for the session workflow to end, and `send()` answers 409. Direct messages in the close batch carry their bus message as `wake` and start a wake after the `close` step; other input in that batch gets an "input not delivered" notice. No new durable op, so the recorded step sequence is unchanged. Regression: `test/runner-close-direct.test.mjs`.
+**A direct message during a close was dropped** (fixed in `runner/runner.ts` `close`, `sessionWorkflow`, `deliver`, `wakeWorkflow`). Trace: `close()` queues `{close:true}`; `endSession` awaits the harness close before it sets `ended`; a direct message lands meanwhile, `deliver()` sees `idle` and queues `input` on the closing workflow, which never receives again; the bus cursor has already moved past the message. A close batch also discarded its other inputs. The runtime is now marked `closing` when the close is queued or received: `deliver()` then starts a wake, which waits for the session workflow to end, and `send()` answers 409. Direct messages in the close batch carry their bus message as `wake` and start a wake after the `close` step (not for a spawned child, below); other input in that batch gets an "input not delivered" notice. No new durable op, so the recorded step sequence is unchanged. WakeClose `CloseDirect = FALSE` reproduces both halves: `Close`, `Recv`, `DeliverCheck(d1)`, `DeliverSend(d1)` queues the direct message on a workflow in its close step, and the shortest counterexample, `Send(o1)`, `Close`, `Recv`, discards `o1` with the close batch. Regression: `test/runner-close-direct.test.mjs`.
+
+**A closed spawned child woke and reran its task** (fixed in `runner/runner.ts` `sessionWorkflow`, `deliver`, `e1b2c37d`). A direct message in a spawned child's close batch, or one that arrived while it closed or after, started a wake, which sent the child a new turn after its parent had closed it. A closed child now takes no wake: its batched input is reported undelivered, and `deliver()` leaves a direct message to it unread on the bus. Trace, `ChildWake = FALSE`: `Close`, `DeliverCheck(d1)` (closing, so a wake starts), `Recv`, `EndSession`, `WakeBuild`, `WakeSend` breaks `NoChildRerun`. Regression: `test/runner-close-child-queued.test.mjs`.
 
 **Skipped question pushed on replay** (found by `test/notifications.model.test.mjs`, fixed in `web/server/ui.ts` `notifyActions`). Shrunk counterexample: the UI server is down, an agent asks an `ask_question` text question, the operator skips it, the server starts; its history replay pushed the skipped question to every device. Approvals and choice cards already checked the `approval-end`; text questions checked only for a reply. Regression: `test/push-skipped-question.test.mjs`.
 
@@ -118,4 +121,6 @@ Writing the trace test refined SpawnCap: the code drops a cancelled spawn's `spa
 - The pattern model leaves out the entry step's cut, and its graph cannot stall a fan-in.
 - Delivery.tla models one message and one target; `ready` folds into the target's idle state.
 - StoreLock.tla assumes no crash inside the breaker mutex, as `clearOldBreaker` does.
+- WakeClose models one wake slot for the chain of wakes on an address, no runner restart (`closing` and `woken` live in memory), no builders, and `close()` on a woken runtime only as the end of the wake's turn.
+- A direct message to a spawned child that is closing or closed is not queued, woken or reported: `deliver()` returns and the message stays unread on the bus (`left` in WakeClose). The contract's "input queued on it is reported undelivered" covers only input already in the close batch.
 - The SpawnCap log records `Timeout` just before `durable.cancel`, not when the abort takes effect; a claim check in between would log `Check` unaborted after `Timeout`, which the trace spec rejects.
