@@ -11,11 +11,11 @@ import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  DEPS, destroyOwnedSandboxes, ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, runTool, sandboxLabels, TOOLS, uploadFile, uploadSecret, uploadTree, WORK,
+  DEPS, ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
+import { claimableRecord, createClaimLedger, ensureSandboxBinary, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { MANAGED_ENV } from "../../lib/subagent-guard.ts";
-import { syncSandboxBack, uploadClone } from "./cursor.mjs";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
 export { stageToolchain, TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
@@ -105,24 +105,16 @@ export function claudeSpawner({ openshell, env, sandbox, workdir, log, spawn = n
   return { spawner, stopped };
 }
 
-// cursor.mjs is untyped JS; its inferred log parameter takes no argument.
-const landWork: Json = syncSandboxBack;
-
 /** The per-project sandboxes one harness's runner sessions share; `install` names what to upload, `label` and `trailer` mark the landing. */
 export function createCliSandbox({ env = process.env, harness, label, trailer, install }: {
   env?: NodeJS.ProcessEnv; harness: "claude" | "codex"; label: string; trailer: string; install: (env: NodeJS.ProcessEnv) => Install;
 }) {
   const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
   const boxes = new Map<string, Box>(); // sandbox name -> its staged state, for this runner's lifetime
-  const claims = new Map<string, Set<string>>(); // sandbox name -> the sessions (and restored records) that hold it
+  const ledger = createClaimLedger(); // which sessions (and restored records) hold each sandbox
+  const landing = { label, trailer };
   const ownerOf = (project: string) => `${harness}-${project}`;
-  const exec = (name: string, command: string[]) => runTool(openshell, execArgv({ openshell, sandbox: name, command }).slice(1), { env });
-
-  function claim(name: string, id: string) {
-    const set = claims.get(name) ?? new Set();
-    set.add(id);
-    claims.set(name, set);
-  }
+  const exec = makeExec(openshell, env);
 
   // Creates or reuses the sandbox under the harness policy, uploads the CLI when missing, and the harness's own login.
   async function startBox(box: Box, home: string, log: Log) {
@@ -136,16 +128,10 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       rmSync(dir, { recursive: true, force: true });
     }
     // The CLI is a few hundred MB, so a sandbox that already has it keeps it.
-    if ((await exec(box.name, ["test", "-x", inst.bin])).code !== 0) {
-      if (inst.file) {
-        await uploadFile({ openshell, env, sandbox: box.name, local: inst.local, remoteDir: inst.dir });
-        if (basename(inst.local) !== basename(inst.bin)) {
-          const moved = await exec(box.name, ["mv", `${inst.dir}/${basename(inst.local)}`, inst.bin]);
-          if (moved.code !== 0) throw new Error(`could not install ${harness} in ${box.name}: ${moved.stderr.trim()}`);
-        }
-      } else {
-        await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
-      }
+    if (inst.file) {
+      await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: inst.local, remoteDir: inst.dir, bin: inst.bin, harnessName: harness });
+    } else if ((await exec(box.name, ["test", "-x", inst.bin])).code !== 0) {
+      await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
     }
     await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
     for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
@@ -200,27 +186,11 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
   }
 
   // Lands the session's work on its host worktree, drops its claim, and deletes the sandbox with the last claim.
-  async function releaseClaim(name: string, id: string, project: string, cwd: string, log: Log) {
-    const set = claims.get(name);
-    if (!set?.has(id)) return true;
-    let ok = true;
-    if (cwd) ok = await landWork({ openshell, env, sandbox: name, cwd, log, label, trailer });
-    boxes.get(name)?.uploaded.delete(cwd);
-    set.delete(id);
-    if (set.size) return ok;
-    claims.delete(name);
-    boxes.delete(name);
-    const out = await destroyOwnedSandboxes({ openshell, env, project, kind: "session", owner: ownerOf(project), log });
-    if (!out.ok) log(`${label}: could not delete sandbox ${name}: ${out.detail}`);
-    return ok && out.ok;
-  }
-
-  async function syncBack(name: string, cwd: string, log: Log) {
-    const status = await exec(name, [`${TOOLS}/bin/git`, "-C", `${WORK}/${basename(cwd)}`, "status", "--porcelain"]);
-    if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${status.stderr.trim() || `exit ${status.code}`}`);
-    if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");
-    if (!(await landWork({ openshell, env, sandbox: name, cwd, log, label, trailer }))) throw new Error("could not copy the sandbox commits to the host worktree");
-  }
+  const releaseClaimFor = (name: string, id: string, project: string, cwd: string, log: Log) => releaseClaim({
+    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing,
+    forgetWork: (work: string) => { boxes.get(name)?.uploaded.delete(work); },
+    stopBox: async () => { boxes.delete(name); },
+  });
 
   return {
     openshell,
@@ -230,7 +200,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
      */
     async open({ project, cwd, home = env.HOME || homedir(), log, id = randomUUID(), resume = false }: { project: string; cwd: string; home?: string; log: Log; id?: string; resume?: boolean }) {
       const name = harnessSandboxName(harness, project);
-      claim(name, id);
+      ledger.claim(name, id);
       let box: Box | undefined;
       try {
         box = await boxFor(project, home, log);
@@ -241,28 +211,28 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
           name, workdir,
           /** Argv that runs the CLI with args in the session's workdir. */
           argv: (args: string[], vars: Record<string, string>) => execArgv({ openshell, sandbox: name, workdir, env: { ...vars, ...TOOL_ENV }, command: [bin, ...args] }),
-          syncBack: (sessionLog: Log) => syncBack(name, cwd, sessionLog),
+          syncBack: (sessionLog: Log) => syncBackWork({ openshell, env, exec, sandbox: name, cwd, log: sessionLog, landing }),
           /** Lands the work and releases the claim once. */
           close: async (sessionLog: Log) => {
             if (closed) return true;
             closed = true;
-            return releaseClaim(name, id, project, cwd, sessionLog);
+            return releaseClaimFor(name, id, project, cwd, sessionLog);
           },
         };
       } catch (error) {
-        if (!resume) await releaseClaim(name, id, project, box ? cwd : "", log);
+        if (!resume) await releaseClaimFor(name, id, project, box ? cwd : "", log);
         throw error;
       }
     },
     /** A record restored after a runner restart holds its sandbox until it resumes or is released. */
     restore(record: Json) {
-      if (record?.place !== "openshell" || record.status === "ended" || !record.address || record.builder) return;
-      claim(harnessSandboxName(harness, record.project), record.address);
+      if (!claimableRecord(record)) return;
+      ledger.claim(harnessSandboxName(harness, record.project), record.address);
     },
     /** Ends a restored record that never resumed: lands its work and deletes the sandbox when no other session holds it. */
     release(record: Json) {
-      if (record?.place !== "openshell" || !record.address || record.builder) return Promise.resolve(true);
-      return releaseClaim(harnessSandboxName(harness, record.project), record.address, record.project, record.cwd, () => {});
+      if (!claimableRecord(record)) return Promise.resolve(true);
+      return releaseClaimFor(harnessSandboxName(harness, record.project), record.address, record.project, record.cwd, () => {});
     },
   };
 }
