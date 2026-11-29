@@ -20,7 +20,7 @@ export type FreshGit = (args: string[]) => Promise<{ code: number; stdout: strin
 const short = (sha: string) => sha.slice(0, SHORT_SHA);
 
 // A pad section as text; a missing or non-string one reads as empty.
-const section = (pad: Pad | null, key: string): string => (typeof pad?.[key] === "string" ? (pad[key] as string) : "");
+const section = (pad: Pad | null, key: string): string => (typeof pad?.[key] === "string" ? pad[key] : "");
 
 // True when a changes line names the file: equal paths, or one is the other's tail (absolute path vs repo-relative).
 function mentions(changes: string, file: string): boolean {
