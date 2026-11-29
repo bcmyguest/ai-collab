@@ -352,6 +352,11 @@
             "700"
           ],
           [
+            "tools/.toolchain",
+            "file",
+            "600"
+          ],
+          [
             "tools/ai-collab",
             "dir",
             "(app copy)"
@@ -795,6 +800,11 @@
             "700"
           ],
           [
+            "tools/.toolchain",
+            "file",
+            "600"
+          ],
+          [
             "tools/ai-collab",
             "dir",
             "(app copy)"
@@ -1124,6 +1134,11 @@
             "700"
           ],
           [
+            "tools/.toolchain",
+            "file",
+            "600"
+          ],
+          [
             "tools/ai-collab",
             "dir",
             "(app copy)"
@@ -1422,6 +1437,11 @@
             "tools",
             "dir",
             "700"
+          ],
+          [
+            "tools/.toolchain",
+            "file",
+            "600"
           ],
           [
             "tools/ai-collab",
@@ -1731,6 +1751,11 @@
             "tools",
             "dir",
             "700"
+          ],
+          [
+            "tools/.toolchain",
+            "file",
+            "600"
           ],
           [
             "tools/ai-collab",

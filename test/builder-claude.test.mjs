@@ -127,7 +127,7 @@ test("with node staged, the ai-collab MCP server, its ntfy config and node's lib
   const box = path.join(l.home, "sandboxes", SANDBOX);
   assert.ok(existsSync(path.join(box, "tools", "ai-collab", "scripts", "ai-collab-mcp.mjs")));
   const defaults = JSON.parse(readFileSync(path.join(box, "home", ".config", "ai-collab", "defaults.json"), "utf8"));
-  assert.deepEqual(defaults, { url: "http://host.openshell.internal:8794", tokenFile: "/sandbox/home/.config/ai-collab/ntfy-token", peers: "claude,codex,cursor" });
+  assert.deepEqual(defaults, { url: "http://host.openshell.internal:8794", tokenFile: "/sandbox/home/.config/ai-collab/ntfy-token", peers: "claude,codex,cursor,opencode" });
   const token = path.join(box, "home", ".config", "ai-collab", "ntfy-token");
   assert.equal(readFileSync(token, "utf8").trim(), NTFY);
   assert.equal(statSync(token).mode & 0o777, 0o600);
