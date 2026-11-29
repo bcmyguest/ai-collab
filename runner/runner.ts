@@ -36,6 +36,7 @@ import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
+import { padText, readPad } from "../lib/pad.ts";
 import { modelFields } from "../lib/session-events.ts";
 import { isBlockingLimit, limitFromRunError } from "../lib/limits.ts";
 import { alertLimit } from "../lib/limit-alert.ts";
@@ -212,6 +213,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return managed && MANAGED_ENV_HARNESSES.has(harness) ? { ...base, ...noSubagentEnv(harness, base) } : base;
   };
   const find = (address: string) => sessions.get(address) || fail(404, "Unknown owned session");
+
+  // The session's pad rendered for injection; "" when absent, empty, or the session opted out (roadmap stage 3, decision 5).
+  const sessionPad = (cfg: Json, record: Json) => (record.padOff === true ? "" : padText(readPad(cfg, record.address)));
+  // The restart-resume prompt with the session's pad appended, when it has one.
+  const resumePrompt = (s: Json) => [RESTART_RESUME_PROMPT, sessionPad(s.cfg, s.record)].filter(Boolean).join("\n\n");
 
   // The record keeps the last resume data, so a write after stop() drops the handle (a late RUN_FINISHED) still carries it.
   function save(s: Json) {
@@ -529,10 +535,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
 
   // The durable session workflow: place → open → claim, then one run.send/run.wait pair per input until closed.
   async function sessionWorkflow(wf: Json, input: Json) {
-    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, builder, continuation, managed, parent, spawn, pick } = input;
+    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, builder, continuation, managed, parent, spawn, padOff, pick } = input;
     managedByWorkflow.set(wf.id, managed === true);
     // Fields a managed or spawned session adds to its owned record; none for an operator start.
-    const family = { ...(managed ? { managed: true } : {}), ...(parent ? { parent } : {}), ...(spawn ? { spawn } : {}) };
+    const family = { ...(managed ? { managed: true } : {}), ...(parent ? { parent } : {}), ...(spawn ? { spawn } : {}), ...(padOff ? { padOff: true } : {}) };
     checkOpenShellLaunch(harness, place, builder);
     const adapter = adapterOf(harness);
     const holder: Json = { s: null, live: null };
@@ -674,7 +680,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }, { onCut: async () => reportCut(await cut(null, "runner restarted before the harness accepted the input")) });
       // The cut may fall after the harness accepted the input, so the resend asks the child to check before redoing it.
       if (sent.resumeChild) {
-        next = { ...turn, text: `${RESTART_RESUME_PROMPT}\n\nThe input of that turn, in case it never arrived:\n${turn.text}` };
+        next = { ...turn, text: `${resumePrompt(s)}\n\nThe input of that turn, in case it never arrived:\n${turn.text}` };
         continue;
       }
       if (!sent.runId && !builder) continue;
@@ -688,7 +694,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
       if (finished?.resumeChild) {
-        next = { text: RESTART_RESUME_PROMPT, messageIds: [], system: true };
+        next = { text: resumePrompt(s), messageIds: [], system: true };
         continue;
       }
       if (finished && !finished.cut && s.record.restartResumes) {
@@ -778,6 +784,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const holder: Json = { s: null, live: null };
       const s = runtime(wf, record, holder);
       s.woken = true;
+      // The pad goes before the first turn's messages only: later batches of the same wake already sit in the context.
+      const pad = sessionPad(cfg, record);
+      let firstTurn = true;
       for (let batch = first; ; ) {
         // Reserved under this workflow's id before the turn: the hooks and the waiter skip these messages.
         let got;
@@ -789,7 +798,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         batch = batch.filter((m: Json) => got.owned.includes(m.id)).map((m: Json) => reservedMessage(scfg, m)).filter(Boolean);
         if (!batch.length) break;
         const shown = await cacheAttachmentsWithin(scfg, batch, { budgetMs: ATTACHMENT_BUDGET_MS });
-        const text = formatInbox(shown as Json[], { session: label, peer: harness });
+        const inbox = formatInbox(shown as Json[], { session: label, peer: harness });
+        const text = firstTurn ? [pad, inbox].filter(Boolean).join("\n\n") : inbox;
+        firstTurn = false;
         const messageIds = batch.map((m: Json) => m.id);
         const sent = await wf.step("wake.send", async () => {
           // A harness that refused the turn without starting it and says the session is still closing (a codex thread
@@ -1055,7 +1066,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   durable.register("session", sessionWorkflow);
 
   /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
-  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, base: pickBase, branch: pickBranch, worktreePath, mergeInto }: Json = {}, patternRun?: Json, continuation?: Json) {
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, base: pickBase, branch: pickBranch, worktreePath, mergeInto }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1096,6 +1107,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (checked.text.length + selfNote > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + selfNote - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
     if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) fail(400, "Invalid model name");
     if (codeMode !== undefined && parseCodeMode(codeMode) === undefined) fail(400, "codeMode must be on or off");
+    if (pad !== undefined && typeof pad !== "boolean") fail(400, "pad must be true or false");
     if (taskId !== undefined) {
       if (typeof taskId !== "string" || !taskId) fail(400, "Invalid task id");
       if (!openTasks(project, env).list().some(task => task.id === taskId)) fail(400, "Unknown task in this project");
@@ -1133,7 +1145,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let cancelled = false;
     let outcome = "OpenFail";
     try {
-      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}) });
+      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}) });
       if (builder) watchBuilderFailure(workflowId, run);
       const ended = run.then((out: Json) => fail(502, `${harness} session ended at once: ${out?.ended || "no reason"}`));
       ended.catch(() => {});
