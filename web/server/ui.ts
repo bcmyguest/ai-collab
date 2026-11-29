@@ -947,6 +947,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return read.size ? "delivered" : "sent";
   }
 
+  /** The thread holding a session, from the cached thread list; undefined outside threads. */
+  function threadOfSession(project: Json, session: string): Json {
+    return project.threads?.list().find((item: Json) => (item.sessions || []).includes(session));
+  }
+
   function entries(events: Json, name: Json, keep: Json) {
     return events(name).map(entry).filter((item: Json) => item && keep(item));
   }
@@ -1006,7 +1011,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const thread = (item: Json) => item.thread && ((fromOperator(item) && item.to === session) || (item.from === session && item.to === "operator"));
       const inbox = entries(events, inboxOf(project, peerOf(session)), () => true);
       const sent = withQueue(inbox);
-      list = [...sent.filter(thread), ...terminalPrompts(activity(session), [...topic, ...sent]),
+      // A thread session's chat shows every post of its thread, whether the session listens or not; its own copy stands in for the post.
+      const channel = threadOfSession(project, session);
+      const copies = new Set(sent.filter(thread).map((item: Json) => item.channelOf).filter(Boolean));
+      const posts = channel ? entries(events, threadTopic(project.cfg.project, channel.id), (item: Json) => item.kind === "Message" && !copies.has(item.id))
+        .map((item: Json) => ({ ...item, scope: "thread" })) : [];
+      list = [...sent.filter(thread), ...posts, ...terminalPrompts(activity(session), [...topic, ...sent]),
         ...shared.filter((item: Json) => item.from === session).map((item: Json) => ({ ...item, scope: "all" })),
         ...answers.filter((answer: Json) => answer.asker === session).map(answerMessage)];
     } else if (harness) {
@@ -1427,9 +1437,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     try {
       const required = [project.status, project.topic];
       if (harness) required.push(inboxOf(project, harness));
-      // The thread view reads its channel posts from the thread's own topic (docs/threads.md "Thread channels").
-      if (client.thread) {
-        const topic = threadTopic(project.cfg.project, client.thread);
+      // The thread view reads its channel posts from the thread's own topic (docs/threads.md "Thread channels"); so does a thread session's chat.
+      const channel = session ? threadOfSession(project, session) : undefined;
+      for (const id of new Set([client.thread, channel?.id].filter(Boolean))) {
+        const topic = threadTopic(project.cfg.project, id);
         // The hub keeps a topic's subscription only while it is known, so a new post reaches the open view.
         known.add(topic);
         required.push(topic);
@@ -2154,7 +2165,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
             channelSent.add(target);
             notes.push("To " + target);
           }
-          if (channelSent.has(target)) wake = wakeAgent(project, target, listSessions(cfg).find(item => item.id === target));
+          // Every recipient wakes as a direct message would wake it: offline sessions resume, running ones read it at their next turn.
+          const registered = listSessions(cfg);
+          for (const to of channelSent) {
+            const result = wakeAgent(project, to, registered.find(item => item.id === to));
+            if (to === target) wake = result;
+          }
         } else for (const to of destinations) {
           const direct = action === "send" && to.includes("#");
           const envelopeReply = reply?.replyTo && (to === target || destinations.size === 1) ? { replyTo: reply.replyTo }

@@ -40,9 +40,18 @@ test("the composer in an open thread posts to its listeners, and the bell turns 
   await page.waitForFunction(() => document.getElementById("composer")?.value === "", undefined, { timeout: 5000 });
   const topic = threadTopic(fixture.project, thread.id);
   const sessionOf = address => address.split("#")[1];
+  // The gone session's worktree was deleted, so it gets no copy.
   assert.deepEqual(fixture.messageDeliveries("Ship the sidebar today").sort(), [
-    [topic, undefined], [inboxTopic(fixture.project, "claude"), sessionOf(lead)], [inboxTopic(fixture.project, "cursor"), sessionOf(gone)],
+    [topic, undefined], [inboxTopic(fixture.project, "claude"), sessionOf(lead)],
   ].sort());
+
+  // The muted child's chat still shows the post: listening decides delivery, not what the operator sees.
+  await page.locator(`button[data-session="${child}"]`).first().click();
+  const post = page.locator("[data-message-id]").filter({ hasText: "Ship the sidebar today" });
+  await post.locator("[data-thread-post]").waitFor();
+  if (SHOTS) await page.locator("main").screenshot({ path: SHOTS + "/muted-view.png" });
+  await page.locator(`button[data-session="${lead}"]`).first().click();
+  await page.waitForFunction(id => decodeURIComponent(location.hash).includes("session=" + id), lead);
 
   // Keyboard: focus the child's bell and press Space; the setting round-trips through the snapshot.
   await childBell.focus();
