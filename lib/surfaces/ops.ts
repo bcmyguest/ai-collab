@@ -268,11 +268,12 @@ export const OPS: Op[] = [
   },
   {
     name: "session_pad",
-    description: "Read and update your session pad: a six-part recap that keeps you on course across compaction, wake and restart. Call with only session to read it. Pass objective, facts, dead_ends or plan to replace those sections (each at most 2000 characters; \"\" clears one); write them as you work. changes and verification are written by the runner and refused here.",
+    description: "Read and update your session pad: a recap that keeps you on course across compaction, wake and restart. Call with only session to read it. Pass objective, facts, dead_ends or plan to replace those sections (each at most 2000 characters; \"\" clears one); write them as you work. Pass constraints to add rule lines: each becomes an (agent) line merged beside the runner's (brief) and (operator) lines, which you cannot remove. changes and verification are written by the runner and refused here.",
     inputSchema: {
       type: "object", required: ["session"], additionalProperties: false,
       properties: {
         session: IDENTITY,
+        constraints: { type: "string", maxLength: PAD_SECTION_MAX },
         objective: { type: "string", maxLength: PAD_SECTION_MAX },
         facts: { type: "string", maxLength: PAD_SECTION_MAX },
         dead_ends: { type: "string", maxLength: PAD_SECTION_MAX },
