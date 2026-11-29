@@ -566,6 +566,11 @@
             "default": true,
             "description": "false starts the child without a session pad: no pad tool, no recap at its restart, wake or compaction."
           },
+          "padRestart": {
+            "type": "boolean",
+            "default": true,
+            "description": "false keeps the pad but skips the threshold restart: the child is never restarted with its recap when its context passes the token threshold."
+          },
           "session": {
             "type": "string",
             "pattern": "^[a-f0-9]{16}$",
