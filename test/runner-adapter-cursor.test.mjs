@@ -183,7 +183,7 @@ test("full-access creates the project sandbox and runs acp --force inside it", a
   const calls = readLines(t.env.FAKE_OPENSHELL_LOG);
   assert.deepEqual(calls[0], ["sandbox", "list", "-o", "json"]);
   assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "ai-collab.managed=true", "--label", "ai-collab.project=demo", "--label", "ai-collab.kind=session", "--label", "ai-collab.owner=demo", "--label", `ai-collab.version=${VERSION}`]);
-  const exec = calls.find((c) => c[1] === "exec");
+  const exec = calls.find((c) => c[1] === "exec" && c.includes("acp"));
   assert.deepEqual(exec.slice(0, 7), ["sandbox", "exec", "--no-tty", "-n", "ai-collab-demo", "--env", "AI_COLLAB_OWNED=cursor"]);
   assert.deepEqual(exec.slice(exec.indexOf("--") + 1), ["cursor-agent", "--force", "acp"]);
   assert.deepEqual(cursorArgvs(t).at(-1).args, ["--force", "acp"]);

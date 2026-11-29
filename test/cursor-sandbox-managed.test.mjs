@@ -59,7 +59,7 @@ test("an unmanaged sandbox session gets no managed env and no staged hooks.json"
   const l = lab(t);
   const sandbox = await ensureSandbox({ openshell: OPENSHELL, env: l.env, name: sandboxName("demo") });
   const prepared = await prepareSandbox({ openshell: OPENSHELL, env: l.env, sandbox, cwd: l.root, home: l.home, cursorTree: l.version });
-  assert.deepEqual(Object.keys(prepared.env).sort(), ["HOME", "PATH", "XDG_CONFIG_HOME"]);
+  assert.deepEqual(Object.keys(prepared.env).sort(), ["GIT_EXEC_PATH", "HOME", "LD_LIBRARY_PATH", "PATH", "XDG_CONFIG_HOME"]);
   assert.equal(existsSync(path.join(l.box(sandbox), "home", ".cursor", "hooks.json")), false);
 });
 
