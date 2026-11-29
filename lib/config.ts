@@ -121,6 +121,17 @@ export function stallLimitMs(env: NodeJS.ProcessEnv = process.env): number {
   return Number.isFinite(value) && value > 0 ? value : STALL_MS_DEFAULT;
 }
 
+// The context token count at which a session restarts with its pad (roadmap stage 3, decision 5); 0 disables the restart.
+export const PAD_RESTART_TOKENS_DEFAULT = 50_000;
+
+/** Context tokens that trigger a pad restart: AI_COLLAB_PAD_RESTART_TOKENS, default 50 000; 0 disables, anything else falls back. */
+export function padRestartTokens(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = String(env.AI_COLLAB_PAD_RESTART_TOKENS ?? "").trim();
+  if (raw === "" || !/^\d+$/.test(raw)) return PAD_RESTART_TOKENS_DEFAULT;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) ? value : PAD_RESTART_TOKENS_DEFAULT;
+}
+
 /** A folder name as a project name: lowercase, other runs become one hyphen, at most 24 chars; "" when nothing is left. */
 export function projectName(folder: string): string {
   const name = String(folder).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24).replace(/^-+|-+$/g, "");
