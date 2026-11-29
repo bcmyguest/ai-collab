@@ -12,7 +12,7 @@ import { getPattern } from "../lib/catalog/patterns.ts";
 import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, launchPatternRun, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun } from "../lib/pattern-runs.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
-import { SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
+import { SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
 import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
 import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
@@ -55,7 +55,7 @@ type Json = any;
 /** createRunner's options; tests inject the clock, git, durable log and logger. */
 type RunnerOptions = {
   projects: Json[]; adapters: Map<string, Json>; durable: Json; env?: NodeJS.ProcessEnv; git?: typeof runGit; now?: () => number;
-  startGapMs?: number; approvalMs?: number; stallMs?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
+  startGapMs?: number; approvalMs?: number; stallMs?: number; restartTokens?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
   scheduleEntries?: Json[]; pumpMs?: number; delivery?: Json; startTimeoutMs?: number;
   // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
@@ -178,7 +178,7 @@ export function isStreamIdleTimeout(error: Json): boolean {
 }
 
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
@@ -241,6 +241,55 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     try { recordRunnerSections(s.cfg, s.record.address, { changes, verification }); } catch (error: Json) { log(`${s.record.harness}: pad activity write failed: ${error.message}`); }
   }
 
+  // The latest context token count an adapter reported on STATE_DELTA (Codex); the threshold restart reads it at turn end (piece 5).
+  function trackContextTokens(s: Json, e: Json) {
+    if (e.type !== EventType.STATE_DELTA || !Array.isArray(e.delta)) return;
+    const tokens = e.delta.find((op: Json) => op.path === "/contextTokens")?.value;
+    if (Number.isSafeInteger(tokens)) s.contextTokens = tokens;
+  }
+
+  // The context size to judge a restart by: the live handle's own count (Claude), else the last count the runner saw (piece 5).
+  async function contextTokensNow(s: Json): Promise<number | null> {
+    try {
+      const usage = await s.live?.contextUsage?.();
+      if (usage && Number.isSafeInteger(usage.tokens)) return usage.tokens;
+    } catch { /* the handle cannot report; fall back to the last count seen */ }
+    return Number.isSafeInteger(s.contextTokens) ? s.contextTokens : null;
+  }
+
+  /**
+   * Piece 5: a turn that ended over the threshold restarts the harness conversation with the task and the pad (decision 5).
+   * Reached only at a turn end, and restarts only with nothing queued, no approval waiting and the session not closing.
+   * At most one restart per turn; a fresh conversation still over the threshold stops the restarts for good.
+   * Resolves the token count it restarted at, 0 when there is no restart.
+   */
+  async function restartWithPad(s: Json, wf: Json): Promise<number> {
+    const r = s.record;
+    if (!restartTokens || r.padOff || r.padRestart === false || s.closing || r.approvals.length) return 0;
+    if (await wf.pending("input") > 0) return 0;
+    const tokens = await contextTokensNow(s);
+    if (tokens === null || tokens < restartTokens) { s.padRestarted = false; return 0; }
+    if (s.padRestarted) {
+      // The fresh conversation is still over the threshold after its first turn: restarting again would loop.
+      log(`${r.address}: still over ${restartTokens} context tokens after a pad restart; not restarting this session again`);
+      r.padRestart = false;
+      s.padRestarted = false;
+      save(s);
+      return 0;
+    }
+    s.padRestarted = true;
+    s.freshStart = true;
+    // End the harness conversation and drop the handle; the fresh one must not resume the old conversation.
+    await s.live?.close().catch(() => {});
+    s.live = null;
+    delete s.record.resume;
+    delete s.contextTokens;
+    save(s);
+    log(`${r.address}: restarted with its pad at ${tokens} context tokens`);
+    await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: `restarted with the session pad at ${tokens} context tokens` }));
+    return tokens;
+  }
+
   // Copies a text's rule lines into the session's pad as (brief) or (operator) lines; a failed copy never breaks a start or a delivery (piece 4).
   function recordPadConstraints(cfg: Json, address: string, source: "brief" | "operator", text: Json) {
     const lines = extractConstraints(String(text ?? ""));
@@ -262,6 +311,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
     const limit = e.type === EventType.CUSTOM && e.name === LIMIT ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, e.metadata?.aiCollab) : null;
+    // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
+    trackContextTokens(s, e);
     // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
     if (!r.padOff && (e.type === EventType.TOOL_CALL_CHUNK || e.type === EventType.TOOL_CALL_RESULT)) trackEvent(s.padActivity ??= createPadActivity(), e);
     switch (e.type) {
@@ -402,7 +453,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       // The owned record's /permission value first, else the registry entry's (setNextPermission), for this resume only.
       const cfg = configs.get(s.record.project);
       const claudePermission = s.record.claudePermission ?? (cfg ? nextPermission(cfg, { id: `${s.record.harness}#${s.record.label}`, label: s.record.label }) : undefined);
-      s.live = await adapter.resume({ ...s.record, ...(claudePermission ? { claudePermission } : {}), allowFullAccess: hostFullAccessAllowed(s.record.place, env) }, contextFor({ s }, s.record.harness, s.signal), ownedEnv(s.record.managed, s.record.harness), staged);
+      // A threshold restart takes the adapter's fresh-conversation path when it has one; the handle must not resume the old transcript (piece 5).
+      const fresh = s.freshStart === true && typeof adapter.restart === "function";
+      s.live = await (fresh ? adapter.restart : adapter.resume).call(adapter,
+        { ...s.record, ...(claudePermission ? { claudePermission } : {}), allowFullAccess: hostFullAccessAllowed(s.record.place, env) },
+        contextFor({ s }, s.record.harness, s.signal), ownedEnv(s.record.managed, s.record.harness), staged);
+      // A fresh conversation lives under a new native id; the record keeps pointing at what the next resume must open.
+      if (fresh) { s.freshStart = false; if (s.live?.nativeId) s.record.nativeId = s.live.nativeId; }
       save(s);
       return s.live;
     })().finally(() => { s.resuming = null; });
@@ -556,10 +613,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
 
   // The durable session workflow: place → open → claim, then one run.send/run.wait pair per input until closed.
   async function sessionWorkflow(wf: Json, input: Json) {
-    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, builder, continuation, managed, parent, spawn, padOff, pick } = input;
+    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, builder, continuation, managed, parent, spawn, padOff, padRestart, pick } = input;
     managedByWorkflow.set(wf.id, managed === true);
     // Fields a managed or spawned session adds to its owned record; none for an operator start.
-    const family = { ...(managed ? { managed: true } : {}), ...(parent ? { parent } : {}), ...(spawn ? { spawn } : {}), ...(padOff ? { padOff: true } : {}) };
+    const family = { ...(managed ? { managed: true } : {}), ...(parent ? { parent } : {}), ...(spawn ? { spawn } : {}), ...(padOff ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) };
     checkOpenShellLaunch(harness, place, builder);
     const adapter = adapterOf(harness);
     const holder: Json = { s: null, live: null };
@@ -714,10 +771,18 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (patternRun && done?.landFinish) await finishSandboxedMember(s, staged, done.landFinish);
         if (reports && done?.outcome === "success" && s.record.spawn?.mergeInto) done.merge = await mergeChild(s);
         if (reports) await reportToParent(s, done);
+        // Piece 5: the threshold restart is decided inside this step, so a replay answers from the recorded result.
+        if (done?.outcome === "success" && await restartWithPad(s, wf)) done.restart = true;
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
       if (finished?.resumeChild) {
         next = { text: resumePrompt(s), messageIds: [], system: true };
+        continue;
+      }
+      if (finished?.restart) {
+        // The fresh conversation opens on the original task and the pad; a spawned child keeps its self note.
+        const task = s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt;
+        next = { text: [task, sessionPad(s.cfg, s.record)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
       if (finished && !finished.cut && s.record.restartResumes) {
@@ -1089,7 +1154,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   durable.register("session", sessionWorkflow);
 
   /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
-  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, base: pickBase, branch: pickBranch, worktreePath, mergeInto }: Json = {}, patternRun?: Json, continuation?: Json) {
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1131,6 +1196,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) fail(400, "Invalid model name");
     if (codeMode !== undefined && parseCodeMode(codeMode) === undefined) fail(400, "codeMode must be on or off");
     if (pad !== undefined && typeof pad !== "boolean") fail(400, "pad must be true or false");
+    if (padRestart !== undefined && typeof padRestart !== "boolean") fail(400, "padRestart must be true or false");
     if (taskId !== undefined) {
       if (typeof taskId !== "string" || !taskId) fail(400, "Invalid task id");
       if (!openTasks(project, env).list().some(task => task.id === taskId)) fail(400, "Unknown task in this project");
@@ -1168,7 +1234,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let cancelled = false;
     let outcome = "OpenFail";
     try {
-      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}) });
+      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) });
       if (builder) watchBuilderFailure(workflowId, run);
       const ended = run.then((out: Json) => fail(502, `${harness} session ended at once: ${out?.ended || "no reason"}`));
       ended.catch(() => {});
