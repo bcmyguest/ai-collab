@@ -36,7 +36,8 @@ import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
-import { padText, readPad } from "../lib/pad.ts";
+import { padText, readPad, recordRunnerSections } from "../lib/pad.ts";
+import { createPadActivity, takeLines, trackEvent } from "../lib/pad-activity.ts";
 import { modelFields } from "../lib/session-events.ts";
 import { isBlockingLimit, limitFromRunError } from "../lib/limits.ts";
 import { alertLimit } from "../lib/limit-alert.ts";
@@ -231,6 +232,15 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return s.publishing;
   }
 
+  // Writes the session's buffered tool-call activity into its pad once per turn end (roadmap stage 3, piece 3).
+  function flushPadActivity(s: Json) {
+    const activity = s.padActivity;
+    if (!activity || s.record.padOff) return;
+    const { changes, verification } = takeLines(activity);
+    if (!changes.length && !verification.length) return;
+    try { recordRunnerSections(s.cfg, s.record.address, { changes, verification }); } catch (error: Json) { log(`${s.record.harness}: pad activity write failed: ${error.message}`); }
+  }
+
   function onEvent(s: Json, e: Json) {
     // Any adapter event proves the harness is still producing; the stall watchdog reads this stamp.
     s.lastActivityAt = now();
@@ -245,6 +255,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
     const limit = e.type === EventType.CUSTOM && e.name === LIMIT ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, e.metadata?.aiCollab) : null;
+    // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
+    if (!r.padOff && (e.type === EventType.TOOL_CALL_CHUNK || e.type === EventType.TOOL_CALL_RESULT)) trackEvent(s.padActivity ??= createPadActivity(), e);
     switch (e.type) {
       case EventType.RUN_STARTED:
         r.status = "running";
@@ -261,6 +273,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         break;
       case EventType.RUN_FINISHED:
       case EventType.RUN_ERROR:
+        // The turn is over: its buffered activity reaches the pad in one write, before anything reads the session again.
+        flushPadActivity(s);
         r.status = "idle";
         r.run = null;
         for (const card of [...r.approvals]) closeApproval(s, card.id, "cancelled");
