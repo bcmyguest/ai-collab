@@ -6,7 +6,7 @@
  * Every event also publishes activity (prompts, tool calls and results, assistant text; never thinking) to the
  * project's activity topic unless AI_COLLAB_ACTIVITY=off; that publish runs alongside delivery under a 1.5 s cap.
  * --rewake marks the Claude asyncRewake registration (lib/waiter.ts): it prints no JSON; it exits 2 with the messages on stderr.
- * --activity marks a registration that only publishes activity and returns the neutral output; PostCompact returns the session's pad as context when it has one.
+ * --activity marks a registration that only publishes activity and returns the neutral output; SessionStart after a compaction adds the session's pad.
  * A Stop hold publishes status "hold"; the hold's message or answer, or the session's next prompt or tool call, publishes "start".
  * InstructionsLoaded (Claude) records the instruction file it loaded in the session's context state (lib/usage.ts).
  * A prompt the operator typed records operatorPromptAt for this session; AFK mode changes only when the operator sets it.
@@ -130,10 +130,10 @@ function neutral(host, key) {
   return host === "cursor" && key === "beforesubmitprompt" ? { continue: true } : {};
 }
 
-// PostCompact context: the session's own pad, when it has one and has not opted out (docs/roadmap.md stage 3).
-function padOutput(cfg, host) {
-  if (readOwned(cfg, cfg.session)?.padOff === true) return {};
-  return hookOutput(host, "PostCompact", padText(readPad(cfg, `${cfg.peer}#${cfg.session}`)));
+// After compaction, Claude fires SessionStart with source "compact"; its context carries the session's pad (PostCompact output is ignored).
+function compactPad(cfg, msg) {
+  if (msg?.source !== "compact" || readOwned(cfg, cfg.session)?.padOff === true) return "";
+  return padText(readPad(cfg, `${cfg.peer}#${cfg.session}`));
 }
 
 async function deliver(cfg, host, event, msg, key) {
@@ -182,7 +182,7 @@ async function deliver(cfg, host, event, msg, key) {
     await currentMode(cfg).catch(() => {});
     if (host === "claude") exportParent(cfg, process.env.CLAUDE_ENV_FILE);
     await greetParent(cfg, { harness: host, cwd: msg.cwd }).catch(() => {});
-    family = [parentLine(cfg), childHint(cfg), blockedHint(cfg, host)].filter(Boolean).join("\n");
+    family = [compactPad(cfg, msg), parentLine(cfg), childHint(cfg), blockedHint(cfg, host)].filter(Boolean).join("\n");
   }
   const messages = await claimInbox(cfg, { throttle: event !== "SessionStart", limit: 4 });
   sendReceipts(cfg, messages.map((m) => m.id));
@@ -274,7 +274,7 @@ async function main() {
   const cfg = loadConfig(env, { cwd, host, session });
   if (!cfg.enabled) return emit(neutral(host, key));
   // The runner drives an owned session and publishes everything itself (docs/owned-sessions-contract.md).
-  if (standsDown(cfg, { label: session })) return emit(key === "postcompact" ? padOutput(cfg, host) : neutral(host, key));
+  if (standsDown(cfg, { label: session })) return emit(key === "sessionstart" && compactPad(cfg, msg) ? hookOutput(host, "SessionStart", compactPad(cfg, msg)) : neutral(host, key));
   if (argv.includes("--rewake")) return rewake(cfg, host, msg);
   // Marked before the session record and context report, so the rewake waiter yields from this hook's first moment.
   if (key === "stop" && !activityOnly && !(typeof msg.agent_id === "string" && msg.agent_id)) {
@@ -326,8 +326,6 @@ async function main() {
       output = neutral(host, key);
     }
   }
-  // The PostCompact registration is activity-only; give it the pad as context when the session has one.
-  if (key === "postcompact" && activityOnly) output = padOutput(cfg, host);
   emit(output);
   await Promise.all([activity, closing, dropped, limited, resumed, settleReceipts()]);
 }

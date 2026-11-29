@@ -51,7 +51,7 @@ export function updatePad(cfg: PadConfig, { label, sections }: { label: string; 
   }
   const pad: Pad = readPad(cfg, address) ?? { v: 1, address, updatedAt: 0 };
   for (const key of Object.keys(sections)) {
-    const text = stripControl(sections[key] as string).trim();
+    const text = stripControl(sections[key]).trim();
     if (text.length > PAD_SECTION_MAX) throw new Error(`${key} is ${text.length} characters; the cap is ${PAD_SECTION_MAX}`);
     pad[key] = text;
   }
@@ -60,17 +60,23 @@ export function updatePad(cfg: PadConfig, { label, sections }: { label: string; 
   return pad;
 }
 
+/** The tool's view of a pad: every section present. */
+export type PadView = { address: string; updatedAt: number } & Record<(typeof PAD_SECTIONS)[number], string>;
+
 /** The pad as plain fields for the tool result; every section present, "" when unset. */
-export function padView(pad: Pad | null): { address: string; updatedAt: number; [section: string]: unknown } {
-  const out: Record<string, unknown> = { address: pad?.address || "", updatedAt: pad?.updatedAt || 0 };
-  for (const key of PAD_SECTIONS) out[key] = typeof pad?.[key] === "string" ? pad[key] : "";
-  return out;
+export function padView(pad: Pad | null): PadView {
+  const text = (key: (typeof PAD_SECTIONS)[number]) => { const v = pad?.[key]; return typeof v === "string" ? v : ""; };
+  return {
+    address: pad?.address || "", updatedAt: pad?.updatedAt || 0,
+    objective: text("objective"), facts: text("facts"), changes: text("changes"),
+    verification: text("verification"), dead_ends: text("dead_ends"), plan: text("plan"),
+  };
 }
 
 /** The pad as injection text: a header line and each non-empty section; "" when there is nothing to inject. */
 export function padText(pad: Pad | null): string {
   const parts = PAD_SECTIONS.map((key) => {
-    const text = typeof pad?.[key] === "string" ? (pad[key] as string).trim() : "";
+    const text = typeof pad?.[key] === "string" ? pad[key].trim() : "";
     return text ? `## ${HEADINGS[key]}\n${text}` : "";
   }).filter(Boolean);
   if (!parts.length) return "";

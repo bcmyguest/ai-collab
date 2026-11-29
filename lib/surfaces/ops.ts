@@ -285,7 +285,7 @@ export const OPS: Op[] = [
       if (readOwned(cfg, cfg.session)?.padOff === true) throw new Error("This session started with the pad off: the pad tool and injection are both disabled.");
       const { session: _session, ...sections } = args;
       if (!Object.keys(sections).length) return { pad: padView(readPad(cfg, `${cfg.peer}#${cfg.session}`)) };
-      return { pad: padView(updatePad(cfg, passJs({ label: cfg.session, sections })) as never) };
+      return { pad: padView(updatePad(cfg, passJs({ label: cfg.session, sections }))) };
     },
   },
   {
