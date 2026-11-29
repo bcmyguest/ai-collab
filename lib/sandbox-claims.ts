@@ -1,10 +1,11 @@
 // The claim ledger and the landing the runner's OpenShell session adapters share: one sandbox per harness and project,
 // landed on the host worktree and deleted when its last claim drops. The landing half moved out of runner/adapters/cursor.mjs.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
-  commitUncommitted, destroyOwnedSandboxes, downloadTree, execArgv, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
+  commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
 } from "./sandbox.ts";
 import type { Env, Run } from "./sandbox.ts";
 
@@ -22,6 +23,8 @@ export type ClaimLedger = {
 
 const GIT_TIMEOUT_MS = 120_000;
 const LOOSE_WORK_COMMIT = "chore(openshell): uncommitted work from a sandboxed session";
+
+const real = (file: string) => { try { return file ? realpathSync(file) : ""; } catch { return ""; } };
 
 // Runs git with a fixed argv; throws with its stderr on a non-zero exit.
 async function git(cwd: string, args: string[], env: Env): Promise<string> {
@@ -142,6 +145,22 @@ export async function ensureSandboxBinary(a: {
     const moved = await a.exec(a.sandbox, ["mv", `${a.remoteDir}/${basename(a.local)}`, a.bin]);
     if (moved.code !== 0) throw new Error(`could not install ${a.harnessName} in ${a.sandbox}: ${moved.stderr.trim()}`);
   }
+}
+
+/** Links the worktree's node_modules into the sandbox clone, uploading it once per package-lock.json content. */
+export async function linkDeps(a: {
+  openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; workdir: string;
+}): Promise<void> {
+  const local = real(join(a.cwd, "node_modules"));
+  const lock = join(a.cwd, "package-lock.json");
+  if (!local || !existsSync(lock)) return;
+  const remote = `${DEPS}/${createHash("sha256").update(readFileSync(lock)).digest("hex").slice(0, 16)}`;
+  if ((await a.exec(a.sandbox, ["test", "-d", `${remote}/${basename(local)}`])).code !== 0) {
+    await uploadTree({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, local, remote, gitIgnore: false });
+  }
+  // The repo's "node_modules/" pattern does not ignore a symlink, so the clone's own exclude file does.
+  const linked = await a.exec(a.sandbox, ["sh", "-c", 'ln -sfn "$1" "$2/node_modules" && grep -qx node_modules "$2/.git/info/exclude" 2>/dev/null || { mkdir -p "$2/.git/info" && echo node_modules >> "$2/.git/info/exclude"; }', "sh", `${remote}/${basename(local)}`, a.workdir]);
+  if (linked.code !== 0) throw new Error(`could not link node_modules in ${a.sandbox}: ${linked.stderr.trim()}`);
 }
 
 /** Refuses uncommitted work in the sandbox clone, then lands its commits on the host worktree. */
