@@ -1,0 +1,12 @@
+id = "ui-capability-map"
+description = "A new runner capability or UI server action gets its UI control in lib/ui-capabilities.ts, or a recorded reason why not."
+mode = "steer"
+status = "active"
+engine = "steer"
+
+[steer]
+action = "inform"
+message = "Does this change add a SessionHandle or Capabilities member, an adapter method or a web/server/ui.ts action? Then add the UI control to the capability map, or record why not: lib/ui-capabilities.ts, checked by test/ui-capabilities.test.mjs (docs/development.md#ui-capability-map)."
+
+[steer.trigger]
+paths = ["runner/types.d.ts", "runner/adapters/**", "web/server/ui.ts"]
