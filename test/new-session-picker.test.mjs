@@ -52,7 +52,7 @@ test("the mode pill lists only the modes its harness has", () => {
   assert.deepEqual(startModes("codex"), ["agent", "plan"]);
   assert.deepEqual(startModes("nope"), []);
   assert.deepEqual(Object.keys(MODE_LABELS), ["agent", "ask", "plan"]);
-  assert.deepEqual(Object.keys(START_MODES).sort(), ["claude", "codex", "cursor", "opencode"]);
+  assert.deepEqual(Object.keys(START_MODES).sort(), ["claude", "codex", "cursor", "opencode", "pi"]);
 });
 
 test("mode flags are the harness's own read-only switches, and agent adds nothing", () => {

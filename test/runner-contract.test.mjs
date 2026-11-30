@@ -87,7 +87,7 @@ test("an owned approval card is the hook approval envelope plus owned:true", () 
 });
 
 test("default modes follow the operator decisions; OpenShell defaults every harness to full-access", () => {
-  assert.deepEqual(DEFAULT_PERMISSION, { claude: "auto", codex: "auto", cursor: "supervised", opencode: "supervised" });
+  assert.deepEqual(DEFAULT_PERMISSION, { claude: "auto", codex: "auto", cursor: "supervised", opencode: "supervised", pi: "supervised" });
   for (const harness of HARNESSES) {
     assert.equal(defaultPermission(harness, "worktree"), DEFAULT_PERMISSION[harness]);
     assert.equal(defaultPermission(harness, "openshell"), "full-access");
