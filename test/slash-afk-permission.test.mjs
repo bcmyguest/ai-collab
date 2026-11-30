@@ -35,5 +35,5 @@ test("/afk is listed and supported for every harness", () => {
 
 test("/permission on a runner-owned session reports the live mode it changed to", async () => {
   const reply = await slashCommand(peer, { name: "permission", args: "auto" }, { setPermission: async () => ({ live: "auto" }) });
-  assert.deepEqual(reply, { status: "succeeded", detail: "Permission mode is now auto (auto)." });
+  assert.deepEqual(reply, { status: "succeeded", detail: "Permission mode is now auto." });
 });

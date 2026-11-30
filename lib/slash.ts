@@ -24,6 +24,7 @@ export type SlashDeps = {
   opencode?: OpencodeRequest;
   setPermission?: (peer: SlashPeer, mode: string) => Promise<string | { live: string }>;
   setMode?: (peer: SlashPeer, mode: string) => Promise<{ permissionMode: string }>;
+  setModel?: (peer: SlashPeer, model: string) => Promise<{ model?: string }>;
   askTeamPermission?: (team: string, mode: string) => SlashResult;
 };
 
@@ -31,6 +32,8 @@ export type SlashDeps = {
 const PERMISSION_VALUES = [...RUNNER_PERMISSION_MODES.claude, "auto-afk"];
 
 const NEEDS_MODEL: SlashResult = { status: "failed", detail: "Give a model as provider/model, for example /model anthropic/claude-sonnet." };
+// Claude's provider prefix: /model anthropic/sonnet names the same model as /model sonnet.
+const CLAUDE_PROVIDER = "anthropic/";
 // Compact takes no instructions: no harness here has a verified channel for them.
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by the session's runtime harness
 const COMPACT_ARGS: Record<string, string | undefined> = {
@@ -101,6 +104,28 @@ async function modeCommand(peer: SlashPeer, args: string, { setMode }: SlashDeps
   }
 }
 
+/** A /model argument for the harness: Claude takes a bare name or anthropic/<model>; other harnesses get it as typed. */
+export function modelArg(harness: string, value: unknown): { error: string; model?: undefined } | { model: string; error?: undefined } {
+  const named = String(value ?? "").trim();
+  if (!named) return { error: "Give a model, for example /model sonnet." };
+  if (harness !== "claude" || !named.includes("/")) return { model: named };
+  if (named.startsWith(CLAUDE_PROVIDER) && named.length > CLAUDE_PROVIDER.length) return { model: named.slice(CLAUDE_PROVIDER.length) };
+  return { error: `Claude takes a bare model name or anthropic/<model>, for example /model sonnet; got ${JSON.stringify(named)}` };
+}
+
+/** /model <model>: a runner-owned session switches its live model through the runner's control route. */
+async function modelCommand(peer: SlashPeer, args: string, { setModel }: SlashDeps): Promise<SlashResult> {
+  const checked = modelArg(peer.harness, args);
+  if (checked.error) return { status: "failed", detail: checked.error };
+  if (!setModel) return { status: "unsupported", detail: "No runner for /model." };
+  try {
+    const switched = await setModel(peer, checked.model as string);
+    return { status: "succeeded", detail: `Model is now ${switched.model || checked.model}.` };
+  } catch (error) {
+    return { status: "failed", detail: (error as Error).message };
+  }
+}
+
 /** /team-permission <team> <mode>: validates both words, then asks the operator to confirm before the team.dot write. */
 function teamPermissionCommand(args: string, { askTeamPermission }: SlashDeps): SlashResult {
   const [team, value, ...extra] = String(args ?? "").trim().split(/\s+/);
@@ -112,7 +137,7 @@ function teamPermissionCommand(args: string, { askTeamPermission }: SlashDeps): 
 }
 
 /** Resolves {status, detail}; status is succeeded, failed, pending or unsupported. */
-export async function slashCommand(peer: SlashPeer | null | undefined, { name, args = "" }: { name: string; args?: string }, { compact, opencode = opencodeRequest, setPermission, setMode, askTeamPermission }: SlashDeps = {}): Promise<SlashResult> {
+export async function slashCommand(peer: SlashPeer | null | undefined, { name, args = "" }: { name: string; args?: string }, { compact, opencode = opencodeRequest, setPermission, setMode, setModel, askTeamPermission }: SlashDeps = {}): Promise<SlashResult> {
   if (!peer || !verifiedSession(peer)) return { status: "unsupported", detail: "Missing a verified native session ID or workspace." };
   if (name === "team-permission") return teamPermissionCommand(args, { askTeamPermission });
   const support = commandSupport(peer.harness, name);
@@ -123,6 +148,8 @@ export async function slashCommand(peer: SlashPeer | null | undefined, { name, a
     if (args) return { status: "unsupported", detail: COMPACT_ARGS[peer.harness] as string };
     return (compact as NonNullable<SlashDeps["compact"]>)(peer);
   }
+  // OpenCode switches through its service API below; every other harness switches through the runner.
+  if (name === "model" && peer.harness !== "opencode") return modelCommand(peer, args, { setModel });
   if (peer.harness !== "opencode") return { status: "unsupported", detail: support.reason };
   const path = `/api/session/${encodeURIComponent(peer.sessionId)}`;
   if (name === "model") {
