@@ -732,7 +732,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     const s = runtime(wf, readOwned(cfg, label) || fail(500, "owned record missing"), holder);
     if (spawn && !wf.replaying) traceSpawn("Register", parent, wf.id);
-    await recordSession(cfg, { id: opened.nativeId, cwd, harness, event: "owned", proc, ...(parent ? { parent } : {}) })
+    await recordSession(cfg, { id: opened.nativeId, cwd, harness, event: "owned", proc, ...(parent ? { parent } : {}), ...(place === "openshell" ? { sandbox: true } : {}) })
       .catch((error: Json) => log(`${harness}: could not record ${s.record.address} owned: ${error.message}`));
     if (!wf.replaying) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: NOTICE, value: `owned session started (${permissionMode})` }));
     claims.set(wf.id, s);

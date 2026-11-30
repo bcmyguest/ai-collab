@@ -101,8 +101,8 @@ function cleanIdentity({ name, activity, tags }: Identity): Identity {
 }
 
 /** Records the session; operatorPromptAt (ms) marks a typed operator prompt and is kept across later writes. */
-export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, proc, operatorPromptAt, parent, name, model, requireRunCode, managed }: {
-  id: string; cwd: string; harness: string; event: string; proc?: Proc; operatorPromptAt?: number; parent?: string; name?: string; model?: unknown; requireRunCode?: boolean; managed?: boolean;
+export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, proc, operatorPromptAt, parent, name, model, requireRunCode, managed, sandbox }: {
+  id: string; cwd: string; harness: string; event: string; proc?: Proc; operatorPromptAt?: number; parent?: string; name?: string; model?: unknown; requireRunCode?: boolean; managed?: boolean; sandbox?: boolean;
 }): Promise<void> {
   if (!cfg.session || cfg.session !== sessionLabel(id) || id.length > 256 || !isAbsolute(cwd)) return;
   const address = `${cfg.peer}#${cfg.session}`;
@@ -120,6 +120,8 @@ export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, 
       ...(modelName ? { model: modelName } : {}),
       ...(requireRunCode === true || own.requireRunCode === true ? { requireRunCode: true } : {}),
       ...(managed === true || own.managed === true ? { managed: true } : {}),
+      // An OpenShell start keeps its place marker across later hook writes, so the UI can say where it runs.
+      ...(sandbox === true || own.sandbox === true ? { sandbox: true } : {}),
       // The /permission value a later wake takes survives every hook write.
       ...(typeof own.claudePermission === "string" ? { claudePermission: own.claudePermission } : {}),
       ...(proc ? { pid: proc.pid, pidStart: proc.start } : {}),
@@ -291,9 +293,9 @@ export function worktreeGone({ cwd, online, sandbox }: { cwd: string; online?: b
   try { return !statSync(tree).isDirectory(); } catch { return true; }
 }
 
-/** Where a session runs: "sandbox", "folder" (the project root), "worktree <name>", else the cwd with ~ for home; "" without a cwd. */
+/** Where a session runs: "openshell" (an OpenShell sandbox), "folder" (the project root), "worktree <name>", else the cwd with ~ for home; "" without a cwd. */
 export function sessionPlace({ cwd, sandbox }: { cwd?: unknown; sandbox?: boolean }, root = ""): string {
-  if (sandbox) return "sandbox";
+  if (sandbox) return "openshell";
   if (typeof cwd !== "string" || !isAbsolute(cwd)) return "";
   if (root && cwd === root) return "folder";
   const trees = worktreesDir(root);
