@@ -40,7 +40,7 @@ export type Capability = { name: string; kind: CapabilityKind; controls: Control
 /** A known violation: the test expects this check to fail, and fails when it passes so the entry gets removed. */
 export type ExpectedFailure = { harness: string; capability: string; control: string; check: "a" | "b" | "c"; reason: string; followUp: string };
 
-const GAPS = "docs/ui-capabilities.md#known-gaps";
+const GAPS = "docs/development.md#";
 
 export const UI_CAPABILITIES: Capability[] = [
   {
@@ -111,20 +111,20 @@ export const UI_CAPABILITIES: Capability[] = [
 ];
 
 export const EXPECTED_FAILURES: ExpectedFailure[] = [
-  { harness: "cursor", capability: "setModel", control: "header-model-picker", check: "a", followUp: GAPS + "-cursor-model",
+  { harness: "cursor", capability: "setModel", control: "header-model-picker", check: "a", followUp: GAPS + "cursor-model-switch",
     reason: "web/server/ui.ts sets modelControl only for Claude, and runner/runner.ts setModel refuses every other harness, so the Cursor handle's setModel is unreachable" },
-  { harness: "cursor", capability: "setModel", control: "slash-model", check: "a", followUp: GAPS + "-cursor-model",
+  { harness: "cursor", capability: "setModel", control: "slash-model", check: "a", followUp: GAPS + "cursor-model-switch",
     reason: "SUPPORT.cursor.model says cursor-agent has no control channel, but the runner-owned Cursor handle has setModel (ACP session/set_config_option)" },
-  { harness: "cursor", capability: "setModel", control: "actions-model", check: "a", followUp: GAPS + "-cursor-model",
+  { harness: "cursor", capability: "setModel", control: "actions-model", check: "a", followUp: GAPS + "cursor-model-switch",
     reason: "the Actions menu follows SUPPORT.cursor.model, which says unsupported" },
-  { harness: "opencode", capability: "setModel", control: "slash-model", check: "b", followUp: GAPS + "-opencode-model",
+  { harness: "opencode", capability: "setModel", control: "slash-model", check: "b", followUp: GAPS + "opencode-model-bypasses-the-runner",
     reason: "lib/slash.ts posts /model to the OpenCode service directly; the runner-owned handle has no setModel, so the runner's record keeps the old model" },
-  { harness: "opencode", capability: "setModel", control: "actions-model", check: "b", followUp: GAPS + "-opencode-model",
+  { harness: "opencode", capability: "setModel", control: "actions-model", check: "b", followUp: GAPS + "opencode-model-bypasses-the-runner",
     reason: "the Actions menu offers /model from SUPPORT.opencode.model; see slash-model" },
-  { harness: "opencode", capability: "setModel", control: "slash-model", check: "c", followUp: GAPS + "-opencode-model",
+  { harness: "opencode", capability: "setModel", control: "slash-model", check: "c", followUp: GAPS + "opencode-model-bypasses-the-runner",
     reason: "/model on a runner-owned OpenCode session goes to the OpenCode service, never to runner setModel" },
-  { harness: "cursor", capability: "compact", control: "session-menu-compact", check: "b", followUp: GAPS + "-cursor-compact",
+  { harness: "cursor", capability: "compact", control: "session-menu-compact", check: "b", followUp: GAPS + "compact-on-a-runner-owned-cursor-session",
     reason: "Compact shows for a runner-owned Cursor session; the runner answers unsupported and web/server/ui.ts runnerCompact returns that without the request fallback" },
-  { harness: "claude", capability: "images", control: "image-attach", check: "c", followUp: GAPS + "-claude-images",
+  { harness: "claude", capability: "images", control: "image-attach", check: "c", followUp: GAPS + "claude-image-input",
     reason: "runner/runner.ts never sets UserInput.images, so the Claude adapter's image input (claude.ts userMessage) is never used; the image reaches Claude as a file path" },
 ];
