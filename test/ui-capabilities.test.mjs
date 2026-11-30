@@ -34,6 +34,7 @@ const SESSION_IDS = {
   codex: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a52",
   cursor: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a53",
   opencode: "ses_0123456789abcdefghijKLMN",
+  pi: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a54",
 };
 const RUNNER_SOURCE = readFileSync(fileURLToPath(new URL("../runner/runner.ts", import.meta.url)), "utf8");
 // Bus routes whose runner hop this test checks itself: the runner must hand the capability's input to the adapter.
@@ -89,6 +90,16 @@ const HANDLES = {
     const handle = await adapter.open({ project: "demo", cwd: home, permissionMode: "supervised", permission: { force: false }, place: "folder", env }, ctxFor());
     return { handle, adapter };
   },
+  async pi() {
+    // Imported here: pi.ts lands on main after this test's first base.
+    const [{ createPiAdapter }, { PERMISSION_TABLE }] = await Promise.all([import("../runner/adapters/pi.ts"), import("../runner/contract.ts")]);
+    const dir = tempDir({ after }, "ui-cap-pi-");
+    const env = { PATH: process.env.PATH, FAKE_PI_LOG: join(dir, "pi.log") };
+    const adapter = createPiAdapter({ env, stateDir: dir, bin: join(HELPERS, "fake-pi.mjs") });
+    after(() => adapter.shutdown().catch(() => {}));
+    const handle = await adapter.open({ project: "demo", cwd: dir, permissionMode: "supervised", permission: PERMISSION_TABLE.pi.supervised, place: "folder", env }, ctxFor());
+    return { handle, adapter };
+  },
 };
 
 // Every runner/adapters file with a default factory is a harness; its capabilities are the ones the runner loads.
@@ -141,7 +152,7 @@ function judge(results) {
 async function ownedUi(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "operator,claude,codex,opencode,cursor" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: ["operator", ...Object.keys(SESSION_IDS)].join(",") }));
   const calls = [];
   const runner = () => new Proxy({}, { get: (_, method) => async (...args) => {
     calls.push([method, ...args]);
