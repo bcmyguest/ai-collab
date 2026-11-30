@@ -1320,7 +1320,9 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         // The runner's status for a session it holds; the UI offers Stop and End on it.
         const held: Json = owned ?? readOwned(project.cfg, agent.session);
         const runnerStatus = held?.address === agent.id && held.status !== "ended" ? String(held.status) : "";
-        const base = { ...agent, ...(runnerStatus ? { runnerStatus } : {}), lastActivityAt, openCallAt, turnStartAt, afkHold, pending, ...(team ? { team, role } : {}), ...(subagents.length ? { subagents } : {}),
+        // The held session's mode and place, so the Actions menu's /mode lists what the approval card's menu lists.
+        const runnerMode = runnerStatus && typeof held.permissionMode === "string" ? { current: held.permissionMode, place: typeof held.place === "string" ? held.place : "folder" } : null;
+        const base = { ...agent, ...(runnerStatus ? { runnerStatus } : {}), ...(runnerMode ? { runnerMode } : {}), lastActivityAt, openCallAt, turnStartAt, afkHold, pending, ...(team ? { team, role } : {}), ...(subagents.length ? { subagents } : {}),
           ...(finished.has(agent.id) ? { finishedSubagents: finished.get(agent.id) } : {}), ...(modelControl ? { modelControl } : {}) };
         // Context telemetry and instruction files from the session's state file (lib/usage.ts).
         const context = readContext({ stateDir: project.cfg.stateDir, project: project.cfg.project, peer: agent.peer, session: agent.session } as Cfg);

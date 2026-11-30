@@ -90,6 +90,7 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
   const argData = {
     teams: (routing.patterns || []).filter(pattern => pattern.teamFile && !pattern.invalid).map(pattern => ({ name: pattern.name, description: pattern.description })),
     models: modelsOf(models, harness),
+    mode: routing.session ? agents.find(agent => agent.id === routing.target)?.runnerMode : undefined,
   };
   const argMatch = harness && typedCommand === null ? matchArgs(harness, draft, argData) : null;
   const values = argMatch?.options || [];
