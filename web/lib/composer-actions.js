@@ -1,5 +1,6 @@
 // The composer's Actions menu entries: a session's slash commands with their argument values as items.
 import { COMMANDS, commandSupport, matchArgs } from "./slash-commands.js";
+import { cardModes, modeCommand } from "./approval-mode.js";
 
 // /afk's values; matchArgs completes none, since its argument is fixed.
 export const AFK_VALUES = [
@@ -19,7 +20,7 @@ function valuesAfter(harness, prefix, slots, data) {
 /**
  * One entry per known command: {name, summary, args?, status, reason} with command (the text to run) for a command with no
  * arguments, or values ({value, summary, command | values}) for one with arguments. An unsupported command carries neither.
- * data holds the composer's teams and models, as matchArgs takes them.
+ * data holds the composer's teams and models, as matchArgs takes them, and mode ({current, place}) for the session's /mode.
  */
 export function composerActions(harness, data = {}) {
   return COMMANDS.map(known => {
@@ -28,6 +29,8 @@ export function composerActions(harness, data = {}) {
     if (support.status === "unsupported") return entry;
     if (!known.args) return { ...entry, command: "/" + known.name };
     if (known.name === "afk") return { ...entry, values: AFK_VALUES.map(value => ({ ...value, command: "/afk " + value.value })) };
+    // /mode lists what the approval card's mode menu lists: the runner modes the harness and the session's place allow.
+    if (known.name === "mode") return { ...entry, values: cardModes(harness, data.mode).map(mode => ({ ...mode, command: modeCommand(mode.value) })) };
     return { ...entry, values: valuesAfter(harness, "/" + known.name + " ", known.args.split(" ").length, data) };
   });
 }
