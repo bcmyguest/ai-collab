@@ -191,7 +191,7 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
       void finish("").finally(() => { pending.current = false; });
     }
   }
-  return <div className="relative mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+  return <div className="relative mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 max-md:pb-2">
     {held?.text === draft.trim() && held.replying === replying && <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 px-3 py-1.5 text-sm">
       <span role="status">The terminal has an unsent draft.</span>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => send(true, held.sendNow)}>Send anyway</Button>
