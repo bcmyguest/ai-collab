@@ -17,6 +17,7 @@ import { claimableRecord, createClaimLedger, ensureSandboxBinary, linkDeps, make
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { MANAGED_ENV } from "../../lib/subagent-guard.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
+import { NODE_IN, uploadApp } from "../../lib/sandbox-app.ts";
 
 export { stageToolchain, TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
@@ -39,7 +40,21 @@ const SECRET = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/;
 const EXIT_WAIT_MS = 5_000;
 const STDERR_LINE_MAX = 500;
 
+const selfNote = (address: string) => `\n\n[ai-collab] Your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools.`;
+
 const real = (file: string) => { try { return file ? realpathSync(file) : ""; } catch { return ""; } };
+
+/** The first send of a sandboxed session names its address, as a spawned child's brief does: no hook there supplies it. */
+export function withSelfNote(handle: { send: (input: Json) => Promise<Json> }, address: string) {
+  let noted = false;
+  const label = address.split("#")[1];
+  return async (input: Json) => {
+    if (noted || String(input.text).includes(`session "${label}"`)) return handle.send(input);
+    const sent = await handle.send({ ...input, text: input.text + selfNote(address) });
+    noted = true;
+    return sent;
+  };
+}
 
 /** The Claude Code binary a sandbox gets: AI_COLLAB_CLAUDE_BIN, else the SDK's bundled Linux binary, else `claude` on PATH. */
 export function claudeInstall(env: NodeJS.ProcessEnv): Install {
@@ -122,7 +137,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
     try {
       const policy = join(dir, "policy.yaml");
-      writeFileSync(policy, `${JSON.stringify(builderPolicy({ harness, binaries: inst.binaries }), null, 2)}\n`, { mode: 0o600 });
+      writeFileSync(policy, `${JSON.stringify(builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN] }), null, 2)}\n`, { mode: 0o600 });
       await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -134,6 +149,8 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
     }
     await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
+    // The app and bus config, so the session's ai-collab MCP servers start under the staged node and reach the host bus.
+    await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness });
     for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
       await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `ai-collab-${harness}-secret-` })
         .catch((error: Error) => log(`${label}: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
