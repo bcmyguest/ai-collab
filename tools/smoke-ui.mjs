@@ -93,7 +93,7 @@ export async function phoneFixture({ homeSessions = false, inactive = false, kan
   await once(server, "listening");
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    project: cfg.project, address, sessions, threads: threadList,
+    project: cfg.project, address, sessions, threads: threadList, stateDir: cfg.stateDir,
     inject: (topic, message) => fake.inject(topic, message),
     messageDeliveries: (body, urgent = false) => fake.state.publishes.flatMap(post => {
       const message = parseEnvelope(post.message);
