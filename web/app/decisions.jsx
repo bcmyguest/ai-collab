@@ -6,7 +6,7 @@ import { taskLink } from "@/lib/task-tags";
 import { selectionHash } from "@/lib/selection";
 import { LegacyApprovalCard, LegacyQuestionCard, SuspensionCard } from "./cards";
 
-export function DecisionQueue({ decisions = [], inbox, now, disabled, action, seen, markSeen, openInbox }) {
+export function DecisionQueue({ decisions = [], inbox, now, disabled, action, setMode, seen, markSeen, openInbox }) {
   const groups = new Map();
   for (const item of [...decisions].sort((a, b) => a.time - b.time)) {
     if (item.expiresAt && item.expiresAt < now) continue;
@@ -40,7 +40,7 @@ export function DecisionQueue({ decisions = [], inbox, now, disabled, action, se
           {item.kind === "Suspension" ? <SuspensionCard suspension={item.suspension} disabled={disabled}
             resume={() => action("pattern", { project, advanceRun: item.run, advanceConfirmation: item.suspension.id }, "Resumed")}/>
             : item.kind === "Approval" ? <LegacyApprovalCard approval={item.approval} now={now} disabled={disabled}
-              act={payload => action("approve", { project, ...payload }, "Sent")}/>
+              act={payload => action("approve", { project, ...payload }, "Sent")} setMode={setMode && (payload => setMode({ project, ...payload }))}/>
               : <LegacyQuestionCard body={item.body} disabled={disabled}
                 onAnswer={body => action("reply", { project, question: item.question, body }, "Reply sent")}/>}
           {/* Skip closes the card unanswered; a suspended run has no prompt to fall back on, so it is resumed or left waiting. */}
