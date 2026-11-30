@@ -61,6 +61,11 @@ jobs:
           echo "Next version: $tag (package.json: $(jq -r .version package.json))"
           git-cliff --config cliff.toml --unreleased --tag "$tag" --strip header >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Install dependencies
+        if: ${{ !inputs.dry_run }}
+        # The test run's global setup imports lib/workflows.ts, which needs @dbos-inc/dbos-sdk.
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Bump manifests, commit, tag, push
         if: ${{ !inputs.dry_run }}
         env:
