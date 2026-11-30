@@ -2117,7 +2117,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         const setPermission = async (peer: Json, mode: Json) => {
           if (!ownedRecord(cfg, peer.id)) {
             if (peer.harness !== "claude") throw new Error(`/permission changes a runner-owned ${peer.harness} session; a terminal one has no stored mode`);
-            const claudeName = mode === "auto-afk" ? mode : Object.keys(CLAUDE_CLI_MODES).find((name) => CLAUDE_CLI_MODES[name as keyof typeof CLAUDE_CLI_MODES] === mode);
+            const claudeName = mode === "auto-afk" ? mode : Object.entries(CLAUDE_CLI_MODES).find(([, runnerMode]) => runnerMode === mode)?.[0];
             return setNextPermission(cfg, { id: peer.id, label: String(peer.id).split("#")[1] ?? "", value: claudeName ?? mode });
           }
           // A runner-owned session changes now; auto-afk resolves as a start would (supervised while AFK is on).
