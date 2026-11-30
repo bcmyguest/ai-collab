@@ -184,7 +184,7 @@ A thread session's chat shows every post of its thread, whatever that session's 
 
 ### Thread view
 
-A thread row in the sidebar opens the thread chat (`#project=<p>&level=thread&thread=<id>`). The header names the thread with its place beneath; the up/down switcher opens one of its sessions, and a session's header title leads back to the thread chat. The feed shows the thread topic's posts, oldest first, from `/api/events?thread=<id>`; the UI server keeps that topic subscribed while the view is open, so new posts arrive live. Its composer posts to the channel.
+A thread row in the sidebar opens the thread chat (`#project=<p>&level=thread&thread=<id>`). The header names the thread with its place beneath; the up/down switcher opens one of its sessions. In a session the header's title is the agent's name, with the thread's name beside it as a link back to the thread chat and the model shown beneath. The feed shows the thread topic's posts, oldest first, from `/api/events?thread=<id>`; the UI server keeps that topic subscribed while the view is open, so new posts arrive live. Its composer posts to the channel.
 
 **Add agent** (the person-plus button in the thread chat's and a thread session's header) opens the new-session composer with that thread picked. The composer reads `Start in <project> → <thread>`; its picker lists **New thread** (the default) and the project's threads that aren't archived. A start in a thread sends `thread` and no place or code mode, and the server runs the agent in the thread's worktree and adds it to the thread.
 

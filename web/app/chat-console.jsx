@@ -479,19 +479,18 @@ export function Console({ account }) {
         <div className="min-w-0 flex-1">
           {level === "session" ? <>
             <div className="flex min-w-0 items-center gap-2">
+              {/* The agent names the header; the thread sits beside it as the way back to the thread chat (docs/threads.md "Thread view"). */}
               <h1 className="min-w-0 truncate text-base font-semibold" title={selected.session}>
-                {/* The thread names the header and opens the thread chat; the agent goes beneath it. */}
-                {currentThread?.title ? <button type="button" className="max-w-full truncate text-left underline-offset-2 hover:underline" title={"Open the " + currentThread.title + " thread chat"}
-                  onClick={() => navigate({ project, level: "thread", thread: currentThread.id })}>{currentThread.title}</button>
-                  : selected.session ? <AgentName address={selected.session} name={sessionName}/> : title}
+                {selected.session ? <AgentName address={selected.session} name={sessionName}/> : title}
               </h1>
+              {currentThread && <button type="button" data-tap onClick={() => navigate({ project, level: "thread", thread: currentThread.id })}
+                aria-label={"Open the thread chat: " + (currentThread.title || currentThread.id)} title={"Open the thread chat: " + (currentThread.title || currentThread.id)}
+                className="min-w-0 max-w-40 shrink truncate rounded-md text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{currentThread.title}</button>}
               {agent && <span className="shrink-0 max-md:hidden"><StateChip state={sessionState(agent, now)}/></span>}
               {agent && <span className="shrink-0 max-md:hidden"><RunningCount runs={agent.subagents} now={now}/></span>}
             </div>
             <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
-              {/* The thread names the header; the open agent goes beneath it. */}
-              <span className="truncate">{currentThread?.title && selected.session ? <button type="button" className="min-w-0 max-w-full underline-offset-2 hover:underline" aria-label={"Open " + (sessionName || selected.session) + " chat"}
-                onClick={() => navigate({ project, level: "session", harness: peerOf(selected.session), session: selected.session })}><AgentName address={selected.session} name={sessionName}/></button> : project}</span>
+              <span className="truncate">{project}</span>
               {currentThread && <ThreadPlace place={currentThread.place} branch={currentThread.branch} className="shrink"/>}
               {level === "session" && (agent?.modelControl?.current || agent?.model) && <span className="shrink-0 truncate" title="Model">{agent.modelControl?.current || agent.model}</span>}
               {level === "session" && agent?.parent && <button type="button" data-tap onClick={() => openAddress(agent.parent)} title={"Started by " + agent.parent}
