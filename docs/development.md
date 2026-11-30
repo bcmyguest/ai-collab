@@ -115,9 +115,13 @@ The runner-owned Cursor handle has `setModel` (ACP `session/set_config_option`).
 
 The session menu shows Compact for every harness. For a runner-owned Cursor session, the runner answers `unsupported`, and `runnerCompact` returns that answer. The UI never falls back to the compaction request that the runner's comment promises.
 
-#### Claude image input
+#### Claude and pi image input
 
-The Claude adapter sends `UserInput.images` as image blocks, and its capabilities say `images: true`. `runner/runner.ts` never sets `images`, so an attached image reaches Claude only as a cached file path in the message text.
+The Claude and pi adapters send `UserInput.images` as image blocks, and their capabilities say `images: true`. `runner/runner.ts` never sets `images`, so an attached image reaches the agent only as a cached file path in the message text.
+
+#### Pi model switch and /permission
+
+The pi handle has `setModel` and `setPermissionMode`. `SUPPORT.pi.model` is `unsupported`, and the header model picker is Claude-only, so nothing reaches `setModel`. `/permission` takes Claude modes only on main; the `/permission` fix on branch `ai-collab/claude-20261130T040043Z` predates pi.
 
 ## Try a branch on the phone UI
 
