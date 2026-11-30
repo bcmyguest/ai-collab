@@ -20,6 +20,8 @@ export const OPENCODE_DIR = "/sandbox/opencode";
 
 export const CLAUDE_DIR = "/sandbox/claude";
 
+export const PI_DIR = "/sandbox/pi";
+
 export const CODE_MCP = "scripts/ai-collab-code-mcp.mjs";
 
 // API hosts per harness; Cursor's and Claude's api host were measured on 2026-11-22, Codex's are UNVERIFIED; Claude's OAuth hosts come from the network-config docs.
@@ -28,6 +30,8 @@ const API_HOSTS = {
   cursor: ["api2.cursor.sh", "api3.cursor.sh", "api4.cursor.sh", "agentn.global.api5.cursor.sh", "cursor.com"],
   codex: ["chatgpt.com", "api.openai.com", "auth.openai.com", "ab.chatgpt.com"],
   claude: ["api.anthropic.com", "platform.claude.com", "claude.ai"],
+  // pi's providers come from its models.json; runner/adapters/pi-sandbox.ts adds their hosts and ports.
+  pi: [],
 };
 
 // Harnesses whose API traffic skips OpenShell's TLS termination and L7 inspection.
@@ -103,6 +107,14 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [] }: { harnes
     ? { host, port: 443, protocol: "tcp", tls: "skip" }
     : endpoint(host, 443);
   const endpoint = (host: string, port: number) => ({ host, port, protocol: "rest", access: "full" });
+  const hosts: string[] = API_HOSTS[harness as keyof typeof API_HOSTS];
+  const binary = (path: string) => ({ path });
+  // Keyed by policy name: callers add entries (host providers) beside these. fromEntries keeps the inferred
+  // endpoint shapes while still typing the dictionary by name, so piPolicy and opencodePolicy can add their own.
+  const networkPolicies = Object.fromEntries([
+    ...(hosts.length ? [[harness, { name: harness, endpoints: hosts.map(apiEndpoint), binaries: binaries.map(binary) }]] : []),
+    ["ai_collab", { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map(binary) }],
+  ]);
   return {
     version: 1,
     filesystem_policy: {
@@ -111,10 +123,7 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [] }: { harnes
       read_write: [SANDBOX, "/tmp", "/dev/null"],
     },
     landlock: { compatibility: "best_effort" },
-    network_policies: {
-      [harness]: { name: harness, endpoints: API_HOSTS[harness as keyof typeof API_HOSTS].map(apiEndpoint), binaries: binaries.map((path) => ({ path })) },
-      ai_collab: { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map((path) => ({ path })) },
-    },
+    network_policies: networkPolicies,
   };
 }
 

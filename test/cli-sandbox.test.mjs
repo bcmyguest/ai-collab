@@ -87,12 +87,12 @@ function spawnThrough(spawner, sdkOptions) {
   });
 }
 
-test("every harness has its own runner sandbox name, and all four may start in OpenShell", () => {
+test("every harness has its own runner sandbox name, and all five may start in OpenShell", () => {
   const names = ["claude", "codex", "cursor", "opencode"].map((h) => harnessSandboxName(h, "demo"));
   assert.deepEqual(names.slice(2), [sandboxName("demo"), opencodeSandboxName("demo")]);
   assert.equal(new Set(names).size, 4);
   for (const h of ["claude", "codex"]) assert.ok(harnessSandboxName(h, "a-very-long-project-name").length <= 19);
-  assert.deepEqual(openshellHarnesses({ PATH: process.env.PATH }), ["claude", "codex", "cursor", "opencode"]);
+  assert.deepEqual(openshellHarnesses({ PATH: process.env.PATH }), ["claude", "codex", "cursor", "opencode", "pi"]);
 });
 
 test("Claude offers OpenShell only with a sandbox; Codex stages its own only without a command override", () => {

@@ -62,7 +62,7 @@ test("with a runner and openshell, the snapshot offers openshell, names it the s
   const snapshot = await (await setup(t)).state();
   assert.deepEqual(snapshot.startPlaces, ["folder", "worktree", "openshell"]);
   assert.equal(snapshot.startPlace, "openshell");
-  assert.deepEqual(snapshot.openshellHarnesses, ["claude", "codex", "cursor", "opencode"]);
+  assert.deepEqual(snapshot.openshellHarnesses, ["claude", "codex", "cursor", "opencode", "pi"]);
   const none = await (await setup(t, { socket: false })).state();
   assert.deepEqual([none.startPlaces, none.startPlace, none.openshellHarnesses], [["folder", "worktree"], "folder", []]);
   assert.equal((await (await setup(t, { defaults: { startPlace: "worktree" } })).state()).startPlace, "worktree");
