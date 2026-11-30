@@ -1,21 +1,53 @@
 # pi
 
-[pi](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) is the fifth harness. The runner drives it as one long-lived `pi --mode rpc` process per session (`runner/adapters/pi.ts`). pi has no MCP, so the ai-collab tools and hooks come from a first-party pi extension, `lib/pi-extension.mjs`, which the runner loads with `-e`. Checked with pi 0.73.1 (`@mariozechner/pi-coding-agent`).
+[pi](https://pi.dev) is the fifth harness. The runner drives it as one long-lived `pi --mode rpc` process per session (`runner/adapters/pi.ts`). The ai-collab tools reach pi through its built-in MCP from `scripts/ai-collab-mcp.mjs`, the server every other harness uses. A first-party extension, `lib/pi-extension.mjs`, loaded with `-e`, adds the hooks MCP cannot. Checked with pi 1.7.0 (`@earendil-works/pi-coding-agent`).
+
+## Install
+
+ai-collab needs pi 1.7 or later and installs nothing itself:
+
+```bash
+npm i -g @earendil-works/pi-coding-agent@^1.7
+```
+
+`available()`, `ai-collab setup` and every session start run `pi --version` (`lib/pi.ts`, cached per binary path and mtime). A missing pi, or one older than 1.7 such as `@mariozechner/pi-coding-agent` 0.73.1, fails with that command, for example `pi 0.73.1 is older than 1.7; install pi 1.7 or later: npm i -g @earendil-works/pi-coding-agent@^1.7`. Both packages install the `pi` binary, so installing 1.7 under the same node replaces 0.73.1.
 
 ## What runs
 
 | Piece | File | Role |
 |---|---|---|
 | Adapter | `runner/adapters/pi.ts` | Spawns `pi --mode rpc -e lib/pi-extension.mjs [--model provider/id] [--session <file>]` in the session folder, with `AI_COLLAB_OWNED=pi` and `AI_COLLAB_PI_APPROVALS=1`; maps rpc events to runner events |
-| Extension | `lib/pi-extension.mjs` | Registers the ai-collab tools and maps pi events to `scripts/ai-collab-hook.mjs --host pi` |
-| Tool renderer | `lib/surfaces/render-pi.ts` | Turns the MCP tool list into `pi.registerTool` calls; fills in the session label |
+| Version gate | `lib/pi.ts` | The 1.7 floor, the install command, and the ai-collab MCP server entry |
+| Extension | `lib/pi-extension.mjs` | Registers the ai-collab MCP server for the session and maps pi events to `scripts/ai-collab-hook.mjs --host pi`; registers no tools |
+| OpenShell | `runner/adapters/pi-sandbox.ts` | Uploads the host pi package, its models.json and login, and runs pi in the project's sandbox |
 
-The extension runs the tools in the same worker the MCP server uses (`toolWorkers` in `lib/surfaces/mcp-reload.ts`, `scripts/ai-collab-mcp-tools.mjs pi`). It watches `package.json`, so a deploy restarts the worker and the extension registers the changed tools on the running session. The extension appends the MCP server instructions (`lib/surfaces/instructions.ts`) to pi's system prompt.
+## MCP
 
-Pi needs no install step: `ai-collab setup --agent pi` prints `nothing to install`. The runner lists pi when the `pi` binary is on `PATH`. Pi's own extensions in `~/.pi/agent/extensions` still load, because the adapter passes no `--no-extensions`.
+The extension calls `pi.registerMcpServer("ai-collab", …)`: the node running pi starts `scripts/ai-collab-mcp.mjs pi` over stdio. Its tools reach the model as `mcp__ai-collab__<tool>` (`mcp__ai-collab__send_to_all`, `mcp__ai-collab__ask_question`, …).
+
+pi's default MCP exposure is `codemode`: tools are callable only from codemode scripts and are not declared to the model. ai-collab sets `exposure: "direct"`, so pi declares every ai-collab tool like a built-in one, with no `tool_search` or codemode step. The first prompt waits up to 10 s for a server with direct tools. pi puts no server instructions in the prompt for direct servers, so `before_agent_start` appends `lib/surfaces/instructions.ts` to the system prompt.
+
+An `mcpServers` entry named `ai-collab` in `~/.pi/agent/mcp.json` (or `PI_CODING_AGENT_DIR`) overrides the extension's registration; the OpenShell sandbox uses that. `/mcp` in an rpc session prints the state, for example `ai-collab: connected, 29 tools (direct)`.
+
+Pi needs no install step from ai-collab: `ai-collab setup --agent pi` checks the version and prints `nothing to install`. Pi's own extensions in `~/.pi/agent/extensions` still load, because the adapter passes no `--no-extensions`.
+
+## OpenShell
+
+`place: "openshell"` runs pi in the project's sandbox `aic-pi-<project>` (owner label `pi-<project>`), staged like Claude's and Codex's (`createCliSandbox` in `runner/adapters/cli-sandbox.ts`):
+
+- The host pi package tree (the one holding `pi` on `PATH`, else the global one beside the runner's node, else `AI_COLLAB_PI_TREE`) goes to `/sandbox/pi/<version>/`; the staged node runs its `dist/bundle/cli.js`. A new version uploads to a new dir.
+- `lib/sandbox-app.ts` stages the app, the bus config and token, and writes `/sandbox/home/.pi/agent/mcp.json` with the `ai-collab` server under the staged node, `exposure: "direct"`.
+- The host `models.json` goes in as a secret with each loopback provider `baseUrl` rewritten to `host.openshell.internal`; `auth.json` comes with the harness logins.
+- pi runs with `HOME=/sandbox/home`, `PI_CODING_AGENT_DIR=/sandbox/home/.pi/agent`, `PI_OFFLINE=1` and the extension at `/sandbox/tools/ai-collab/lib/pi-extension.mjs`. No other host variable or secret crosses.
+- The policy (`piPolicy`) lets the staged node reach the bus and each `models.json` provider: loopback ports through `host.openshell.internal`, remote hosts on 443. pi's built-in providers (`auth.json` logins) get no host yet.
+- The extension's hooks run in the box, so SessionStart identity and turn-end delivery work there.
+- Close lands the work on the host worktree and the last close deletes the sandbox. Team roles are refused (`openshellTeams: false`).
+
+The runner defaults pi to `openshell` where it defaults the other harnesses to it (defaults.json `startPlace`), and a `spawn_agent` pi child runs there (`SPAWN_IN_OPENSHELL`).
 
 ## RPC protocol notes
 
+- pi 1.7 changes from 0.73.1 that the adapter and extension handle: a `prompt` answer carries `data.disposition` (`started`, `queued` or `handled`; a `handled` prompt, such as `/mcp`, starts no run, so the adapter ends the run itself); `agent_end` carries `willRetry`, and a `true` value keeps the run open (retry or overflow recovery); `agent_settled` marks when pi will not continue; `before_agent_start` carries `messageType` (`custom` runs skip UserPromptSubmit); `pi.registerMcpServer` and the built-in MCP replace the extension tools.
 - Frames are JSON lines on stdin and stdout. Split on `\n` only: Node `readline` also splits on U+2028 and U+2029, which may appear inside JSON strings (`jsonLines` in the adapter).
 - A command is `{id, type, ...}`; its answer is `{id, type: "response", command, success, data | error}`. The adapter uses `get_state` (`sessionId`, a UUIDv7, and `sessionFile`), `prompt`, `steer`, `abort`, `compact` (`data.tokensBefore`), `get_session_stats` (`data.contextUsage.tokens` and `contextWindow`) and `set_model` (`{provider, modelId}`).
 - `prompt` answers at once; the turn then streams `agent_start`, `message_start`/`message_update`/`message_end` (`assistantMessageEvent.type` `text_delta` carries text), `tool_execution_start`/`tool_execution_end`, and ends with `agent_end {messages}`. The last assistant message's `stopReason` is `stop`, `error` (with `errorMessage`) or `aborted`.
@@ -26,9 +58,7 @@ Pi needs no install step: `ai-collab setup --agent pi` prints `nothing to instal
 
 ## Extension API notes
 
-- An extension is a default-exported (async) factory `(pi) => …`. `pi.registerTool({name, label, description, parameters, execute(id, params, signal, onUpdate, ctx)})` accepts a plain JSON schema as `parameters` (pi-ai's `validateToolArguments` handles non-TypeBox schemas). A thrown error marks the tool result `isError`.
-- pi validates arguments before `execute`, so the renderer drops `session` from `required` and `execute` fills in the session label (`sessionLabel` of pi's session id).
-- `pi.setActiveTools` throws during loading ("Extension runtime not initialized"); tools registered then start active, so the first listing skips it.
+- An extension is a default-exported (async) factory `(pi) => …`. `pi.registerMcpServer(name, config)` takes an `mcpServers` entry; a file-configured server of the same name wins.
 - `ctx.sessionManager.getSessionId()`, `ctx.getContextUsage()` and `ctx.ui.confirm` are available to handlers; `ctx.hasUI` is true in rpc mode.
 
 ## Hook map
@@ -36,13 +66,13 @@ Pi needs no install step: `ai-collab setup --agent pi` prints `nothing to instal
 | ai-collab hook | pi event | What the extension does |
 |---|---|---|
 | SessionStart | `session_start` | Runs the hook; its context waits for the first prompt, because `session_start` cannot add a message |
-| UserPromptSubmit | `before_agent_start` | Runs the hook; adds pending context as a hidden `ai-collab` message; appends the instructions to the system prompt |
+| UserPromptSubmit | `before_agent_start` | Runs the hook; adds pending context as a hidden `ai-collab` message; appends the MCP instructions to the system prompt |
 | PreToolUse | `tool_call` | Publishes activity; runs the read gate, which can block; asks for approval (below) |
 | PostToolUse, PostToolUseFailure | `tool_result` | Appends delivered messages to the tool result; a failure publishes activity only |
 | Stop | `agent_end` | A block reason (waiting messages, an AFK answer) starts the next turn as `sendUserMessage(reason, {deliverAs: "followUp"})` |
 | PreCompact | `session_before_compact` | Publishes activity |
 | Pad injection after compaction | `session_compact` | Runs SessionStart with source `compact`; sends the pad with `deliverAs: "nextTurn"` |
-| SessionEnd | `session_shutdown` | Runs SessionEnd when the reason is `quit`; stops the tool worker |
+| SessionEnd | `session_shutdown` | Runs SessionEnd when the reason is `quit` |
 
 A runner-owned session's hook stands down as for the other harnesses: the runner delivers messages and publishes events itself.
 
@@ -60,7 +90,7 @@ A tool the mode asks about becomes an approval card; any other confirm is answer
 
 ## Limits
 
-- Host places only: `folder` and `worktree`. A `place: "openshell"` start fails with `pi owned sessions cannot use place openshell yet`. Pi is no builder, no OpenShell team role, and a pi child of `spawn_agent` runs on the host (`SPAWN_IN_OPENSHELL` in `runner/runner.ts` leaves pi out).
+- Pi is no builder and no OpenShell team role.
 - The runner starts pi; there is no terminal start, wake or compact command for pi in `lib/harness.ts`.
 - pi has no PermissionRequest hook and no Claude-style async rewake; the confirm approvals and the runner's own wake stand in.
 - pi has no native subagents, so `lib/subagent-guard.ts` adds nothing for it.
@@ -69,5 +99,7 @@ A tool the mode asks about becomes an approval card; any other confirm is answer
 
 ## Tests
 
-- `test/runner-adapter-pi.test.mjs` drives the adapter against `test/helpers/fake-pi.mjs`: prompt, streamed events and idle; steer mid-turn; abort; approvals; resume by session file; the runner refusing `openshell`.
-- `test/pi-extension.test.mjs` checks the extension registers the MCP tool names and that `send_to_all` reaches the in-process bus.
+- `test/runner-adapter-pi.test.mjs` drives the adapter against `test/helpers/fake-pi.mjs`: prompt, streamed events and idle; steer mid-turn; abort; approvals; resume by session file; a `willRetry` agent_end; a handled prompt; the runner refusing `openshell` without a sandbox.
+- `test/pi-extension.test.mjs` checks the extension registers no tools and one direct `ai-collab` MCP server, and maps the hooks.
+- `test/pi-version.test.mjs` checks the 1.7 floor and its install command in the adapter and setup.
+- `test/pi-openshell.test.mjs` checks the host and sandbox MCP config, the models.json rewrite and policy, the uploaded install, the sandbox env, and a boxed start.
