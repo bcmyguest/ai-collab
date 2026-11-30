@@ -50,6 +50,7 @@ export async function sessionIdleState(session: IdleSession, { env = process.env
     }
     case "codex":
     case "cursor":
+    case "pi":
       return IDLE_EVENTS.has(session.event as string) ? "idle" : "busy";
     default: return "unknown";
   }
