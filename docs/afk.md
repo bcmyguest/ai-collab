@@ -21,7 +21,7 @@ In mode `on` or `quiet`, permission prompts also go to the phone; see [Approvals
 | Cursor | `/afk on` | Plugin command `commands/afk.md` ([commands format](https://cursor.com/docs/reference/plugins)) |
 | Codex | `$ai-collab afk on` | Codex plugins carry skills, MCP servers, apps, and hooks but no commands, so the `ai-collab` skill covers it ([build plugins](https://developers.openai.com/codex/plugins/build)) |
 | OpenCode 2 | ask the agent to set AFK on | the installer adds `skills/` to `opencode.json` `skills`, so the `ai-collab` skill covers it |
-| Phone UI | the **AFK** switch in the header | publishes to every project; see [Phone UI](phone-ui.md) |
+| Phone UI | the **AFK** switch in the thread sidebar's footer, or `/afk on\|off\|quiet` in any chat | publishes to every project; see [Phone UI](phone-ui.md) |
 
 ## How the mode travels
 
