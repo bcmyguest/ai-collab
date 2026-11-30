@@ -426,6 +426,14 @@ function ownedRecord(cfg: Json, address: Json): Json {
   return owned?.address === address ? owned : null;
 }
 
+// An open runner-owned permission request with its session's mode, place and address, so the card can offer /mode.
+function withModeControl(cfg: Json, address: Json, approval: Json): Json {
+  if (!approval.owned || approval.questions || approval.state !== "pending") return approval;
+  const owned = ownedRecord(cfg, address);
+  if (!owned || owned.status === "ended" || typeof owned.permissionMode !== "string") return approval;
+  return { ...approval, modeControl: { address, current: owned.permissionMode, place: typeof owned.place === "string" ? owned.place : "folder" } };
+}
+
 // True when the runner holds this session (starting, running or idle-waiting); the runner delivers its messages itself.
 function runnerHeld(cfg: Json, target: Json) {
   const owned = ownedRecord(cfg, target);
@@ -817,7 +825,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const add = (sender: string, item: Json) => { if (!out.has(sender)) out.set(sender, []); out.get(sender).push(item); };
     for (const item of entries(project.hub.events, project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
       if (item.kind === "Approval") {
-        const approval = approvalState(liveMode, item.approval, ends, replies);
+        const approval = withModeControl(project.cfg, item.from, approvalState(liveMode, item.approval, ends, replies));
         if (approval.state !== "pending" || (approval.expiresAt && approval.expiresAt < Date.now())) continue;
         // A view-only terminal approval is answered in the terminal, so it does not wait on the operator.
         add(item.from, { ...item, project: project.cfg.project, approval, blocking: approval.terminal !== true, expiresAt: approval.expiresAt });
@@ -1046,7 +1054,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const liveMode = projectModeReader(project);
     return sorted.filter(item => archived || recent.has(item) || (session && item.queued))
       .map(item => {
-        if (item.kind === "Approval") return { ...item, approval: approvalState(liveMode, item.approval, ends, replies, senders) };
+        if (item.kind === "Approval") return { ...item, approval: withModeControl(project.cfg, item.from, approvalState(liveMode, item.approval, ends, replies, senders)) };
         if (item.kind === "Question" && replies.has(item.question)) {
           const by = senders.get(item.question)[0];
           return { ...item, answer: replies.get(item.question)[0], ...(by ? { answeredBy: by } : {}) };

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Check, CheckCheck, CircleHelp, ShieldQuestion, SkipForward, SquareTerminal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,8 @@ import { ChoiceList, ChoiceSummary } from "@/components/ui/choice-list";
 import { Input } from "@ui-sdk/react/input";
 import { cn } from "@/lib/utils";
 import { ALWAYS_LABEL, BLOCKING_LABEL, IN_TERMINAL, SKIPPED, approvalOutcome, offersSessionGrant, isBlocking, approvalSurfaceId, questionText, questionSurfaceId, terminalHint } from "@/lib/a2ui";
-import { CARD, Surface } from "@/components/a2ui/surface";
+import { CARD, Surface, SurfaceContext } from "@/components/a2ui/surface";
+import { ModeMenu } from "./mode-menu";
 import { ConfirmButton } from "./pattern-graph";
 
 export { approvalOutcome };
@@ -68,6 +69,10 @@ export function SkipButton({ disabled, onSkip }) {
 /** A permission request or choice an agent waits on: the A2UI surface when the stream sent one, else the card below; Skip while open. */
 export function ApprovalCard({ skip, ...props }) {
   const open = !approvalOutcome(props.approval, props.now);
+  // The A2UI surface draws its own Allow / Deny, so the mode menu sits in the row under it; the legacy card holds it inline.
+  const { surfaces, submit } = useContext(SurfaceContext);
+  const surfaced = Boolean(surfaces[approvalSurfaceId(props.approval.id)] && submit);
+  const modeMenu = surfaced && open && <CardModeMenu {...props}/>;
   // A view-only card closes in the terminal, and a runner session has no terminal prompt to fall back on.
   const skippable = skip && open && !props.approval.terminal && !props.approval.owned;
   // A choice reads as a question; the chat message header above it already names the agent.
@@ -75,12 +80,21 @@ export function ApprovalCard({ skip, ...props }) {
   const kind = count > 1 ? count + " questions" : count ? "Question" : "Approval";
   return <>
     <Surface id={approvalSurfaceId(props.approval.id)} head={count ? undefined : props.head} kind={kind} open={open} fallback={<LegacyApprovalCard {...props}/>}/>
+    {modeMenu && <div className="flex justify-end">{modeMenu}</div>}
     {skippable && <SkipButton disabled={props.disabled} onSkip={() => skip({ id: props.approval.id })}/>}
   </>;
 }
 
 /** A permission request or choice an agent waits on: Allow / Deny (or the choice card) until it closes, then the outcome. */
-export function LegacyApprovalCard({ approval, now, disabled, act }) {
+/** The mode menu for an open runner-owned permission request, or null; setMode posts /mode to the session. */
+function CardModeMenu({ approval, disabled, act, setMode }) {
+  const control = approval.modeControl;
+  if (!setMode || !control || approval.questions || approval.terminal) return null;
+  return <ModeMenu harness={approval.harness} control={control} disabled={disabled}
+    setMode={mode => setMode({ target: control.address, mode })} allow={() => act({ id: approval.id, decision: "allow" })}/>;
+}
+
+export function LegacyApprovalCard({ approval, now, disabled, act, setMode }) {
   const outcome = approvalOutcome(approval, now);
   const open = !outcome;
   // No answer buttons: the hook published this card while AFK was off, so the terminal prompt answers it.
@@ -98,10 +112,11 @@ export function LegacyApprovalCard({ approval, now, disabled, act }) {
     <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ShieldQuestion className="size-3.5"/>{approval.harness} asks permission · {approval.tool}</p>
     {approval.summary && <pre className="max-h-40 overflow-auto rounded-lg border bg-muted/50 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{approval.summary}</pre>}
     {open && terminal ? <p className="flex items-center gap-1.5 text-xs font-medium text-primary"><SquareTerminal className="size-3.5 shrink-0"/>{IN_TERMINAL}<span className="font-normal text-muted-foreground">· {terminalHint(approval.mode)}</span></p>
-      : open ? <div className="flex gap-2">
+      : open ? <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" className="rounded-md" disabled={disabled} onClick={() => act({ id: approval.id, decision: "allow" })}><Check/>Allow</Button>
       {offersSessionGrant(approval) && <Button size="sm" variant="outline" className="rounded-md" disabled={disabled} onClick={() => act({ id: approval.id, decision: "always" })}><CheckCheck/>{ALWAYS_LABEL}</Button>}
       <Button size="sm" variant="outline" className="rounded-md" disabled={disabled} onClick={() => act({ id: approval.id, decision: "deny" })}><X/>Deny</Button>
+      <span className="ms-auto"><CardModeMenu approval={approval} disabled={disabled} act={act} setMode={setMode}/></span>
     </div> : <p className="text-xs text-muted-foreground" data-outcome={approval.state}>{outcome}{approval.by && " · " + approval.by}</p>}
   </div>;
 }
