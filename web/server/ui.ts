@@ -69,7 +69,7 @@ import { createPush, notice, type Notice } from "./push.ts";
 import { createDispatcher } from "./dispatch.ts";
 import { runnerClient, runnerUp } from "../../runner/client.ts";
 import { runnerSocket } from "../../runner/control.ts";
-import { runnerModeOfClaude } from "../../runner/contract.ts";
+import { CLAUDE_CLI_MODES, runnerModeOfClaude } from "../../runner/contract.ts";
 import { readScheduleRuns, readSchedules } from "./schedules.ts";
 import { quotedReply, splitQuotedReply, usableReplyId } from "../lib/reply-quote.js";
 import { answerMessage, answerText, terminalMessages } from "../lib/operator-messages.js";
@@ -2081,7 +2081,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           return json(200, { status: "succeeded", detail: `AFK ${next} for ${projects.size} ${projects.size === 1 ? "project" : "projects"}.` });
         }
         recipient(cfg, target, true);
-        const session = listSessions(cfg).find(item => item.id === target);
+        const listed = listSessions(cfg).find(item => item.id === target);
+        // An owned session's place decides whether /permission full-access is an OpenShell session's.
+        const place = listed ? ownedRecord(cfg, listed.id)?.place : undefined;
+        const session = listed && place ? { ...listed, place } : listed;
         // /compact compacts an owned session in place; every other command keeps its control path.
         const compact = parsed.name === "compact"
           ? async (peer: Json) => (await runnerCompact(peer.id, runner, env)) ?? control("compact", peer, { cfg })
@@ -2097,13 +2100,16 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           broadcast();
           return result.body;
         };
+        // /permission takes a runner mode or auto-afk (lib/slash.ts); a terminal Claude session stores Claude's name for it.
         const setPermission = async (peer: Json, mode: Json) => {
-          if (!ownedRecord(cfg, peer.id)) return setNextPermission(cfg, { id: peer.id, label: String(peer.id).split("#")[1] ?? "", value: mode });
-          // A runner-owned session changes now: the setting resolves as a start would (auto-afk is default while AFK is on).
-          const resolved = claudePermissionFor("claude", cfg, env, { setting: String(mode) });
-          if (resolved.error) throw new Error(resolved.error);
-          const live = resolved.flag ? runnerModeOfClaude(resolved.flag) : "supervised";
-          if (!live) throw new Error(`${mode} has no runner mode; use default, acceptEdits, auto or bypassPermissions`);
+          if (!ownedRecord(cfg, peer.id)) {
+            if (peer.harness !== "claude") throw new Error(`/permission changes a runner-owned ${peer.harness} session; a terminal one has no stored mode`);
+            const claudeName = mode === "auto-afk" ? mode : Object.keys(CLAUDE_CLI_MODES).find((name) => CLAUDE_CLI_MODES[name as keyof typeof CLAUDE_CLI_MODES] === mode);
+            return setNextPermission(cfg, { id: peer.id, label: String(peer.id).split("#")[1] ?? "", value: claudeName ?? mode });
+          }
+          // A runner-owned session changes now; auto-afk resolves as a start would (supervised while AFK is on).
+          const resolved = mode === "auto-afk" ? claudePermissionFor("claude", cfg, env, { setting: mode }) : null;
+          const live = resolved ? (resolved.flag ? runnerModeOfClaude(resolved.flag) : "supervised") : mode;
           return { live: (await setSessionMode(peer, live)).permissionMode ?? live };
         };
         return json(200, await slashCommand(session, parsed, { compact, setPermission, setMode: setSessionMode, askTeamPermission }));

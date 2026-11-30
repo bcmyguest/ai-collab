@@ -28,7 +28,7 @@ export const SUPPORT = {
   claude: {
     compact: partial("A runner-owned session compacts in place: /compact on its live query. A terminal session compacts through the Agent SDK when saved, or gets a request to finish its step, then /compact in its terminal."),
     model: unsupported("Claude's messaging socket delivers text only; no model switch is documented."),
-    permission: supported("Stored for a terminal session's next start or wake (--permission-mode). A runner-owned session changes now, as /mode does; auto-afk and inherit resolve as a start would."),
+    permission: supported("Runner modes (supervised, accept-edits, auto, full-access) or auto-afk; Claude's default, acceptEdits and bypassPermissions map onto them. A runner-owned session changes now, as /mode does; a terminal session stores the mode for its next start or wake (--permission-mode). full-access runs only in OpenShell unless the host allows it."),
     mode: partial("Runner-owned sessions only: the runner changes the live session's mode (supervised, accept-edits, auto, full-access; Claude names map)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
     clear: unsupported("No clear is documented for Claude's messaging socket."),
@@ -39,7 +39,7 @@ export const SUPPORT = {
     compact: partial("A runner-owned session compacts in place with thread/compact/start. A terminal session compacts the thread when it is loaded and idle in the app-server daemon, or a saved thread; otherwise it gets a request."),
     model: unsupported("app-server sets the model per turn (turn/start), not on a thread, so it cannot change the model alone."),
     clear: unsupported("thread/start creates a new thread id; this session keeps its id."),
-    permission: unsupported("/permission sets Claude's permission mode; Codex has none."),
+    permission: partial("Runner-owned sessions only: the mode changes now, as /mode does (supervised, accept-edits, auto, full-access, or auto-afk; Claude's names map). A terminal Codex session has no stored mode."),
     mode: partial("Runner-owned sessions only: the runner changes the live session's mode (supervised, accept-edits, auto, full-access; Claude names map)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
     afk: supported("Sets AFK mode for every project, as the sidebar switch does; the session itself is not involved."),
@@ -49,7 +49,7 @@ export const SUPPORT = {
     compact: supported("POST /api/session/{id}/compact (operation session.compact in the OpenCode binary)."),
     model: unverified("POST /api/session/{id}/model (session.switchModel). The body {providerID, modelID} is not checked against a live service."),
     clear: unsupported("POST /api/session creates another session; this one keeps its id."),
-    permission: unsupported("/permission sets Claude's permission mode; OpenCode has none."),
+    permission: partial("Runner-owned sessions only: the mode changes now, as /mode does (supervised, accept-edits, full-access, or auto-afk; Claude's names map). A terminal OpenCode session has no stored mode."),
     mode: partial("Runner-owned sessions only: the runner changes the live session's mode (supervised, accept-edits, auto, full-access; Claude names map)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
     afk: supported("Sets AFK mode for every project, as the sidebar switch does; the session itself is not involved."),
@@ -68,7 +68,7 @@ export const SUPPORT = {
     compact: unsupported("No outside compaction trigger. The Compact button sends the session a request instead."),
     model: unsupported("cursor-agent exposes no control channel for a running session (--resume and --print only)."),
     clear: unsupported("cursor-agent exposes no control channel for a running session (--resume and --print only)."),
-    permission: unsupported("/permission sets Claude's permission mode; Cursor has none."),
+    permission: unsupported("cursor-agent cannot change its permission mode while open, and a terminal Cursor session has no stored mode."),
     mode: unsupported("cursor-agent cannot change its permission mode while open."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
     afk: supported("Sets AFK mode for every project, as the sidebar switch does; the session itself is not involved."),
@@ -122,10 +122,19 @@ function modeValues(harness) {
     ...aliases.map(([value, mode]) => ({ value, summary: "Claude's name for " + mode }))];
 }
 
+// The values /permission accepts for a harness: its runner modes, auto-afk, and the Claude names that map onto them.
+function permissionValues(harness) {
+  const modes = RUNNER_PERMISSION_MODES[harness] ?? [];
+  const aliases = Object.entries(CLAUDE_CLI_MODES).filter(([name, mode]) => name !== mode && modes.includes(mode));
+  return [...modes.map(value => ({ value, summary: RUNNER_MODE_SUMMARIES[value] })),
+    { value: "auto-afk", summary: "supervised while AFK is on; a terminal session's own Claude settings otherwise" },
+    ...aliases.map(([value, mode]) => ({ value, summary: "Claude's name for " + mode }))];
+}
+
 // The values for argument index of a command: teams [{name, description?}] and models [id] come from the composer's data.
 function argValues(name, index, harness, { teams = [], models = [] }) {
   switch (name + ":" + index) {
-    case "permission:0": return claudeValues();
+    case "permission:0": return permissionValues(harness);
     case "mode:0": return modeValues(harness);
     case "team-permission:0": return teams.map(team => ({ value: team.name, summary: team.description || "" }));
     case "team-permission:1": return claudeValues();
