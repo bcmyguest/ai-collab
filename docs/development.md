@@ -48,7 +48,7 @@ Set `CELLD_BIN` to use a specific binary. The smoke test runs the product DOT in
 
 ## Owned-session runner
 
-`runner/` holds the `ai-collab-runner` service: the adapter contract, the claude, codex, cursor, opencode and fake adapters, durable workflows through `lib/workflows.ts` (SQLite `runner.db` by default, DBOS on Postgres with `"workflowEngine": "dbos"`), message delivery (`runner/delivery.ts`), schedules and the control socket. Adapters code against [the owned-sessions contract](owned-sessions-contract.md). Run it with `npm run runner`; `deploy/ai-collab-runner.service` is the user-unit template.
+`runner/` holds the `ai-collab-runner` service: the adapter contract, the claude, codex, cursor, opencode, pi ([pi](pi.md)) and fake adapters, durable workflows through `lib/workflows.ts` (SQLite `runner.db` by default, DBOS on Postgres with `"workflowEngine": "dbos"`), message delivery (`runner/delivery.ts`), schedules and the control socket. Adapters code against [the owned-sessions contract](owned-sessions-contract.md). Run it with `npm run runner`; `deploy/ai-collab-runner.service` is the user-unit template.
 
 ### Schedules
 
