@@ -264,7 +264,9 @@ export function Console({ account }) {
   // The session's ⋯ menu opens its raw activity: every tool call, unfolded.
   const openRaw = node => navigate({ project: node.project, level: "session", harness: node.harness || peerOf(node.id), session: node.id, tab: "raw" });
   const placeholder = composeTask ? `Message about #${composeTask}…` : "Write a message…";
-  const currentThread = level === "session" && selected.session ? (data.threads || []).find(item => (item.sessions || []).includes(selected.session)) : undefined;
+  // The open thread: a session's own thread, or the one the thread view names (docs/threads.md "Thread view").
+  const currentThread = level === "session" && selected.session ? (data.threads || []).find(item => (item.sessions || []).includes(selected.session))
+    : level === "thread" && selected.thread ? (data.threads || []).find(item => item.id === selected.thread) : undefined;
   const routing = { project, target, session: level === "session" && Boolean(target), tasks: data.tasks?.tasks || [],
     thread: currentThread ? { id: currentThread.id, title: currentThread.title } : null,
     peers: data.projects.find(item => item.id === project)?.peers || [],
@@ -436,10 +438,20 @@ export function Console({ account }) {
           <ArrowLeft/>{anyWaiting && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary"/>}
         </Button>
         <div className="min-w-0 flex-1">
-          {level === "session" ? <>
+          {level === "thread" ? <>
+            {/* The thread view: the thread names the header, its place and agent count sit beneath (docs/threads.md "Thread view"). */}
+            <h1 className="min-w-0 truncate text-base font-semibold" title={selected.thread}>{currentThread?.title || "Thread"}</h1>
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
+              {currentThread && <ThreadPlace place={currentThread.place} branch={currentThread.branch} className="shrink"/>}
+              {currentThread && <span className="shrink-0">{(currentThread.sessions || []).length} {(currentThread.sessions || []).length === 1 ? "agent" : "agents"}</span>}
+            </p>
+          </> : level === "session" ? <>
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="min-w-0 truncate text-base font-semibold" title={selected.session}>
-                {currentThread?.title || (selected.session ? <AgentName address={selected.session} name={sessionName}/> : title)}
+                {currentThread
+                  ? <button type="button" data-tap onClick={() => navigate({ project, level: "thread", thread: currentThread.id })}
+                      title={"Open the thread chat: " + (currentThread.title || currentThread.id)} className="max-w-full truncate rounded-md text-left hover:underline">{currentThread.title}</button>
+                  : (selected.session ? <AgentName address={selected.session} name={sessionName}/> : title)}
               </h1>
               {agent && <span className="shrink-0 max-md:hidden"><StateChip state={sessionState(agent, now)}/></span>}
               {agent && <span className="shrink-0 max-md:hidden"><RunningCount runs={agent.subagents} now={now}/></span>}
@@ -462,7 +474,7 @@ export function Console({ account }) {
         {/* A phone hides the sidebar, so New thread repeats here as the header's second stop. */}
         {project && !home && !inbox && <Button variant="ghost" size="icon" className="md:hidden" aria-label={"New thread in " + project}
           title={paused ? "New work is paused" : "New thread"} disabled={working || paused} onClick={() => newSession(project)}><Plus/></Button>}
-        {level === "session" && <ThreadSwitcher thread={currentThread} agents={data.agents || []} current={selected.session}
+        {(level === "session" || level === "thread") && <ThreadSwitcher thread={currentThread} agents={data.agents || []} current={selected.session}
           open={session => session && navigate({ project, level: "session", harness: session.split("#")[0], session })}/>}
         {level === "session" && agent?.session && <div className="flex shrink-0 items-center gap-1">
           {agent.modelControl && modelsOf(models, "claude").length > 0 && <select

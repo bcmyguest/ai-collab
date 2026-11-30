@@ -190,6 +190,14 @@ No row means the role default. A table instead of a column on `thread_sessions`:
 
 The UI server's `POST /api/thread` takes `op: "listen"` with `{thread, session, on}`. The snapshot's threads carry `listeners`, the stored settings, and the sidebar applies the rule.
 
+## Thread view
+
+A thread row opens the **thread view**, not one agent's session: the hash `project=<p>&level=thread&thread=<id>` (`web/lib/selection.js`). The header's title is the thread's title with its place (`threadPlace`) and agent count beneath; the feed is the thread channel: every post to `thread:<id>`, operator and agent alike, oldest first, in the same message rows as the session chat. The header's up/down switcher opens one agent's session from there; a session's header names its thread, and tapping that title returns to the thread view.
+
+The stream carries the feed: `/api/events?project=<p>&thread=<id>` opens the thread's topic on the hub and answers with its posts as the snapshot's `messages`. `POST /api/thread` also takes `op: "messages"` with `{thread, since?, limit?}` and answers `{thread, title, messages, more}`: the same posts as chat message rows, oldest first, from the bus page (`GET /threads/<id>/messages`).
+
+The composer in the thread view posts to the channel (`channel: true`), so every listening member receives the post. A post sent while a member session is open reaches that session too, even when it muted the thread: the UI server delivers one extra direct copy of the channel post to the open session, and never a second copy when the channel already delivered one.
+
 ## Bus routes
 
 All JSON, behind the bus token.
@@ -205,7 +213,7 @@ All JSON, behind the bus token.
 | `POST /threads/<id>/sessions` | move `{session}` into the thread |
 | `POST /threads/sync` | `{project, root, sessions}`: assign unassigned sessions and retitle auto-named threads; returns `{assigned, created, retitled?}` |
 
-The UI server's `POST /api/thread` takes `{project, op, ...}` with `op` one of `list`, `get`, `create`, `rename`, `status`, `pin`, `archive`, `attach-pr`, `detach-pr`, `move-session`, and forwards to the bus. `archive` takes `{threads: [id, …]}` (1–500) and sets each to `archived`. The UI snapshot carries `threads` for the current project, archived ones included, each with its `place`.
+The UI server's `POST /api/thread` takes `{project, op, ...}` with `op` one of `list`, `get`, `create`, `rename`, `status`, `pin`, `archive`, `attach-pr`, `detach-pr`, `move-session`, `listen`, and `messages`, and forwards to the bus. `messages` reads the thread's channel posts (see [Thread view](#thread-view)). `archive` takes `{threads: [id, …]}` (1–500) and sets each to `archived`. The UI snapshot carries `threads` for the current project, archived ones included, each with its `place`.
 
 ## Migration
 

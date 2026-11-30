@@ -1376,7 +1376,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   function push(client: Json) {
     if (client.authorized && !client.authorized()) return client.disconnect();
     const current = snapshot(client);
-    client.hasQueuedMessages = Boolean(client.session && current.messages.some(item => item.queued));
+    client.hasQueuedMessages = Boolean(client.session && current.messages.some((item: Json) => item.queued));
     client.hasOpenTasks = current.tasks.tasks.some(task => task.status !== "done");
     client.hasReview = current.tasks.tasks.some(task => task.review && !task.review.decision);
     client.hasRunningJobs = current.agents.some(agent => agent.runningJobs) || current.sessions?.some((agent: Json) => agent.runningJobs);
