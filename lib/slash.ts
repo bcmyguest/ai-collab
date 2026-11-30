@@ -9,13 +9,15 @@ import { sessionLabel } from "./config.ts";
 import { nativeSessionId } from "./sessions/control.ts";
 import { opencodeRequest } from "./opencode-api.ts";
 import { commandSupport } from "../web/lib/slash-commands.js";
+import { CLAUDE_CLI_MODES, RUNNER_PERMISSION_MODES } from "../web/lib/permission-modes.js";
+import { ALLOW_HOST_AGENT_ENV } from "./agent-guard.ts";
 import { claudePermissionError } from "./harness.ts";
 import { bypassRefusal } from "./sessions/launch.ts";
 
 /** A slash command's result; status is succeeded, failed, pending or unsupported. */
 export type SlashResult = { status: string; detail: string };
 /** The registry session a command targets. */
-export type SlashPeer = { harness: string; sessionId: string; cwd?: unknown; id?: unknown; sandbox?: unknown };
+export type SlashPeer = { harness: string; sessionId: string; cwd?: unknown; id?: unknown; sandbox?: unknown; place?: unknown };
 type OpencodeRequest = (method: string, path: string, opts: { body: unknown; env?: NodeJS.ProcessEnv }) => Promise<{ ok: boolean; error?: string }>;
 export type SlashDeps = {
   compact?: (peer: SlashPeer) => Promise<SlashResult>;
@@ -24,6 +26,9 @@ export type SlashDeps = {
   setMode?: (peer: SlashPeer, mode: string) => Promise<{ permissionMode: string }>;
   askTeamPermission?: (team: string, mode: string) => SlashResult;
 };
+
+// The values /permission takes: the runner's modes and auto-afk; Claude's names map onto runner modes.
+const PERMISSION_VALUES = [...RUNNER_PERMISSION_MODES.claude, "auto-afk"];
 
 const NEEDS_MODEL: SlashResult = { status: "failed", detail: "Give a model as provider/model, for example /model anthropic/claude-sonnet." };
 // Compact takes no instructions: no harness here has a verified channel for them.
@@ -57,15 +62,26 @@ function permissionArg(value: unknown, { sandboxed = false }: { sandboxed?: bool
   return refusal ? { error: refusal } : { mode };
 }
 
-/** /permission <mode>: stores the mode for the session's next start or wake; the running turn keeps its mode. */
+/** A /permission argument as a runner mode or auto-afk; full-access is refused outside OpenShell unless the host allows it. */
+export function runnerPermissionArg(value: unknown, { sandboxed = false, env = process.env }: { sandboxed?: boolean; env?: NodeJS.ProcessEnv } = {}): { error: string; mode?: undefined } | { mode: string; error?: undefined } {
+  const named = String(value ?? "").trim();
+  if (!named) return { error: "Give a permission mode, for example /permission auto." };
+  const mode = PERMISSION_VALUES.includes(named) ? named : Object.hasOwn(CLAUDE_CLI_MODES, named) ? (CLAUDE_CLI_MODES as Record<string, string>)[named] : "";
+  if (!mode) {
+    return { error: `/permission takes ${PERMISSION_VALUES.join(", ")} (Claude's default, acceptEdits and bypassPermissions also work); got ${JSON.stringify(named)}` };
+  }
+  if (mode === "full-access" && !sandboxed && env[ALLOW_HOST_AGENT_ENV] !== "1") return { error: `full-access runs only in OpenShell; set ${ALLOW_HOST_AGENT_ENV}=1 to allow it on the host` };
+  return { mode };
+}
+
+/** /permission <mode>: a runner-owned session changes now; a terminal Claude session stores it for its next start or wake. */
 async function permissionCommand(peer: SlashPeer, args: string, { setPermission }: SlashDeps): Promise<SlashResult> {
-  if (peer.harness !== "claude") return { status: "unsupported", detail: "/permission sets Claude's permission mode." };
-  const checked = permissionArg(args, { sandboxed: peer.sandbox === true });
+  const checked = runnerPermissionArg(args, { sandboxed: peer.sandbox === true || peer.place === "openshell" });
   if (checked.error) return { status: "failed", detail: checked.error };
   if (!setPermission) return { status: "unsupported", detail: "No store for the session's permission mode." };
   try {
     const where = await setPermission(peer, checked.mode as string);
-    if (typeof where === "object" && where?.live) return { status: "succeeded", detail: `Permission mode is now ${where.live} (${checked.mode}).` };
+    if (typeof where === "object" && where?.live) return { status: "succeeded", detail: where.live === checked.mode ? `Permission mode is now ${where.live}.` : `Permission mode is now ${where.live} (${checked.mode}).` };
     return { status: "succeeded", detail: `The next start or wake of this session uses ${checked.mode} (${where === "owned" ? "runner record" : "session registry"}).` };
   } catch (error) {
     return { status: "failed", detail: (error as Error).message };
