@@ -2004,7 +2004,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           return json(201, result.body);
         }
         // Codex, Cursor and OpenCode agent starts are runner sessions: the chat and thread show their replies and failures, and Stop works.
-        if (runnerStarts && launch === startSession && harness !== "claude" && chosenMode === "agent" && codeMode !== true) {
+        // pi is always a runner session: it has no CLI start argv at all, whatever codeMode says (its adapter ignores it).
+        if (runnerStarts && launch === startSession && harness !== "claude" && chosenMode === "agent" && (codeMode !== true || harness === "pi")) {
           const threadTree = inThread?.worktree && inThread.worktree !== taskRoot(project) ? inThread.worktree : "";
           const placed = threadTree ? { place: "worktree", worktreePath: threadTree } : { place: where, ...pick };
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })

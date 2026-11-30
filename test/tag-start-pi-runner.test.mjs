@@ -72,6 +72,24 @@ test("a bare @pi tag start goes to the runner with no model", async (t) => {
   assert.deepEqual(systemNotes(fake, ALL), []);
 });
 
+test("a composer pi start with code mode on still goes to the runner", async (t) => {
+  const { env, cfg } = await world(t);
+  const starts = [];
+  const ui = createUi({
+    cfg, env, runnerStarts: true, models: async () => ({ pi: ["halogen/test-model"] }),
+    runner: () => ({ start: async (input) => { starts.push(input); return { status: 201, body: { status: "started", session: "pi#52ac1bb835c92ab4" } }; } }),
+  });
+  t.after(() => ui.close());
+  const response = await ui.handle(new Request(`${base}/api/start`, {
+    method: "POST", headers: { Origin: base, "Content-Type": "application/json" },
+    body: JSON.stringify({ project: "demo", harness: "pi", prompt: "triage the queue", codeMode: true, model: "halogen/test-model" }),
+  }), "start");
+  assert.equal(response.status, 201);
+  assert.equal(starts.length, 1, "pi has no CLI start: code mode does not keep it off the runner");
+  assert.equal(starts[0].harness, "pi");
+  assert.equal(starts[0].model, "halogen/test-model");
+});
+
 test("an @pi tag start with the runner down refuses with a system note", async (t) => {
   const { fake, env, cfg } = await world(t);
   const ui = createUi({
