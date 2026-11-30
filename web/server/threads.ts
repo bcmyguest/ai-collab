@@ -1,13 +1,15 @@
 // The UI server's side of threads (docs/threads.md): a cached list per project, sync of new sessions, and POST /api/thread.
 import { isAbsolute, sep } from "node:path";
-import { listProjects } from "../../lib/config.ts";
+import { isGithubLogin, listProjects } from "../../lib/config.ts";
 import { listOwned, listSessions, type SessionCfg } from "../../lib/sessions/registry.ts";
 import { threadClient, type ThreadClientConfig } from "../../lib/thread-routes.ts";
 import { THREAD_ID, UNTITLED, leadOf, nextTitle, sessionTitle, threadPlace, threadSessionsOf } from "../../lib/threads.ts";
 import { channelClient, type ChannelClient } from "../../lib/thread-channel-store.ts";
+import { parseEnvelope } from "../../lib/messaging.ts";
+import { attachmentOf } from "../../lib/attachment-cache.ts";
 
 const SYNC_DELAY_MS = 1000;
-const OPS = ["list", "get", "create", "rename", "status", "pin", "archive", "attach-pr", "detach-pr", "move-session", "listen"];
+const OPS = ["list", "get", "create", "rename", "status", "pin", "archive", "attach-pr", "detach-pr", "move-session", "listen", "messages"];
 const ARCHIVE_MAX = 500;
 
 // oxlint-disable-next-line typescript/no-explicit-any -- threads and op inputs are JSON from the bus and the browser
@@ -22,6 +24,19 @@ function reject(status: number, message: string): never {
 /** A thread title from a first prompt: its first line, at most 60 characters, as sync gives (docs/threads.md "Naming"). */
 export function promptTitle(prompt: unknown): string {
   return sessionTitle({ prompt });
+}
+
+/** One channel post event in the chat message shape (web/app/chat-message.jsx), the thread as addressee; null when it is not a post. */
+function postMessage(ev: Json): Json | null {
+  const envelope = parseEnvelope(ev?.message);
+  if (!envelope || envelope.kind !== "msg" || typeof envelope.body !== "string") return null;
+  const from = envelope.session ? `${envelope.from}#${envelope.session}` : envelope.from;
+  const attachment = attachmentOf(ev);
+  return {
+    id: String(ev.id), time: Number(ev.time), kind: "Message", sender: from, from, to: "all", body: envelope.body,
+    ...(attachment ? { attachment } : {}),
+    ...(envelope.from === "operator" && isGithubLogin(envelope.by) ? { by: envelope.by } : {}),
+  };
 }
 
 /** Each thread with its stored listening settings, `listeners: [{session, listening}]`; unchanged when they are unknown. */
@@ -127,6 +142,17 @@ export function projectThreads(cfg: ThreadsCfg, { env = process.env, broadcast =
     const { op, thread: id } = input;
     if (!OPS.includes(op)) reject(400, "Unknown thread op");
     if (!available) reject(503, "Threads need the postgres bus store");
+    // A read: the thread's channel posts, oldest first, in the chat message shape; it skips the write ops' refresh.
+    if (op === "messages") {
+      const thread = await own(id);
+      if (!client.messages) reject(503, "Threads need the postgres bus store");
+      const page = await client.messages(id, {
+        ...(input.since ? { since: input.since } : {}),
+        ...(input.limit !== undefined && input.limit !== null ? { limit: input.limit } : {}),
+      });
+      const messages = (page.events || []).flatMap((ev: Json) => { const item = postMessage(ev); return item ? [item] : []; });
+      return { thread: id, title: thread.title, messages, more: page.more === true };
+    }
     let result: Json;
     if (op === "list") result = { threads: await client.list(cfg.project, { archived: input.archived === true }) };
     else if (op === "create") {
