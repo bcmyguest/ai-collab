@@ -23,7 +23,7 @@ npm i -g @earendil-works/pi-coding-agent@^1.7
 
 ## MCP
 
-The extension calls `pi.registerMcpServer("ai-collab", …)`: the node running pi starts `scripts/ai-collab-mcp.mjs pi` over stdio. Its tools reach the model as `mcp__ai-collab__<tool>` (`mcp__ai-collab__send_to_all`, `mcp__ai-collab__ask_question`, …).
+The extension calls `pi.registerMcpServer("ai-collab", …)`: the node running pi starts `scripts/ai-collab-mcp.mjs pi` over stdio. Its tools reach the model as `mcp__ai_collab__<tool>` (`mcp__ai_collab__send_to_all`, `mcp__ai_collab__ask_question`, …): pi turns the server name's hyphen into an underscore (measured with pi 1.7.0).
 
 pi's default MCP exposure is `codemode`: tools are callable only from codemode scripts and are not declared to the model. ai-collab sets `exposure: "direct"`, so pi declares every ai-collab tool like a built-in one, with no `tool_search` or codemode step. The first prompt waits up to 10 s for a server with direct tools. pi puts no server instructions in the prompt for direct servers, so `before_agent_start` appends `lib/surfaces/instructions.ts` to the system prompt.
 
