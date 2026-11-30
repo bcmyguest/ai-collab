@@ -249,6 +249,8 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
     const code = await git(gitFile, ["-C", root, "worktree", "add", "-b", picked.branch ?? tree.branch, cwd, ...(picked.base ? [picked.base] : [])], { cwd: root, env: childVars });
     if (code !== 0) return { status: "failed", detail: `git worktree add exited ${code}` };
   }
+  // `opencode run` takes its session folder from PWD, so an inherited PWD would start it outside the project.
+  childVars.PWD = cwd;
   const base = startCommand(harness, cwd, prompt, { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
   if (!base) return { status: "failed", detail: startRefusal(harness, mode, model) || "Unknown harness" };
   const sandbox = place === "openshell" ? openshellRunner(env) : null;
