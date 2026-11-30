@@ -8,6 +8,8 @@ const APPROVAL_TITLE = "ai-collab:tool_approval";
 const log = (value) => { if (process.env.FAKE_PI_LOG) appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(value) + "\n"); };
 const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const argv = process.argv.slice(2);
+// The adapter checks the version first; FAKE_PI_VERSION stands in for an older pi.
+if (argv.includes("--version")) { process.stdout.write(`${process.env.FAKE_PI_VERSION || "1.7.0"}\n`); process.exit(0); }
 // node --test runs every file under test/; without the rpc flag this is not the adapter starting it.
 if (!argv.includes("--mode")) process.exit(0);
 const flag = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : undefined; };
@@ -49,6 +51,8 @@ async function prompt(message) {
     return end(answer.confirmed ? "ran" : "denied");
   }
   if (message.includes("fail")) return end("", "error");
+  // pi 1.7: an agent_end that pi follows with a retry of the same run.
+  if (message.includes("retry")) { out({ type: "agent_end", messages: [assistant("", "error")], willRetry: true }); say("retried"); return end("retried"); }
   say("hello ");
   tool("call_1", "send_to_all", { message: "hi" }, "sent");
   say("done");
@@ -74,7 +78,9 @@ function handle(frame) {
     case "get_state": return ok({ sessionId, sessionFile, isStreaming: Boolean(running) });
     case "prompt":
       if (running) return out({ id: frame.id, type: "response", command: "prompt", success: false, error: "busy" });
-      ok();
+      // A command pi handles itself starts no run (pi 1.7 disposition "handled").
+      if (frame.message.startsWith("/")) return ok({ disposition: "handled" });
+      ok({ disposition: "started" });
       return void prompt(frame.message);
     case "steer":
       ok();

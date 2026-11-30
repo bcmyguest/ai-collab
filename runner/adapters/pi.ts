@@ -1,5 +1,5 @@
 // pi adapter: one long-lived `pi --mode rpc` process per session (JSONL on stdin and stdout; docs/pi.md).
-// The ai-collab tools and hooks come from the first-party extension lib/pi-extension.mjs, loaded with -e.
+// The ai-collab tools come from pi's built-in MCP; the hooks from the first-party extension lib/pi-extension.mjs, loaded with -e.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -10,6 +10,7 @@ import { piModels } from "../../lib/models.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { childEnv } from "../../lib/sessions/launch.ts";
 import { APPROVALS_ENV, APPROVAL_TITLE } from "../../lib/pi-extension.mjs";
+import { checkPi } from "../../lib/pi.ts";
 import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, PERMISSION_TABLE } from "../contract.ts";
 
 import type { Decision, SessionContext, UserInput } from "../types.d.ts";
@@ -18,7 +19,6 @@ import type { Decision, SessionContext, UserInput } from "../types.d.ts";
 type Json = any;
 
 const EXTENSION = fileURLToPath(new URL("../../lib/pi-extension.mjs", import.meta.url));
-const NO_BINARY = "pi is not installed (no pi on PATH)";
 const READY_MS = 30000;
 const REQUEST_MS = 30000;
 const COMPACT_MS = 600000;
@@ -60,7 +60,8 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
   // Starts pi and waits for get_state, which names the session; resumeFrom is a session file or id.
   async function start(options: { cwd: string; model?: string; env: Json; resumeFrom?: string }, ctx: SessionContext, ask: string[]) {
     const file = binary();
-    if (!file) throw new Error(NO_BINARY);
+    const problem = await checkPi(file, options.env);
+    if (problem) throw new Error(problem);
     const args = ["--mode", "rpc", "-e", EXTENSION, ...(options.model ? ["--model", options.model] : []), ...(options.resumeFrom ? ["--session", options.resumeFrom] : [])];
     const child = spawn(file, args, {
       cwd: options.cwd, env: { ...options.env, AI_COLLAB_OWNED: "pi", [APPROVALS_ENV]: "1" }, stdio: ["pipe", "pipe", "pipe"], shell: false,
@@ -196,6 +197,8 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
           content: textOf(frame.result?.content), metadata: { aiCollab: { toolCallName: String(frame.toolName ?? "tool"), failed: Boolean(frame.isError) } },
         });
       case "agent_end": {
+        // pi retries a transient failure, or recovers an overflow, after this agent_end: the run goes on.
+        if (frame.willRetry) return;
         const last = lastAssistant(frame.messages);
         if (s.run?.cancelled || last?.stopReason === "aborted") return endRun(s, (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: s.threadId, runId, outcome: { type: "cancelled" } }));
         if (last?.stopReason === "error") return endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: String(last.errorMessage || "pi run failed"), metadata: { aiCollab: { runId } } }));
@@ -229,7 +232,9 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
         s.run = run;
         try {
           const images = await imagesOf(input);
-          await request(s, { type: "prompt", message: input.text, ...(images.length ? { images } : {}) });
+          const answer = await request(s, { type: "prompt", message: input.text, ...(images.length ? { images } : {}) });
+          // A prompt pi handled itself (a command) starts no run, so no agent_end will end it.
+          if (answer?.disposition === "handled" && s.run === run) endRun(s, (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: s.threadId, runId, outcome: { type: "success" } }));
         } catch (error: Json) {
           if (s.run === run) s.run = null;
           // pi refused the prompt and ran nothing, or the request timed out after pi may have taken it.
@@ -287,7 +292,8 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
     // Host places only: no OpenShell sandbox carries pi yet.
     capabilities: { steer: true, images: true, resume: "transcript" as const, permissionModes: Object.keys(PERMISSION_TABLE.pi), places: ["folder", "worktree"] },
     async available() {
-      return binary() ? { ok: true } : { ok: false, detail: NO_BINARY };
+      const problem = await checkPi(binary(), env);
+      return problem ? { ok: false, detail: problem } : { ok: true };
     },
     open(options: Json, ctx: SessionContext) {
       return start({ cwd: options.cwd, model: options.model, env: options.env }, ctx, options.permission?.ask ?? askFor(options.permissionMode));
