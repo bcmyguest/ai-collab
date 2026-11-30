@@ -30,9 +30,10 @@
     },
     {
       "name": "BusCursor",
-      "spec": null,
+      "spec": "spec/tla/BusCursor.tla",
       "files": ["lib/messaging.ts", "lib/bus.ts", "lib/bus-postgres.ts"],
-      "owed": "cursor, seen ids and reservations in applyEvents; covered by fast-check models only"
+      "switches": ["SeenDedupe", "StopAtReserved", "ReadUnderLock", "ReserveChecksSeen", "ReserveChecksLive"],
+      "trace": null
     },
     {
       "name": "AwaitReply",
