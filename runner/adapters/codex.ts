@@ -9,7 +9,7 @@ import { sessionLabel } from "../../lib/config.ts";
 import { CLIENT } from "../../lib/codex-compact.ts";
 import { codexThreadConfig } from "../../lib/code-mode.ts";
 import { CODEX_NO_SUBAGENT_ARGS } from "../../lib/subagent-guard.ts";
-import { codexSandboxEnv, createCodexSandbox } from "./cli-sandbox.ts";
+import { codexSandboxEnv, createCodexSandbox, withSelfNote } from "./cli-sandbox.ts";
 import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
 import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, NOTICE, PERMISSION_MODES, permissionSettings } from "../contract.ts";
 
@@ -457,6 +457,7 @@ function boxedHandle(handle: Json, box: CliBox, log: (line: string) => void) {
   let closed = false;
   return {
     ...handle,
+    send: withSelfNote(handle, `codex#${sessionLabel(handle.nativeId)}`),
     syncBack: () => box.syncBack(log),
     async close() {
       if (closed) return;

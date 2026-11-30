@@ -10,7 +10,8 @@ import { classifyLimit } from "../../lib/limits.ts";
 import { claudeCodeModeSettings } from "../../lib/code-mode.ts";
 import { CLAUDE_SUBAGENT_TOOLS } from "../../lib/subagent-guard.ts";
 import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, LIMIT, PERMISSION_MODES, permissionSettings } from "../contract.ts";
-import { CLAUDE_IN, claudeSpawner, createClaudeSandbox } from "./cli-sandbox.ts";
+import { busMcpServer, codeMcpServer } from "../../lib/sandbox-app.ts";
+import { CLAUDE_IN, claudeSpawner, createClaudeSandbox, withSelfNote } from "./cli-sandbox.ts";
 import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
 
 import type { Decision, SessionContext, UserInput } from "../types.d.ts";
@@ -325,11 +326,18 @@ async function probe(query: Json, options: Json, read: Json) {
   }
 }
 
+/** A boxed session's MCP servers: the staged ai-collab pair only, so the repo's .mcp.json (a plugin-root path) never loads there. */
+export function boxedMcpServers(project: string) {
+  const code = codeMcpServer({ project, peer: "claude", host: "claude" });
+  return { "ai-collab": { type: "stdio", ...busMcpServer({ project, peer: "claude", host: "claude" }) }, ...(code ? { "ai-collab-code": { type: "stdio", ...code } } : {}) };
+}
+
 /** The handle with a close that waits for the sandboxed CLI, lands the work and releases the sandbox, and a syncBack for land finish. */
 function boxedHandle(handle: Json, box: CliBox, stopped: () => Promise<void>, log: (line: string) => void) {
   let closed = false;
   return {
     ...handle,
+    send: withSelfNote(handle, `claude#${sessionLabel(handle.nativeId)}`),
     syncBack: () => box.syncBack(log),
     async close() {
       if (closed) return;
@@ -352,7 +360,9 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
     if (!sandbox) throw new Error("claude has no OpenShell sandbox in this runner");
     const box = await sandbox.open({ project, cwd, home: vars?.HOME, log: ctx.log, ...(resumeId ? { id: resumeId, resume: true } : {}) });
     const { spawner, stopped } = claudeSpawner({ openshell: sandbox.openshell, env: vars ?? process.env, sandbox: box.name, workdir: box.workdir, log: ctx.log });
-    return { box, stopped, launch: { spawnClaudeCodeProcess: spawner, pathToClaudeCodeExecutable: CLAUDE_IN, mcpServersDelivery: "initialize" } };
+    // strictMcpConfig: only these servers load, so no plugin or project config with an unset CLAUDE_PLUGIN_ROOT starts.
+    const mcp = { mcpServers: boxedMcpServers(project), strictMcpConfig: true };
+    return { box, stopped, launch: { spawnClaudeCodeProcess: spawner, pathToClaudeCodeExecutable: CLAUDE_IN, mcpServersDelivery: "initialize", ...mcp } };
   }
 
   async function started(session: Json, label: string, boxed: Json, ctx: SessionContext) {
