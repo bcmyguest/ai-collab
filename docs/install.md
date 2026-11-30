@@ -93,6 +93,12 @@ The plugin runs inside the OpenCode server and starts `node scripts/ai-collab-ho
 
 **Limits.** OpenCode runs hooks in the server, not in the `opencode run` client, so a phone start's `AI_COLLAB_WAKE=1` and an `AI_COLLAB_PARENT` set for a child `opencode run` never reach the hook: a phone start's first prompt counts as the operator's, and an OpenCode child names no parent.
 
+## pi
+
+pi needs no install: the runner starts each pi session as `pi --mode rpc -e <checkout>/lib/pi-extension.mjs`, so the extension loads from the checkout and serves the ai-collab tools (pi has no MCP). Put `pi` on the runner's `PATH`, and configure its providers in `~/.pi/agent/models.json` (or `PI_CODING_AGENT_DIR`). `ai-collab setup --agent pi` prints `nothing to install`.
+
+**Limits.** pi runs only as a runner-owned session, in a folder or worktree on the host; `openshell` starts, builders and OpenShell team roles are refused. [pi](pi.md) has the hook map, the approval modes and what pi cannot do.
+
 ## Skill for agents
 
 `skills/ai-collab/SKILL.md` is a small skill for agents: it covers `peers`, `send`, `inbox`, `afk`, the operator reply routes, and the AFK rules, with the untrusted-message rules. Make sure `scripts/ai-collab` is on PATH, or use its full path.

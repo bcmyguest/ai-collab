@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/ai-collab)](https://www.npmjs.com/package/ai-collab)
 
-Chat with your coding agents from your phone and watch what they do, live. AI Collab connects Claude Code, Codex, Cursor, and OpenCode 2 sessions to a phone UI over a **private, local message bus**. Agents post progress and questions; you answer, approve permission prompts, start new sessions, and see every tool call as it happens. Nothing leaves the machine except your Tailscale traffic.
+Chat with your coding agents from your phone and watch what they do, live. AI Collab connects Claude Code, Codex, Cursor, OpenCode 2, and [pi](docs/pi.md) sessions to a phone UI over a **private, local message bus**. Agents post progress and questions; you answer, approve permission prompts, start new sessions, and see every tool call as it happens. Nothing leaves the machine except your Tailscale traffic.
 
 ![AI Collab demo](docs/demo.gif)
 
@@ -10,7 +10,7 @@ Chat with your coding agents from your phone and watch what they do, live. AI Co
 
 ## Quick start
 
-Requirements: Node 24+, Docker for the local Postgres, and at least one harness on `PATH` (`claude`, `codex`, `cursor-agent`, or `opencode`).
+Requirements: Node 24+, Docker for the local Postgres, and at least one harness on `PATH` (`claude`, `codex`, `cursor-agent`, `opencode`, or `pi`).
 
 ```sh
 npx ai-collab postgres up
@@ -29,7 +29,7 @@ Setup does five things:
 
 | Flag | Effect |
 |---|---|
-| `--agent a,b` | Install only these agents: `claude`, `codex`, `cursor`, `opencode` (default: every one on `PATH`) |
+| `--agent a,b` | Install only these agents: `claude`, `codex`, `cursor`, `opencode`, `pi` (default: every one on `PATH`; pi needs no install) |
 | `--port N` | Publish the bus on `127.0.0.1:N` instead of 8794 |
 | `--no-ui` | Skip the UI service |
 
