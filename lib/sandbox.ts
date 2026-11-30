@@ -65,11 +65,12 @@ export function opencodeSandboxName(project: string): string {
   return prefixedName("aic-oc-", project);
 }
 
-/** The sandbox the runner's sessions of one harness share in a project: Cursor's ai-collab-<p>, OpenCode's aic-oc-<p>, Claude's aic-cl-<p>, Codex's aic-cx-<p>. */
+/** The sandbox the runner's sessions of one harness share in a project: Cursor's ai-collab-<p>, OpenCode's aic-oc-<p>, Claude's aic-cl-<p>, Codex's aic-cx-<p>, pi's aic-pi-<p>. */
 export function harnessSandboxName(harness: string, project: string): string {
   if (harness === "opencode") return opencodeSandboxName(project);
   if (harness === "claude") return prefixedName("aic-cl-", project);
   if (harness === "codex") return prefixedName("aic-cx-", project);
+  if (harness === "pi") return prefixedName("aic-pi-", project);
   return sandboxName(project);
 }
 
@@ -349,9 +350,11 @@ export async function destroyOwnedSandboxes({ openshell, env, project, kind, own
 export function harnessLogins(env: Env = process.env, home = env.HOME || homedir(), remoteHome = HOME_IN): { harness: string; file: string; remoteDir: string }[] {
   const claude = join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), ".credentials.json");
   const codex = [join(env.CODEX_HOME || join(home, ".codex"), "auth.json"), join(home, ".codex", "auth.json")].find((file) => existsSync(file));
+  const pi = join(env.PI_CODING_AGENT_DIR || join(home, ".pi", "agent"), "auth.json");
   return [
     ...(existsSync(claude) ? [{ harness: "claude", file: claude, remoteDir: `${remoteHome}/.claude` }] : []),
     ...(codex ? [{ harness: "codex", file: codex, remoteDir: `${remoteHome}/.codex` }] : []),
+    ...(existsSync(pi) ? [{ harness: "pi", file: pi, remoteDir: `${remoteHome}/.pi/agent` }] : []),
   ];
 }
 

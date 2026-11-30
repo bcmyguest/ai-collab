@@ -185,7 +185,7 @@ test("resume starts pi on the recorded session file and keeps the native id", as
   }
 });
 
-test("the runner refuses place openshell for pi and starts it in the project folder", async () => {
+test("the runner refuses place openshell for a pi adapter without a sandbox and starts it in the project folder", async () => {
   const fake = await startFakeNtfy();
   const ctx = setup(fake);
   const logFile = path.join(ctx.home, "pi.log");
