@@ -595,7 +595,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return notes;
   }
 
-  async function routeTeamMentions(project: Json, body: Json, target: Json, by: string | undefined) {
+  async function routeTeamMentions(project: Json, body: Json, target: Json, by: string | undefined, thread?: Json) {
     const { cfg, operator } = project;
     const teams = listTeams(cfg, env);
     const notes = [];
@@ -609,7 +609,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         if (!startable(project).includes("claude")) {
           notes.push(`@${name} claude not available here`);
           await refuseStart(project, target, "@" + name, "claude is not available here");
-        } else notes.push(`@${name}${await startFor(cfg, orch, { harness: "claude", system: true }, { project, target, tag: "@" + name })}`);
+        } else notes.push(`@${name}${await startFor(cfg, orch, { harness: "claude", system: true }, { project, target, tag: "@" + name }, thread)}`);
         continue;
       }
       if (target.includes("#")) {
@@ -621,7 +621,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   }
 
   // An @session gets the post in its direct chat; an @harness reaches its running sessions, or starts one with the post as prompt.
-  async function routeMentions(project: Json, body: Json, target: Json, by: string | undefined, sentTo: Json, attachment: Json, broadcastId?: string) {
+  // A thread id means the post came from a thread's composer: a started session joins that thread instead of opening a new one.
+  async function routeMentions(project: Json, body: Json, target: Json, by: string | undefined, sentTo: Json, attachment: Json, broadcastId?: string, thread?: Json) {
     const { cfg, operator } = project;
     const teamNames = [...Object.keys(listTeams(cfg, env)), ...Object.keys(listPatterns(cfg, env))];
     const sessions = listSessions(cfg);
@@ -629,7 +630,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const direct = (to: Json, forSubagent?: Json) => sendMessage(operator, to, body, { operatorThread: true, mentionedIn: target, attachment, ...(broadcastId ? { mentionOf: broadcastId } : {}), ...(by ? { by } : {}), ...(forSubagent ? { forSubagent } : {}) });
     const notes = attachment
       ? mentionedTeams(body, teamNames).map(name => "@" + name + " needs a text-only message to start")
-      : [...(await routeTeamMentions(project, body, target, by)), ...(await routePatternMentions(project, body))];
+      : [...(await routeTeamMentions(project, body, target, by, thread)), ...(await routePatternMentions(project, body))];
     for (const name of mentionedNames(body, cfg.peers, teamNames)) {
       if (name === target) continue;
       if (name.includes(":")) {
@@ -641,7 +642,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         } else if (!(await models(cfg.stateDir, env, { peers: cfg.peers }) as Record<string, string[]>)[harness]?.includes(model)) {
           notes.push("@" + name + " unknown model");
           await refuseStart(project, target, "@" + name, `${harness} lists no model named ${model}`);
-        } else notes.push("@" + name + await startFor(cfg, body, { harness, model }, { project, target, tag: "@" + name }));
+        } else notes.push("@" + name + await startFor(cfg, body, { harness, model }, { project, target, tag: "@" + name }, thread));
         continue;
       }
       if (name.includes("#")) {
@@ -668,7 +669,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         await refuseStart(project, target, "@" + name, `${name} is not available here`);
         continue;
       }
-      notes.push("@" + name + (attachment ? " needs a text-only message to start" : await startFor(cfg, body, { harness: name }, { project, target, tag: "@" + name })));
+      notes.push("@" + name + (attachment ? " needs a text-only message to start" : await startFor(cfg, body, { harness: name }, { project, target, tag: "@" + name }, thread)));
     }
     return notes;
   }
@@ -687,9 +688,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     await sendMessage(project.operator, to, text, { system: true, onPublished: project.hub.record, ...(direct ? { operatorThread: true } : startOnly ? { startOnly: true } : {}) }).catch(() => {});
   }
 
-  // Starts a mention's session in the project folder, one start per START_GAP_MS; returns the note after the tag.
+  // Starts a mention's session at the project's default start place (docs/configuration.md startPlace: OpenShell when
+  // this project and harness offer it), one start per START_GAP_MS; returns the note after the tag. A tag posted inside
+  // a thread runs in the thread's worktree and joins that thread, so it does not open a new one (docs/threads.md).
   // A refusal also posts a system message in the operator's chat (see refuseStart); so does a start that later ends on a usage limit.
-  async function startFor(cfg: Json, body: Json, options: Json, report: Json) {
+  async function startFor(cfg: Json, body: Json, options: Json, report: Json, thread?: Json) {
     const refuse = async (note: Json, reason = note.replace(/^: /, "")) => {
       if (report) await refuseStart(report.project, report.target, report.tag, reason);
       return note;
@@ -697,17 +700,29 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (isProjectPaused(cfg)) return refuse(": " + PROJECT_PAUSED, PROJECT_PAUSED + ". Resume new work to start it.");
     const checked = checkPrompt(body);
     if (checked.error) return refuse(": " + checked.error);
+    // A tag posted in a thread runs in that thread's worktree and joins it; an unknown thread refuses the start.
+    let inThread: Json = null;
+    if (thread && report?.project?.threads) {
+      inThread = await report.project.threads.startIn(thread).catch(() => null);
+      if (!inThread) return refuse(": unknown thread", "the thread is unknown or belongs to another project");
+    }
+    const threadTree = inThread?.worktree && inThread.worktree !== taskRoot(report.project) ? inThread.worktree : "";
+    // The place a tag start takes: the thread's worktree, else the configured default place, never a hardcoded folder.
+    const where = threadTree ? "worktree" : defaultStartPlace(startPlaces(report.project), options.harness, env);
     if (Date.now() - lastStartAt < START_GAP_MS) return refuse(": wait 10 seconds between starts", "wait 10 seconds between starts");
     lastStartAt = Date.now();
-    // pi has no CLI start argv: it runs as a runner-owned rpc session (runner/adapters/pi.ts), so its tag start goes to the runner.
-    if (options.harness === "pi") {
+    // pi has no CLI start argv: it runs as a runner-owned rpc session (runner/adapters/pi.ts), so its tag start goes to
+    // the runner. An OpenShell start with no configured shared sandbox is runner-owned too, as in the composer start.
+    if (options.harness === "pi" || (where === "openshell" && !openshellRunner(env))) {
+      const placed = threadTree ? { place: "worktree", worktreePath: threadTree } : { place: where };
       const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
-        .start({ project: cfg.project, harness: "pi", prompt: checked.text, place: "folder", system: false, ...(options.model ? { model: options.model } : {}) })
+        .start({ project: cfg.project, harness: options.harness, prompt: checked.text, ...placed, system: options.system === true, ...(options.model ? { model: options.model } : {}) })
         .catch(() => null);
       if (!result || result.status !== 201) return refuse(": " + (result?.body?.error || "the session runner is unavailable"));
+      if (inThread) await report.project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
       return " starting a new session";
     }
-    const taggedStart = { ...options, prompt: checked.text, env, place: "folder" };
+    const taggedStart = { ...options, prompt: checked.text, env, ...(threadTree ? { place: "folder", origin: threadTree } : { place: where }) };
     // Only the real launcher reports how its process ended; a replacement launcher keeps the options it always got.
     const watching = launch === startSession && Boolean(report);
     let finish!: (log: string) => void;
@@ -717,6 +732,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       ? await startSession(cfg, { ...taggedStart, requireRunCode: true })
       : await start(cfg, taggedStart);
     if (result.status === "failed") return refuse(" start failed: " + result.detail, "start failed: " + result.detail);
+    if (inThread) await report.project.threads?.claim((result as Json).session, { thread: inThread, prompt: checked.text });
     if (watching) {
       void exited.then(log => {
         const notice = limitEndNotice({ tag: report.tag, harness: options.harness, model: options.model, log });
@@ -2239,7 +2255,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const result = () => notes.length ? { ...confirmed, status: "Sent", detail: notes.join(" · ") } : confirmed;
       if (hosted || action !== "send") return json(201, result());
       const complete = async () => {
-        notes.push(...await routeMentions(project, text, primary, by, channelSent ?? destinations, attachment, broadcastId));
+        notes.push(...await routeMentions(project, text, primary, by, channelSent ?? destinations, attachment, broadcastId, input.thread));
         return result();
       };
       if (request.headers.get("accept") === SEND_CONFIRMATION) {
