@@ -1647,9 +1647,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (r.status === "ended") fail(409, "The owned session has ended");
     if (r.place === "openshell" && named !== OPENSHELL_PERMISSION) fail(400, "An OpenShell session always runs with full access");
     checkMode(r.harness, named, r.place);
-    const handle = await liveHandle(s);
-    if (!handle.setPermissionMode) fail(409, `${r.harness} cannot change its permission mode while open`);
-    await handle.setPermissionMode(named).catch((error: Error) => fail(409, `${r.harness} refused permission mode ${named}: ${error.message}`));
+    // A session that is not live keeps the mode for its next wake; resuming it here would wake an archived thread.
+    const handle = s.live ?? (s.resuming ? await s.resuming : null);
+    if (handle) {
+      if (!handle.setPermissionMode) fail(409, `${r.harness} cannot change its permission mode while open`);
+      await handle.setPermissionMode(named).catch((error: Error) => fail(409, `${r.harness} refused permission mode ${named}: ${error.message}`));
+    }
     const was = r.permissionMode;
     r.permissionMode = named;
     // A stored /permission value would win over this mode at the next wake.
