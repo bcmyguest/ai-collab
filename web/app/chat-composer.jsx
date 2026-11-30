@@ -38,7 +38,7 @@ export function useModels(project) {
 
 export const modelsOf = (models, harness) => Array.isArray(models[harness]) ? models[harness].filter(id => typeof id === "string" && id) : [];
 
-export function Composer({ conversation, agents, harnesses, teams = [], startable = [], models = {}, now, disabled, placeholder, routing, onSend, urgentable, replying, cancelReply, harness = "", initialDraft = "", sendBridgeRef, afk }) {
+export function Composer({ conversation, agents, harnesses, teams = [], startable = [], models = {}, now, disabled, placeholder, routing, onSend, urgentable, replying, cancelReply, harness = "", initialDraft = "", sendBridgeRef }) {
   // The draft lives in the runtime composer; the per-conversation store mirrors it so a view switch restores it.
   const aui = useAui();
   const draft = useAuiState(s => s.composer.text);
@@ -279,7 +279,7 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
                   </TooltipTrigger>
                   <TooltipContent side="top">Mention an agent</TooltipContent>
                 </Tooltip>
-                {harness && routing.session && <ComposerActions harness={harness} data={argData} disabled={busy} run={runAction} afk={afk}/>}
+                {harness && routing.session && <ComposerActions harness={harness} data={argData} disabled={busy} run={runAction}/>}
               </div>
               <div className="flex items-center gap-1">
                 {urgentable && !command && <Tooltip>

@@ -645,7 +645,7 @@ export function Console({ account }) {
       </section>}
       {!home && !listing && !patterns && !tasksView && !composing && <ChatRuntimeProvider key={requested + ":" + composeTask} entries={NO_ENTRIES} operator={data.operator} onSend={body => sendBridgeRef.current?.(body)}>
         <Composer sendBridgeRef={sendBridgeRef} conversation={conversationKey(project, composeTask ? "#" + composeTask : level === "session" ? selected.session : level === "thread" ? "thread:" + selected.thread : "")} initialDraft={composeTask ? `#${composeTask} ` : ""} disabled={!ready || working || missing} agents={data.agents} harnesses={data.harnesses} teams={data.teams} startable={data.startable} models={models} now={now} harness={level === "session" && agent?.peer || ""}
-        placeholder={placeholder} routing={routing} urgentable replying={replyTo} afk={{ mode: data.mode || "off", set: mode => action("afk", { mode }, "AFK " + mode) }} cancelReply={() => setReplyTo(null)}
+        placeholder={placeholder} routing={routing} urgentable replying={replyTo} cancelReply={() => setReplyTo(null)}
         onSend={async (body, urgent, command, sendAnyway, image) => {
           // Project chat never runs commands: a leading / there is ordinary chat.
           if (command && level === "session" && selected.session) return runCommand(body);

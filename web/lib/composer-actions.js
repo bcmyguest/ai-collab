@@ -1,8 +1,7 @@
-// The composer's Actions menu entries: a session's slash commands with their argument values as items, plus /afk.
+// The composer's Actions menu entries: a session's slash commands with their argument values as items.
 import { COMMANDS, commandSupport, matchArgs } from "./slash-commands.js";
 
-// /afk is the operator's AFK mode for every project, not a session command; the menu sets it through the afk action.
-export const AFK_ENTRY = { name: "afk", summary: "AFK mode for every project", status: "supported", reason: "Sets the operator's AFK mode, as the header's AFK menu does." };
+// /afk's values; matchArgs completes none, since its argument is fixed.
 export const AFK_VALUES = [
   { value: "on", summary: "Approvals and questions come to the phone" },
   { value: "quiet", summary: "AFK on, without progress posts" },
@@ -28,6 +27,7 @@ export function composerActions(harness, data = {}) {
     const entry = { name: known.name, summary: known.summary, ...(known.args ? { args: known.args } : {}), status: support.status, reason: support.reason };
     if (support.status === "unsupported") return entry;
     if (!known.args) return { ...entry, command: "/" + known.name };
+    if (known.name === "afk") return { ...entry, values: AFK_VALUES.map(value => ({ ...value, command: "/afk " + value.value })) };
     return { ...entry, values: valuesAfter(harness, "/" + known.name + " ", known.args.split(" ").length, data) };
   });
 }
