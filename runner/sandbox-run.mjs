@@ -14,16 +14,14 @@ import { fileURLToPath } from "node:url";
 import { agentHarness } from "../lib/agent-guard.ts";
 import { listProjects, stateDir } from "../lib/config.ts";
 import { builderPolicy, replayable, parseRecordedCall, toolSources } from "../lib/builder.ts";
-import { sandboxBus, sandboxDefaults } from "../lib/builder/policy.ts";
+import { busMcpServer, NODE_IN, stageApp, stageBusConfig } from "../lib/sandbox-app.ts";
 import { projectOfFolder } from "../lib/schedule-session.ts";
 import { stageToolchain } from "../lib/sandbox-tools.ts";
 import { destroyOwnedSandboxes, execArgv, executables, gitIn, HOME_IN, hostTokenFile, labelArgs, landBranch, must, NTFY_TOKEN_IN, OUT, runTool, sandboxCapRefusal, sandboxLabels, SANDBOX, stageAndUpload, TOOLS, UPLOAD_TIMEOUT_MS, WORK } from "../lib/sandbox.ts";
 
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLI = join(APP_ROOT, "scripts", "ai-collab.mjs");
-const APP_PARTS = ["package.json", "scripts", "lib", "web/lib"];
 const APP_IN = `${TOOLS}/ai-collab`;
-const NODE_IN = `${TOOLS}/node/bin/node`;
 const SANDBOX_PATH = `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
 const NAME_PREFIX_MAX = 8;
 // Per harness: where its install goes, the launcher inside it, and where its login lives in the sandbox home.
@@ -96,20 +94,16 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   writeFileSync(join(tools, "bin", "ai-collab"), CLI_SHIM, { mode: 0o755 });
   // The common toolchain as every sandbox stages it (lib/sandbox-tools.ts).
   const toolchain = await stageToolchain(dir, env, log);
-  for (const part of APP_PARTS) if (existsSync(join(APP_ROOT, part))) cpSync(join(APP_ROOT, part), join(tools, "ai-collab", part), { recursive: true });
+  stageApp(tools);
   const inTree = `${layout.dir}/${basename(tree)}`;
   // Relative, so the link resolves wherever the sandbox root is mounted.
   symlinkSync(`../..${inTree.slice(SANDBOX.length)}${layout.launcher}`, join(tools, "bin", layout.name));
   const workdir = `${WORK}/${basename(cwd)}`;
   const home = join(dir, "home");
-  const config = join(home, ".config", "ai-collab");
-  mkdirSync(config, { recursive: true });
   const token = hostTokenFile(env);
-  const ntfy = sandboxBus(token ? NTFY_TOKEN_IN : undefined);
-  writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: token ? NTFY_TOKEN_IN : undefined }));
-  if (project) writeFileSync(join(config, "projects.json"), `${JSON.stringify([{ root: workdir, project, ...ntfy }], null, 2)}\n`);
+  stageBusConfig(home, { project, root: workdir, token: Boolean(token) });
   // The ai-collab MCP server, so set_identity, send_to_all and ask_question reach the operator over the bus.
-  const mcp = { command: NODE_IN, args: [`${APP_IN}/scripts/ai-collab-mcp.mjs`], env: { ...(project ? { AI_COLLAB_PROJECT: project } : {}), AI_COLLAB_PEER: harness } };
+  const mcp = busMcpServer({ project, peer: harness });
   if (harness === "cursor") { mkdirSync(join(home, ".cursor"), { recursive: true }); writeFileSync(join(home, ".cursor", "mcp.json"), `${JSON.stringify({ mcpServers: { "ai-collab": mcp } }, null, 2)}\n`); }
   if (harness === "claude") writeFileSync(join(home, ".claude.json"), `${JSON.stringify({ mcpServers: { "ai-collab": { type: "stdio", ...mcp } } }, null, 2)}\n`);
   // A snapshot of the project's tasks, so `ai-collab task list|show` answer from the host's state as of the start.
