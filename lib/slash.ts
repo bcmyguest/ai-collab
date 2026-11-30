@@ -24,6 +24,7 @@ export type SlashDeps = {
   opencode?: OpencodeRequest;
   setPermission?: (peer: SlashPeer, mode: string) => Promise<string | { live: string }>;
   setMode?: (peer: SlashPeer, mode: string) => Promise<{ permissionMode: string }>;
+  setModel?: (peer: SlashPeer, model: string) => Promise<{ model: string }>;
   askTeamPermission?: (team: string, mode: string) => SlashResult;
 };
 
@@ -101,6 +102,19 @@ async function modeCommand(peer: SlashPeer, args: string, { setMode }: SlashDeps
   }
 }
 
+/** /model <model> on a Claude session: the runner switches a runner-owned session's live model. */
+async function claudeModelCommand(peer: SlashPeer, args: string, { setModel }: SlashDeps): Promise<SlashResult> {
+  const model = String(args ?? "").trim();
+  if (!model) return { status: "failed", detail: "Give a model, for example /model sonnet." };
+  if (!setModel) return { status: "unsupported", detail: "No runner for /model." };
+  try {
+    const switched = await setModel(peer, model);
+    return { status: "succeeded", detail: `The model is now ${switched.model}.` };
+  } catch (error) {
+    return { status: "failed", detail: (error as Error).message };
+  }
+}
+
 /** /team-permission <team> <mode>: validates both words, then asks the operator to confirm before the team.dot write. */
 function teamPermissionCommand(args: string, { askTeamPermission }: SlashDeps): SlashResult {
   const [team, value, ...extra] = String(args ?? "").trim().split(/\s+/);
@@ -112,13 +126,14 @@ function teamPermissionCommand(args: string, { askTeamPermission }: SlashDeps): 
 }
 
 /** Resolves {status, detail}; status is succeeded, failed, pending or unsupported. */
-export async function slashCommand(peer: SlashPeer | null | undefined, { name, args = "" }: { name: string; args?: string }, { compact, opencode = opencodeRequest, setPermission, setMode, askTeamPermission }: SlashDeps = {}): Promise<SlashResult> {
+export async function slashCommand(peer: SlashPeer | null | undefined, { name, args = "" }: { name: string; args?: string }, { compact, opencode = opencodeRequest, setPermission, setMode, setModel, askTeamPermission }: SlashDeps = {}): Promise<SlashResult> {
   if (!peer || !verifiedSession(peer)) return { status: "unsupported", detail: "Missing a verified native session ID or workspace." };
   if (name === "team-permission") return teamPermissionCommand(args, { askTeamPermission });
   const support = commandSupport(peer.harness, name);
   if (support.status === "unsupported") return { status: "unsupported", detail: support.reason };
   if (name === "permission") return permissionCommand(peer, args, { setPermission });
   if (name === "mode") return modeCommand(peer, args, { setMode });
+  if (name === "model" && peer.harness === "claude") return claudeModelCommand(peer, args, { setModel });
   if (name === "compact") {
     if (args) return { status: "unsupported", detail: COMPACT_ARGS[peer.harness] as string };
     return (compact as NonNullable<SlashDeps["compact"]>)(peer);

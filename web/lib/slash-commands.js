@@ -27,7 +27,7 @@ const unsupported = (reason) => ({ status: "unsupported", reason });
 export const SUPPORT = {
   claude: {
     compact: partial("A runner-owned session compacts in place: /compact on its live query. A terminal session compacts through the Agent SDK when saved, or gets a request to finish its step, then /compact in its terminal."),
-    model: unsupported("Claude's messaging socket delivers text only; no model switch is documented."),
+    model: partial("Runner-owned sessions only: the runner switches the idle session's model with the Agent SDK's setModel, as the header model picker does. A terminal Claude session has no model switch."),
     permission: supported("Runner modes (supervised, accept-edits, auto, full-access) or auto-afk; Claude's default, acceptEdits and bypassPermissions map onto them. A runner-owned session changes now, as /mode does; a terminal session stores the mode for its next start or wake (--permission-mode). full-access runs only in OpenShell unless the host allows it."),
     mode: partial("Runner-owned sessions only: the runner changes the live session's mode (supervised, accept-edits, auto, full-access; Claude names map)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),

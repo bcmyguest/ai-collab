@@ -2123,7 +2123,15 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           const live = resolved ? (resolved.flag ? runnerModeOfClaude(resolved.flag) : "supervised") : mode;
           return { live: (await setSessionMode(peer, live)).permissionMode ?? live };
         };
-        return json(200, await slashCommand(session, parsed, { compact, setPermission, setMode: setSessionMode, askTeamPermission }));
+        // /model on a runner-owned Claude session goes to the runner, as the header model picker does.
+        const setSessionModel = async (peer: Json, model: Json) => {
+          if (!ownedRecord(cfg, peer.id)) throw new Error("/model needs a runner-owned Claude session");
+          const result = await runner({ socket: runnerSocket(env) }).setModel(peer.id, model).catch(() => { throw new Error("The session runner is unavailable"); });
+          if (result.status !== 200) throw new Error(result.body?.error || "The runner refused the model switch");
+          broadcast();
+          return result.body;
+        };
+        return json(200, await slashCommand(session, parsed, { compact, setPermission, setMode: setSessionMode, setModel: setSessionModel, askTeamPermission }));
       }
       if (action === "model") {
         const harness = recipient(cfg, target, true);
