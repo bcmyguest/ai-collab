@@ -2,7 +2,7 @@
 // The left column: wordmark, project switcher, the project's threads grouped by what they need, and the app menu.
 // Rendered beside the chat on a desktop and as the whole screen on a phone.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, Ellipsis, GitPullRequest, MessagesSquare, Plus, Settings2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Ellipsis, GitPullRequest, Inbox, MessagesSquare, Plus, Settings2 } from "lucide-react";
 import { AlertDialog, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@ui-sdk/react/alert-dialog";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
@@ -240,17 +240,46 @@ function Group({ id, label, rows, children }: { id: GroupId | "sessions" | "inac
   </section>;
 }
 
-/** The app menu at the sidebar's foot: project views, decisions, schedules, the project's pause switch, theme and account. */
-function AppMenu({ data, current, navigate, counts, decisions, pause, openSchedules, projectAction, signOut, account, disabled, ready, inactive, askArchive }: SidebarProps & { current: string; inactive: number; askArchive?: () => void }) {
+/** The project the sidebar shows: none on Home and in the inbox. */
+export function sidebarProject(data: Data, selected: Selected) {
+  return selected.level === "home" || selected.level === "inbox" ? "" : selected.project || data.project || "";
+}
+
+/** Opens the Decision inbox; marked current while the inbox is open. */
+function DecisionsButton({ count, current, navigate }: { count: number; current: boolean; navigate: Navigate }) {
+  return <button type="button" onClick={() => navigate({ level: "inbox" })} aria-current={current ? "page" : undefined}
+    className={cn("flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground hover:bg-sidebar-accent max-md:hidden", current && "bg-sidebar-accent/60 font-medium")}>
+    <Inbox aria-hidden className="size-4 text-muted-foreground"/>
+    <span className="flex-1">Decisions</span>
+    {count > 0 && <span className="text-xs font-medium tabular-nums text-primary"><span className="sr-only">, </span>{count}<span className="sr-only"> waiting</span></span>}
+  </button>;
+}
+
+export type MenuPlacement = { trigger: string; dot: string; side: "top"; align: "start" | "end"; children?: ReactNode };
+
+/** The app menu with its Archive inactive confirmation; the sidebar foot and the phone bar each render one. */
+export function SidebarMenu({ placement, ...props }: SidebarProps & { placement?: MenuPlacement }) {
+  const current = sidebarProject(props.data, props.selected);
+  const inactive = inactiveThreads(current ? props.data.threads || [] : [], props.data.agents || [], props.now);
+  const [archiving, setArchiving] = useState<string[]>([]);
+  return <>
+    <AppMenu {...props} placement={placement} current={current} inactive={inactive.length}
+      askArchive={props.archiveThreads && current ? () => setArchiving(inactive.map(thread => thread.id)) : undefined}/>
+    <ArchiveInactiveDialog ids={archiving} close={() => setArchiving([])} archive={props.archiveThreads}/>
+  </>;
+}
+
+/** The app menu: project views, decisions, schedules, the project's pause switch, theme and account. */
+function AppMenu({ data, current, navigate, counts, decisions, pause, openSchedules, projectAction, signOut, account, disabled, ready, inactive, askArchive, placement }: SidebarProps & { current: string; inactive: number; askArchive?: () => void; placement?: MenuPlacement }) {
   const { theme, setTheme } = useTheme();
   const project = data.projects.find(item => item.id === current);
   const managed = Boolean(current) && !data.autoProjects?.includes(current);
   return <Menu presentation="auto">
-    <MenuTrigger aria-label="Menu" className="flex min-h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-open:bg-sidebar-accent max-md:min-h-11">
-      <Settings2 aria-hidden className="size-4"/>Menu
-      {(decisions > 0 || counts.waiting > 0) && <span className="size-1.5 rounded-full bg-primary" role="img" aria-label="Decisions wait on you"/>}
+    <MenuTrigger aria-label="Menu" className={placement?.trigger || "flex min-h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-open:bg-sidebar-accent max-md:min-h-11"}>
+      {placement?.children || <><Settings2 aria-hidden className="size-4"/>Menu</>}
+      {(decisions > 0 || counts.waiting > 0) && <span className={cn("size-1.5 rounded-full bg-primary", placement?.dot)} role="img" aria-label="Decisions wait on you"/>}
     </MenuTrigger>
-    <MenuContent side="top" align="start" className={cn(MENU, "max-h-(--available-height) overflow-y-auto")}>
+    <MenuContent side={placement?.side || "top"} align={placement?.align || "start"} className={cn(MENU, "max-h-(--available-height) overflow-y-auto")}>
       <MenuItem className={ITEM} onSelect={() => navigate({ level: "inbox" })}>
         <span className="flex-1">Decision inbox</span>{decisions > 0 && <span className="text-xs font-medium text-primary">{decisions}</span>}
       </MenuItem>
@@ -317,7 +346,7 @@ function AppMenu({ data, current, navigate, counts, decisions, pause, openSchedu
 export function ThreadSidebar(props: SidebarProps) {
   const { data, selected, now, navigate, newThread, disabled, controls } = props;
   const home = selected.level === "home" || selected.level === "inbox";
-  const current = home ? "" : selected.project || data.project || "";
+  const current = sidebarProject(data, selected);
   const all = home ? [] : data.agents || [];
   const agents = all.filter(agent => !agent.gone);
   const threads = home ? [] : data.threads || [];
@@ -326,9 +355,7 @@ export function ThreadSidebar(props: SidebarProps) {
   const live = loose.filter(agent => isLive(agent, now) || agent.online);
   const idle = loose.filter(agent => !(isLive(agent, now) || agent.online));
   const paused = data.projects.some(item => item.id === current && item.paused);
-  const inactive = inactiveThreads(threads, all, now);
   const [renaming, setRenaming] = useState<ThreadRow | null>(null);
-  const [archiving, setArchiving] = useState<string[]>([]);
   const sessionRow = (agent: Agent) => <SessionItem key={agent.id} agent={agent} name={shortName(agent)} selected={selected} now={now}
     onOpen={() => navigate({ project: current, level: "session", harness: agent.peer || agent.id.split("#")[0], session: agent.id })}/>;
   return <div className="flex h-full min-h-0 flex-col">
@@ -339,6 +366,7 @@ export function ThreadSidebar(props: SidebarProps) {
         <div data-slot="deploy-banner" className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground empty:hidden"/>
       </div>
       <ProjectSwitcher data={data} current={current} navigate={navigate}/>
+      <DecisionsButton count={props.decisions} current={selected.level === "inbox"} navigate={navigate}/>
     </header>
     {!home && current && <TasksStrip tasks={data.tasks?.tasks || []} openTask={id => navigate({ project: current, level: "tasks", task: id })}
       openBoard={props.openTasks || (() => navigate({ project: current, level: "tasks" }))}/>}
@@ -373,11 +401,11 @@ export function ThreadSidebar(props: SidebarProps) {
       </>}
     </nav>
     <footer className="flex items-center gap-1 px-2 py-1.5 shadow-[0_-1px_0_var(--sidebar-border)]">
-      <AppMenu {...props} current={current} inactive={inactive.length} askArchive={props.archiveThreads && current ? () => setArchiving(inactive.map(thread => thread.id)) : undefined}/>
+      {/* Below md the bottom bar carries Menu. */}
+      <div className="max-md:hidden"><SidebarMenu {...props}/></div>
       <span className="flex-1"/>
       {controls}
     </footer>
     <RenameDialog thread={renaming} close={() => setRenaming(null)} act={props.threadAction}/>
-    <ArchiveInactiveDialog ids={archiving} close={() => setArchiving([])} archive={props.archiveThreads}/>
   </div>;
 }

@@ -2,7 +2,7 @@
 // The console shell: hash routing, the header for each level, the streamed screen (via useStream),
 // pull-to-refresh, scroll memory, and the wiring from every action to its /api call.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CircleStop, CornerLeftUp, ListTodo, PanelRight, Plus, RotateCw, UserPlus } from "lucide-react";
+import { CircleStop, CornerLeftUp, ListTodo, PanelRight, Plus, RotateCw, UserPlus } from "lucide-react";
 import { ThreadPrimitive, getExternalStoreMessages } from "@assistant-ui/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ import { api, selection, signOut, streamOf } from "./chat-api";
 import { useStream } from "./chat-stream";
 import { AfkToggle } from "./chat-sidebar";
 import { ThreadSidebar } from "./thread-sidebar";
+import { PhoneNav } from "./phone-nav";
 import { SessionPanel } from "./session-panel";
 import { ThreadSwitcher } from "./thread-switcher";
 import { ThreadPlace } from "./thread-place";
@@ -439,6 +440,7 @@ export function Console({ account }) {
   const listScreen = !wide && navOpen;
   const asideRef = useRef(null);
   const headerRef = useRef(null);
+  const barRef = useRef(null);
   const shownList = useRef(listScreen);
   // Swapping screens hides the focused control, so focus moves to the first control of the screen now shown.
   useEffect(() => {
@@ -446,10 +448,10 @@ export function Console({ account }) {
     shownList.current = listScreen;
     const hidden = listScreen ? headerRef.current?.closest("main") : asideRef.current;
     const active = document.activeElement;
-    if (active && active !== document.body && !hidden?.contains(active)) return;
+    if (active && active !== document.body && !hidden?.contains(active) && !barRef.current?.contains(active)) return;
     (listScreen ? asideRef : headerRef).current?.querySelector("button:not(:disabled)")?.focus();
   }, [listScreen]);
-  return <SurfaceContext.Provider value={{ surfaces, submit: payload => action("a2ui", payload, "Sent"), disabled: !ready || working }}><div className="flex h-dvh w-full overflow-hidden">
+  return <SurfaceContext.Provider value={{ surfaces, submit: payload => action("a2ui", payload, "Sent"), disabled: !ready || working }}><div className="flex h-dvh w-full flex-col overflow-hidden"><div className="flex min-h-0 w-full flex-1">
     <aside ref={asideRef} aria-label="Projects and threads" className={cn("shrink-0 bg-sidebar text-sidebar-foreground", listScreen ? "flex w-full" : "hidden w-72 md:flex")}>
       <div className="min-w-0 flex-1"><ThreadSidebar {...threadProps}/></div>
     </aside>
@@ -474,10 +476,6 @@ export function Console({ account }) {
     <main className={cn("min-w-0 flex-1 flex-col", listScreen ? "hidden" : "flex")}>
       <DeployedBanner deployed={data.deployed}/>
       <header ref={headerRef} className="relative z-10 flex min-h-12 shrink-0 items-center gap-2 bg-background px-3 py-1.5 shadow-surface">
-        {/* A phone goes back to the thread list; the list is always beside the chat from md up. */}
-        <Button variant="ghost" size="icon" className="relative -ml-1 md:hidden" aria-label="Threads" onClick={() => setNavOpen(true)} title={anyWaiting ? "Sessions waiting on you" : undefined}>
-          <ArrowLeft/>{anyWaiting && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary"/>}
-        </Button>
         <div className="min-w-0 flex-1">
           {level === "session" ? <>
             <div className="flex min-w-0 items-center gap-2">
@@ -512,7 +510,7 @@ export function Console({ account }) {
           </>}
         </div>
         {level === "project" && paused && <Badge variant="secondary">New work paused</Badge>}
-        {/* A phone hides the sidebar, so New thread repeats here as the header's second stop. */}
+        {/* A phone hides the sidebar, so New thread repeats here as the header's first stop. */}
         {project && !home && !inbox && <Button variant="ghost" size="icon" className="md:hidden" aria-label={"New thread in " + project}
           title={paused ? "New work is paused" : "New thread"} disabled={working || paused} onClick={() => newSession(project)}><Plus/></Button>}
         {(level === "session" || level === "thread") && currentThread && !paused && <Button variant="ghost" size="icon" aria-label={"Add agent to " + (currentThread.title || "this thread")}
@@ -668,5 +666,7 @@ export function Console({ account }) {
         pick={run => navigate({ ...selected, project, tab: "subagents", run })}/> : <p className="py-8 text-center text-sm text-muted-foreground">Loading activity…</p>}
       raw={rawRows.length ? <ul className="flex flex-col gap-3">{rawRows.map(row => <li key={row.id}><ActivityRow row={row} when={at => ago(at, now)} now={now} goRun={goRun}/></li>)}</ul>
         : <p className="py-8 text-center text-sm text-muted-foreground">{ready ? "No activity yet." : "Loading activity…"}</p>}/>}
+  </div>
+    <div ref={barRef} className="contents"><PhoneNav sidebar={threadProps} threadsOpen={listScreen} openThreads={() => setNavOpen(true)} waiting={anyWaiting}/></div>
   </div></SurfaceContext.Provider>;
 }
