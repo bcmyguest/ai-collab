@@ -48,13 +48,13 @@ test("dispose refuses bad addresses and unknown sessions", (t) => {
   assert.equal(existsSync(offline.file), true);
 });
 
-test("sessionPlace names the folder, worktree, sandbox, or shortened path", () => {
+test("sessionPlace names the folder, worktree, openshell, or shortened path", () => {
   const root = "/work/demo";
   assert.equal(sessionPlace({ cwd: root }, root), "folder");
   assert.equal(sessionPlace({ cwd: `${root}/.claude/worktrees/ai-collab-codex-1` }, root), "worktree ai-collab-codex-1");
   assert.equal(sessionPlace({ cwd: `${root}/.claude/worktrees/a/sub` }, root), "worktree a");
   assert.equal(sessionPlace({ cwd: "/elsewhere/.claude/worktrees/feat" }, root), "worktree feat");
-  assert.equal(sessionPlace({ cwd: root, sandbox: "box" }, root), "sandbox");
+  assert.equal(sessionPlace({ cwd: root, sandbox: "box" }, root), "openshell");
   assert.equal(sessionPlace({ cwd: path.join(os.homedir(), "code/x") }, root), "~/code/x");
   assert.equal(sessionPlace({ cwd: "/srv/x" }, root), "/srv/x");
   assert.equal(sessionPlace({}, root), "");

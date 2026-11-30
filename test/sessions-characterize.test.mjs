@@ -129,7 +129,7 @@ test("a session in a deleted worktree is gone; live or sandboxed ones are not", 
   assert.equal(worktreeGone({ cwd: root, online: false }, root), false);
   assert.equal(sessionPlace({ cwd: root }, root), "folder");
   assert.equal(sessionPlace({ cwd: gone }, root), "worktree ai-collab-claude-1");
-  assert.equal(sessionPlace({ cwd: "/x", sandbox: true }, root), "sandbox");
+  assert.equal(sessionPlace({ cwd: "/x", sandbox: true }, root), "openshell");
 });
 
 test("startSession with no options refuses the empty harness instead of throwing", async (t) => {
