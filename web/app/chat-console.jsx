@@ -24,6 +24,7 @@ import { liveRows, projectThread, sessionTurns, withoutAnswered } from "@/lib/pr
 import { projectViewCounts, selectionHash } from "@/lib/selection";
 import { agentName } from "@/lib/sidebar";
 import { canStop, sessionState } from "@/lib/session-state";
+import { modeCommand } from "@/lib/approval-mode";
 import { ActivityRow, Working } from "./activity";
 import { RunRequests } from "./run-requests";
 import { SurfaceContext } from "@/components/a2ui/surface";
@@ -291,6 +292,18 @@ export function Console({ account }) {
       if (at === route.current) setNotice([result.status, result.detail].filter(Boolean).join(" · "));
       return result.status === "succeeded" || result.status === "requested";
     } catch (err) { if (at === route.current) setNotice(err.message); return false; }
+    finally { setWorking(false); }
+  }
+  // /mode from an approval card's menu: resolves true only when the runner changed the mode, so "Allow and switch" can follow.
+  async function changeMode({ project: at = project, target: address, mode }) {
+    const shown = requested;
+    latestAction.current++;
+    setWorking(true);
+    try {
+      const result = await api("command", { project: at, target: address, command: modeCommand(mode) });
+      if (shown === route.current) setNotice([result.status, result.detail].filter(Boolean).join(" · "));
+      return result.status === "succeeded";
+    } catch (err) { if (shown === route.current) setNotice(err.message); return false; }
     finally { setWorking(false); }
   }
   async function action(path, payload, fallback, image) {
@@ -578,7 +591,7 @@ export function Console({ account }) {
               </button>)}
             {home && !inbox && <LandReviews landing={data.landing} disabled={working} onLand={() => action("land-reviews", { project: undefined }, "Landing reviews")}/>}
             {home && !inbox && <Land/>}
-            {home && <DecisionQueue decisions={data.decisions} inbox={inbox} now={now} disabled={working} action={action}
+            {home && <DecisionQueue decisions={data.decisions} inbox={inbox} now={now} disabled={working} action={action} setMode={changeMode}
               seen={seenDecisions} markSeen={markDecisionSeen} openInbox={() => navigate({ level: "inbox" })}/>}
             {home && !inbox && data.shipped?.length > 0 && <Shipped items={data.shipped}
               open={item => navigate({ project: item.project, level: "tasks", task: item.id })}/>}
@@ -589,7 +602,7 @@ export function Console({ account }) {
               empty={home ? "No sessions in any project yet." : "No sessions in " + project + " yet."}
               dispose={node => action("dispose", { project: node.project, target: node.id }, "Disposed")}
               act={payload => action("approve", payload, "Sent")} answer={(at, id, body) => action("reply", { project: at, question: id, body }, "Reply sent")}
-              skip={payload => action("skip", payload, "Skipped")}/>}
+              skip={payload => action("skip", payload, "Skipped")} setMode={changeMode}/>}
           </>}
           {ready && compactions && <CompactionMap agents={data.agents || []} now={now}/>}
           {!home && !listing && !(ready && compactions) && (!ready || (thread.length + live.length === 0 && queue.length === 0)) && <p className="py-16 text-center text-sm text-muted-foreground">
@@ -604,7 +617,7 @@ export function Console({ account }) {
                 return <ChatMessage message={entry.message} operator={data.operator} me={account.user?.login} now={now} open={openAddress} disabled={!ready || working} taskLinks={taskLinks}
                   detail={agentDetail(data.agents.find(agent => agent.id === entry.message.from))} name={shortName(data.agents.find(agent => agent.id === entry.message.from))}
                   act={payload => action("approve", payload, "Sent")} answer={(id, body) => action("reply", { question: id, body }, "Reply sent")}
-                  skip={payload => action("skip", payload, "Skipped")}
+                  skip={payload => action("skip", payload, "Skipped")} setMode={changeMode}
                   replyFrom={target => setReplyTo(target)}/>;
               }}
             </ThreadPrimitive.Messages>}
@@ -632,7 +645,7 @@ export function Console({ account }) {
       </section>}
       {!home && !listing && !patterns && !tasksView && !composing && <ChatRuntimeProvider key={requested + ":" + composeTask} entries={NO_ENTRIES} operator={data.operator} onSend={body => sendBridgeRef.current?.(body)}>
         <Composer sendBridgeRef={sendBridgeRef} conversation={conversationKey(project, composeTask ? "#" + composeTask : level === "session" ? selected.session : level === "thread" ? "thread:" + selected.thread : "")} initialDraft={composeTask ? `#${composeTask} ` : ""} disabled={!ready || working || missing} agents={data.agents} harnesses={data.harnesses} teams={data.teams} startable={data.startable} models={models} now={now} harness={level === "session" && agent?.peer || ""}
-        placeholder={placeholder} routing={routing} urgentable replying={replyTo} cancelReply={() => setReplyTo(null)}
+        placeholder={placeholder} routing={routing} urgentable replying={replyTo} afk={{ mode: data.mode || "off", set: mode => action("afk", { mode }, "AFK " + mode) }} cancelReply={() => setReplyTo(null)}
         onSend={async (body, urgent, command, sendAnyway, image) => {
           // Project chat never runs commands: a leading / there is ordinary chat.
           if (command && level === "session" && selected.session) return runCommand(body);
