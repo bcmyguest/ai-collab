@@ -17,6 +17,7 @@ import { quoteText } from "@/lib/quote";
 import { isLive } from "@/lib/session-state";
 import { drafts } from "@/lib/view-memory";
 import { AttachImageButton, ImageDraft, ImagePicker } from "./chat-image";
+import { ComposerActions } from "./composer-actions";
 import { Avatar, Dot, HARNESS_NAMES, SessionName, seen, short } from "./chat-shared";
 
 // Touch pointers insert a newline on Enter; the send button sends.
@@ -37,7 +38,7 @@ export function useModels(project) {
 
 export const modelsOf = (models, harness) => Array.isArray(models[harness]) ? models[harness].filter(id => typeof id === "string" && id) : [];
 
-export function Composer({ conversation, agents, harnesses, teams = [], startable = [], models = {}, now, disabled, placeholder, routing, onSend, urgentable, replying, cancelReply, harness = "", initialDraft = "", sendBridgeRef }) {
+export function Composer({ conversation, agents, harnesses, teams = [], startable = [], models = {}, now, disabled, placeholder, routing, onSend, urgentable, replying, cancelReply, harness = "", initialDraft = "", sendBridgeRef, afk }) {
   // The draft lives in the runtime composer; the per-conversation store mirrors it so a view switch restores it.
   const aui = useAui();
   const draft = useAuiState(s => s.composer.text);
@@ -86,10 +87,11 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
   // "/comp" while typing a command for the selected session: its names with support from web/lib/slash-commands.js.
   const typedCommand = harness && /^\/[a-z0-9-]*$/i.test(draft) ? draft.slice(1) : null;
   // "/permission a": the values the argument being typed takes; teams are team.dot teams, models the harness's list.
-  const argMatch = harness && typedCommand === null ? matchArgs(harness, draft, {
+  const argData = {
     teams: (routing.patterns || []).filter(pattern => pattern.teamFile && !pattern.invalid).map(pattern => ({ name: pattern.name, description: pattern.description })),
     models: modelsOf(models, harness),
-  }) : null;
+  };
+  const argMatch = harness && typedCommand === null ? matchArgs(harness, draft, argData) : null;
   const values = argMatch?.options || [];
   // An unsupported command keeps its disabled row while its arguments are typed.
   const commands = typedCommand !== null ? matchCommands(harness, typedCommand) : argMatch?.command.status === "unsupported" ? [argMatch.command] : [];
@@ -172,6 +174,12 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
     sendBridgeRef.current = finish;
     return () => { if (sendBridgeRef.current === finish) sendBridgeRef.current = null; };
   });
+  // An Actions pick runs at once as a session command; the draft stays as typed.
+  async function runAction(body) {
+    if (busy) return;
+    setPosting(true);
+    try { await onSend(body, false, true, false, undefined); } finally { setPosting(false); }
+  }
   function send(sendAnyway = false, sendNow = urgent) {
     if (busy || !canSend) return;
     flags.current = { urgent: urgentable && sendNow, command, sendAnyway, image };
@@ -267,10 +275,11 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
                 <Tooltip>
                   <TooltipTrigger asChild disabled={busy} onClick={event => event.stopPropagation()}>
                     <Button type="button" variant="ghost" size="sm" className="rounded-md" aria-expanded={picking} disabled={busy}
-                      onClick={() => { setShowPicker(!showPicker); setActiveIndex(0); focus(); }}><AtSign/>Mention</Button>
+                      onClick={() => { setShowPicker(!showPicker); setActiveIndex(0); focus(); }}><AtSign/><span className="max-sm:sr-only">Mention</span></Button>
                   </TooltipTrigger>
                   <TooltipContent side="top">Mention an agent</TooltipContent>
                 </Tooltip>
+                {harness && routing.session && <ComposerActions harness={harness} data={argData} disabled={busy} run={runAction} afk={afk}/>}
               </div>
               <div className="flex items-center gap-1">
                 {urgentable && !command && <Tooltip>
