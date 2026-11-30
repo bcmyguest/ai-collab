@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 export const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 export const PI_MIN_VERSION = [1, 7, 0];
 export const PI_INSTALL = `npm i -g ${PI_PACKAGE}@^1.7`;
-// The MCP server name pi tools carry as mcp__ai-collab__<tool>.
+// The MCP server name; pi names its tools mcp__ai_collab__<tool> (hyphen to underscore).
 export const PI_MCP_SERVER = "ai-collab";
 const VERSION_MS = 15000;
 const VERSION = /(\d+)\.(\d+)\.(\d+)/;
