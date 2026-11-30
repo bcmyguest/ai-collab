@@ -17,6 +17,7 @@ import { PLUGIN_COPY_MAX_BYTES, packPluginCopy } from "./plugin-copy.ts";
 export { PLUGIN_COPY_MAX_BYTES, packPluginCopy };
 import { installCursorPlugin, packageRoot } from "./install-cursor.ts";
 import { installOpenCode } from "./install-opencode.ts";
+import { piMissing, piVersionProblem } from "./pi.ts";
 
 interface Harness { peer: string; bin: string; fallback?: string }
 interface RunResult { code: number; stdout: string; stderr: string }
@@ -132,10 +133,15 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
     const r = installCursorPlugin({ home, importMetaUrl: url, copy: true });
     return r.ok ? "restart running Cursor sessions" : `failed: ${r.message}`;
   }
-  // pi needs no install: the runner starts it with `-e lib/pi-extension.mjs` (docs/pi.md).
-  if (peer === "pi") return "nothing to install; the runner loads the ai-collab extension with -e";
   const r = installOpenCode({ home, env, importMetaUrl: url });
   return r.ok === false ? `failed: ${r.message}` : "restart OpenCode";
+}
+
+// pi installs nothing: the runner loads lib/pi-extension.mjs with -e and pi's built-in MCP serves the tools (docs/pi.md).
+function piNote(h: Harness, { env, run, which }: { env: NodeJS.ProcessEnv; run: Run; which: Which }): string {
+  if (!installed(h, env, which)) return piMissing();
+  const r = run("pi", ["--version"], { env: { PI_OFFLINE: "1" } });
+  return piVersionProblem(`${r.stdout}\n${r.stderr}`) || "nothing to install; the runner loads the ai-collab extension with -e and pi's built-in MCP serves the tools";
 }
 
 function uiUnit(root: string): string {
@@ -223,6 +229,7 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
   for (const h of found) {
     // Claude Code and Codex install through their CLI; Cursor and OpenCode plugins are plain files.
     if ((h.peer === "claude" || h.peer === "codex") && !installed(h, env, which)) { say(`${h.peer}: ${h.bin} not found on PATH; install it, then rerun`); continue; }
+    if (h.peer === "pi") { say(`pi: ${piNote(h, { env, run, which })}`); continue; }
     const note = installPlugin(h.peer, { root, home, env, run });
     say(`${h.peer}: ${note.startsWith("failed") || note.includes(" failed") ? note : `installed${note ? `; ${note}` : ""}`}`);
   }
