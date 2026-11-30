@@ -1609,16 +1609,17 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   async function setModel(address: string, model: Json) {
     const s = find(address);
     const r = s.record;
-    if (r.harness !== "claude") fail(400, "Model switching is available for runner-owned Claude sessions");
-    if (r.status !== "idle" || s.switchingModel) fail(409, "The Claude session must be idle to switch models");
-    if (!modelShape(r.harness, model)) fail(400, "Select a valid Claude model");
+    const name = r.harness;
+    if (r.status !== "idle" || s.switchingModel) fail(409, `The ${name} session must be idle to switch models`);
+    if (!modelShape(r.harness, model)) fail(400, `Select a valid ${name} model`);
     const fields = modelFields({ from: r.model || "default", to: model });
-    if (!fields) fail(400, "Select a valid Claude model");
+    if (!fields) fail(400, `Select a valid ${name} model`);
     if (fields.to === r.model) return { status: "Model already selected", model: r.model };
     s.switchingModel = (async () => {
       const handle = await liveHandle(s);
-      if (r.status !== "idle") fail(409, "The Claude session must be idle to switch models");
-      if (!handle.setModel) fail(409, "This Claude session cannot switch models");
+      if (r.status !== "idle") fail(409, `The ${name} session must be idle to switch models`);
+      // Claude, Cursor and pi handles switch models; Codex sets one per turn and OpenCode switches through its service.
+      if (!handle.setModel) fail(409, `A runner-owned ${name} session cannot switch models`);
       await handle.setModel(fields.to);
       r.model = fields.to;
       save(s);
