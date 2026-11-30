@@ -256,7 +256,7 @@ export function parseFlags(argv: string[], spec: FlagSpec): ParsedFlags {
   return { flags, words };
 }
 
-const HARNESSES = ["claude", "codex", "cursor", "opencode"];
+const HARNESSES = ["claude", "codex", "cursor", "opencode", "pi"];
 const call = (tool: string, args: Json = {}): string => `return await ai.${tool}(${JSON.stringify(args)});`;
 
 /** The run_code program that answers a CLI read command, or null when argv is not a read. */

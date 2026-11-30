@@ -18,7 +18,7 @@ import { classifyLimit } from "./limits.ts";
 export const ACTIVITY_MAX_BYTES = MESSAGE_MAX_BYTES;
 export const ACTIVITY_TIMEOUT_MS = 1500;
 export const ACTIVITY_TYPES = ["prompt", "text", "tool_call", "tool_result", "error", "start", "stop", "compact", "clear", "model", "limit", "handoff"];
-const HARNESSES = new Set(["claude", "codex", "cursor", "opencode"]);
+const HARNESSES = new Set(["claude", "codex", "cursor", "opencode", "pi"]);
 const NAME_MAX = 128;
 const ATTACH_TYPES = new Set(["tool_result", "error"]);
 const INSTRUCTIONS_MAX = 200;

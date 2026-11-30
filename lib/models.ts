@@ -4,6 +4,7 @@
  * codex: visible slugs in $CODEX_HOME/models_cache.json (Codex's own model catalog cache) plus config.toml's model.
  * cursor: `cursor-agent --list-models`, cached in the state dir for a day.
  * opencode: `opencode models` (provider/model per line), cached the same way.
+ * pi: `pi --list-models` (a provider and a model column per line), cached the same way.
  */
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ export type ModelLists = {
   codex: string[];
   cursor: string[];
   opencode: string[];
+  pi: string[];
 };
 
 interface CachedListSpec {
@@ -78,6 +80,12 @@ export function parseOpenCodeModels(text: unknown): string[] {
   return [...new Set(names.filter((name) => modelShape("opencode", name)))];
 }
 
+/** Model names from `pi --list-models` output: provider and model columns after the header row, joined provider/model. */
+export function parsePiModels(text: unknown): string[] {
+  const names = String(text).split("\n").slice(1).map((line) => line.trim().split(/\s+/)).map(([provider, model]) => `${provider}/${model}`);
+  return [...new Set(names.filter((name) => modelShape("pi", name)))];
+}
+
 function runList(file: string, env: NodeJS.ProcessEnv, args: string[] = ["--list-models"]): Promise<string> {
   return new Promise((resolve) => {
     execFile(file, args, { env, timeout: CURSOR_TIMEOUT_MS, maxBuffer: 1 << 20, shell: false }, (error, stdout) => {
@@ -120,12 +128,19 @@ export function opencodeModels(stateDir: string, env: NodeJS.ProcessEnv = proces
   return cachedList(stateDir, env, { name: "opencode", executable: "opencode", args: ["models"], parse: parseOpenCodeModels, check, now, run });
 }
 
-/** {claude, codex, cursor, opencode}: the names each harness accepts in a start request; peers skips unlisted CLIs. */
+/** pi models, from a day-old cache or a fresh `pi --list-models` (offline, so no provider is called). */
+export function piModels(stateDir: string, env: NodeJS.ProcessEnv = process.env, { now = Date.now(), run = runList }: ModelListOptions = {}): Promise<string[]> {
+  const check = (name: unknown): boolean => modelShape("pi", name);
+  return cachedList(stateDir, { ...env, PI_OFFLINE: "1" }, { name: "pi", executable: "pi", args: ["--list-models"], parse: parsePiModels, check, now, run });
+}
+
+/** {claude, codex, cursor, opencode, pi}: the names each harness accepts in a start request; peers skips unlisted CLIs. */
 export async function listModels(stateDir: string, env: NodeJS.ProcessEnv = process.env, options: ModelListOptions & { peers?: string[] } = {}): Promise<ModelLists> {
   const { peers = [], ...rest } = options;
   const wanted = (h: string): boolean => !peers.length || peers.includes(h);
   return {
     claude: [...CLAUDE_MODELS], codex: codexModels(env), cursor: wanted("cursor") ? await cursorModels(stateDir, env, rest) : [],
     opencode: wanted("opencode") ? await opencodeModels(stateDir, env, rest) : [],
+    pi: wanted("pi") ? await piModels(stateDir, env, rest) : [],
   };
 }

@@ -5,7 +5,7 @@ import { EventSchema } from "@ag-ui/core/schemas";
 // oxlint-disable-next-line typescript/no-explicit-any -- events and permission settings are adapter JSON checked field by field
 type Json = any;
 
-export const HARNESSES = ["claude", "codex", "cursor", "opencode"];
+export const HARNESSES = ["claude", "codex", "cursor", "opencode", "pi"];
 export const PERMISSION_MODES = ["supervised", "accept-edits", "auto", "full-access"];
 export const PLACES = ["folder", "worktree", "openshell"];
 export const EVENT_TYPES = [
@@ -45,6 +45,12 @@ export const PERMISSION_TABLE: Record<string, Record<string, Json>> = {
     "accept-edits": { autoReply: ["edit"], reply: "once" },
     "full-access": { autoReply: ["*"], reply: "once" },
   },
+  // pi has no approvals of its own; the ai-collab extension asks before these tools and the adapter answers the rest.
+  pi: {
+    supervised: { ask: ["bash", "edit", "write"] },
+    "accept-edits": { ask: ["bash"] },
+    "full-access": { ask: [] },
+  },
   cursor: {
     supervised: { force: false },
     "full-access": { force: true, requiresPlace: "openshell" },
@@ -52,7 +58,7 @@ export const PERMISSION_TABLE: Record<string, Record<string, Json>> = {
 };
 
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime harness or mode name
-export const DEFAULT_PERMISSION: Record<string, string> = { claude: "auto", codex: "auto", cursor: "supervised", opencode: "supervised" };
+export const DEFAULT_PERMISSION: Record<string, string> = { claude: "auto", codex: "auto", cursor: "supervised", opencode: "supervised", pi: "supervised" };
 export const OPENSHELL_PERMISSION = "full-access";
 // The runner mode each Claude --permission-mode value names; dontAsk and plan have no runner mode.
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime harness or mode name

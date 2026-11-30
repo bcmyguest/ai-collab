@@ -22,6 +22,8 @@ const MATCHERS: Record<string, (view: ProcessView) => boolean> = {
   cursor: ({ argv }) => argv.some(arg => arg.includes("/cursor-agent/")),
   // The OpenCode server process that runs the plugin; its argv[0] is "opencode" (verified on 2.2.5).
   opencode: ({ names }) => names.includes("opencode"),
+  // pi runs as `node …/bin/pi` or through its pi-coding-agent package path.
+  pi: ({ names, script }) => names.includes("pi") || script.includes("/@mariozechner/pi-coding-agent/"),
 };
 
 function stat(pid: number): { ppid: number; start: string } | null {

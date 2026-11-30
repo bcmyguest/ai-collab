@@ -52,7 +52,7 @@ import { classifyLimit } from "../lib/limits.ts";
 import { alertLimit } from "../lib/limit-alert.ts";
 import { hookTrace } from "../lib/cursor-trace.ts";
 
-const HOSTS = new Set(["claude", "codex", "cursor", "opencode"]);
+const HOSTS = new Set(["claude", "codex", "cursor", "opencode", "pi"]);
 const EVENTS = new Map([
   ["sessionstart", "SessionStart"],
   ["startup", "SessionStart"],

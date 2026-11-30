@@ -10,6 +10,7 @@ export const RUNNER_PERMISSION_MODES = {
   codex: ["supervised", "accept-edits", "auto", "full-access"],
   opencode: ["supervised", "accept-edits", "full-access"],
   cursor: ["supervised", "full-access"],
+  pi: ["supervised", "accept-edits", "full-access"],
 };
 
 // runner/contract.ts CLAUDE_CLI_MODES: the Claude name the runner maps onto each runner mode.

@@ -65,7 +65,7 @@ function contextStatePath(cfg: Cfg): string {
 
 /** {tokens, window} from the harness's last usage report; each is null when unknown. */
 export function contextUsage(host: string, msg: Record<string, Json>): ContextUsage {
-  if (host === "cursor" || host === "opencode") return { tokens: count(msg.context_tokens), window: null };
+  if (host === "cursor" || host === "opencode" || host === "pi") return { tokens: count(msg.context_tokens), window: null };
   const none: ContextUsage = { tokens: null, window: null };
   const file = msg.transcript_path;
   if (typeof file !== "string" || !file.endsWith(".jsonl")) return none;

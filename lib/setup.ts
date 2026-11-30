@@ -41,6 +41,7 @@ const HARNESSES = [
   // Cursor renamed its CLI to `agent`; the older `cursor-agent` still counts as installed.
   { peer: "cursor", bin: "agent", fallback: "cursor-agent" },
   { peer: "opencode", bin: "opencode" },
+  { peer: "pi", bin: "pi" },
 ];
 
 /** Whether one harness's CLI is installed: its binary, or else the fallback name older installs use. */
