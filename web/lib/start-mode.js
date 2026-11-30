@@ -15,6 +15,7 @@ export const START_MODES = {
   codex: ["agent", "plan"],
   cursor: ["agent", "ask", "plan"],
   opencode: ["agent", "plan"],
+  pi: ["agent"],
 };
 
 /** Modes the harness can start in, in pill order; none for an unknown harness. */

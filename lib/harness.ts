@@ -8,7 +8,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modeFlags } from "../web/lib/start-mode.js";
 
-export const HARNESSES = ["claude", "codex", "cursor", "opencode"] as const;
+export const HARNESSES = ["claude", "codex", "cursor", "opencode", "pi"] as const;
 export type Harness = (typeof HARNESSES)[number];
 export type HarnessModel = { harness: Harness; model: string };
 export type Command = [file: string, args: string[]];
@@ -20,10 +20,12 @@ export const FALLBACK_MODEL = "deepseek-v41-flash-1017-high";
 export const MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._:[\]-]{0,79}$/;
 // OpenCode names a model provider/model#variant (`opencode run --help`); the model part may hold more slashes.
 export const OPENCODE_MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}\/[a-zA-Z0-9][a-zA-Z0-9._:@/[\]-]{0,119}(#[a-zA-Z0-9._-]{1,40})?$/;
+// pi names a model provider/id with an optional :thinking level (`pi --help`, --model); the id may hold slashes and colons.
+export const PI_MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}\/[a-zA-Z0-9][a-zA-Z0-9._:@/[\]-]{0,119}$/;
 // Cursor renamed its CLI to `agent`; `cursor-agent` is kept as the fallback for installs that predate it.
 export const CURSOR_BINARIES: readonly string[] = ["agent", "cursor-agent"];
 // The executable each harness starts as on a host; the Cursor name on a given PATH is cursorBinary's.
-export const LAUNCH_BINARY: Readonly<Record<Harness, string>> = { claude: "claude", codex: "codex", cursor: "cursor-agent", opencode: "opencode" };
+export const LAUNCH_BINARY: Readonly<Record<Harness, string>> = { claude: "claude", codex: "codex", cursor: "cursor-agent", opencode: "opencode", pi: "pi" };
 // Lets `codex exec` run plugin hooks without persisted trust, which only the interactive `/hooks` review writes.
 export const CODEX_HOOK_TRUST = "--dangerously-bypass-hook-trust";
 // Claude Code's --permission-mode values (`claude --help`; the Agent SDK's PermissionMode). "manual" is an alias of "default".
@@ -43,6 +45,7 @@ const BINARY_HARNESS = new Map<string, Harness>([
   ["claude", "claude"],
   ["codex", "codex"],
   ["opencode", "opencode"],
+  ["pi", "pi"],
 ]);
 
 export type ArgvOpts = {
@@ -57,7 +60,7 @@ export type ArgvOpts = {
 };
 export type ArgvKind = keyof ArgvOpts;
 
-/** Whether a name is one of the four harnesses. */
+/** Whether a name is one of the five harnesses. */
 export function isHarness(name: unknown): name is Harness {
   return typeof name === "string" && (HARNESSES as readonly string[]).includes(name);
 }
@@ -69,7 +72,9 @@ export function harnessOfBinary(name: string): Harness | undefined {
 
 /** Whether a model name has the shape this harness's start may pass. */
 export function modelShape(harness: string, model: unknown): boolean {
-  return typeof model === "string" && (harness === "opencode" ? OPENCODE_MODEL_NAME : MODEL_NAME).test(model);
+  if (typeof model !== "string") return false;
+  if (harness === "pi") return PI_MODEL_NAME.test(model);
+  return (harness === "opencode" ? OPENCODE_MODEL_NAME : MODEL_NAME).test(model);
 }
 
 /** Parses "harness" or "harness:model"; the model must pass modelShape. Null for anything else, a bare harness gives model "". */

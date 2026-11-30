@@ -55,6 +55,15 @@ export const SUPPORT = {
     afk: supported("Sets AFK mode for every project, as the sidebar switch does; the session itself is not involved."),
     passthrough: unverified("POST /api/session/{id}/command (session.command). The body {command, arguments} is not checked against a live service."),
   },
+  pi: {
+    compact: partial("A runner-owned session compacts in place with the rpc compact command."),
+    model: unsupported("The rpc set_model command exists; the phone has no route to it yet."),
+    clear: unsupported("rpc new_session gives the session a new id; this session keeps its id."),
+    permission: unsupported("/permission sets Claude's permission mode; pi has none."),
+    mode: partial("Runner-owned sessions only: the runner changes which tools the ai-collab extension asks about (supervised, accept-edits, full-access)."),
+    "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
+    passthrough: unsupported("Not wired: rpc prompt runs a /command, but the phone sends no command to a runner-owned pi session."),
+  },
   cursor: {
     compact: unsupported("No outside compaction trigger. The Compact button sends the session a request instead."),
     model: unsupported("cursor-agent exposes no control channel for a running session (--resume and --print only)."),

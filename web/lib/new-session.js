@@ -4,7 +4,7 @@ import { fuzzyRank } from "./fuzzy.js";
 import { MODE_LABELS, startModes } from "./start-mode.js";
 import { modelsOf } from "./start-default.js";
 
-export const HARNESS_LABELS = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", opencode: "OpenCode" };
+export const HARNESS_LABELS = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", opencode: "OpenCode", pi: "pi" };
 /** The place pill's short label, and the full name its menu and aria-label use. */
 export const PLACE_LABELS = { folder: "Folder", worktree: "Worktree", openshell: "OpenShell" };
 export const PLACE_NAMES = { folder: "Local folder", worktree: "New git worktree", openshell: "OpenShell sandbox" };

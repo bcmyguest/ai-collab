@@ -1,7 +1,7 @@
 // Shared contract for owned-session adapters; prose and rules live in docs/owned-sessions-contract.md.
 import type { AGUIEventOf, CustomEvent, EventType } from "@ag-ui/core";
 
-export type Harness = "claude" | "codex" | "cursor" | "opencode";
+export type Harness = "claude" | "codex" | "cursor" | "opencode" | "pi";
 export type PermissionMode = "supervised" | "accept-edits" | "auto" | "full-access";
 export type Place = "folder" | "worktree" | "openshell";
 export type SessionStatus = "starting" | "idle" | "running" | "ended";

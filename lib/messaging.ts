@@ -30,7 +30,7 @@ const SEEN_MAX = 500;
 export const RESERVE_MS = 60_000; // a delivery reservation expires after this, so a crashed pusher cannot hold a message
 // A hook may spend this long caching delivered attachments; past it the message arrives with metadata only.
 export const ATTACHMENT_BUDGET_MS = 4000;
-const HARNESSES = new Set(["claude", "codex", "cursor", "opencode"]);
+const HARNESSES = new Set(["claude", "codex", "cursor", "opencode", "pi"]);
 const MESSAGE_ID = /^[a-zA-Z0-9-]{1,64}$/;
 // States of a respond envelope (a msg with replyTo); old clients ignore the field.
 export const RESPOND_STATES: readonly string[] = ["working", "reply", "done", "declined"];

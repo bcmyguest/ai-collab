@@ -16,7 +16,7 @@ import { encodeTraceRequest } from "./analyze-otlp.ts";
 export const DEFAULT_CUTOVER = "2026-11-23T03:15:00Z";
 export const DEFAULT_PARTIAL = "2026-11-23T02:30:00Z";
 export const DEFAULT_TZ = "America/Toronto";
-export const HARNESSES: string[] = ["claude", "codex", "cursor", "opencode"];
+export const HARNESSES: string[] = ["claude", "codex", "cursor", "opencode", "pi"];
 export const ROLES: string[] = ["pm", "builder", "interactive", "subagent"];
 const PERIODS: string[] = ["before", "partial", "after"];
 const TOP_AGENTS = 15;

@@ -13,7 +13,7 @@ export const REPORT_PREFIX = "[spawn_agent]";
 export const REPORT_TEXT_MAX = 3500; // stays under BODY's 4000 (lib/surfaces/schema.ts)
 export const SPAWN_NOTE = "It reports to you by message when each run ends; reply with send. wait until=message blocks for the report.";
 const RUNNER_DOWN = "spawn_agent needs the ai-collab runner (systemctl --user start ai-collab-runner)";
-const CHILD_ADDRESS = /^(claude|codex|cursor|opencode)#([a-f0-9]{16})$/;
+const CHILD_ADDRESS = /^(claude|codex|cursor|opencode|pi)#([a-f0-9]{16})$/;
 // Socket errors that mean no runner is listening.
 const DOWN_CODES = new Set(["ECONNREFUSED", "ENOENT"]);
 
