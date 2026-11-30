@@ -192,7 +192,7 @@ The UI server's `POST /api/thread` takes `op: "listen"` with `{thread, session, 
 
 ## Thread view
 
-A thread row opens the **thread view**, not one agent's session: the hash `project=<p>&level=thread&thread=<id>` (`web/lib/selection.js`). The header's title is the thread's title with its place (`threadPlace`) and agent count beneath; the feed is the thread channel: every post to `thread:<id>`, operator and agent alike, oldest first, in the same message rows as the session chat. The header's up/down switcher opens one agent's session from there; a session's header names its thread, and tapping that title returns to the thread view.
+A thread row opens the **thread view**, not one agent's session: the hash `project=<p>&level=thread&thread=<id>` (`web/lib/selection.js`). The header's title is the thread's title with its place (`threadPlace`) and agent count beneath; the feed is the thread channel: every post to `thread:<id>`, operator and agent alike, oldest first, in the same message rows as the session chat. The header's up/down switcher opens one agent's session from there. In a session the header's title is the agent's name, with the thread's name beside it as a link back to the thread chat and the model shown.
 
 The stream carries the feed: `/api/events?project=<p>&thread=<id>` opens the thread's topic on the hub and answers with its posts as the snapshot's `messages`. `POST /api/thread` also takes `op: "messages"` with `{thread, since?, limit?}` and answers `{thread, title, messages, more}`: the same posts as chat message rows, oldest first, from the bus page (`GET /threads/<id>/messages`).
 

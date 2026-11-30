@@ -447,18 +447,18 @@ export function Console({ account }) {
             </p>
           </> : level === "session" ? <>
             <div className="flex min-w-0 items-center gap-2">
+              {/* The agent names the header; the thread sits beside it as the way back to the thread chat (docs/threads.md "Thread view"). */}
               <h1 className="min-w-0 truncate text-base font-semibold" title={selected.session}>
-                {currentThread
-                  ? <button type="button" data-tap onClick={() => navigate({ project, level: "thread", thread: currentThread.id })}
-                      title={"Open the thread chat: " + (currentThread.title || currentThread.id)} className="max-w-full truncate rounded-md text-left hover:underline">{currentThread.title}</button>
-                  : (selected.session ? <AgentName address={selected.session} name={sessionName}/> : title)}
+                {selected.session ? <AgentName address={selected.session} name={identity || sessionName}/> : title}
               </h1>
+              {currentThread && <button type="button" data-tap onClick={() => navigate({ project, level: "thread", thread: currentThread.id })}
+                aria-label={"Open the thread chat: " + (currentThread.title || currentThread.id)} title={"Open the thread chat: " + (currentThread.title || currentThread.id)}
+                className="min-w-0 max-w-40 shrink truncate rounded-md text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{currentThread.title}</button>}
               {agent && <span className="shrink-0 max-md:hidden"><StateChip state={sessionState(agent, now)}/></span>}
               {agent && <span className="shrink-0 max-md:hidden"><RunningCount runs={agent.subagents} now={now}/></span>}
             </div>
             <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
-              {/* The thread names the header; the open agent goes beneath it. */}
-              <span className="truncate">{currentThread?.title && selected.session ? <AgentName address={selected.session} name={sessionName}/> : project}</span>
+              <span className="truncate">{project}</span>
               {currentThread && <ThreadPlace place={currentThread.place} branch={currentThread.branch} className="shrink"/>}
               {level === "session" && (agent?.modelControl?.current || agent?.model) && <span className="shrink-0 truncate" title="Model">{agent.modelControl?.current || agent.model}</span>}
               {level === "session" && agent?.parent && <button type="button" data-tap onClick={() => openAddress(agent.parent)} title={"Started by " + agent.parent}

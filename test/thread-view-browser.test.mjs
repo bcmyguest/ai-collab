@@ -38,12 +38,12 @@ test("a thread row opens the thread chat: title in the header, channel posts in 
   // The composer posts to the channel.
   await page.getByText("Everyone listening in UI redesign").waitFor();
 
-  // A session under the thread opens its chat; tapping the thread title in the header comes back.
+  // A session under the thread opens its chat: the agent names the header, the thread sits beside it as the way back.
   await sidebar.locator(`[data-session="${lead}"]`).click();
   await page.waitForFunction(session => location.hash.includes(encodeURIComponent(session)), lead);
-  const backToThread = page.locator("main header h1 button");
+  await page.getByRole("heading", { level: 1, name: /Redesign lead/ }).waitFor();
+  const backToThread = page.getByRole("button", { name: "Open the thread chat: UI redesign" });
   await backToThread.waitFor();
-  assert.equal(await backToThread.getAttribute("title"), "Open the thread chat: UI redesign");
   await backToThread.click();
   await page.getByRole("heading", { level: 1, name: "UI redesign" }).waitFor();
 
