@@ -22,29 +22,27 @@ test("matchArgs is null until a known command with arguments and a space are typ
   assert.equal(matchArgs("claude", "please /permission "), null);
 });
 
-test("/permission offers every Claude value, filtered by prefix, each with a summary", () => {
+test("/permission offers the runner modes, auto-afk and Claude's names, filtered by prefix, each with a summary", () => {
   const all = matchArgs("claude", "/permission ");
-  assert.deepEqual(values(all), CLAUDE_PERMISSION_VALUES);
+  assert.deepEqual(values(all), ["supervised", "accept-edits", "auto", "full-access", "auto-afk", "default", "acceptEdits", "bypassPermissions"]);
   assert.ok(all.options.every(option => option.summary));
   const auto = matchArgs("claude", "/permission AU");
-  assert.deepEqual(values(auto), ["auto-afk", "auto"]);
-  assert.equal(auto.options[1].text, "/permission auto", "the last argument gets no trailing space");
+  assert.deepEqual(values(auto), ["auto", "auto-afk"]);
+  assert.equal(auto.options[0].text, "/permission auto", "the last argument gets no trailing space");
 });
 
 test("a value typed in full, or an argument past the last, gets no suggestions", () => {
-  assert.deepEqual(matchArgs("claude", "/permission plan").options, []);
-  assert.deepEqual(values(matchArgs("claude", "/permission auto")), ["auto-afk", "auto"], "auto is also a prefix of auto-afk");
-  assert.deepEqual(matchArgs("claude", "/permission plan ").options, []);
+  assert.deepEqual(matchArgs("claude", "/permission supervised").options, []);
+  assert.deepEqual(values(matchArgs("claude", "/permission auto")), ["auto", "auto-afk"], "auto is also a prefix of auto-afk");
+  assert.deepEqual(matchArgs("claude", "/permission auto ").options, []);
 });
 
 test("an unsupported command reports its support and suggests nothing", () => {
-  for (const harness of ["codex", "opencode", "cursor"]) {
-    const match = matchArgs(harness, "/permission ");
-    assert.equal(match.command.status, "unsupported", harness);
-    assert.deepEqual(match.options, []);
-  }
+  const match = matchArgs("cursor", "/permission ");
+  assert.equal(match.command.status, "unsupported");
+  assert.deepEqual(match.options, []);
   assert.equal(matchArgs("cursor", "/mode ").command.status, "unsupported");
-  assert.deepEqual(matchArgs("claude", "/model ", { models: ["anthropic/x"] }).options, [], "Claude has no model switch");
+  assert.deepEqual(matchArgs("codex", "/model ", { models: ["gpt-x"] }).options, [], "Codex has no model switch");
 });
 
 test("/mode offers the runner modes the harness accepts, and Claude's own names on Claude", () => {
