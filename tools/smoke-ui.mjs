@@ -347,10 +347,11 @@ async function checkOperatorWorkflow(page) {
   await checkProjectNav(page, { project });
 }
 
-// The menu reaches each project view at phone and desktop width; New thread keeps a 44px tap target on a phone.
+// The menu reaches each project view at phone and desktop width; New thread keeps a 44px tap target on a phone, where Menu sits in the bottom bar.
 async function checkProjectNav(page, { project }) {
   const sidebar = page.getByRole("complementary", { name: "Projects and threads" });
   const threads = page.getByRole("button", { name: "Threads", exact: true });
+  const bar = page.getByRole("navigation", { name: "Sections" });
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
     await page.setViewportSize(viewport);
     const phone = viewport.width < 768;
@@ -362,8 +363,7 @@ async function checkProjectNav(page, { project }) {
     await create.waitFor();
     if (phone) assert.ok((await create.boundingBox()).height >= 44);
     for (const [item, heading] of [["Tasks", "Tasks"], ["Teams", "Teams"], ["Project chat", "Chat"]]) {
-      if (phone && !(await sidebar.isVisible())) await threads.click();
-      await sidebar.getByRole("button", { name: "Menu", exact: true }).click();
+      await (phone ? bar : sidebar).getByRole("button", { name: "Menu", exact: true }).click();
       // A click during the menu's open animation scrolls it out of view and closes it.
       await page.getByRole("menu").evaluate(menu => Promise.all(menu.getAnimations({ subtree: true }).map(animation => animation.finished)));
       await page.getByRole("menuitem", { name: item }).click();
