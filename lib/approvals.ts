@@ -20,6 +20,7 @@ import { currentModeKnown, storedMode } from "./mode.ts";
 import { approvalEnd, parseChoice, waitForOperatorReply } from "./operator.ts";
 import { sendReceipts } from "./receipts.ts";
 import { statePath, withLock, writeState } from "./state.ts";
+import { nextPermission, readOwned } from "./sessions/registry.ts";
 import { summarize } from "../web/lib/activity-rows.js";
 
 export { cleanQuestions, parseChoice };
@@ -40,6 +41,8 @@ const ALLOW = /^(allow|approve|yes|y|ok)$/i;
 const DENY = /^(deny|reject|no|n)$/i;
 const END_TIMEOUT_MS = 1500;
 const DENY_MESSAGE = "The operator denied this from the AI Collab phone UI.";
+// Claude modes an allowed PermissionRequest may switch a terminal session to (updatedPermissions setMode).
+export const CLAUDE_SWITCH_MODES = new Set(["default", "acceptEdits", "auto", "bypassPermissions"]);
 
 // oxlint-disable-next-line typescript/no-explicit-any -- hook input is harness JSON read field by field
 type Json = any;
@@ -49,10 +52,23 @@ type Send = typeof publish;
 type Stream = typeof streamEvents;
 export type ApprovalRequest = { tool: string; summary: string; input: Json; questions?: CleanQuestion[] };
 // scope "session" allows the same tool kind for the rest of an owned session; "once" (or none) allows this call.
-export type Decision = { behavior: "allow" | "deny"; answers?: Record<string, string>; scope?: "once" | "session" };
-type HookDecision = { behavior: string; message?: string; updatedInput?: Json };
+// switchTo: the Claude mode an allow also switches the session to.
+export type Decision = { behavior: "allow" | "deny"; answers?: Record<string, string>; scope?: "once" | "session"; switchTo?: string };
+type HookDecision = { behavior: string; message?: string; updatedInput?: Json; updatedPermissions?: Json[] };
 type TerminalCard = { id: string; tool: string; summary: string; expiresAt: number };
-export type ApprovalOptions = { host?: string; key?: string; input?: Json; signal?: AbortSignal; now?: () => number; stream?: Stream; send?: Send; mode?: ModeRead };
+export type ApprovalOptions = { host?: string; key?: string; input?: Json; signal?: AbortSignal; now?: () => number; stream?: Stream; send?: Send; mode?: ModeRead; saved?: SavedRead };
+type SavedRead = (cfg: Cfg) => string | undefined;
+
+// A terminal session's saved /permission mode (registry entry); a runner-owned session changes mode through the runner.
+function savedPermission(cfg: Cfg): string | undefined {
+  if (!cfg.session || readOwned(cfg, cfg.session)) return undefined;
+  return nextPermission(cfg, { id: `${cfg.peer}#${cfg.session}`, label: cfg.session });
+}
+
+/** The Claude mode this prompt's Allow should switch the session to: its saved /permission mode when it differs from the live one, else "". */
+export function switchTarget(liveMode: unknown, saved: string | undefined): string {
+  return saved && CLAUDE_SWITCH_MODES.has(saved) && saved !== liveMode ? saved : "";
+}
 
 // Tool input as the one-line summary the Activity view shows; a command array is joined first.
 function inputSummary(input: Json): string {
@@ -78,12 +94,12 @@ export function approvalRequest(host: string | undefined, key: string | undefine
 }
 
 /** The approval envelope within the wire message cap (MESSAGE_MAX_BYTES); null if it cannot fit. */
-export function approvalMessage(cfg: Cfg, host: string, req: Omit<ApprovalRequest, "input">, { id, expiresAt, ts = new Date().toISOString(), view = false, owned = false }: { id: string; expiresAt: number; ts?: string; view?: boolean; owned?: boolean }): string | null {
+export function approvalMessage(cfg: Cfg, host: string, req: Omit<ApprovalRequest, "input">, { id, expiresAt, ts = new Date().toISOString(), view = false, owned = false, switchTo = "" }: { id: string; expiresAt: number; ts?: string; view?: boolean; owned?: boolean; switchTo?: string }): string | null {
   // A view-only card has its own kind, so readers that answer "approval" envelopes never offer Allow / Deny for it.
   const kind = view ? "approval-view" : "approval";
   const base = {
     ...(view ? { mode: "terminal" } : {}), from: cfg.peer, ...(cfg.session ? { session: cfg.session } : {}),
-    harness: host, id, tool: req.tool, summary: req.summary, expiresAt, ts, ...(owned ? { owned: true } : {}),
+    harness: host, id, tool: req.tool, summary: req.summary, expiresAt, ts, ...(owned ? { owned: true } : {}), ...(switchTo ? { switchTo } : {}),
   };
   return fitApprovalEnvelope(kind, base, req.questions, cfg.wire);
 }
@@ -112,6 +128,8 @@ export function approvalOutput(host: string | undefined, decision: Decision | nu
   let body: HookDecision = decision.behavior === "allow" ? { behavior: "allow" } : { behavior: "deny", message: DENY_MESSAGE };
   // Claude's AskUserQuestion takes the answers in updatedInput, next to the original questions.
   if (host === "claude" && decision.answers) body = { behavior: "allow", updatedInput: { ...(req as ApprovalRequest).input, answers: decision.answers } };
+  // Claude applies a setMode update to the running session, the one way a terminal session's mode changes from outside.
+  if (host === "claude" && body.behavior === "allow" && decision.switchTo) body.updatedPermissions = [{ type: "setMode", mode: decision.switchTo, destination: "session" }];
   return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: body } };
 }
 
@@ -204,11 +222,11 @@ function askedByPreTool(cfg: Cfg, toolUseId: unknown): boolean {
  * Posts the request as a card and waits for the phone reply, then posts its end envelope.
  * Returns {decision} when the phone answered, null when no card went out or nobody answered.
  */
-async function phoneRound(cfg: Cfg, host: string, req: ApprovalRequest, { now, stream, send, signal, baseTs }: { now: () => number; stream: Stream; send: Send; signal?: AbortSignal; baseTs: number }): Promise<{ decision: Decision } | null> {
+async function phoneRound(cfg: Cfg, host: string, req: ApprovalRequest, { now, stream, send, signal, baseTs, switchTo = "" }: { now: () => number; stream: Stream; send: Send; signal?: AbortSignal; baseTs: number; switchTo?: string }): Promise<{ decision: Decision } | null> {
   const id = randomBytes(6).toString("hex");
   const t0 = now();
   const deadline = t0 + cfg.approvalS * 1000;
-  const message = approvalMessage(cfg, host, req, { id, expiresAt: deadline });
+  const message = approvalMessage(cfg, host, req, { id, expiresAt: deadline, switchTo });
   if (!message) return null;
   const sender = cfg.session ? `${cfg.peer}#${cfg.session}` : cfg.peer;
   const title = (req.questions ? `Question from ${sender}: ${req.summary}` : `Approve ${req.tool} for ${sender}: ${req.summary}`).slice(0, 200);
@@ -234,10 +252,11 @@ async function phoneRound(cfg: Cfg, host: string, req: ApprovalRequest, { now, s
  * Returns the no-decision output immediately when approvals are disabled or the request is unknown, and when AFK mode
  * is off after publishing a view-only card (Claude and Codex). A mode that cannot be read is not off: only a reading
  * of off publishes the view-only card, so a headless session is never told the operator is at a terminal.
+ * Claude: a session in auto mode keeps its prompts unless a saved /permission mode differs; that card's Allow also switches the mode.
  */
 export async function decideApproval(cfg: Cfg, {
   host, key, input = {}, signal, now = Date.now, stream = streamEvents, send = publish,
-  mode = host === "cursor" ? storedMode : currentModeKnown,
+  mode = host === "cursor" ? storedMode : currentModeKnown, saved = savedPermission,
 }: ApprovalOptions = {}) {
   const none = approvalOutput(host, null);
   const req = approvalRequest(host, key, input);
@@ -251,9 +270,13 @@ export async function decideApproval(cfg: Cfg, {
     await publishTerminalCard(cfg, host as string, req, { now, send }).catch(() => {});
     return none;
   }
+  const switchTo = host === "claude" && !req.questions ? switchTarget(input.permission_mode, saved(cfg)) : "";
+  // A session in Claude's auto mode keeps its own prompts; only a pending /permission switch goes to the phone.
+  if (host === "claude" && input.permission_mode === "auto" && !switchTo) return none;
   // A null base is an unreadable mode: ask the phone, which is also what an unreadable publish makes a no-op.
-  const outcome = await phoneRound(cfg, host as string, req, { now, stream, send, signal, baseTs: base?.ts ?? 0 });
-  return outcome ? approvalOutput(host, outcome.decision, req) : none;
+  const outcome = await phoneRound(cfg, host as string, req, { now, stream, send, signal, baseTs: base?.ts ?? 0, switchTo });
+  if (!outcome) return none;
+  return approvalOutput(host, switchTo && outcome.decision.behavior === "allow" ? { ...outcome.decision, switchTo } : outcome.decision, req);
 }
 
 /**

@@ -40,6 +40,9 @@ export const ALWAYS_LABEL = "Always for this session";
 // Only the runner's Cursor adapter remembers a session grant (decision "always"); other cards keep Allow and Deny.
 export const offersSessionGrant = approval => approval.owned === true && approval.harness === "cursor" && !approval.questions;
 
+// A terminal Claude session's saved /permission mode rides on the next Allow (hook setMode), so the button names it.
+export const allowLabel = approval => approval.switchTo ? "Allow · switch to " + approval.switchTo : "Allow";
+
 export const approvalSurfaceId = id => "approval-" + id;
 export const questionSurfaceId = question => "question-" + question;
 
@@ -86,7 +89,7 @@ function permissionOps(approval, open, outcome, terminal) {
   if (open && !terminal) {
     const always = offersSessionGrant(approval);
     components.push({ id: "actions", component: "Row", children: always ? ["allow", "always", "deny"] : ["allow", "deny"], justify: "end" });
-    components.push(...button("allow", "Allow", "primary", "decide", { id: approval.id, decision: "allow" }));
+    components.push(...button("allow", allowLabel(approval), "primary", "decide", { id: approval.id, decision: "allow" }));
     if (always) components.push(...button("always", ALWAYS_LABEL, "default", "decide", { id: approval.id, decision: "always" }));
     components.push(...button("deny", "Deny", "default", "decide", { id: approval.id, decision: "deny" }));
     children.push("actions");
