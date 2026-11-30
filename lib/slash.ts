@@ -20,7 +20,7 @@ type OpencodeRequest = (method: string, path: string, opts: { body: unknown; env
 export type SlashDeps = {
   compact?: (peer: SlashPeer) => Promise<SlashResult>;
   opencode?: OpencodeRequest;
-  setPermission?: (peer: SlashPeer, mode: string) => Promise<string>;
+  setPermission?: (peer: SlashPeer, mode: string) => Promise<string | { live: string }>;
   setMode?: (peer: SlashPeer, mode: string) => Promise<{ permissionMode: string }>;
   askTeamPermission?: (team: string, mode: string) => SlashResult;
 };
@@ -65,6 +65,7 @@ async function permissionCommand(peer: SlashPeer, args: string, { setPermission 
   if (!setPermission) return { status: "unsupported", detail: "No store for the session's permission mode." };
   try {
     const where = await setPermission(peer, checked.mode as string);
+    if (typeof where === "object" && where?.live) return { status: "succeeded", detail: `Permission mode is now ${where.live} (${checked.mode}).` };
     return { status: "succeeded", detail: `The next start or wake of this session uses ${checked.mode} (${where === "owned" ? "runner record" : "session registry"}).` };
   } catch (error) {
     return { status: "failed", detail: (error as Error).message };
