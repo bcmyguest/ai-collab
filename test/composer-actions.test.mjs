@@ -21,10 +21,11 @@ test("a command without arguments runs as typed; an unsupported one carries no c
   assert.equal(clear.values, undefined);
 });
 
-test("/mode offers each runner mode as an item that runs the full command", () => {
+test("/mode offers each runner mode the host allows as an item that runs the full command", () => {
   const mode = byName(composerActions("codex"), "mode");
-  assert.deepEqual(mode.values.map(value => value.value), RUNNER_PERMISSION_MODES.codex);
-  assert.deepEqual(mode.values.map(value => value.command), RUNNER_PERMISSION_MODES.codex.map(value => "/mode " + value));
+  const hostModes = RUNNER_PERMISSION_MODES.codex.filter(value => value !== "full-access");
+  assert.deepEqual(mode.values.map(value => value.value), hostModes);
+  assert.deepEqual(mode.values.map(value => value.command), hostModes.map(value => "/mode " + value));
 });
 
 test("/team-permission nests the modes under each team", () => {
@@ -34,11 +35,11 @@ test("/team-permission nests the modes under each team", () => {
   assert.equal(entry.values[0].values[0].command, "/team-permission product " + entry.values[0].values[0].value);
 });
 
-test("/model lists the composer's models; Cursor supports only team-permission and afk", () => {
+test("/model lists the composer's models; Cursor supports only model, team-permission and afk", () => {
   const model = byName(composerActions("opencode", { models: ["anthropic/claude-sonnet"] }), "model");
   assert.deepEqual(model.values, [{ value: "anthropic/claude-sonnet", summary: "", command: "/model anthropic/claude-sonnet" }]);
   const cursor = composerActions("cursor");
-  assert.deepEqual(cursor.filter(entry => entry.status !== "unsupported").map(entry => entry.name), ["team-permission", "afk"]);
+  assert.deepEqual(cursor.filter(entry => entry.status !== "unsupported").map(entry => entry.name), ["model", "team-permission", "afk"]);
 });
 
 test("/afk offers on, quiet and off as full commands", () => {

@@ -63,10 +63,10 @@ test("a stored permission reaches the wake argv; without one the wake passes no 
 
 test("/permission stores a valid mode and reports where it went", async () => {
   const seen = [];
-  const reply = await slashCommand(peer(), { name: "permission", args: "dontAsk" }, { setPermission: async (p, mode) => { seen.push([p.id, mode]); return "registry"; } });
+  const reply = await slashCommand(peer(), { name: "permission", args: "acceptEdits" }, { setPermission: async (p, mode) => { seen.push([p.id, mode]); return "registry"; } });
   assert.equal(reply.status, "succeeded");
-  assert.match(reply.detail, /next start or wake of this session uses dontAsk \(session registry\)/);
-  assert.deepEqual(seen, [[ID, "dontAsk"]]);
+  assert.match(reply.detail, /next start or wake of this session uses accept-edits \(session registry\)/);
+  assert.deepEqual(seen, [[ID, "accept-edits"]]);
 });
 
 test("/permission refuses an invalid mode and bypassPermissions outside OpenShell, and runs nothing", async () => {
@@ -74,18 +74,18 @@ test("/permission refuses an invalid mode and bypassPermissions outside OpenShel
   const setPermission = async () => { called = true; return "registry"; };
   const bad = await slashCommand(peer(), { name: "permission", args: "yolo" }, { setPermission });
   assert.equal(bad.status, "failed");
-  assert.match(bad.detail, /claudePermissionMode must be one of/);
+  assert.match(bad.detail, /\/permission takes supervised, accept-edits, auto, full-access, auto-afk/);
   const bypass = await slashCommand(peer(), { name: "permission", args: "bypassPermissions" }, { setPermission });
   assert.equal(bypass.status, "failed");
-  assert.match(bypass.detail, /bypassPermissions runs only in openshell; set AI_COLLAB_ALLOW_HOST_AGENT=1/);
+  assert.match(bypass.detail, /full-access runs only in OpenShell; set AI_COLLAB_ALLOW_HOST_AGENT=1/);
   assert.equal(called, false);
   const inBox = await slashCommand(peer({ sandbox: true }), { name: "permission", args: "bypassPermissions" }, { setPermission });
   assert.equal(inBox.status, "succeeded", "an OpenShell session may take bypassPermissions");
 });
 
-test("/permission is for Claude sessions; /team-permission validates both words and needs a team store", async () => {
-  const codex = await slashCommand(peer({ harness: "codex" }), { name: "permission", args: "default" }, { setPermission: async () => "registry" });
-  assert.equal(codex.status, "unsupported");
+test("/permission refuses Cursor sessions; /team-permission validates both words and needs a team store", async () => {
+  const cursor = await slashCommand(peer({ harness: "cursor" }), { name: "permission", args: "default" }, { setPermission: async () => "registry" });
+  assert.equal(cursor.status, "unsupported");
   const missing = await slashCommand(peer(), { name: "team-permission", args: "build" }, {});
   assert.equal(missing.status, "failed");
   assert.match(missing.detail, /Use \/team-permission <team> <mode>/);

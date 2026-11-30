@@ -57,9 +57,10 @@ test("claude and codex compact are partial: an owned session compacts, a termina
   assert.equal(SUPPORT.opencode.compact.status, "supported");
 });
 
-test("claude and cursor support no model switch, clear or passthrough", () => {
+test("claude and cursor support no clear or passthrough; their model switch is for runner-owned sessions", () => {
   for (const harness of ["claude", "cursor"]) {
-    for (const name of ["model", "clear", "passthrough"]) assert.equal(SUPPORT[harness][name].status, "unsupported", `${harness} ${name}`);
+    for (const name of ["clear", "passthrough"]) assert.equal(SUPPORT[harness][name].status, "unsupported", `${harness} ${name}`);
+    assert.equal(SUPPORT[harness].model.status, "partial", `${harness} model`);
   }
   assert.equal(commandSupport("claude", "anything-typed").status, "unsupported");
 });
@@ -91,9 +92,9 @@ test("modelRef splits provider/model and rejects a missing part", () => {
 
 test("an unsupported command returns its reason without calling the harness", async () => {
   let compacted = false;
-  const r = await slashCommand(peer("claude"), { name: "model", args: "x/y" }, { compact: () => { compacted = true; } });
+  const r = await slashCommand(peer("codex"), { name: "model", args: "x/y" }, { compact: () => { compacted = true; } });
   assert.equal(r.status, "unsupported");
-  assert.match(r.detail, /socket/);
+  assert.match(r.detail, /turn\/start/);
   assert.equal(compacted, false);
 });
 
