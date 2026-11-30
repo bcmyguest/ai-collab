@@ -80,6 +80,45 @@ To read a brief from a file, use `ai-collab builder start --task <id> --brief <f
 
 `harness` and `model` use the CLI defaults when omitted. The tool uses the PM's configured project and returns the task, sandbox, worktree, branch, and either the runner session or the systemd unit. It applies the same project pause and sandbox capacity checks as `ai-collab builder start`. The tool is available through direct host MCP calls. The code-mode allowlists exclude builder launches, and sandboxed builders and scheduled ticks have no direct `builder_start` tool.
 
+## UI capability map
+
+`lib/ui-capabilities.ts` lists each runner capability and every phone control that drives it. A capability is an optional `SessionHandle` method or a `Capabilities` field in `runner/types.d.ts`. `test/ui-capabilities.test.mjs` runs in `npm test`, so CI fails when the UI and the runner disagree. For each adapter in `runner/adapters`, the test opens a handle against the fakes the adapter tests use, then checks:
+
+- **(a)** When the handle has the capability, every mapped control offers it. A slash command must not be `unsupported` in `commandSupport`.
+- **(b)** A control that is offered has its capability, or the map names its `fallback`.
+- **(c)** For a runner-owned session, each offered control's server action (`ui.handle`) reaches the matching runner client method. For a bus route, only the image hop is checked here; `coveredBy` names the test that covers the others.
+
+The test decides whether a control is offered from the UI code that gates it: `commandSupport`, the snapshot's `modelControl`, `canStop`, `openshellHarnesses`, `RUNNER_PERMISSION_MODES`, and on the UI branch `composerActions` and `cardModes`. It skips a control whose module is not on the branch.
+
+### Add a control or capability
+
+- **New control:** add it under its capability in `UI_CAPABILITIES`. Give its `source`, an `offer` probe and a `route`, the server action and the runner client method it must reach. When a harness without the capability still offers the control correctly, add a `fallback` that says why.
+- **New capability:** add an entry named as in `runner/types.d.ts`, with every control that drives it.
+- **New adapter:** add a builder to `HANDLES` in the test. The test fails for any `runner/adapters` factory without one.
+- **A gap you cannot fix now:** add an `EXPECTED_FAILURES` entry with the check, a reason and a follow-up link. The test fails when that check passes again, so remove the entry with the fix.
+
+The `ui-capability-map` oncebitten rule (steer, inform) reminds an agent of the map when it edits `runner/types.d.ts`, `runner/adapters/**` or `web/server/ui.ts`. oncebitten has only `block` and `steer` modes. A `block` rule would stop the push, and a steer rule cannot read the diff, so this rule fires on every edit to those paths, whether or not the map changes too.
+
+### Known gaps
+
+Each gap is an `EXPECTED_FAILURES` entry.
+
+#### Cursor model switch
+
+The runner-owned Cursor handle has `setModel` (ACP `session/set_config_option`). Nothing reaches it: `SUPPORT.cursor.model` is `unsupported`, `web/server/ui.ts` sets `modelControl` and accepts the `model` action only for Claude, and `runner/runner.ts` `setModel` refuses every other harness.
+
+#### OpenCode /model bypasses the runner
+
+`/model` is offered for OpenCode (`unverified`). `lib/slash.ts` posts it to the OpenCode service directly. The runner-owned handle has no `setModel`, so the runner record keeps the old model.
+
+#### Compact on a runner-owned Cursor session
+
+The session menu shows Compact for every harness. For a runner-owned Cursor session, the runner answers `unsupported`, and `runnerCompact` returns that answer. The UI never falls back to the compaction request that the runner's comment promises.
+
+#### Claude image input
+
+The Claude adapter sends `UserInput.images` as image blocks, and its capabilities say `images: true`. `runner/runner.ts` never sets `images`, so an attached image reaches Claude only as a cached file path in the message text.
+
 ## Try a branch on the phone UI
 
 `ai-collab deploy --from <branch|path>` builds a branch or worktree and restarts the services on it; `ai-collab deploy --main` returns to main. Run `ai-collab deploy --install-units` once first. Auto deploy holds while a branch is deployed. See [Deploy a branch or worktree](phone-ui.md#deploy-a-branch-or-worktree).
