@@ -11,6 +11,7 @@ import { APP_ROOT, BASE_REF, GIT_TIMEOUT_MS, SYNC_TIMEOUT_MS, updateState } from
 import type { BuilderPaths, BuilderState, Env } from "./state.ts";
 import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents, sandboxDefaults } from "./policy.ts";
 import { stageToolchain } from "../sandbox-tools.ts";
+import { stageApp } from "../sandbox-app.ts";
 
 const AI_COLLAB_SHIM = `#!/bin/sh
 # Inside a builder sandbox: records task set and task progress for the host to apply after the run.
@@ -31,7 +32,6 @@ cat > "$d/$(date +%s%N)-$$-\${1:-unknown}.json"
 exit 0
 `;
 
-const APP_PARTS = ["package.json", "scripts", "lib", "web/lib"];
 
 const SANDBOX_PATH = `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
 
@@ -201,7 +201,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   const workdir = `${WORK}/${name}`;
   const builderCode = Boolean(src.node && ["cursor", "opencode"].includes(state.harness));
   if (src.node && (builderCode || state.harness === "claude")) {
-    for (const part of APP_PARTS) if (existsSync(join(APP_ROOT, part))) cpSync(join(APP_ROOT, part), join(tools, "ai-collab", part), { recursive: true });
+    stageApp(tools);
   }
   if (builderCode) {
     const command = `${TOOLS}/node/bin/node`;
