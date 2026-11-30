@@ -72,7 +72,9 @@ A session whose card is dead is folded into a **Dead** section below Offline, cl
 
 ## Levels
 
-The sidebar (a drawer on phones) lists the projects. Inside a project, pick a level:
+The sidebar (a drawer on phones) lists the projects. Its Decisions button, under the project switcher, opens the Decision inbox with the waiting count beside it. Below 768 px a bottom bar sits under every screen, chats included: **Threads** (the list), **Decisions** (the inbox, with its count), **Tasks** (the current project's board; absent on Home and in the inbox) and **Menu** (the app menu), so the header has no back button and the sidebar no Menu there (`web/app/phone-nav.tsx`). The bar is in the page flow, so the composer always sits above it.
+
+Inside a project, pick a level:
 
 | Level | Tabs | Composer sends to |
 |---|---|---|
