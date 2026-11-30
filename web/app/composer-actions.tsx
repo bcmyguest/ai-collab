@@ -2,7 +2,7 @@
 // The composer's Actions button: the session's slash commands in a menu (a sheet on phones), argument values as items.
 import { ChevronRight, SquareSlash } from "lucide-react";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@ui-sdk/react/menu";
-import { AFK_ENTRY, AFK_VALUES, composerActions } from "@/lib/composer-actions";
+import { composerActions } from "@/lib/composer-actions";
 import { cn } from "@/lib/utils";
 
 const TRIGGER = "inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-open:bg-muted sm:h-7 [&_svg]:size-4 sm:[&_svg]:size-3.5";
@@ -38,10 +38,9 @@ function Values({ values, run, empty }: { values: Value[]; run: (text: string) =
     : <MenuItem key={value.value} className={ITEM} onSelect={() => run(value.command as string)}><Label name={value.value} summary={value.summary}/></MenuItem>)}</>;
 }
 
-/** The Actions menu for a session: run picks a command's full text; afk sets the operator's AFK mode when the view has one. */
-export function ComposerActions({ harness, data, disabled, run, afk }: {
+/** The Actions menu for a session: run picks a command's full text. */
+export function ComposerActions({ harness, data, disabled, run }: {
   harness: string; data: Data; disabled?: boolean; run: (text: string) => void;
-  afk?: { mode: string; set: (mode: string) => void };
 }) {
   const entries: Entry[] = composerActions(harness, data);
   const usable = entries.filter(entry => entry.status !== "unsupported");
@@ -64,13 +63,6 @@ export function ComposerActions({ harness, data, disabled, run, afk }: {
           : <MenuItem key={entry.name} className={ITEM} title={entry.reason} onSelect={() => run(entry.command as string)}>
             <Label name={"/" + entry.name} summary={entry.summary}/><Status status={entry.status}/>
           </MenuItem>)}
-        {afk && <MenuSub>
-          <MenuSubTrigger className={ITEM} title={AFK_ENTRY.reason}><Label name={"/" + AFK_ENTRY.name + " · " + afk.mode} summary={AFK_ENTRY.summary}/><ChevronRight aria-hidden className="size-4 shrink-0"/></MenuSubTrigger>
-          <MenuSubContent className={MENU}>
-            {AFK_VALUES.map(value => <MenuItem key={value.value} className={ITEM} disabled={value.value === afk.mode} aria-current={value.value === afk.mode || undefined}
-              onSelect={() => afk.set(value.value)}><Label name={value.value + (value.value === afk.mode ? " · current" : "")} summary={value.summary}/></MenuItem>)}
-          </MenuSubContent>
-        </MenuSub>}
       </MenuGroup>
       {unsupported.length > 0 && <>
         <MenuSeparator className="my-1 h-px bg-border"/>

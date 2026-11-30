@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AFK_VALUES, composerActions } from "../web/lib/composer-actions.js";
+import { composerActions } from "../web/lib/composer-actions.js";
 import { COMMANDS } from "../web/lib/slash-commands.js";
 import { RUNNER_PERMISSION_MODES } from "../web/lib/permission-modes.js";
 
@@ -34,13 +34,13 @@ test("/team-permission nests the modes under each team", () => {
   assert.equal(entry.values[0].values[0].command, "/team-permission product " + entry.values[0].values[0].value);
 });
 
-test("/model lists the composer's models; Cursor's commands are unsupported except team-permission", () => {
+test("/model lists the composer's models; Cursor supports only team-permission and afk", () => {
   const model = byName(composerActions("opencode", { models: ["anthropic/claude-sonnet"] }), "model");
   assert.deepEqual(model.values, [{ value: "anthropic/claude-sonnet", summary: "", command: "/model anthropic/claude-sonnet" }]);
   const cursor = composerActions("cursor");
-  assert.deepEqual(cursor.filter(entry => entry.status !== "unsupported").map(entry => entry.name), ["team-permission"]);
+  assert.deepEqual(cursor.filter(entry => entry.status !== "unsupported").map(entry => entry.name), ["team-permission", "afk"]);
 });
 
-test("/afk offers on, quiet and off", () => {
-  assert.deepEqual(AFK_VALUES.map(value => value.value).sort(), ["off", "on", "quiet"]);
+test("/afk offers on, quiet and off as full commands", () => {
+  assert.deepEqual(byName(composerActions("claude"), "afk").values.map(value => value.command), ["/afk on", "/afk quiet", "/afk off"]);
 });
