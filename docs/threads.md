@@ -242,7 +242,7 @@ All JSON, behind the bus token.
 | `POST /threads/<id>/sessions` | move `{session}` into the thread |
 | `POST /threads/sync` | `{project, root, sessions}`: assign unassigned sessions and retitle auto-named threads; returns `{assigned, created, retitled?}` |
 
-The UI server's `POST /api/thread` takes `{project, op, ...}` with `op` one of `list`, `get`, `create`, `rename`, `status`, `pin`, `archive`, `attach-pr`, `detach-pr`, `move-session`, and forwards to the bus. `archive` takes `{threads: [id, …]}` (1–500) and sets each to `archived`. The UI snapshot carries `threads` for the current project, archived ones included, each with its `place`.
+The UI server's `POST /api/thread` takes `{project, op, ...}` with `op` one of `list`, `get`, `create`, `rename`, `status`, `pin`, `archive`, `attach-pr`, `detach-pr`, `move-session`, `listen`, and `messages`, and forwards to the bus. `messages` takes `{thread, since?, limit?}` and answers `{thread, title, messages, more}`: the thread's channel posts as chat message rows, oldest first, from the bus page (`GET /threads/<id>/messages`). `archive` takes `{threads: [id, …]}` (1–500) and sets each to `archived`. The UI snapshot carries `threads` for the current project, archived ones included, each with its `place`.
 
 ## Migration
 
