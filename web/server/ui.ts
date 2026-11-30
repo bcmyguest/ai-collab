@@ -69,6 +69,7 @@ import { createPush, notice, type Notice } from "./push.ts";
 import { createDispatcher } from "./dispatch.ts";
 import { runnerClient, runnerUp } from "../../runner/client.ts";
 import { runnerSocket } from "../../runner/control.ts";
+import { runnerModeOfClaude } from "../../runner/contract.ts";
 import { readScheduleRuns, readSchedules } from "./schedules.ts";
 import { quotedReply, splitQuotedReply, usableReplyId } from "../lib/reply-quote.js";
 import { answerMessage, answerText, terminalMessages } from "../lib/operator-messages.js";
@@ -2063,6 +2064,14 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         if (typeof command !== "string" || command.length > 4000) reject(400, "Enter 1–4000 characters");
         const parsed = parseCommand(command);
         if (!parsed) reject(400, "Commands start with /name");
+        // /afk is the sidebar switch typed in any chat: it sets every project's mode, not the session's.
+        if (parsed.name === "afk") {
+          const next = String(parsed.args ?? "").trim();
+          if (!MODES.includes(next)) return json(200, { status: "failed", detail: "Use /afk on, /afk off or /afk quiet." });
+          await setMode([...projects.values()].map(item => item.cfg), next, by);
+          broadcast();
+          return json(200, { status: "succeeded", detail: `AFK ${next} for ${projects.size} ${projects.size === 1 ? "project" : "projects"}.` });
+        }
         recipient(cfg, target, true);
         const session = listSessions(cfg).find(item => item.id === target);
         // /compact compacts an owned session in place; every other command keeps its control path.
@@ -2071,10 +2080,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           : (peer: Json) => control("compact", peer, { cfg });
         // /permission stores the next-start mode on the session; /team-permission asks the operator before writing team.dot.
         // The runner rewrites its owned record from memory, so a stored value never reaches a runner-owned session's wake.
-        const setPermission = (peer: Json, mode: Json) => {
-          if (ownedRecord(cfg, peer.id)) throw new Error(`The runner owns this session; /mode ${mode} changes its mode now and for later wakes`);
-          return setNextPermission(cfg, { id: peer.id, label: String(peer.id).split("#")[1] ?? "", value: mode });
-        };
         const askTeamPermission = (team: Json, mode: Json) => { const { done, ...reply }: { done?: Promise<string>; status: string; detail: string } = requestTeamPermission(cfg, team, mode, { env }); void done; return reply; };
         // /mode changes a runner-owned session's live mode; the runner applies the start checks again.
         const setSessionMode = async (peer: Json, mode: Json) => {
@@ -2083,6 +2088,15 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           if (result.status !== 200) throw new Error(result.body?.error || "The runner refused the mode change");
           broadcast();
           return result.body;
+        };
+        const setPermission = async (peer: Json, mode: Json) => {
+          if (!ownedRecord(cfg, peer.id)) return setNextPermission(cfg, { id: peer.id, label: String(peer.id).split("#")[1] ?? "", value: mode });
+          // A runner-owned session changes now: the setting resolves as a start would (auto-afk is default while AFK is on).
+          const resolved = claudePermissionFor("claude", cfg, env, { setting: String(mode) });
+          if (resolved.error) throw new Error(resolved.error);
+          const live = resolved.flag ? runnerModeOfClaude(resolved.flag) : "supervised";
+          if (!live) throw new Error(`${mode} has no runner mode; use default, acceptEdits, auto or bypassPermissions`);
+          return { live: (await setSessionMode(peer, live)).permissionMode ?? live };
         };
         return json(200, await slashCommand(session, parsed, { compact, setPermission, setMode: setSessionMode, askTeamPermission }));
       }
