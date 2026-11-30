@@ -94,7 +94,7 @@ test("/mode drops a stored /permission value, so the next wake keeps the new mod
   await second.boot();
   t.after(() => second.stop());
   assert.deepEqual(await second.setMode(session, "accept-edits"), { status: "changed", permissionMode: "accept-edits" });
-  assert.deepEqual(resumes, ["dontAsk"]);
+  assert.deepEqual(resumes, []);
   assert.equal(readOwned(ctx.cfg, label).claudePermission, undefined);
   assert.equal(readOwned(ctx.cfg, label).permissionMode, "accept-edits");
 });
