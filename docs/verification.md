@@ -1,6 +1,6 @@
 # Verification
 
-Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Four TLA+ specs check the store lock, message delivery, the spawn cap and wake and close on an owned session exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
+Four fast-check models run random command sequences against the real code and compare it with an abstract model after every command. Five TLA+ specs check the store lock, message delivery, the spawn cap, wake and close on an owned session, and the inbox cursor exhaustively over small constants with TLC. Each model command names the spec actions it mirrors.
 
 | Check | Code under test | Invariants |
 |---|---|---|
@@ -14,6 +14,7 @@ Four fast-check models run random command sequences against the real code and co
 | `spec/tla/Delivery.tla` | `runner/delivery.ts` with `lib/delivery.ts` | `NoCopyAfterAnswer`, `NoRedeliveryWhileBusy`, `AttemptCap`, `CopiesCounted`, `Terminal`, `TerminalStable` |
 | `spec/tla/SpawnCap.tla` | `runner/runner.ts` `start`, `lib/spawn.ts` | `LiveCap`, `CountCap`, `SpawningTracked` |
 | `spec/tla/WakeClose.tla` | `runner/runner.ts` `send`, `close`, `deliver`, `sessionWorkflow`, `wakeWorkflow` | `NoLostInput`: accepted input is read, reported undelivered or still held by a workflow that reads it; `WakeQueued`, `NoChildRerun`, `OneWorkflowLive` |
+| `spec/tla/BusCursor.tla` | `lib/messaging.ts` `claimInbox`, `applyEvents`, `reserveDelivery`, `markDelivered`, `releaseDelivery`; the bus's unknown-cursor replay | `AtMostOnce`: no message reaches the reader twice; `NoSkip`: a message behind the cursor is seen or reserved; `AllDelivered` (liveness): every message reaches the reader |
 
 ## Run
 
@@ -30,7 +31,7 @@ CI's `test` job starts `postgres:17` (pinned by digest, `max_connections=300`), 
 
 `npm run tlc` runs TLC on every `spec/tla/*.cfg` and fails when TLC cannot run; CI runs it in the `tlc` job of `.github/workflows/tests.yml`. It finds Java through `TLC_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH`, and otherwise runs the pinned `eclipse-temurin:21-jre` image in Docker (`TLC_DOCKER=1` forces Docker). The jar is `TLA2TOOLS_JAR`, else `~/.cache/tlaplus/tla2tools.jar`; when that is missing the script downloads [tlaplus v1.7.4](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4) `tla2tools.jar` and checks its SHA-256. `npm run tlc -- Delivery` runs one spec.
 
-TLC 2.19 results (32 workers, 7 s for both):
+TLC 2.19 results (32 workers; BusCursor takes 21 s, all five 28 s):
 
 | Spec | Constants | States | Distinct | Depth |
 |---|---|---|---|---|
@@ -38,8 +39,16 @@ TLC 2.19 results (32 workers, 7 s for both):
 | StoreLock | 3 processes, 1 respawn per pid, 1 acquisition each | 7,990,054 | 1,489,766 | 65 |
 | SpawnCap | 4 starts, cap 3 | 99,989 | 28,912 | 21 |
 | WakeClose | 2 operator sends, 2 direct messages, plain or spawned | 8,858 | 3,720 | 16 |
+| BusCursor | 2 messages, 2 claimers, 2 pushers, limit 1, 2 reservations per pusher, 1 pusher death, 1 lost cursor | 8,606,726 | 2,091,390 | 31 |
 
-Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery, `DeferRelease = FALSE` in SpawnCap, and `WokenSend = FALSE`, `CloseDirect = FALSE` or `ChildWake = FALSE` in WakeClose. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
+Each spec has a constant that switches its fix off: `OwnerWriteExclusive = FALSE` in StoreLock, `ResumeChecks = FALSE` or `PerPushSnapshot = FALSE` in Delivery, `DeferRelease = FALSE` in SpawnCap, `WokenSend = FALSE`, `CloseDirect = FALSE` or `ChildWake = FALSE` in WakeClose, and `SeenDedupe`, `StopAtReserved`, `ReadUnderLock`, `ReserveChecksSeen` or `ReserveChecksLive` `= FALSE` in BusCursor. TLC then finds the counterexample below. `npm run tlc -- --switches` runs each switch in `spec/tla/MAP.json` set to FALSE and fails unless TLC reports a broken invariant or property; CI runs it after `npm run tlc`.
+
+BusCursor's switches guard code with no bug found so far. Each set FALSE gives a counterexample of 10 states or fewer:
+- `SeenDedupe`: c1 and c2 poll from cursor 0; c1 takes m1; c2's stale poll still holds m1 and takes it again. `AtMostOnce` fails. A lost bus cursor, which replays from the oldest event, gives the same trace with one claimer.
+- `StopAtReserved`: c1 polls m1 and m2; p1 reserves m1; c1 moves the cursor past m1 and takes m2; p1's push fails and releases m1, which now sits behind the cursor unseen. `NoSkip` fails.
+- `ReadUnderLock`: c1 and c2 read the state file; c1 takes m1 and writes `seen {m1}`; c2 applies to its snapshot, takes m1 again and writes the stale state back. `AtMostOnce` fails.
+- `ReserveChecksSeen`: p1 peeks m1; c1 takes m1; p1 reserves and pushes it. `AtMostOnce` fails.
+- `ReserveChecksLive`: p1 and p2 peek m1; p1 reserves and pushes; p2 reserves over it and pushes. `AtMostOnce` fails.
 
 ## Tying code to specs
 
@@ -62,7 +71,7 @@ Warnings never block a merge; the reviewer decides. A new switch is `TRUE` in it
 | StoreLock | `StoreLock.tla` | `OwnerWriteExclusive` | `lib/store.ts` |
 | SpawnCap | `SpawnCap.tla` | `DeferRelease` | `runner/runner.ts`, `lib/spawn.ts` |
 | Threads | owed | | `lib/threads.ts` |
-| BusCursor | owed | | `lib/messaging.ts`, `lib/bus.ts`, `lib/bus-postgres.ts` |
+| BusCursor | `BusCursor.tla` | `SeenDedupe`, `StopAtReserved`, `ReadUnderLock`, `ReserveChecksSeen`, `ReserveChecksLive` | `lib/messaging.ts`, `lib/bus.ts`, `lib/bus-postgres.ts` |
 | AwaitReply | owed | | `lib/agents.ts` |
 | WakeClose | `WakeClose.tla` | `WokenSend`, `CloseDirect`, `ChildWake` | `runner/runner.ts` |
 
@@ -124,4 +133,7 @@ Writing the trace test refined SpawnCap: the code drops a cancelled spawn's `spa
 - StoreLock.tla assumes no crash inside the breaker mutex, as `clearOldBreaker` does.
 - WakeClose models one wake slot for the chain of wakes on an address, no runner restart (`closing` and `woken` live in memory), no builders, and `close()` on a woken runtime only as the end of the wake's turn.
 - A direct message to a spawned child that is closing or closed is not queued, woken or reported: `deliver()` returns and the message stays unread on the bus (`left` in WakeClose). The contract's "input queued on it is reported undelivered" covers only input already in the close batch.
+- BusCursor models one reader and one topic, a peek that may pick any unseen, unreserved message, single-message batches, unbounded `seen` (the code keeps the newest 500), and no `reserveOwned` re-acquire by a restarted wake or `allowSeen` redelivery. A reservation expires only when no live push holds it, as in the routing model; a push slower than `RESERVE_MS` is left out.
+- A pusher that dies after its push lands and before `markDelivered` leaves the message unseen; once the reservation expires a claim takes it again. `AtMostOnce` excludes that window (`markLost`), like StoreLock's ceiling break.
+- `applyEvents` sets the cursor to each event it passes, so a claim that applies a stale, shorter poll after a newer claim moves the cursor back. `seen` covers the replayed ids while they are among its newest 500.
 - The SpawnCap log records `Timeout` just before `durable.cancel`, not when the abort takes effect; a claim check in between would log `Check` unaborted after `Timeout`, which the trace spec rejects.
