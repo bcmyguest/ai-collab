@@ -132,6 +132,8 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
     const r = installCursorPlugin({ home, importMetaUrl: url, copy: true });
     return r.ok ? "restart running Cursor sessions" : `failed: ${r.message}`;
   }
+  // pi needs no install: the runner starts it with `-e lib/pi-extension.mjs` (docs/pi.md).
+  if (peer === "pi") return "nothing to install; the runner loads the ai-collab extension with -e";
   const r = installOpenCode({ home, env, importMetaUrl: url });
   return r.ok === false ? `failed: ${r.message}` : "restart OpenCode";
 }
@@ -217,7 +219,7 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
   }
   say("projects: every git repo joins under its folder name; add an empty .ai-collab-off file to keep a repo out");
 
-  if (!found.length) say("harnesses: none found on PATH (claude, codex, agent, opencode); pick with --agent claude,cursor");
+  if (!found.length) say("harnesses: none found on PATH (claude, codex, agent, opencode, pi); pick with --agent claude,cursor");
   for (const h of found) {
     // Claude Code and Codex install through their CLI; Cursor and OpenCode plugins are plain files.
     if ((h.peer === "claude" || h.peer === "codex") && !installed(h, env, which)) { say(`${h.peer}: ${h.bin} not found on PATH; install it, then rerun`); continue; }
