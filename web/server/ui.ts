@@ -699,6 +699,14 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (checked.error) return refuse(": " + checked.error);
     if (Date.now() - lastStartAt < START_GAP_MS) return refuse(": wait 10 seconds between starts", "wait 10 seconds between starts");
     lastStartAt = Date.now();
+    // pi has no CLI start argv: it runs as a runner-owned rpc session (runner/adapters/pi.ts), so its tag start goes to the runner.
+    if (options.harness === "pi") {
+      const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
+        .start({ project: cfg.project, harness: "pi", prompt: checked.text, place: "folder", system: false, ...(options.model ? { model: options.model } : {}) })
+        .catch(() => null);
+      if (!result || result.status !== 201) return refuse(": " + (result?.body?.error || "the session runner is unavailable"));
+      return " starting a new session";
+    }
     const taggedStart = { ...options, prompt: checked.text, env, place: "folder" };
     // Only the real launcher reports how its process ended; a replacement launcher keeps the options it always got.
     const watching = launch === startSession && Boolean(report);
