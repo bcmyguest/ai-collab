@@ -112,7 +112,7 @@ export const UI_CAPABILITIES: Capability[] = [
 
 export const EXPECTED_FAILURES: ExpectedFailure[] = [
   { harness: "cursor", capability: "setModel", control: "header-model-picker", check: "a", followUp: GAPS + "cursor-model-switch",
-    reason: "web/server/ui.ts sets modelControl only for Claude, and runner/runner.ts setModel refuses every other harness, so the Cursor handle's setModel is unreachable" },
+    reason: "web/server/ui.ts sets modelControl only for Claude, so the header picker never reaches the Cursor handle's setModel (/model does, since #62)" },
   { harness: "opencode", capability: "setModel", control: "slash-model", check: "b", followUp: GAPS + "opencode-model-bypasses-the-runner",
     reason: "lib/slash.ts posts /model to the OpenCode service directly; the runner-owned handle has no setModel, so the runner's record keeps the old model" },
   { harness: "opencode", capability: "setModel", control: "actions-model", check: "b", followUp: GAPS + "opencode-model-bypasses-the-runner",
@@ -128,5 +128,5 @@ export const EXPECTED_FAILURES: ExpectedFailure[] = [
   { harness: "pi", capability: "images", control: "image-attach", check: "c", followUp: GAPS + "claude-and-pi-image-input",
     reason: "runner/runner.ts never sets UserInput.images, so pi.ts imagesOf always sends none; the image reaches pi as a file path" },
   { harness: "pi", capability: "setModel", control: "header-model-picker", check: "a", followUp: GAPS + "pi-model-switch-and-permission",
-    reason: "web/server/ui.ts sets modelControl only for Claude, and runner/runner.ts setModel refuses every other harness" },
+    reason: "web/server/ui.ts sets modelControl only for Claude, so the header picker is missing (/model works since #62)" },
 ];
