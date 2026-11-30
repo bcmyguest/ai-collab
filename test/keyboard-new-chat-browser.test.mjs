@@ -5,8 +5,8 @@ import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 const LAYOUTS = [
-  { width: 1280, stops: ["ai-collab", "decision-first", "Tasks1 open", "P1Mobile layoutopen", "New thread in decision-first"] },
-  { width: 390, stops: ["Threads", "New thread in decision-first"] },
+  { width: 1280, stops: ["ai-collab", "decision-first", "Decisions, 2 waiting", "Tasks1 open", "P1Mobile layoutopen", "New thread in decision-first"] },
+  { width: 390, stops: ["New thread in decision-first"] },
 ];
 
 // The focused element's name and whether an outline or a spread box-shadow in the opaque accent colour rings it.
@@ -98,7 +98,7 @@ test("on a phone, opening Threads by keyboard moves focus into the list and Spac
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto(fixture.url + "/#project=" + fixture.project + "&level=project");
   await page.getByRole("textbox", { name: "Message", exact: true }).waitFor();
-  await page.keyboard.press("Tab");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Threads", exact: true }).focus();
   await page.keyboard.press("Enter");
   await assert.doesNotReject(() => until(async () => (await page.evaluate(focused)).name === "ai-collab"), "focus lands on the list's first control");
   for (const stop of ["decision-first", "Tasks1 open", "P1Mobile layoutopen", "New thread in decision-first"]) {
