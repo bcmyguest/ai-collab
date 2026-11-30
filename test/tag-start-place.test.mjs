@@ -22,7 +22,7 @@ async function world(t, { harnesses = ["pi", "codex"] } = {}) {
   const home = tempDir({ after }, "ai-collab-tag-place-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
-  for (const name of [...harnesses, "openshell"]) {
+  for (const name of [...harnesses.map((h) => (h === "cursor" ? "cursor-agent" : h)), "openshell"]) {
     writeFileSync(path.join(bin, name), "#!/bin/sh\nexit 0\n");
     chmodSync(path.join(bin, name), 0o755);
   }
@@ -91,6 +91,21 @@ test("an @codex:model tag start with the OpenShell default goes to the runner in
   assert.equal(starts[0].harness, "codex");
   assert.equal(starts[0].model, "gpt-5-codex");
   assert.equal(starts[0].place, "openshell");
+});
+
+test("every harness's tag start takes the OpenShell default, not the folder", async (t) => {
+  for (const harness of ["claude", "codex", "cursor", "opencode", "pi"]) {
+    const { env, cfg } = await world(t, { harnesses: ["claude", "codex", "cursor", "opencode", "pi"] });
+    const { starts, runner } = runnerStarts();
+    const ui = createUi({ cfg, env, runner, models: async () => ({}) });
+    t.after(() => ui.close());
+
+    const sent = await send(ui)("all", `@${harness} do the work`);
+    assert.match(sent.detail, new RegExp(`@${harness} starting a new session`), harness + " tag start accepted");
+    assert.equal(starts.length, 1, harness);
+    assert.equal(starts[0].harness, harness);
+    assert.equal(starts[0].place, "openshell", `@${harness} takes the OpenShell default (operator: all harnesses, no exceptions)`);
+  }
 });
 
 test("a tag posted in a thread runs in the thread's worktree and joins the thread", async (t) => {
