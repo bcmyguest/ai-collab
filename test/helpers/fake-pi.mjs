@@ -8,6 +8,8 @@ const APPROVAL_TITLE = "ai-collab:tool_approval";
 const log = (value) => { if (process.env.FAKE_PI_LOG) appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(value) + "\n"); };
 const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const argv = process.argv.slice(2);
+// node --test runs every file under test/; without the rpc flag this is not the adapter starting it.
+if (!argv.includes("--mode")) process.exit(0);
 const flag = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : undefined; };
 const resumed = flag("--session");
 const sessionId = resumed ? resumed.replace(/^.*_/, "").replace(/\.jsonl$/, "") : randomUUID();
