@@ -29,7 +29,7 @@ Setup does five things:
 
 | Flag | Effect |
 |---|---|
-| `--agent a,b` | Install only these agents: `claude`, `codex`, `cursor`, `opencode`, `pi` (default: every one on `PATH`; pi needs no install) |
+| `--agent a,b` | Install only these agents: `claude`, `codex`, `cursor`, `opencode`, `pi` (default: every one on `PATH`; pi needs pi 1.7+: `npm i -g @earendil-works/pi-coding-agent@^1.7`) |
 | `--port N` | Publish the bus on `127.0.0.1:N` instead of 8794 |
 | `--no-ui` | Skip the UI service |
 

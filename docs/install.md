@@ -95,9 +95,15 @@ The plugin runs inside the OpenCode server and starts `node scripts/ai-collab-ho
 
 ## pi
 
-pi needs no install: the runner starts each pi session as `pi --mode rpc -e <checkout>/lib/pi-extension.mjs`, so the extension loads from the checkout and serves the ai-collab tools (pi has no MCP). Put `pi` on the runner's `PATH`, and configure its providers in `~/.pi/agent/models.json` (or `PI_CODING_AGENT_DIR`). `ai-collab setup --agent pi` prints `nothing to install`.
+ai-collab needs pi 1.7 or later and installs nothing itself:
 
-**Limits.** pi runs only as a runner-owned session, in a folder or worktree on the host; `openshell` starts, builders and OpenShell team roles are refused. [pi](pi.md) has the hook map, the approval modes and what pi cannot do.
+```bash
+npm i -g @earendil-works/pi-coding-agent@^1.7
+```
+
+A missing or older pi (`@mariozechner/pi-coding-agent` 0.73.1) fails setup, the harness list and every start with that command. The runner starts each pi session as `pi --mode rpc -e <checkout>/lib/pi-extension.mjs`: pi's built-in MCP serves the ai-collab tools from `scripts/ai-collab-mcp.mjs` with direct exposure, and the extension adds the hooks. Put `pi` on the runner's `PATH`, and configure its providers in `~/.pi/agent/models.json` (or `PI_CODING_AGENT_DIR`). `ai-collab setup --agent pi` checks the version and prints `nothing to install`.
+
+**Limits.** pi runs only as a runner-owned session, in a folder, a worktree or OpenShell (the host pi package is uploaded into the sandbox); builders and OpenShell team roles are refused. [pi](pi.md) has the hook map, the approval modes and what pi cannot do.
 
 ## Skill for agents
 
