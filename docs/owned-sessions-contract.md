@@ -309,7 +309,7 @@ Verified means the string appears in the local OpenCode 2.2.5 binary (`strings`)
 | Approval id is the `permission.asked` `data.id`; asks with an auto-reply action get `once` without a card | Adapter behaviour; not run against a live service | test file |
 | `AI_COLLAB_PARENT` export into the agent shell | Not done: the service runs its own shell, so the adapter cannot set a per-session env | owned-sessions.md |
 | Hook stand-down | Keyed by owned record (session id), not by env, because the service is shared | `lib/sessions/registry.ts` `standsDown` |
-| Model switch | `setModel` calls the live Claude SDK query while idle. The runner saves the selection for resume. |
+| Model switch | `setModel` calls the live Claude SDK query while idle. The runner saves the selection for resume. Runner `setModel` takes any owned session whose handle has `setModel` (Claude, Cursor, pi) and answers 409 for one without (Codex, OpenCode). |
 | Not implemented | `contextUsage`, question forms (`/form` replies), `resumeData` | |
 ### Codex adapter status
 
@@ -458,7 +458,7 @@ Argv: `<cursor cli> [--force] [--model <m>] acp`: `--force` for full-access and 
 | Interrupt ends the run as `cancelled`, cancels open approvals | supported (fake ACP) | same test |
 | Resume | `session/resume` when `sessionCapabilities.resume` is advertised, else `session/load` (needs `loadSession`). The load replay is dropped: the runner already holds the history. Real replay UNVERIFIED | `test/cursor-acp-harden.test.mjs` (fake) |
 | MCP servers in `session/new` and resume | supported (fake ACP): the bus server (`node scripts/ai-collab-mcp.mjs cursor`, secrets stripped from its env; skipped in OpenShell) plus the configured ones in the ACP shape; http and sse only when `mcpCapabilities` advertises them. Duplication with the Cursor plugin's own server UNVERIFIED | same test |
-| Models | supported (fake ACP): `configOptions` and `models` read from `session/new`; `setModel` calls `session/set_config_option` on the model option, else `session/set_model`. The runner's `setModel` still accepts only Claude sessions | same test |
+| Models | supported (fake ACP): `configOptions` and `models` read from `session/new`; `setModel` calls `session/set_config_option` on the model option, else `session/set_model`. The runner's `setModel` reaches it; `/model` on a runner-owned Cursor session calls it | same test |
 | Questions | supported (fake ACP): a permission request with Cursor's `__ask_question_skip__` option, or several `allow_once` options and no `allow_always`, becomes a single-select question card; the answer picks its option, deny picks skip. `cursor/ask_question` itself is not served, so multi-select questions are lost | same test |
 | Allow for this session | supported (fake ACP): decision `{behavior:"allow", scope:"session"}` (phone `reply <id> always`, UI "Always for this session") answers `allow_always` if offered, else `allow_once`, and the adapter answers later requests with the same tool kind itself | same test |
 | Tool calls and results | supported (fake ACP); field names follow the ACP spec | same test |
