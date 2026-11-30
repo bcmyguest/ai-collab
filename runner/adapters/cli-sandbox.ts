@@ -24,9 +24,9 @@ export { stageToolchain, TOOL_ENV, uploadToolchain } from "../../lib/sandbox-too
 // oxlint-disable-next-line typescript/no-explicit-any -- session records and SDK spawn options are JSON
 type Json = any;
 type Log = (line: string) => void;
-/** What a sandbox gets of a host CLI: a file or a tree, where it goes, the launcher path inside, and the binaries the policy names. */
-export type Install = { local: string; file: boolean; dir: string; bin: string; binaries: string[] };
-type Box = { name: string; project: string; owner: string; bin: string; uploaded: Set<string>; ready: Promise<void> };
+/** What a sandbox gets of a host CLI: a file or a tree, where it goes, the launcher path inside, the binaries the policy names, and the argv prefix when bin is no executable. */
+export type Install = { local: string; file: boolean; dir: string; bin: string; binaries: string[]; launch?: string[] };
+type Box = { name: string; project: string; owner: string; bin: string; launch: string[]; uploaded: Set<string>; ready: Promise<void> };
 type Spawn = (file: string, args: string[], options: NodeSpawnOptions) => ChildProcess;
 
 export const CLAUDE_IN = `${CLAUDE_DIR}/claude`;
@@ -120,9 +120,13 @@ export function claudeSpawner({ openshell, env, sandbox, workdir, log, spawn = n
   return { spawner, stopped };
 }
 
-/** The per-project sandboxes one harness's runner sessions share; `install` names what to upload, `label` and `trailer` mark the landing. */
-export function createCliSandbox({ env = process.env, harness, label, trailer, install }: {
-  env?: NodeJS.ProcessEnv; harness: "claude" | "codex"; label: string; trailer: string; install: (env: NodeJS.ProcessEnv) => Install;
+/**
+ * The per-project sandboxes one harness's runner sessions share; `install` names what to upload, `label` and `trailer` mark the landing.
+ * `policy` replaces the builder policy for the install; `stage` uploads the harness's own config after the app.
+ */
+export function createCliSandbox({ env = process.env, harness, label, trailer, install, policy: policyFor, stage }: {
+  env?: NodeJS.ProcessEnv; harness: "claude" | "codex" | "pi"; label: string; trailer: string; install: (env: NodeJS.ProcessEnv) => Install;
+  policy?: (inst: Install, home: string) => Json; stage?: (sandbox: string, home: string, log: Log) => Promise<void>;
 }) {
   const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
   const boxes = new Map<string, Box>(); // sandbox name -> its staged state, for this runner's lifetime
@@ -137,7 +141,8 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
     try {
       const policy = join(dir, "policy.yaml");
-      writeFileSync(policy, `${JSON.stringify(builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN] }), null, 2)}\n`, { mode: 0o600 });
+      const body = policyFor ? policyFor(inst, home) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN] });
+      writeFileSync(policy, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
       await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -145,24 +150,26 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     // The CLI is a few hundred MB, so a sandbox that already has it keeps it.
     if (inst.file) {
       await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: inst.local, remoteDir: inst.dir, bin: inst.bin, harnessName: harness });
-    } else if ((await exec(box.name, ["test", "-x", inst.bin])).code !== 0) {
+    } else if ((await exec(box.name, ["test", "-e", inst.bin])).code !== 0) {
       await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
     }
     await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
     // The app and bus config, so the session's ai-collab MCP servers start under the staged node and reach the host bus.
     await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness });
+    await stage?.(box.name, home, log);
     for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
       await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `ai-collab-${harness}-secret-` })
         .catch((error: Error) => log(`${label}: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
     }
     box.bin = inst.bin;
+    box.launch = inst.launch ?? [inst.bin];
   }
 
   async function boxFor(project: string, home: string, log: Log): Promise<Box> {
     const name = harnessSandboxName(harness, project);
     const known = boxes.get(name);
     if (known) { await known.ready; return known; }
-    const box: Box = { name, project, owner: ownerOf(project), bin: "", uploaded: new Set(), ready: Promise.resolve() };
+    const box: Box = { name, project, owner: ownerOf(project), bin: "", launch: [], uploaded: new Set(), ready: Promise.resolve() };
     boxes.set(name, box);
     box.ready = startBox(box, home, log);
     try {
@@ -208,12 +215,12 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       try {
         box = await boxFor(project, home, log);
         const workdir = await stageWork(box, cwd, resume);
-        const bin = box.bin;
+        const launch = box.launch;
         let closed = false;
         return {
           name, workdir,
           /** Argv that runs the CLI with args in the session's workdir. */
-          argv: (args: string[], vars: Record<string, string>) => execArgv({ openshell, sandbox: name, workdir, env: { ...vars, ...TOOL_ENV }, command: [bin, ...args] }),
+          argv: (args: string[], vars: Record<string, string>) => execArgv({ openshell, sandbox: name, workdir, env: { ...vars, ...TOOL_ENV }, command: [...launch, ...args] }),
           syncBack: (sessionLog: Log) => syncBackWork({ openshell, env, exec, sandbox: name, cwd, log: sessionLog, landing }),
           /** Lands the work and releases the claim once. */
           close: async (sessionLog: Log) => {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { APP_IN, CODE_MCP, sandboxBus, sandboxDefaults } from "./builder/policy.ts";
 import { APP_ROOT } from "./builder/state.ts";
+import { piMcpJson, piMcpServer } from "./pi.ts";
 import { HOME_IN, hostTokenFile, NTFY_TOKEN_IN, TOOLS, uploadFile, uploadSecret, uploadTree, WORK } from "./sandbox.ts";
 
 /** The app parts a sandbox needs to run the ai-collab CLI and MCP servers under TOOLS/ai-collab. */
@@ -12,6 +13,10 @@ export const APP_PARTS = ["package.json", "scripts", "lib", "web/lib"];
 export const NODE_IN = `${TOOLS}/node/bin/node`;
 /** The bus MCP server script inside a sandbox. */
 export const MCP_IN = `${APP_IN}/scripts/ai-collab-mcp.mjs`;
+/** pi's agent dir in a sandbox home (PI_CODING_AGENT_DIR): mcp.json, models.json, auth.json and its sessions. */
+export const PI_AGENT_IN = `${HOME_IN}/.pi/agent`;
+// The env a sandboxed stdio MCP server needs beside its own: the sandbox config dir and the toolchain's libraries.
+const MCP_ENV = { XDG_CONFIG_HOME: `${HOME_IN}/.config`, LD_LIBRARY_PATH: `${TOOLS}/lib` };
 
 /** Copies the app parts under tools/ai-collab of a staging tools tree. */
 export function stageApp(tools: string, root = APP_ROOT) {
@@ -44,7 +49,7 @@ export function codeMcpServer({ project, peer, host }: { project?: string; peer:
 
 /** The Codex config.toml a sandbox home gets: the bus and code-mode MCP servers under the staged node. */
 export function codexMcpToml(project: string) {
-  const env = { XDG_CONFIG_HOME: `${HOME_IN}/.config`, LD_LIBRARY_PATH: `${TOOLS}/lib` };
+  const env = MCP_ENV;
   const servers = { "ai-collab": busMcpServer({ project, peer: "codex", host: "codex" }), "ai-collab-code": codeMcpServer({ project, peer: "codex", host: "codex" }) };
   return Object.entries(servers).filter(([, s]) => s).map(([name, s]) => {
     const server = s as ReturnType<typeof busMcpServer>;
@@ -53,9 +58,15 @@ export function codexMcpToml(project: string) {
   }).join("\n");
 }
 
+/** The mcp.json a sandboxed pi's agent dir gets: the bus server under the staged node, its tools declared directly. */
+export function piSandboxMcpJson(project: string) {
+  const server = busMcpServer({ project, peer: "pi", host: "pi" });
+  return piMcpJson(piMcpServer({ command: server.command, script: MCP_IN, env: { ...MCP_ENV, ...server.env } }));
+}
+
 /**
  * Uploads the app, the home's bus config and the host's bus token into a runner sandbox, so its MCP servers start and
- * reach the host bus. The token goes as an uploaded file, never through argv or env; Codex also gets its config.toml.
+ * reach the host bus. The token goes as an uploaded file, never through argv or env; Codex also gets its config.toml, pi its mcp.json.
  */
 export async function uploadApp({ openshell, env, sandbox, project, harness }: { openshell: string; env: NodeJS.ProcessEnv; sandbox: string; project: string; harness: string }) {
   const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-app-"));
@@ -72,6 +83,10 @@ export async function uploadApp({ openshell, env, sandbox, project, harness }: {
     if (harness === "codex") {
       writeFileSync(join(dir, "config.toml"), codexMcpToml(project));
       await uploadFile({ openshell, env, sandbox, local: join(dir, "config.toml"), remoteDir: `${HOME_IN}/.codex` });
+    }
+    if (harness === "pi") {
+      writeFileSync(join(dir, "mcp.json"), piSandboxMcpJson(project));
+      await uploadFile({ openshell, env, sandbox, local: join(dir, "mcp.json"), remoteDir: PI_AGENT_IN });
     }
     if (token) await uploadSecret({ openshell, env, sandbox, file: token, remoteDir: dirname(NTFY_TOKEN_IN), name: basename(NTFY_TOKEN_IN), tmpPrefix: "ai-collab-sandbox-token-" });
   } finally {

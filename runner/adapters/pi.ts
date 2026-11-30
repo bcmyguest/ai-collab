@@ -11,12 +11,16 @@ import { findExecutable } from "../../lib/sessions/scope.ts";
 import { childEnv } from "../../lib/sessions/launch.ts";
 import { APPROVALS_ENV, APPROVAL_TITLE } from "../../lib/pi-extension.mjs";
 import { checkPi } from "../../lib/pi.ts";
+import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
+import { createPiSandbox, PI_EXTENSION_IN, piSandboxEnv } from "./pi-sandbox.ts";
 import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, PERMISSION_TABLE } from "../contract.ts";
 
 import type { Decision, SessionContext, UserInput } from "../types.d.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- rpc frames and session records are JSON
 type Json = any;
+
+type StartOptions = { cwd: string; model?: string; env: Json; resumeFrom?: string; place?: string; project?: string; managed?: boolean; boxId?: string };
 
 const EXTENSION = fileURLToPath(new URL("../../lib/pi-extension.mjs", import.meta.url));
 const READY_MS = 30000;
@@ -52,21 +56,33 @@ async function imagesOf(input: UserInput) {
   return Promise.all((input.images ?? []).map(async (image) => ({ type: "image", data: (await readFile(image.path)).toString("base64"), mimeType: image.mime })));
 }
 
-/** An adapter that starts `bin` (the pi on PATH by default) for each session. */
-export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env?: NodeJS.ProcessEnv; stateDir?: string; bin?: string } = {}) {
+/** An adapter that starts `bin` (the pi on PATH by default) for each session; `sandbox` runs place openshell sessions in the project's pi sandbox. */
+export function createPiAdapter({ env = process.env, stateDir = "", bin, sandbox = null }: { env?: NodeJS.ProcessEnv; stateDir?: string; bin?: string; sandbox?: CliSandbox | null } = {}) {
   const sessions = new Set<Json>();
   const binary = () => bin || findExecutable("pi", childEnv(env).PATH);
 
+  // Stages the project's pi sandbox for one session; a resume passes the record's address, which holds its claim.
+  async function openBox(options: StartOptions, ctx: SessionContext): Promise<CliBox | null> {
+    if (options.place !== "openshell") return null;
+    if (!sandbox) throw new Error("pi has no OpenShell sandbox in this runner");
+    return sandbox.open({ project: String(options.project), cwd: options.cwd, home: options.env?.HOME, log: ctx.log, ...(options.boxId ? { id: options.boxId, resume: true } : {}) });
+  }
+
   // Starts pi and waits for get_state, which names the session; resumeFrom is a session file or id.
-  async function start(options: { cwd: string; model?: string; env: Json; resumeFrom?: string }, ctx: SessionContext, ask: string[]) {
+  async function start(options: StartOptions, ctx: SessionContext, ask: string[]) {
     const file = binary();
     const problem = await checkPi(file, options.env);
     if (problem) throw new Error(problem);
-    const args = ["--mode", "rpc", "-e", EXTENSION, ...(options.model ? ["--model", options.model] : []), ...(options.resumeFrom ? ["--session", options.resumeFrom] : [])];
-    const child = spawn(file, args, {
-      cwd: options.cwd, env: { ...options.env, AI_COLLAB_OWNED: "pi", [APPROVALS_ENV]: "1" }, stdio: ["pipe", "pipe", "pipe"], shell: false,
+    const tail = [...(options.model ? ["--model", options.model] : []), ...(options.resumeFrom ? ["--session", options.resumeFrom] : [])];
+    const box = await openBox(options, ctx);
+    // In OpenShell the staged node runs the uploaded pi with the staged extension; the host env stays out of the box.
+    const [command, ...args] = box
+      ? box.argv(["--mode", "rpc", "-e", PI_EXTENSION_IN, ...tail], piSandboxEnv(options.env, { approvals: APPROVALS_ENV, managed: options.managed === true }))
+      : [file, "--mode", "rpc", "-e", EXTENSION, ...tail];
+    const child = spawn(command, args, {
+      cwd: options.cwd, env: box ? (options.env ?? env) : { ...options.env, AI_COLLAB_OWNED: "pi", [APPROVALS_ENV]: "1" }, stdio: ["pipe", "pipe", "pipe"], shell: false,
     });
-    const s: Json = { child, ctx, ask, allowed: new Set(), sessionId: "", sessionFile: "", threadId: "", run: null, requests: new Map(), approvals: new Map(), messages: 0, exited: false, stderr: "" };
+    const s: Json = { box, child, ctx, ask, allowed: new Set(), sessionId: "", sessionFile: "", threadId: "", run: null, requests: new Map(), approvals: new Map(), messages: 0, exited: false, stderr: "" };
     sessions.add(s);
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => { s.stderr = (s.stderr + chunk).slice(-2000); });
@@ -85,6 +101,7 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
       if (!s.sessionId) throw new Error("pi named no session");
     } catch (error: Json) {
       await stop(s);
+      await box?.close(ctx.log);
       throw new Error(`${error.message}${s.stderr ? `: ${s.stderr.trim().slice(-500)}` : ""}`);
     }
     s.threadId = threadOf(s.sessionId);
@@ -283,24 +300,25 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
         for (const [id, entry] of [...s.approvals]) if (!s.ask.includes(entry.tool)) answer(s, id, true);
       },
       resumeData: () => (s.sessionFile ? { sessionFile: s.sessionFile } : {}),
-      close: () => stop(s),
+      // A boxed session lands its work on the host worktree and releases the sandbox once pi has exited.
+      ...(s.box ? { syncBack: () => s.box.syncBack(s.ctx.log) } : {}),
+      close: async () => { await stop(s); await s.box?.close(s.ctx.log); },
     };
   }
 
   return {
     harness: "pi" as const,
-    // Host places only: no OpenShell sandbox carries pi yet.
-    capabilities: { steer: true, images: true, resume: "transcript" as const, permissionModes: Object.keys(PERMISSION_TABLE.pi), places: ["folder", "worktree"] },
+    capabilities: { steer: true, images: true, resume: "transcript" as const, permissionModes: Object.keys(PERMISSION_TABLE.pi), places: sandbox ? ["folder", "worktree", "openshell"] : ["folder", "worktree"], openshellTeams: false },
     async available() {
       const problem = await checkPi(binary(), env);
       return problem ? { ok: false, detail: problem } : { ok: true };
     },
     open(options: Json, ctx: SessionContext) {
-      return start({ cwd: options.cwd, model: options.model, env: options.env }, ctx, options.permission?.ask ?? askFor(options.permissionMode));
+      return start({ cwd: options.cwd, model: options.model, env: options.env, place: options.place, project: options.project, managed: options.managed }, ctx, options.permission?.ask ?? askFor(options.permissionMode));
     },
     resume(record: Json, ctx: SessionContext, childEnvVars: Json) {
       const resumeFrom = typeof record.resume?.sessionFile === "string" && record.resume.sessionFile ? record.resume.sessionFile : record.nativeId;
-      return start({ cwd: record.cwd, model: record.model, env: childEnvVars, resumeFrom }, ctx, askFor(record.permissionMode));
+      return start({ cwd: record.cwd, model: record.model, env: childEnvVars, resumeFrom, place: record.place, project: record.project, managed: record.managed, boxId: record.address }, ctx, askFor(record.permissionMode));
     },
     async listModels(listEnv: Json) {
       return (await piModels(stateDir, listEnv ?? env)).map((id) => ({ id }));
@@ -308,6 +326,9 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
     async listCommands() {
       return [];
     },
+    restore: (record: Json) => sandbox?.restore(record),
+    release: (record: Json) => (sandbox ? sandbox.release(record) : Promise.resolve(true)),
+    // Sandboxes outlive the runner, so boxed sessions resume after a restart.
     async shutdown() {
       await Promise.allSettled([...sessions].map((s) => stop(s)));
     },
@@ -315,5 +336,5 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin }: { env
 }
 
 export default function piAdapter({ env = process.env, stateDir = "" }: { env?: NodeJS.ProcessEnv; stateDir?: string } = {}) {
-  return createPiAdapter({ env, stateDir });
+  return createPiAdapter({ env, stateDir, sandbox: createPiSandbox({ env }) });
 }
