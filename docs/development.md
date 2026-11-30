@@ -99,6 +99,8 @@ The test decides whether a control is offered from the UI code that gates it: `c
 
 The `ui-capability-map` oncebitten rule (steer, inform) reminds an agent of the map when it edits `runner/types.d.ts`, `runner/adapters/**` or `web/server/ui.ts`. oncebitten has only `block` and `steer` modes. A `block` rule would stop the push, and a steer rule cannot read the diff, so this rule fires on every edit to those paths, whether or not the map changes too.
 
+`/model` on a runner-owned Claude session goes to runner `setModel` (`lib/slash.ts`), as the header model picker does; a terminal Claude session refuses it.
+
 ### Known gaps
 
 Each gap is an `EXPECTED_FAILURES` entry.
