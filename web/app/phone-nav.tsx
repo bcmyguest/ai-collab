@@ -8,8 +8,8 @@ import { SidebarMenu, sidebarProject, type SidebarProps } from "./thread-sidebar
 const TAB = "relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 active:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 const MENU_TAB = TAB + " data-open:bg-sidebar-accent data-open:text-foreground";
 
-function Tab({ label, icon, current, onClick, title, children }: { label: string; icon: ReactNode; current: boolean; onClick: () => void; title?: string; children?: ReactNode }) {
-  return <button type="button" data-phone-tab={label} aria-current={current ? "page" : undefined} onClick={onClick} title={title} className={TAB}>
+function Tab({ label, name, icon, current, onClick, title, children }: { label: string; name?: string; icon: ReactNode; current: boolean; onClick: () => void; title?: string; children?: ReactNode }) {
+  return <button type="button" data-phone-tab={label} aria-label={name} aria-current={current ? "page" : undefined} onClick={onClick} title={title} className={TAB}>
     <span className="relative">{icon}{children}</span>
     <span>{label}</span>
   </button>;
@@ -25,9 +25,9 @@ export function PhoneNav({ sidebar, threadsOpen, openThreads, waiting }: {
     <Tab label="Threads" current={threadsOpen} onClick={openThreads} title={waiting ? "Sessions waiting on you" : undefined} icon={<PanelLeft aria-hidden className="size-5"/>}>
       {waiting && <span aria-hidden className="absolute -right-1 -top-0.5 size-2 rounded-full bg-primary"/>}
     </Tab>
-    <Tab label="Decisions" current={on("inbox")} onClick={() => navigate({ level: "inbox" })} icon={<Inbox aria-hidden className="size-5"/>}>
-      {decisions > 0 && <span className="absolute -right-3 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.6875rem] font-medium leading-4 tabular-nums text-primary-foreground">
-        <span className="sr-only">, </span>{decisions}<span className="sr-only"> waiting</span>
+    <Tab label="Decisions" name={decisions > 0 ? `Decisions, ${decisions} waiting` : undefined} current={on("inbox")} onClick={() => navigate({ level: "inbox" })} icon={<Inbox aria-hidden className="size-5"/>}>
+      {decisions > 0 && <span aria-hidden className="absolute -right-3 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.6875rem] font-medium leading-4 tabular-nums text-primary-foreground">
+        {decisions}
       </span>}
     </Tab>
     {project && <Tab label="Tasks" current={on("tasks")} onClick={() => navigate({ project, level: "tasks" })} icon={<ListTodo aria-hidden className="size-5"/>}/>}
