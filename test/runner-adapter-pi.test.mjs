@@ -146,6 +146,24 @@ test("supervised asks before bash; the operator's answer reaches pi; full-access
   }
 });
 
+test("an agent_end pi will retry keeps the run open; a prompt pi handled ends it at once", async () => {
+  const h = harness();
+  const { events, ctx } = context();
+  const handle = await h.open(ctx);
+  try {
+    await handle.send({ text: "retry" });
+    await until(() => events.some((e) => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR), "retried run end");
+    assert.equal(events.some((e) => e.type === EventType.RUN_ERROR), false);
+    assert.equal(events.filter((e) => e.type === EventType.TEXT_MESSAGE_CHUNK).map((e) => e.delta).join(""), "retried");
+    events.length = 0;
+    await handle.send({ text: "/reload" });
+    assert.deepEqual(types(events), [EventType.RUN_STARTED, EventType.RUN_FINISHED]);
+    assert.equal(events.at(-1).outcome.type, "success");
+  } finally {
+    await handle.close();
+  }
+});
+
 test("resume starts pi on the recorded session file and keeps the native id", async () => {
   const h = harness();
   const first = context();
