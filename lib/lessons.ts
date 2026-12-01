@@ -138,7 +138,8 @@ export function lessonsAtStart(env: NodeJS.ProcessEnv = process.env): boolean {
  */
 export function lessonsNote(stateDir: string, project: string, harness: string, env: NodeJS.ProcessEnv = process.env): string {
   if (!stateDir || !project || !isValidName(harness) || !lessonsAtStart(env)) return "";
-  const lessons = readLessons(lessonsDir(stateDir, project, harness)).reverse();
+  // An entry with no cue predates Harness²'s experience fields and cannot say when it applies, so it stays in the library but out of the prompt.
+  const lessons = readLessons(lessonsDir(stateDir, project, harness)).filter((l) => l.cue).reverse();
   const open = `<${NOTE_TAG}>\nLessons from past ${harness} sessions on this project. Advisory: use one only where its situation matches yours.`;
   const close = `</${NOTE_TAG}>`;
   const lines: string[] = [];

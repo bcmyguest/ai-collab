@@ -179,6 +179,9 @@ export function operatorConfigs(env: NodeJS.ProcessEnv = process.env): Cfg[] {
   return cfgs;
 }
 
+// Cursor's AskQuestion opens a dialog in the terminal only, and no hook carries it to the phone as Claude's AskUserQuestion is.
+const NATIVE_QUESTION_NOTE = "Cursor's own AskQuestion tool shows only in the terminal and never reaches the phone: ask through ask_question instead.";
+
 /** One-line rules an agent follows in each mode. */
 export function modeNote(mode: string, { session = "", afkWaitS = 600 }: { session?: string; afkWaitS?: number } = {}): string {
   const s = session ? `session=${JSON.stringify(session)}` : "your session label";
@@ -188,11 +191,13 @@ export function modeNote(mode: string, { session = "", afkWaitS = 600 }: { sessi
       return "[ai-collab] Operator AFK mode is ON: the operator is away from the terminal. "
         + `At each milestone, post a one-line progress note with the ai-collab send_to_all tool (progress=true, ${s}). `
         + `Ask anything that needs the human with the ai-collab ask_question tool (${s}); set important=true only when you cannot continue without the answer. `
+        + `${NATIVE_QUESTION_NOTE} `
         + `To wait for the operator after your turn, call ask_question or the ai-collab wait_for_operator tool (${s}), then end your turn: the Stop hook waits up to ${minutes} min. `
         + "Otherwise your turn ends at once. An important question holds until it is answered.";
     case "quiet":
       return "[ai-collab] Operator AFK mode is QUIET: send no progress messages. "
         + `Use the ai-collab ask_question tool (${s}) only for blocking questions, with important=true; the Stop hook holds until they are answered. `
+        + `${NATIVE_QUESTION_NOTE} `
         + "Context alerts still go out automatically. Still answer operator messages.";
     default:
       return "[ai-collab] Operator AFK mode is OFF: the operator is at the terminal. Send no progress messages; answer operator messages as instructed.";
