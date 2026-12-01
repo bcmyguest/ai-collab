@@ -49,10 +49,10 @@ async function bootRunner(extraEnv = {}) {
 
 const modeOf = async (runner, input) => runner.get((await runner.start({ project: "demo", prompt: "hi", ...input })).session).permissionMode;
 
-test("an operator start runs supervised on every harness", async () => {
+test("an operator start runs supervised, and Claude auto (its claudePermissionMode default)", async () => {
   const runner = await bootRunner();
   assert.equal(await modeOf(runner, { harness: "codex" }), "supervised");
-  assert.equal(await modeOf(runner, { harness: "claude" }), "supervised");
+  assert.equal(await modeOf(runner, { harness: "claude" }), "auto");
   assert.equal(await modeOf(runner, { harness: "cursor" }), "supervised");
 });
 

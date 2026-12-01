@@ -72,7 +72,7 @@ test("a harness that refuses a mode switch answers 409 with its reason and leave
   t.after(() => runner.stop());
   const { session } = await runner.start({ project: "demo", harness: "claude", prompt: "hi", place: "folder" });
   await assert.rejects(runner.setMode(session, "accept-edits"), (error) => error.status === 409 && /refused permission mode accept-edits: not launched for bypass/.test(error.message));
-  assert.equal(runner.get(session).permissionMode, "supervised");
+  assert.equal(runner.get(session).permissionMode, "auto");
 });
 
 test("/mode drops a stored /permission value, so the next wake keeps the new mode", async (t) => {

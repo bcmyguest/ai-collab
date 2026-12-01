@@ -25,8 +25,8 @@ function recordAfk({ cfg }, mode) {
   writeFileSync(path.join(dir, "operator-mode.json"), JSON.stringify({ mode, ts: Date.now() }));
 }
 
-test("claudePermissionMode defaults to default and accepts each CLI value, auto-afk and inherit", () => {
-  assert.deepEqual(claudePermissionSetting(fixture().env), { mode: "default" });
+test("claudePermissionMode defaults to auto and accepts each CLI value, auto-afk and inherit", () => {
+  assert.deepEqual(claudePermissionSetting(fixture().env), { mode: "auto" });
   for (const mode of ["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan", "auto-afk", "inherit"]) {
     assert.deepEqual(claudePermissionSetting(fixture({ claudePermissionMode: mode }).env), { mode });
   }
@@ -38,11 +38,11 @@ test("an invalid claudePermissionMode is refused with the valid values named", (
   assert.match(error, /got "yolo"/);
 });
 
-test("the default passes default whatever the AFK state", () => {
+test("the default passes auto whatever the AFK state", () => {
   const f = fixture();
-  assert.deepEqual(claudePermissionFor("claude", f.cfg, f.env), { flag: "default" });
+  assert.deepEqual(claudePermissionFor("claude", f.cfg, f.env), { flag: "auto" });
   recordAfk(f, "on");
-  assert.deepEqual(claudePermissionFor("claude", f.cfg, f.env), { flag: "default" });
+  assert.deepEqual(claudePermissionFor("claude", f.cfg, f.env), { flag: "auto" });
 });
 
 test("auto-afk passes default only while AFK is on for the project", () => {
