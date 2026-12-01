@@ -31,14 +31,24 @@ export async function sessionActivity(cfg: Cfg, address: string, { since = "1h",
   return lines;
 }
 
-// MCP-style results arrive as [{"type":"text","text":...}]; the texts are what a reader wants.
+const TEXT_PART = '[{"type":"text","text":"';
+const CLIPPED = /…\[truncated \d+ bytes\]$/;
+
+// MCP-style results arrive as [{"type":"text","text":...}]; the texts are what a reader wants. The publisher clips
+// long results mid-JSON (ending in CLIPPED), so a clipped first text part is decoded up to the cut.
 function contentText(value: unknown): string {
   const text = String(value);
   if (!text.startsWith("[")) return text;
   try {
     const parts = JSON.parse(text);
     if (Array.isArray(parts) && parts.every((p) => p?.type === "text" && typeof p.text === "string")) return parts.map((p) => p.text).join("\n");
-  } catch { /* not JSON: shown as sent */ }
+  } catch { /* clipped or not JSON */ }
+  const clipped = CLIPPED.exec(text);
+  if (!clipped || !text.startsWith(TEXT_PART)) return text;
+  const body = text.slice(TEXT_PART.length, clipped.index);
+  for (const cut of [body, body.replace(/\\(u[0-9a-fA-F]{0,3})?$/, "")]) {
+    try { return `${JSON.parse(`"${cut}"`)}${clipped[0]}`; } catch { /* a cut escape or a second part: try the next form */ }
+  }
   return text;
 }
 

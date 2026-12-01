@@ -33,6 +33,7 @@ test("sessionActivity keeps one session's steps, merges streamed chunks and unwr
     { type: "text", output: "at conftest.", callId: "m1" },
     { type: "tool_call", tool: "shell", input: { command: "pytest -q" }, callId: "c1" },
     { type: "tool_result", tool: "shell", output: JSON.stringify([{ type: "text", text: "3 passed" }]), callId: "c1" },
+    { type: "tool_result", tool: "shell", output: `${JSON.stringify([{ type: "text", text: "a\nb\\c" }]).slice(0, -5)}…[truncated 99 bytes]`, callId: "c2" },
   ]);
   await publishActivity(carol, "codex", [{ type: "prompt", input: "carol's prompt" }]);
   await sendMessage(bob, "all", "chat is not activity");
@@ -43,6 +44,7 @@ test("sessionActivity keeps one session's steps, merges streamed chunks and unwr
     ["text", undefined, "Looking at conftest."],
     ["tool_call", "shell", JSON.stringify({ command: "pytest -q" }, null, 2)],
     ["tool_result", "shell", "3 passed"],
+    ["tool_result", "shell", "a\nb…[truncated 99 bytes]"],
   ]);
   assert.match(formatActivity(lines[2]), /^\d\d:\d\d:\d\d tool_call {3}shell \{ "command": "pytest -q" \}$/);
   assert.match(formatActivity(lines[3]), /^\d\d:\d\d:\d\d tool_result shell 3 passed$/);
