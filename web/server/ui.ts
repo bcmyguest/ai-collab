@@ -1994,7 +1994,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         const inThread = project.threads ? await project.threads.startIn(input.thread) : null;
         if (inThread && named !== undefined && named !== "folder") reject(400, "A start in a thread runs in the thread's worktree; drop the place");
         if (inThread && codeMode === true) reject(400, "A start in a thread cannot use code mode yet");
-        const where = inThread ? "folder" : named ?? defaultStartPlace(startPlaces(project), harness, env);
+        // A start in a thread takes the default place like a tag posted there: OpenShell on the thread's worktree when
+        // the project and harness offer it, else a folder start on the host.
+        const preferred = defaultStartPlace(startPlaces(project), harness, env);
+        const where = inThread ? (preferred === "openshell" ? "openshell" : "folder") : named ?? preferred;
         if (where === "openshell" && !openshellHarnesses(env).includes(harness)) reject(400, `${harness} cannot start in OpenShell yet; pick Folder or Worktree`);
         const pick = pickOf({ base, branch, worktreePath });
         if (Object.keys(pick).length && where !== "worktree") reject(400, "base, branch and worktreePath need place worktree");
@@ -2028,19 +2031,20 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         }
         if (Date.now() - lastStartAt < START_GAP_MS) reject(429, "Wait 10 seconds between starts");
         lastStartAt = Date.now();
+        const threadTree = inThread?.worktree && inThread.worktree !== taskRoot(project) ? inThread.worktree : "";
         // Without a configured shared sandbox, OpenShell starts are runner-owned: one sandbox per project, commits landed on close.
-        if (launch === startSession && where === "openshell" && !openshellRunner(env)) {
+        // The shared sandbox cannot mount a thread's worktree, so a start in a thread is runner-owned too.
+        if (launch === startSession && where === "openshell" && (!openshellRunner(env) || threadTree)) {
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 300_000 })
-            .start({ project: name, harness, prompt: checked.text, place: "openshell", system: false, ...(chosen !== undefined ? { model: chosen } : {}) })
+            .start({ project: name, harness, prompt: checked.text, place: "openshell", ...(threadTree ? { worktreePath: threadTree } : {}), system: false, ...(chosen !== undefined ? { model: chosen } : {}) })
             .catch(() => reject(503, "The session runner is unavailable"));
           if (result.status !== 201) reject(result.status, result.body.error || "The runner refused the start");
-          await project.threads?.claim(result.body.session, { prompt: checked.text });
+          await project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
           return json(201, result.body);
         }
         // Codex, Cursor and OpenCode agent starts are runner sessions: the chat and thread show their replies and failures, and Stop works.
         // pi is always a runner session: it has no CLI start argv at all, whatever codeMode says (its adapter ignores it).
         if (runnerStarts && launch === startSession && harness !== "claude" && chosenMode === "agent" && (codeMode !== true || harness === "pi")) {
-          const threadTree = inThread?.worktree && inThread.worktree !== taskRoot(project) ? inThread.worktree : "";
           const placed = threadTree ? { place: "worktree", worktreePath: threadTree } : { place: where, ...pick };
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
             .start({ project: name, harness, prompt: checked.text, ...placed, system: false, ...(chosen !== undefined ? { model: chosen } : {}) })
