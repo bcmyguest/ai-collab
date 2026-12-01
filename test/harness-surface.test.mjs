@@ -1,0 +1,71 @@
+// Harness² editable surface: stubs, path safety, notes, and mid-session SYSTEM.md writes.
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import {
+  ensureSurface,
+  listSurface,
+  normalizeSurfacePath,
+  readSurfaceFile,
+  surfaceAlwaysOnNote,
+  surfaceNote,
+  writeSurfaceFile,
+} from "../lib/harness-surface.ts";
+
+function tempState() {
+  const stateDir = mkdtempSync(path.join(tmpdir(), "aic-surface-"));
+  return { stateDir, project: "demo" };
+}
+
+test("normalizeSurfacePath admits always-on, skills and scripts only", () => {
+  assert.equal(normalizeSurfacePath("SYSTEM.md"), "SYSTEM.md");
+  assert.equal(normalizeSurfacePath("skills/foo/SKILL.md"), "skills/foo/SKILL.md");
+  assert.equal(normalizeSurfacePath("scripts/bar.mjs"), "scripts/bar.mjs");
+  assert.equal(normalizeSurfacePath("../SYSTEM.md"), null);
+  assert.equal(normalizeSurfacePath("skills/Bad/SKILL.md"), null);
+  assert.equal(normalizeSurfacePath("scripts/hi.py"), null);
+});
+
+test("ensureSurface writes stubs once and never overwrites edits", () => {
+  const { stateDir, project } = tempState();
+  const dir = ensureSurface(stateDir, project);
+  const system = path.join(dir, "SYSTEM.md");
+  assert.match(readFileSync(system, "utf8"), /c1:/);
+  writeSurfaceFile(stateDir, project, "SYSTEM.md", "Be concise.\n");
+  ensureSurface(stateDir, project);
+  assert.equal(readFileSync(system, "utf8"), "Be concise.\n");
+});
+
+test("surfaceNote includes always-on content and skill/script indexes; stubs alone yield empty", () => {
+  const { stateDir, project } = tempState();
+  ensureSurface(stateDir, project);
+  assert.equal(surfaceNote(stateDir, project), "");
+  writeSurfaceFile(stateDir, project, "memory.md", "Use worktrees for agent edits.\n");
+  writeSurfaceFile(stateDir, project, "skills/land/SKILL.md", "---\nname: land\ndescription: Land a branch onto main\n---\nDo it.\n");
+  writeSurfaceFile(stateDir, project, "scripts/check.mjs", "// fail closed\nconsole.log(1)\n");
+  const note = surfaceNote(stateDir, project);
+  assert.match(note, /<ai-collab-harness>/);
+  assert.match(note, /Use worktrees/);
+  assert.match(note, /land: Land a branch/);
+  assert.match(note, /check\.mjs: fail closed/);
+});
+
+test("surfaceAlwaysOnNote picks up SYSTEM.md for mid-session edits", () => {
+  const { stateDir, project } = tempState();
+  assert.equal(surfaceAlwaysOnNote(stateDir, project), "");
+  writeSurfaceFile(stateDir, project, "SYSTEM.md", "Prefer small diffs.\n");
+  const note = surfaceAlwaysOnNote(stateDir, project);
+  assert.match(note, /Prefer small diffs/);
+  assert.doesNotMatch(note, /## Skills/);
+});
+
+test("read and list refuse escapes; list reports empty always-on until filled", () => {
+  const { stateDir, project } = tempState();
+  assert.match(readSurfaceFile(stateDir, project, "nope.txt").error, /not on the harness surface/);
+  const listed = listSurface(stateDir, project);
+  assert.ok(listed.alwaysOn.every((f) => f.empty));
+  writeSurfaceFile(stateDir, project, "tool-guidance.md", "Pass session on every MCP call.\n");
+  assert.equal(listSurface(stateDir, project).alwaysOn.find((f) => f.path === "tool-guidance.md").empty, false);
+});

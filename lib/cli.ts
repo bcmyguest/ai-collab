@@ -31,6 +31,7 @@ import { spawn } from "./spawn-cli.ts";
 import { prune } from "./prune.ts";
 import { reflectCli } from "./reflect.ts";
 import { sandboxHostsCli } from "./sandbox-hosts-cli.ts";
+import { harnessSurfaceCli } from "./harness-surface-cli.ts";
 import { STATUSES } from "./tasks.ts";
 import { postToChannel } from "./surfaces/channel-post.ts";
 import { REQUIRE_RUN_CODE_ENV } from "./code-mode.ts";
@@ -130,6 +131,9 @@ export const USAGE = `usage: ai-collab <command>
   sandbox-hosts list|add|remove [host[:port]...]
                               personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
                               merged into policy on create/reuse/deploy without overwriting that file
+  harness-surface list|ensure|read|write [path] [content]
+                              project's Harness² surface (SYSTEM.md, memory, tool guidance, skills, scripts);
+                              SYSTEM.md edits apply on the next turn (docs/harness-improvement.md)
   help
 
 Required: AI_COLLAB_PROJECT, AI_COLLAB_PEER. Optional: AI_COLLAB_URL (default http://127.0.0.1:8794),
@@ -487,6 +491,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "prune") return prune(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "sandbox-hosts") return sandboxHostsCli(rest, { env, out, err });
+  if (cmd === "harness-surface") return harnessSurfaceCli(rest, { env, cfg: configOf(env), out, err, readStdin: io.readStdin || readStdinDefault });
 
   const cfg: Json = loadConfig(env);
   if (!cfg.enabled) {

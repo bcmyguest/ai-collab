@@ -132,6 +132,25 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   `test/runner-lessons-note.test.mjs`, `test/lessons-hook.test.mjs`, `test/lesson-promote.test.mjs`,
   `test/lessons-view.test.mjs`, `test/lessons-sheet-ui.test.mjs`.
 
+## Editable surface (c1, c3, c4, c6, c7)
+
+Project files the self-improvement loop (and agents) may edit live under
+`<stateDir>/<project>/harness-surface/`:
+
+| File | Component | Role |
+| --- | --- | --- |
+| `SYSTEM.md` | c1 system prompt | Overlay on the session's system channel; edits apply on the next turn |
+| `memory.md` | c3 memory | Durable project facts (file-based, not a vector store) |
+| `tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
+| `skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
+| `scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
+
+`ai-collab harness-surface list|ensure|read|write` and the MCP tool `harness_surface` manage them.
+`ensure` creates HTML-comment stubs and never overwrites existing files. SessionStart injects a capped
+`<ai-collab-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so a
+`SYSTEM.md` write lands mid-session. Sequential Propose–Probe–Compose (phase 4) will mutate these paths;
+until then, promoted lessons still become tasks the operator accepts into this tree by hand.
+
 ## Rules
 
 - Reflection never blocks or delays a session end; it is fire-and-forget on the durable queue.
@@ -139,5 +158,6 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   past sessions of this project.
 - Nothing is applied to a harness file without probe evidence (phase 4); until then lessons reach the
   session as system context, and a lesson repeated across sessions becomes a task the operator accepts or rejects.
+  The editable surface above is the place those accepted edits land.
 - Apache-2.0 is compatible; vendored code goes under `lib/vendor/` with a `THIRD_PARTY_NOTICES` entry.
   The integration is behavioral — concepts, not a vendored dependency.

@@ -33,6 +33,7 @@ import { childHint, exportParent, greetParent, parentLine, subagentToolHint } fr
 import { blockedHint, deniedNote } from "../lib/blocked.ts";
 import { formatInbox, hookOutput, identityLine, stopOutput } from "../lib/format.ts";
 import { lessonsNote } from "../lib/lessons.ts";
+import { surfaceAlwaysOnNote, surfaceNote } from "../lib/harness-surface.ts";
 import { currentMode, operatorPrompt, storedMode, takeModeNote } from "../lib/mode.ts";
 import { SYSTEM_PROMPT_ENV } from "../lib/machine-prompt.ts";
 import { decideStop, markStopRunning, noteHeld, takeHeld } from "../lib/stop.ts";
@@ -85,10 +86,21 @@ const CURSOR_PERMISSION = new Set(["beforeshellexecution", "beforemcpexecution"]
 // reaches them in a lessons field. On the others additionalContext is already the harness's system channel.
 const EXTENSION_HOSTS = new Set(["opencode", "pi"]);
 
-// The Harness² start note (lib/lessons.ts). A resume continues a conversation that already carries the note, so it gets none.
+// The Harness² start note (lib/lessons.ts) plus the editable surface note (lib/harness-surface.ts).
+// A resume continues a conversation that already carries them, so it gets none.
 function startNote(cfg, host, msg) {
   if (msg?.source === "resume") return "";
-  return lessonsNote(cfg.stateDir, cfg.project, host, process.env);
+  return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surfaceNote(cfg.stateDir, cfg.project)].filter(Boolean).join("");
+}
+
+// UserPromptSubmit overlay: always-on surface so SYSTEM.md / memory.md edits land mid-session.
+// Extension hosts (opencode, pi) put this on the lessons field, which replaces the session instruction
+// entry — so re-include the lesson library note whenever the surface note is non-empty.
+function turnSurfaceNote(cfg, host) {
+  const surface = surfaceAlwaysOnNote(cfg.stateDir, cfg.project);
+  if (!surface) return "";
+  if (!EXTENSION_HOSTS.has(host)) return surface;
+  return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surface].filter(Boolean).join("");
 }
 
 // A compaction start or clear carries the meter's last reading; a compaction start also counts the on-demand files it drops.
@@ -200,7 +212,7 @@ async function deliver(cfg, host, event, msg, key) {
   sendReceipts(cfg, messages.map((m) => m.id));
   const note = await takeModeNote(cfg, { force: event === "SessionStart" });
   const identity = event === "SessionStart" ? identityLine(cfg) : "";
-  const lessons = event === "SessionStart" ? startNote(cfg, host, msg) : "";
+  const lessons = event === "SessionStart" ? startNote(cfg, host, msg) : (event === "UserPromptSubmit" ? turnSurfaceNote(cfg, host) : "");
   const text = [note, identity, family, EXTENSION_HOSTS.has(host) ? "" : lessons, formatInbox(messages, { session: cfg.session, peer: cfg.peer })].filter(Boolean).join("\n");
   const out = hookOutput(host, event, text);
   return EXTENSION_HOSTS.has(host) && lessons ? { ...out, lessons } : out;

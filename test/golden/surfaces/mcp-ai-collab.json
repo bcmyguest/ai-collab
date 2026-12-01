@@ -526,6 +526,45 @@
       }
     },
     {
+      "name": "harness_surface",
+      "description": "Read or edit this project's Harness² surface files (SYSTEM.md, memory.md, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "session",
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$",
+            "description": "Session label from the ai-collab hook context."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "ensure",
+              "read",
+              "write"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Relative surface path for read/write, e.g. SYSTEM.md or skills/foo/SKILL.md"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 12000,
+            "description": "File body for write"
+          }
+        }
+      }
+    },
+    {
       "name": "team_status",
       "description": "List each member of a named team with its recorded session address and whether that session is online.",
       "inputSchema": {
