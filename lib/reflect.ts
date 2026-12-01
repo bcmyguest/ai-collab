@@ -353,6 +353,7 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
     const events: DigestEvent[] = [];
     let lastAssistant = "";
     const messages = db.prepare("select id, data from message where session_id = ? order by time_created").all(id) as { id: string; data: string }[];
+    if (!messages.length) return digestOpencodeV2(db, id, maxChars);
     const parts = db.prepare("select message_id, data from part where message_id in (select id from message where session_id = ?)").all(id) as { message_id: string; data: string }[];
     const byMessage = new Map<string, Json[]>();
     for (const row of parts) {
@@ -388,6 +389,43 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
   } finally {
     try { db.close(); } catch { /* already closed */ }
   }
+}
+
+// OpenCode 2.x: one session_message row per turn. user and synthetic rows (an operator answer relayed by a hook)
+// carry text; assistant rows carry content parts. A completed shell call that exited nonzero counts as a failure.
+function digestOpencodeV2(db: DatabaseSync, id: string, maxChars: number): string {
+  let rows: { type: string; data: string }[];
+  try {
+    rows = db.prepare("select type, data from session_message where session_id = ? order by seq").all(id) as { type: string; data: string }[];
+  } catch {
+    return "";
+  }
+  const events: DigestEvent[] = [];
+  let lastAssistant = "";
+  for (const row of rows) {
+    const data = parseLine(row.data);
+    if (row.type === "user" || row.type === "synthetic") {
+      const text = oneLine(stripLessonNote(data?.text));
+      if (text) events.push({ kind: "user", text: clip(text, USER_LINE_MAX) });
+      continue;
+    }
+    if (row.type !== "assistant" || !Array.isArray(data?.content)) continue;
+    for (const part of data.content) {
+      if (part?.type === "text" && oneLine(part.text)) {
+        const text = oneLine(part.text);
+        events.push({ kind: "assistant", text: clip(text, ASSISTANT_LINE_MAX) });
+        lastAssistant = clip(text, CLOSING_MAX);
+      } else if (part?.type === "tool") {
+        const state = part.state ?? {};
+        const exit = state.metadata?.exit;
+        const name = String(part.name ?? "tool");
+        if (state.status === "error") events.push({ kind: "error", text: clip(`${name} ${oneLine(state.error?.message ?? state.error)}`, ERROR_LINE_MAX) });
+        else if (typeof exit === "number" && exit !== 0) events.push({ kind: "error", text: clip(`${name} exited ${exit}`, ERROR_LINE_MAX) });
+        else events.push({ kind: "tool", text: clip(name, ASSISTANT_LINE_MAX) });
+      }
+    }
+  }
+  return renderDigest(events, maxChars, lastAssistant);
 }
 
 /** The digest of one finished session: {file, digest}; an empty digest means nothing to reflect on. */
