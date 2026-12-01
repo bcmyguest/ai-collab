@@ -237,7 +237,10 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
         return ours(s, data) && endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: errorText(data), metadata: { aiCollab: { runId, ...(status ? { status } : {}) } } }));
       }
       case "session.text.ended":
-        if (s.run) s.ctx.emit({ type: EventType.TEXT_MESSAGE_CHUNK, messageId: data.assistantMessageID, role: "assistant", delta: String(data.text ?? "") });
+        if (s.run) {
+          s.run.texted = true;
+          s.ctx.emit({ type: EventType.TEXT_MESSAGE_CHUNK, messageId: data.assistantMessageID, role: "assistant", delta: String(data.text ?? "") });
+        }
         return;
       // OpenCode 2.2 names the tool on input.started and keys calls by id; earlier builds sent callID and name on called.
       case "session.tool.input.started":
@@ -261,14 +264,12 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
     }
   }
 
-  // Events missed while the stream was down: an idle session ends its open run; asks the server no longer lists close.
+  // Events missed while the stream was down: an idle session recovers or ends its open run; asks the server no longer lists close.
   async function resync() {
     for (const s of [...sessions.values()]) {
       if (s.run) {
         const status = await request("GET", `/api/session/${enc(s.sessionID)}`);
-        if (status.ok && isIdle(status.body?.data)) {
-          endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: "the OpenCode run ended while the event stream was down", metadata: { aiCollab: { runId } } }));
-        }
+        if (status.ok && isIdle(status.body?.data)) await recoverRun(s);
       }
       const r = await request("GET", `/api/session/${enc(s.sessionID)}/permission`);
       if (!r.ok || !Array.isArray(r.body?.data)) continue;
@@ -280,6 +281,28 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
       }
       for (const req of r.body.data) ask(s, req);
     }
+  }
+
+  // Ends a run whose terminal event arrived while the stream was down. The server says the session is idle, so the
+  // turn is over: its finished assistant message is replayed and the run ends as a success. A run that failed, or
+  // that left no message of its own, keeps the error so the operator sees the gap rather than a silent stop.
+  async function recoverRun(s: Json) {
+    const run = s.run;
+    const r = await request("GET", `/api/session/${enc(s.sessionID)}/message?limit=5&order=desc`);
+    if (s.run !== run) return; // a live event or an interrupt settled the run while the server was being read
+    const mine = (m: Json) => m?.type === "assistant" && typeof m?.time?.completed === "number" && m.time.completed >= run.startedAt;
+    const last = (r.ok && Array.isArray(r.body?.data) ? r.body.data : []).find(mine);
+    if (!last || last.finish === "error") {
+      endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: "the OpenCode run ended while the event stream was down", metadata: { aiCollab: { runId } } }));
+      return;
+    }
+    const text = (Array.isArray(last.content) ? last.content : [])
+      .filter((p: Json) => p?.type === "text")
+      .map((p: Json) => String(p.text ?? ""))
+      .join("");
+    // Text already streamed for this run is not replayed: the operator has the partial, and a second copy reads as a repeat.
+    if (text && !run.texted) s.ctx.emit({ type: EventType.TEXT_MESSAGE_CHUNK, messageId: String(last.id), role: "assistant", delta: text });
+    endRun(s, (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: s.threadId, runId, outcome: { type: "success" } }));
   }
 
   function ensureStream() {
@@ -326,7 +349,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
       nativeId: s.sessionID,
       async send(input: UserInput) {
         if (s.run) throw new Error("a run is already running");
-        const run = { runId: randomUUID(), text: input.text, started: false };
+        const run = { runId: randomUUID(), text: input.text, started: false, startedAt: Date.now(), texted: false };
         s.run = run;
         try {
           await call("POST", `${path}/prompt`, { text: input.text, delivery: "queue", resume: true });
