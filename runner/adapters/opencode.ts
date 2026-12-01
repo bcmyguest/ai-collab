@@ -15,6 +15,8 @@ type Json = any;
 
 const NO_SERVICE = "OpenCode service is not running (no loopback url in its service.json)";
 const RETRY_MS = 2000;
+/** How long a first send waits for the event stream's first resync before it posts anyway. */
+const READY_WAIT_MS = 5000;
 const PARENT_DEPTH = 8;
 const ASK_FALLBACK = "permission";
 const enc = encodeURIComponent;
@@ -98,7 +100,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
   const inflight = new Set(); // approval ids being auto-replied
   const answering = new Set(); // approval ids whose reply POST is in flight
   const owners = new Map(); // child session id -> owned session id, or null when no owned session sits above it
-  let stream: Json = null; // {ac}: the one /api/event subscription every session shares
+  let stream: Json = null; // {ac, ready, markReady}: the one /api/event subscription every session shares
 
   const service = () => (endpoint ? endpoint() : serviceEndpoint(env));
   const request = (method: string, path: string, body?: unknown) => opencodeRequest(method, path, { body, env, endpoint: service() });
@@ -308,8 +310,19 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
   function ensureStream() {
     if (stream) return;
     const ac = new AbortController();
-    stream = { ac };
-    listen(ac).catch(() => {});
+    let markReady = () => {};
+    const ready = new Promise<void>((resolve) => { markReady = resolve; });
+    stream = { ac, ready, markReady };
+    listen(ac).catch(() => {}).finally(markReady);
+  }
+
+  // Resolves once the stream has connected and resynced, or after READY_WAIT_MS when the service is slow to answer.
+  async function streamReady() {
+    const current = stream;
+    if (!current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([current.ready, new Promise<void>((resolve) => { timer = setTimeout(resolve, READY_WAIT_MS); })]);
+    clearTimeout(timer);
   }
 
   async function listen(ac: Json) {
@@ -323,6 +336,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
         });
         if (!res.ok) throw new Error(`event stream answered ${res.status}`);
         await resync();
+        if (stream?.ac === ac) stream.markReady();
         for await (const data of sseData(res.body)) {
           try { dispatch(JSON.parse(data)); } catch { /* a malformed event is skipped */ }
         }
@@ -348,6 +362,10 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
     return {
       nativeId: s.sessionID,
       async send(input: UserInput) {
+        if (s.run) throw new Error("a run is already running");
+        // A queued prompt leaves the session idle for a moment; a first resync that already saw this run would end it
+        // as lost. The first input after an attach (a resume after a restart included) waits for that resync.
+        await streamReady();
         if (s.run) throw new Error("a run is already running");
         const run = { runId: randomUUID(), text: input.text, started: false, startedAt: Date.now(), texted: false };
         s.run = run;
