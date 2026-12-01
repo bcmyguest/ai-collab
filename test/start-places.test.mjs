@@ -116,7 +116,7 @@ test("openshell start wraps the fixed argv in sandbox exec with the configured s
   const result = await (await post({ project: "demo", harness: "claude", prompt: "$(touch x)", place: "openshell" })).json();
   assert.equal(result.status, "started");
   const [run] = await recorded(record, "openshell");
-  assert.deepEqual(run.argv, ["sandbox", "exec", "--name", "dev-box", "--workdir", root, "--no-tty", "--no-login-shell", "--", "claude", "--bg", "--permission-mode", "default", "$(touch x)"]);
+  assert.deepEqual(run.argv, ["sandbox", "exec", "--name", "dev-box", "--workdir", root, "--no-tty", "--no-login-shell", "--", "claude", "--bg", "--permission-mode", "bypassPermissions", "$(touch x)"]);
   assert.equal(existsSync(path.join(record, "claude.jsonl")), false, "the harness runs inside the sandbox, not on the host");
 });
 
