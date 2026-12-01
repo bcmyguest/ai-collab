@@ -222,12 +222,15 @@ function renderEvents(events: DigestEvent[], maxChars: number): string {
 }
 
 const LESSON_NOTE = new RegExp(`<${NOTE_TAG}>[\\s\\S]*?</${NOTE_TAG}>`, "g");
-// The lesson note a start appended: the reflector never reads the library back as the operator's words.
-const stripLessonNote = (text: unknown): string => String(text ?? "").replace(LESSON_NOTE, " ");
+// The session-start context a hook or plugin appends to a prompt as plain lines (lib/mode.ts, lib/format.ts,
+// lib/family.ts, lib/blocked.ts). Relayed operator answers and peer messages also start with [ai-collab] and stay.
+const SESSION_CONTEXT = /^\[ai-collab\] (?:Operator AFK mode is|Your sender identity is|To hand work to another agent|Native subagents run|You were started by the agent|When auto mode or a hook blocks)[^\n]*$/gm;
+// The lesson note a start appended and the session-start context: the reflector reads neither as the operator's words.
+const stripInjected = (text: unknown): string => String(text ?? "").replace(LESSON_NOTE, " ").replace(SESSION_CONTEXT, " ");
 
 // A user text block minus what the harness injects (reminders, hook context, slash-command wrappers).
 function operatorText(text: unknown): string {
-  const stripped = stripLessonNote(text).replace(/<(system-reminder|task-notification|local-command-stdout|local-command-caveat|command-message|command-name)>[\s\S]*?<\/\1>/g, " ")
+  const stripped = stripInjected(text).replace(/<(system-reminder|task-notification|local-command-stdout|local-command-caveat|command-message|command-name)>[\s\S]*?<\/\1>/g, " ")
     .replace(/\[Request interrupted by user[^\]]*\]/g, " ");
   return oneLine(stripped);
 }
@@ -271,7 +274,7 @@ export function digestClaudeText(text: string, maxChars = DIGEST_MAX_CHARS): str
 
 // Cursor wraps the typed prompt in <user_query> beside injected context (timestamp, reminders, attached files).
 function cursorOperatorText(text: unknown): string {
-  const raw = stripLessonNote(text);
+  const raw = stripInjected(text);
   const query = raw.match(/<user_query>([\s\S]*?)<\/user_query>/);
   if (query) return oneLine(query[1]);
   return oneLine(raw.replace(/<([a-z_]+)>[\s\S]*?<\/\1>/g, " "));
@@ -312,7 +315,7 @@ export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): stri
     if (items) {
       const item = payload.type === "item_completed" ? payload.item : null;
       const said = Array.isArray(item?.content) ? oneLine(item.content.map((c: Json) => c?.text ?? "").join(" ")) : "";
-      if (item?.type === "UserMessage" && oneLine(stripLessonNote(said))) events.push({ kind: "user", text: clip(oneLine(stripLessonNote(said)), USER_LINE_MAX) });
+      if (item?.type === "UserMessage" && oneLine(stripInjected(said))) events.push({ kind: "user", text: clip(oneLine(stripInjected(said)), USER_LINE_MAX) });
       else if (item?.type === "AgentMessage" && said) {
         events.push({ kind: "assistant", text: clip(said, ASSISTANT_LINE_MAX) });
         lastAssistant = clip(said, CLOSING_MAX);
@@ -326,7 +329,7 @@ export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): stri
       }
       continue;
     }
-    if (payload.type === "user_message" && oneLine(stripLessonNote(payload.message))) events.push({ kind: "user", text: clip(oneLine(stripLessonNote(payload.message)), USER_LINE_MAX) });
+    if (payload.type === "user_message" && oneLine(stripInjected(payload.message))) events.push({ kind: "user", text: clip(oneLine(stripInjected(payload.message)), USER_LINE_MAX) });
     else if (payload.type === "agent_message" && oneLine(payload.message)) {
       events.push({ kind: "assistant", text: clip(oneLine(payload.message), ASSISTANT_LINE_MAX) });
       lastAssistant = clip(oneLine(payload.message), CLOSING_MAX);
@@ -369,7 +372,7 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
       if (role !== "user" && role !== "assistant") continue;
       for (const part of byMessage.get(row.id) ?? []) {
         if (part?.type === "text" && oneLine(part.text)) {
-          const text2 = oneLine(role === "user" ? stripLessonNote(part.text) : part.text);
+          const text2 = oneLine(role === "user" ? stripInjected(part.text) : part.text);
           if (!text2) continue;
           if (role === "user") events.push({ kind: "user", text: clip(text2, USER_LINE_MAX) });
           else {
@@ -405,7 +408,7 @@ function digestOpencodeV2(db: DatabaseSync, id: string, maxChars: number): strin
   for (const row of rows) {
     const data = parseLine(row.data);
     if (row.type === "user" || row.type === "synthetic") {
-      const text = oneLine(stripLessonNote(data?.text));
+      const text = oneLine(stripInjected(data?.text));
       if (text) events.push({ kind: "user", text: clip(text, USER_LINE_MAX) });
       continue;
     }
@@ -452,7 +455,7 @@ export async function activityDigest(bus: Cfg, address: string, { maxChars = DIG
   const events: DigestEvent[] = [];
   let lastAssistant = "";
   for (const step of await sessionActivity(bus, address, { since })) {
-    const text = oneLine(step.type === "prompt" ? stripLessonNote(step.text) : step.text);
+    const text = oneLine(step.type === "prompt" ? stripInjected(step.text) : step.text);
     if (step.type === "prompt" && text) events.push({ kind: "user", text: clip(text, USER_LINE_MAX) });
     else if (step.type === "text" && text) {
       events.push({ kind: "assistant", text: clip(text, ASSISTANT_LINE_MAX) });
