@@ -178,9 +178,9 @@ The post itself lives once on the thread topic with `events.thread_id` set; noth
 
 A thread post takes no `await_reply` and no `expect_reply`: many sessions get a copy, so no single reply answers it. `send` rejects both on a `thread:<id>` target.
 
-In the UI the composer of an open thread reads "Everyone listening in <thread title>". A post there goes to the channel, not to the selected session; `@name` still sends one direct copy to that agent, and a bare `@peer` reaches that peer's running sessions as a project-chat mention does. A post that tags a task (`#task`) keeps going to the task's owner. The UI wakes every recipient the way it wakes the target of a direct message: an offline session resumes, a running one reads the copy at its next turn. An agent's post wakes recipients as an agent's direct message does: the dispatcher pushes it to running sessions.
+In the UI the composer of an open thread reads "Everyone listening in <thread title>". A post there goes to the channel; `@name` still sends one direct copy to that agent, and a bare `@peer` reaches that peer's running sessions as a project-chat mention does. A post that tags a task (`#task`) keeps going to the task's owner. The UI wakes every recipient the way it wakes the target of a direct message: an offline session resumes, a running one reads the copy at its next turn. An agent's post wakes recipients as an agent's direct message does: the dispatcher pushes it to running sessions.
 
-A thread session's chat shows every post of its thread, whatever that session's listening: listening decides delivery to the agent, not what the operator sees. The server reads the thread topic for the open session's thread; a post the session got a copy of shows once, as that copy, and the others carry a "to thread" badge.
+A session's chat is a direct chat, also for a thread member: opening an agent from the sidebar, the agent strip or a sender's name never opens the thread. It shows only the direct messages between the operator and that session, never a thread post or the copy a listening session got of one, and its composer reads "Direct to <agent>" and sends no `thread` id. Such a message stays off the thread topic and carries no `events.thread_id`, so no other session can read it with `thread_messages`. The thread chat is where the thread's posts, and the agents' direct answers to the operator, show together.
 
 ### Thread view
 
@@ -194,13 +194,13 @@ Closing the new-session composer (its X or Escape) returns to the chat it was op
 
 A subagent run row under a session in the sidebar opens the run's transcript as the main chat ([Subagents](phone-ui.md#subagents)).
 
-A post from an open session's chat reaches that session once even when it muted the thread, member or not (a member's subagent in the thread tree included): the operator is looking at it.
+The send endpoint keeps one rule for a `channel` post with a session as `target`: that session gets the post once even when it muted the thread, member or not (a member's subagent in the thread tree included). The UI does not use it, since a session's chat is direct.
 
 ### Listening toggle
 
 - MCP `thread_listen {thread, on}` and CLI `ai-collab thread listen <id> on|off` set the caller's own setting.
 - The sidebar's session rows under a thread carry a bell button (bell: listening, bell-off: muted) that sets that session's setting.
-- MCP `thread_messages {thread, since?, limit?}` and CLI `ai-collab thread messages <id> [--since ISO|ID] [--limit N]` read the thread's posts, oldest first: with `since`, the first `limit` posts after that message id or from that time; without it, the newest `limit`. `limit` defaults to 30, maximum 100. `more` is true when posts remain past the page. It returns channel posts and the operator's direct messages sent in the thread (the rows with `events.thread_id`).
+- MCP `thread_messages {thread, since?, limit?}` and CLI `ai-collab thread messages <id> [--since ISO|ID] [--limit N]` read the thread's posts, oldest first: with `since`, the first `limit` posts after that message id or from that time; without it, the newest `limit`. `limit` defaults to 30, maximum 100. `more` is true when posts remain past the page. It returns the rows with `events.thread_id`: channel posts, and operator messages sent from the thread view that a `#task` tag routed to one owner. An operator's direct message to a session, sent from that session's chat, carries no thread id and is never returned.
 
 ### Storage
 

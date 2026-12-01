@@ -56,7 +56,7 @@ After a deploy, an open page shows an "Update available" toast when it reconnect
 
 | State | Rule (`web/lib/session-state.js`) |
 |---|---|
-| Waiting on you | an open approval or choice (not expired), or an unanswered important question |
+| Waiting on you | an open approval or choice (not expired), or an unanswered important question; none once its agent has posted again |
 | AFK hold | online, AFK mode not `off`, the latest row is `turn ended`, and the latest status is `hold`, which the Stop hook publishes only when it waits for the operator (after `wait_for_operator` or an important question). A `start` status ends it when the hold continues with a message or an answer, or at the session's next prompt (Cursor `beforeSubmitPrompt` included), tool call other than the ai-collab `wait_for_answer` and `wait_for_operator`, subagent start or compaction |
 | Working | an open tool call or running subagent under 15 minutes old, or any activity in the last 60 seconds |
 | Idle / Offline | the registry PID check |
@@ -271,7 +271,7 @@ Context alerts post one context alert to the broadcast topic each time a session
 
 ## Decisions
 
-Home's **Operator decisions** list and the decision inbox (`#inbox`, **Waiting on you**) hold every open decision across projects (`projectDecisions` in `web/server/ui.ts`): open approval and choice cards, unanswered `ask_question` questions, and usage-limit cards from each broadcast topic, plus suspended pattern runs. Task questions (`task ask`) wait on the task board under **Needs your decision**.
+Home's **Operator decisions** list and the decision inbox (`#inbox`, **Waiting on you**) hold every open decision across projects (`projectDecisions` in `web/server/ui.ts`): open approval and choice cards, unanswered `ask_question` questions, and usage-limit cards from each broadcast topic, plus suspended pattern runs. Task questions (`task ask`) wait on the task board under **Needs your decision**. A question or approval stops counting once its agent posts again (`latestPosts`, `pendingBySender` in `web/server/ui.ts`): a prompt answered in the agent's terminal leaves no reply on the bus, and the agent only posts again once it has moved on.
 
 **Skip** dismisses a decision without answering it. It sits on every decision row, on open approval and question cards in chat and on Home, and beside **Decide** on a task question. `POST /api/skip` takes `{project, id}` for a card or `{project, taskId}` for a task question:
 

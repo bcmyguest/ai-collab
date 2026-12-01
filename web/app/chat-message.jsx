@@ -76,7 +76,7 @@ export function ChatMessage({ message, operator, me, now, replyFrom, open, act, 
           className="font-medium text-foreground underline-offset-2 hover:underline">{label}</button>
           : <span className="font-medium text-foreground" title={message.by ? shown + " · " + message.by : shown}>{outgoing ? other || "You" : label}</span>}
         {detail && <span data-agent-detail className="text-xs text-muted-foreground">{"· " + detail}</span>}
-        {message.to && message.to !== "all" && message.scope !== "thread" && (message.to.includes("#") && message.to !== operator
+        {message.to && message.to !== "all" && (message.to.includes("#") && message.to !== operator
           ? <button type="button" title={message.to} aria-label={"Open " + message.to} onClick={() => open(message.to)} className="underline-offset-2 hover:underline">→ {short(message.to)}</button>
           : <span title={message.to}>→ {short(message.to)}</span>)}
         {message.terminal && <Badge variant="outline" data-terminal title="Typed in the agent's terminal" className="h-4 px-1.5 text-xs">terminal</Badge>}
@@ -85,7 +85,6 @@ export function ChatMessage({ message, operator, me, now, replyFrom, open, act, 
         {replyFrom && message.kind !== "Approval" && message.kind !== "Question" && <button type="button" data-tap aria-label={"Reply to " + sender} title="Reply" onClick={() => replyFrom({ id: message.replyId || message.id, sender, prefill, body: message.body })}
           className="rounded-md p-0.5 hover:bg-muted hover:text-foreground"><Reply className="size-3.5"/></button>}
         {message.scope === "all" && <Badge variant="secondary" className="h-4 px-1.5 text-xs">to all</Badge>}
-        {message.scope === "thread" && <Badge variant="secondary" data-thread-post className="h-4 px-1.5 text-xs">to thread</Badge>}
         {message.urgent && !message.cancelled && <span role="img" aria-label="Sent now" title="Sent now: delivered at the agent's next tool call" data-urgent className="text-primary"><Zap className="size-3.5"/></span>}
         {outgoing && (message.queueStatus ? <span>{message.queueStatus}</span> : <Ticks state={message.receipt}/>)}
       </div>

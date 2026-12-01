@@ -847,20 +847,37 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return first;
   }
 
+  // The latest time each sender posted a message: its replies to the operator and its broadcasts. An agent's replies sit in
+  // its own peer inbox, so the project topic and every peer inbox cover them. A prompt answered in the terminal leaves no
+  // reply on the bus, but the agent that asked posts again once it moves on.
+  function latestPosts(project: Json) {
+    const latest = new Map<string, number>();
+    const topics = new Set([project.topic, ...project.inboxes.values()]);
+    for (const topic of topics) {
+      for (const item of entries(project.hub.events, topic, (e: Json) => e.kind === "Message")) {
+        if (item.time > (latest.get(item.from) ?? 0)) latest.set(item.from, item.time);
+      }
+    }
+    return latest;
+  }
+
   // Open approvals and unanswered questions per sender address, as chat entries the cards render.
   function pendingBySender(project: Json, list: Json, persistent = false) {
     const { ends, replies } = outcomes(project.hub.events(project.topic));
     const online = new Set(list.filter((agent: Json) => agent.online).map((agent: Json) => agent.id));
     const liveMode = projectModeReader(project);
+    let posts: Map<string, number> | undefined;
+    // The sender posted after this prompt: it moved on, so the prompt was answered elsewhere (its terminal).
+    const movedOn = (item: Json) => (posts ??= latestPosts(project)).get(item.from) > item.time;
     const out = new Map();
     const add = (sender: string, item: Json) => { if (!out.has(sender)) out.set(sender, []); out.get(sender).push(item); };
     for (const item of entries(project.hub.events, project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
       if (item.kind === "Approval") {
         const approval = withModeControl(project.cfg, item.from, approvalState(liveMode, item.approval, ends, replies));
-        if (approval.state !== "pending" || (approval.expiresAt && approval.expiresAt < Date.now())) continue;
+        if (approval.state !== "pending" || (approval.expiresAt && approval.expiresAt < Date.now()) || movedOn(item)) continue;
         // A view-only terminal approval is answered in the terminal, so it does not wait on the operator.
         add(item.from, { ...item, project: project.cfg.project, approval, blocking: approval.terminal !== true, expiresAt: approval.expiresAt });
-      } else if (item.question && !replies.has(item.question) && !ends.has(item.question) && (persistent || online.has(item.from) || Date.now() - item.time * 1000 < ONLINE_MS)) {
+      } else if (item.question && !replies.has(item.question) && !ends.has(item.question) && !movedOn(item) && (persistent || online.has(item.from) || Date.now() - item.time * 1000 < ONLINE_MS)) {
         add(item.from, { ...item, project: project.cfg.project, blocking: IMPORTANT.test(item.body) });
       }
     }
@@ -987,11 +1004,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return read.size ? "delivered" : "sent";
   }
 
-  /** The thread holding a session, from the cached thread list; undefined outside threads. */
-  function threadOfSession(project: Json, session: string): Json {
-    return project.threads?.list().find((item: Json) => (item.sessions || []).includes(session));
-  }
-
   function entries(events: Json, name: Json, keep: Json) {
     return events(name).map(entry).filter((item: Json) => item && keep(item));
   }
@@ -1048,15 +1060,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (session) {
       // A system message rides the operator's address, so it belongs in the operator's thread with that session.
       const fromOperator = (item: Json) => item.from === "operator" || item.system === true;
-      const thread = (item: Json) => item.thread && ((fromOperator(item) && item.to === session) || (item.from === session && item.to === "operator"));
+      // A session's chat is its direct messages with the operator. A thread post, and the copy a listening session got of one, belong to the thread view.
+      const thread = (item: Json) => item.thread && !item.channelOf && ((fromOperator(item) && item.to === session) || (item.from === session && item.to === "operator"));
       const inbox = entries(events, inboxOf(project, peerOf(session)), () => true);
       const sent = withQueue(inbox);
-      // A thread session's chat shows every post of its thread, whether the session listens or not; its own copy stands in for the post.
-      const channel = threadOfSession(project, session);
-      const copies = new Set(sent.filter(thread).map((item: Json) => item.channelOf).filter(Boolean));
-      const posts = channel ? entries(events, threadTopic(project.cfg.project, channel.id), (item: Json) => item.kind === "Message" && !copies.has(item.id))
-        .map((item: Json) => ({ ...item, scope: "thread" })) : [];
-      list = [...sent.filter(thread), ...posts, ...terminalPrompts(activity(session), [...topic, ...sent]),
+      list = [...sent.filter(thread), ...terminalPrompts(activity(session), [...topic, ...sent]),
         ...shared.filter((item: Json) => item.from === session).map((item: Json) => ({ ...item, scope: "all" })),
         ...answers.filter((answer: Json) => answer.asker === session).map(answerMessage)];
     } else if (harness) {
@@ -1479,9 +1487,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     try {
       const required = [project.status, project.topic];
       if (harness) required.push(inboxOf(project, harness));
-      // The thread view reads its channel posts from the thread's own topic (docs/threads.md "Thread channels"); so does a thread session's chat.
-      const channel = session ? threadOfSession(project, session) : undefined;
-      for (const id of new Set([client.thread, channel?.id].filter(Boolean))) {
+      // The thread view reads its channel posts from the thread's own topic (docs/threads.md "Thread channels"); a session's direct chat does not.
+      for (const id of new Set([client.thread].filter(Boolean))) {
         const topic = threadTopic(project.cfg.project, id);
         // The hub keeps a topic's subscription only while it is known, so a new post reaches the open view.
         known.add(topic);

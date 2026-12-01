@@ -278,10 +278,12 @@ export function Console({ account }) {
   const placeholder = composeTask ? `Message about #${composeTask}…` : "Write a message…";
   const currentThread = level === "thread" ? (data.threads || []).find(item => item.id === selected.thread)
     : level === "session" && selected.session ? (data.threads || []).find(item => (item.sessions || []).includes(selected.session)) : undefined;
+  // Only the thread view posts to the thread's channel; a session's chat, even a thread member's, is a direct chat no other session reads.
+  const channelThread = level === "thread" ? currentThread : undefined;
   const openThreads = (data.threads || []).filter(item => item.status !== "archived");
   const startingIn = startThread ? openThreads.find(item => item.id === startThread) : undefined;
   const routing = { project, target, session: level === "session" && Boolean(target), tasks: data.tasks?.tasks || [],
-    thread: currentThread ? { id: currentThread.id, title: currentThread.title } : null,
+    thread: channelThread ? { id: channelThread.id, title: channelThread.title } : null,
     peers: data.projects.find(item => item.id === project)?.peers || [],
     patterns: data.patterns || [], hosted: data.hosted };
   // A session command: resolves true only when the session ran it or the compaction was requested (the composer clears).
@@ -650,8 +652,8 @@ export function Console({ account }) {
           // Project chat never runs commands: a leading / there is ordinary chat.
           if (command && level === "session" && selected.session) return runCommand(body);
           const composeHash = composeTask && location.hash;
-          // In an open thread the post goes to the thread channel (docs/threads.md "Thread channels").
-          const sent = await action("send", { target, body, ...(currentThread ? { thread: currentThread.id, channel: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}), ...(urgent ? { urgent: true } : {}), ...(replyTo ? { replyTo: replyTo.id, quote: { sender: replyTo.sender, body: replyTo.body } } : {}) }, "Sent", image);
+          // In the open thread view the post goes to the thread channel (docs/threads.md "Thread channels").
+          const sent = await action("send", { target, body, ...(channelThread ? { thread: channelThread.id, channel: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}), ...(urgent ? { urgent: true } : {}), ...(replyTo ? { replyTo: replyTo.id, quote: { sender: replyTo.sender, body: replyTo.body } } : {}) }, "Sent", image);
           if (sent === true && requested === route.current) {
             setReplyTo(null); stick.current?.scrollToBottom();
             if (composeHash && location.hash === composeHash) navigate({ project, level: "project" });

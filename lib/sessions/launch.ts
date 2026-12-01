@@ -13,7 +13,7 @@ import { argv, childPath, claudePermissionError, claudePermissionFlag, CURSOR_BI
 import { modeFlags } from "../../web/lib/start-mode.js";
 import { placeCommand, SANDBOX_NAME } from "./control.ts";
 import { findExecutable, scopeLaunch, utcStamp } from "./scope.ts";
-import type { SessionCfg } from "./registry.ts";
+import { recordSession, type SessionCfg } from "./registry.ts";
 import { noSubagentArgs, noSubagentEnv } from "../subagent-guard.ts";
 import { pickedWorktree, type WorktreePick } from "./git-refs.ts";
 
@@ -295,6 +295,8 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
     if (early) return { ...early, log: basename(log) };
     const id = outputId(harness, readHead(log));
     if (id) {
+      // An OpenShell start keeps its place marker across the harness's own hook writes, so /permission and the UI know where it runs.
+      if (sandbox) await recordSession({ ...cfg, peer: harness, session: sessionLabel(id) }, { id, cwd, harness, event: "started", sandbox: true }).catch(() => {});
       return {
         status: "started", detail: `${harness} started in ${where}`, log: basename(log),
         session: `${harness}#${sessionLabel(id)}`,
