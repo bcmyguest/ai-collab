@@ -93,7 +93,7 @@ test("an @codex:model tag start with the OpenShell default goes to the runner in
   assert.equal(starts[0].place, "openshell");
 });
 
-test("a tag posted in a thread runs in the thread's worktree and joins the thread", async (t) => {
+test("a tag posted in a thread runs in OpenShell on the thread's worktree and joins the thread", async (t) => {
   const { env, cfg } = await world(t);
   const store = threadStore(path.join(env.HOME, "project"));
   const { starts, runner } = runnerStarts();
@@ -107,19 +107,16 @@ test("a tag posted in a thread runs in the thread's worktree and joins the threa
   const sent = await send(ui, { thread: ID(1) })("all", "@pi continue this thread");
   assert.match(sent.detail, /@pi starting a new session/);
   assert.equal(starts.length, 1);
-  assert.equal(starts[0].place, "worktree", "the session runs in the thread's worktree");
+  assert.equal(starts[0].place, "openshell", "a thread tag takes the OpenShell default, as a tag outside a thread does");
   assert.equal(starts[0].worktreePath, store.thread.worktree);
   assert.deepEqual(store.moves, [[ID(1), "pi#52ac1bb835c92ab4"]], "the started session joins the thread it was tagged from");
 });
 
-test("a CLI tag start from a thread runs at the thread's folder and joins the thread", async (t) => {
+test("a Claude tag start from a thread goes to the runner in OpenShell on the thread's worktree", async (t) => {
   const { env, cfg } = await world(t, { harnesses: ["claude"] });
   const store = threadStore(path.join(env.HOME, "project"));
-  const starts = [];
-  const ui = createUi({
-    cfg, env, threadClient: () => store,
-    start: async (_cfg, options) => { starts.push(options); return { status: "started", detail: "claude started", session: "claude#52ac1bb835c92ab4" }; },
-  });
+  const { starts, runner } = runnerStarts();
+  const ui = createUi({ cfg, env, runner, threadClient: () => store });
   t.after(() => ui.close());
   await ui.handle(new Request(`${base}/api/thread`, {
     method: "POST", headers: { Origin: base, "Content-Type": "application/json" }, body: JSON.stringify({ project: "demo", op: "list" }),
@@ -128,9 +125,10 @@ test("a CLI tag start from a thread runs at the thread's folder and joins the th
   const sent = await send(ui, { thread: ID(1) })("all", "@claude continue this thread");
   assert.match(sent.detail, /@claude starting a new session/);
   assert.equal(starts.length, 1);
-  assert.equal(starts[0].place, "folder", "a start in a thread runs in the thread's worktree as a folder start");
-  assert.equal(starts[0].origin, store.thread.worktree);
-  assert.deepEqual(store.moves, [[ID(1), "claude#52ac1bb835c92ab4"]]);
+  assert.equal(starts[0].harness, "claude");
+  assert.equal(starts[0].place, "openshell");
+  assert.equal(starts[0].worktreePath, store.thread.worktree);
+  assert.equal(store.moves.length, 1, "the started session joins the thread it was tagged from");
 });
 
 test("a tag start naming an unknown thread is refused and starts nothing", async (t) => {
