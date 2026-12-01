@@ -96,6 +96,12 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   Harness²'s compose rule across sessions: a lesson gains standing only from new observations. The start note
   and the brief rank lessons by `seen`, then by last seen, and the cap evicts the least recently seen, so a lesson
   sessions keep showing stays however old it is. A reflection that only reinforces logs `reinforced`.
+- **Proposals.** After each sweep, `promoteLessons` files every lesson seen in 3 or more sessions as one P2
+  task on its project's board ("Fold a recurring <harness> lesson into the harness: <cue>"), with the lesson,
+  its evidence lines and how to accept or reject it, and stamps the lesson `promoted: <task id>` so it is
+  proposed once. A task with the same title already on the board is reused, so an interrupted sweep files
+  nothing twice. The operator, or an agent they assign, makes the edit; nothing is written to a harness file
+  automatically. `defaults.json` `promoteLessons: false` or `AI_COLLAB_PROMOTE=off` turns proposals off.
 - **Injection.** `lessonsNote` builds the start note: the harness's most-reinforced, then newest, lessons (at most 8, 1 600
   chars) as `When <cue>: <lesson>` lines inside `<ai-collab-lessons>`, which asks the agent to apply one
   only where its situation matches. Harness² never auto-inherits library entries; the cue is what lets the
@@ -104,14 +110,14 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   `AI_COLLAB_LESSONS=off` turns it off.
 - **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
   prints what is stored. Tests: `test/reflect.test.mjs`, `test/lessons.test.mjs`,
-  `test/harness2-library.test.mjs`, `test/runner-lessons-note.test.mjs`.
+  `test/harness2-library.test.mjs`, `test/runner-lessons-note.test.mjs`, `test/lesson-promote.test.mjs`.
 
 ## Rules
 
 - Reflection never blocks or delays a session end; it is fire-and-forget on the durable queue.
 - Lessons are advisory context, not instructions the agent must obey; they are labeled as learned from
   past sessions of this project.
-- Nothing is applied to a harness file without probe evidence (phase 4); until then lessons only reach
-  the first prompt.
+- Nothing is applied to a harness file without probe evidence (phase 4); until then lessons reach the
+  first prompt, and a lesson repeated across sessions becomes a task the operator accepts or rejects.
 - Apache-2.0 is compatible; vendored code goes under `lib/vendor/` with a `THIRD_PARTY_NOTICES` entry.
   The integration is behavioral — concepts, not a vendored dependency.
