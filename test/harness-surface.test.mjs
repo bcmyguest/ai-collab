@@ -1,9 +1,9 @@
 // Harness² editable surface: stubs, path safety, notes, and mid-session SYSTEM.md writes.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import {
   ensureSurface,
   listSurface,
@@ -14,8 +14,12 @@ import {
   writeSurfaceFile,
 } from "../lib/harness-surface.ts";
 
+const tempDirs = [];
+after(() => { for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true }); });
+
 function tempState() {
   const stateDir = mkdtempSync(path.join(tmpdir(), "aic-surface-"));
+  tempDirs.push(stateDir);
   return { stateDir, project: "demo" };
 }
 
