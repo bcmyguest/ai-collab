@@ -11,6 +11,7 @@ import { pgUrl } from "../lib/postgres.ts";
 import { createRunner } from "./runner.ts";
 import { listenControl, runnerSocket } from "./control.ts";
 import { loadSchedules, registerSchedules } from "./schedules.ts";
+import { reflectEnabled, reflectEveryMs, reflectTick, SWEEP_STEP } from "../lib/reflect.ts";
 import { startTaskWakes } from "./task-wake.ts";
 import { acquireLock } from "./lock.ts";
 
@@ -63,6 +64,11 @@ export async function main(env = process.env) {
     const entries = autoDeployEnabled(env) ? [...configured, autoDeployEntry()] : configured;
     for (const error of errors) log(`schedule skipped: ${error}`);
     const schedules = registerSchedules(durable, entries, { env, log });
+    // The Harness² reflector sweeps ended sessions into the lesson library (lib/reflect.ts, docs/harness-improvement.md).
+    if (reflectEnabled(env)) {
+      durable.scheduled("reflect", { everyMs: reflectEveryMs(env), firstStep: SWEEP_STEP }, reflectTick({ env, log }));
+      schedules.push("reflect");
+    }
     runner = createRunner({ projects, adapters, durable, env, log, scheduleErrors: errors, scheduleEntries: entries });
     const recovered = await runner.boot();
     // Serve the socket before any tick can start, so a failed bind starts nothing.
