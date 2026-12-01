@@ -91,16 +91,25 @@ function cursorReflectModel(env: NodeJS.ProcessEnv): ReflectModel {
   return { harness: "cursor", model: typeof cursor === "string" && cursor.trim() ? cursor.trim() : FALLBACK_MODEL };
 }
 
+// The reflector only reads its brief: Cursor's ask mode and OpenCode's plan agent keep it from editing files or
+// running commands. Other harnesses never reflect.
+const READ_ONLY_ARGS: Partial<Record<Harness, string[]>> = { cursor: ["--mode", "ask"], opencode: ["--agent", "plan"] };
+
 /**
- * The model a failed reflection retries on once: the configured Cursor model (a local model server that is down
- * or wedged would otherwise spend the session's tries). Null when reflectModel already is it, or when defaults.json
- * sets reflectFallback false to keep digests off any other model.
+ * The model a failed reflection retries on once (a local model server that is down, or a Cursor plan out of usage,
+ * would otherwise spend the session's tries): the configured Cursor model, else the first defaults.json fallbacks
+ * entry that can reflect read-only. Null when none differs from reflectModel, or when defaults.json sets
+ * reflectFallback false to keep digests off any other model.
  */
 export function reflectFallback(env: NodeJS.ProcessEnv = process.env): ReflectModel | null {
-  if (autoDefaults(env)?.reflectFallback === false) return null;
+  const defaults = autoDefaults(env);
+  if (defaults?.reflectFallback === false) return null;
   const chosen = reflectModel(env);
-  const fallback = cursorReflectModel(env);
-  return chosen.harness === fallback.harness && chosen.model === fallback.model ? null : fallback;
+  const chain: ReflectModel[] = Array.isArray(defaults?.fallbacks) ? defaults.fallbacks.flatMap((raw: unknown) => {
+    const parsed = typeof raw === "string" ? parseHarnessModel(raw.trim()) : null;
+    return parsed ? [parsed] : [];
+  }) : [];
+  return [cursorReflectModel(env), ...chain].find((m) => READ_ONLY_ARGS[m.harness] && !(m.harness === chosen.harness && m.model === chosen.model)) ?? null;
 }
 
 // ---------- transcript digests ----------
@@ -522,9 +531,7 @@ async function askReflect(prompt: string, { harness, model = "", env = process.e
   const command = argv(harness as Harness, "author", { prompt, model });
   if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
   const [file, authorArgs] = command;
-  // The reflector only reads its brief: Cursor's ask mode and OpenCode's plan agent keep it from editing files or
-  // running commands.
-  const readOnly = harness === "cursor" ? ["--mode", "ask"] : harness === "opencode" ? ["--agent", "plan"] : [];
+  const readOnly = READ_ONLY_ARGS[harness as Harness] ?? [];
   const args = [...authorArgs.slice(0, -1), ...readOnly, authorArgs.at(-1) as string];
   const exec = run ?? defaultExec;
   try {

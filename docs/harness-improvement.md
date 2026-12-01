@@ -86,8 +86,11 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   evidence are dropped, as Harness²'s `has_experience` drops them. Model: `AI_COLLAB_REFLECT_MODEL`, else
   `defaults.json` `reflectModel`, else the configured `models.cursor`, else Cursor DeepSeek. When a
   `reflectModel` such as `opencode:halogen/halogen-qwen3.8-flash-next` fails (the local server down or
-  wedged past the timeout), the reflection retries once on the Cursor model and logs which model answered;
-  `reflectFallback: false` keeps digests off any model but the configured one.
+  wedged past the timeout), the reflection retries once on the Cursor model and logs which model answered.
+  When the Cursor model is the one that failed (a plan out of usage), the retry goes to the first
+  `defaults.json` `fallbacks` entry that can reflect read-only (Cursor in ask mode, OpenCode with its plan
+  agent); Codex, Claude and pi entries are skipped. `reflectFallback: false` keeps digests off any model but
+  the configured one.
   `defaults.json` `reflect: false` or `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
   the interval.
 - **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
