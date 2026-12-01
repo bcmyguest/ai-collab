@@ -707,14 +707,17 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (!inThread) return refuse(": unknown thread", "the thread is unknown or belongs to another project");
     }
     const threadTree = inThread?.worktree && inThread.worktree !== taskRoot(report.project) ? inThread.worktree : "";
-    // The place a tag start takes: the thread's worktree, else the configured default place, never a hardcoded folder.
-    const where = threadTree ? "worktree" : defaultStartPlace(startPlaces(report.project), options.harness, env);
+    // The place a tag start takes: the configured default place (OpenShell unless defaults.json names another), never a
+    // hardcoded folder. In a thread it runs on the thread's worktree: in OpenShell there, else on the host.
+    const preferred = defaultStartPlace(startPlaces(report.project), options.harness, env);
+    const where = threadTree && preferred !== "openshell" ? "worktree" : preferred;
     if (Date.now() - lastStartAt < START_GAP_MS) return refuse(": wait 10 seconds between starts", "wait 10 seconds between starts");
     lastStartAt = Date.now();
     // pi has no CLI start argv: it runs as a runner-owned rpc session (runner/adapters/pi.ts), so its tag start goes to
-    // the runner. An OpenShell start with no configured shared sandbox is runner-owned too, as in the composer start.
-    if (options.harness === "pi" || (where === "openshell" && !openshellRunner(env))) {
-      const placed = threadTree ? { place: "worktree", worktreePath: threadTree } : { place: where };
+    // the runner. An OpenShell start with no configured shared sandbox is runner-owned too, as in the composer start, and
+    // so is an OpenShell start on a thread's worktree, which the shared sandbox cannot mount.
+    if (options.harness === "pi" || (where === "openshell" && (!openshellRunner(env) || threadTree))) {
+      const placed = threadTree ? { place: where === "openshell" ? "openshell" : "worktree", worktreePath: threadTree } : { place: where };
       const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
         .start({ project: cfg.project, harness: options.harness, prompt: checked.text, ...placed, system: options.system === true, ...(options.model ? { model: options.model } : {}) })
         .catch(() => null);

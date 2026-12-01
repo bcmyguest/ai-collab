@@ -1209,7 +1209,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       if (branch) [pickBase, mergeInto] = [branch, branch];
     }
     if (mergeInto !== undefined && (!branchChild || typeof mergeInto !== "string" || !BRANCH_NAME.test(mergeInto))) fail(400, "mergeInto needs a spawned worktree or OpenShell child and a branch name");
-    const pick = await startPick(project, branchChild ? "worktree" : place, { base: pickBase, branch: pickBranch, worktreePath });
+    // An OpenShell session runs in a worktree too, so it may name one (a tag posted in a thread names the thread's).
+    const pick = await startPick(project, branchChild || place === "openshell" ? "worktree" : place, { base: pickBase, branch: pickBranch, worktreePath });
     // OpenShell is the boundary: every harness there runs with approvals off, whatever mode the caller named.
     // An unnamed Claude start takes the configured claudePermissionMode when it names a runner mode.
     // A non-Claude start maps claudePermission through runnerModeOfClaude when the adapter supports the mode.
