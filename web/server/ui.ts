@@ -20,7 +20,8 @@ import { ATTACHMENT_MAX_BYTES, imageAttachment } from "../../lib/attachment.ts";
 import { IMAGE_FILE, TEXT_FILE, attachmentOf, ensureAttachment, cachedAttachment, readAttachmentFile } from "../../lib/attachment-cache.ts";
 import { publish, type Cfg } from "../../lib/messaging.ts";
 import { parseQuestionText } from "../../lib/questions.ts";
-import { readReply } from "../../lib/operator.ts";
+import { approvalEnd, readReply } from "../../lib/operator.ts";
+import { PR_TOOL } from "../../lib/pr-card.ts";
 import { disposeSession, listSessions, sessionPlace, worktreeGone } from "../../lib/sessions/registry.ts";
 import { readState, statePath } from "../../lib/state.ts";
 import { readReceipts } from "../../lib/receipts.ts";
@@ -75,6 +76,7 @@ import { rankLessons, readProjectLessons } from "../../lib/lessons.ts";
 import { quotedReply, splitQuotedReply, usableReplyId } from "../lib/reply-quote.js";
 import { answerMessage, answerText, terminalMessages } from "../lib/operator-messages.js";
 import { A2UI_ACTIVITY, choiceAnswers, surfaceAnswer, surfaceOf } from "../lib/a2ui.js";
+import { prAnswer, prSurfaceOf } from "../lib/a2ui-pr.js";
 import { runTerminalUi } from "./run-terminal.ts";
 import { projectThreads } from "./threads.ts";
 import { THREAD_ID } from "../../lib/threads.ts";
@@ -263,6 +265,11 @@ function baseEntry(event: Json): Json {
 function approvalEntry({ id, time }: { id: string; time: number }, e: Json): Json {
   if (!isValidName(e.from) || !APPROVAL_ID.test(e.id) || (e.session !== undefined && !SESSION_LABEL.test(e.session))) return null;
   const sender = e.session ? `${e.from}#${e.session}` : e.from;
+  // A create-PR request is approval-shaped on the wire but is not a permission ask: the tap runs host-side (openPrRequest).
+  if (e.tool === PR_TOOL && e.questions === undefined) {
+    const note = cleanText(e.summary, 300) || "";
+    return { id, time, kind: "CreatePr", sender, from: sender, body: note, createPr: { id: e.id, harness: cleanText(e.harness, 10) || "other", note } };
+  }
   const questions = e.questions === undefined ? undefined : cleanQuestions(e.questions);
   if (questions === null) return null;
   const approval = {
@@ -277,6 +284,7 @@ function approvalEntry({ id, time }: { id: string; time: number }, e: Json): Jso
 // Outcome of each approval and the answers to each question (with who sent them), from the broadcast topic's replies and end envelopes.
 function outcomes(events: Json) {
   const ends = new Map();
+  const endMeta = new Map();
   const replies = new Map();
   const senders = new Map();
   for (const event of events) {
@@ -288,9 +296,12 @@ function outcomes(events: Json) {
       continue;
     }
     const e = parseEnvelope(event.message);
-    if (e?.kind === "approval-end" && APPROVAL_ID.test(e.id as string) && END_REASONS.includes(e.reason as string) && !ends.has(e.id)) ends.set(e.id, e.reason);
+    if (e?.kind === "approval-end" && APPROVAL_ID.test(e.id as string) && END_REASONS.includes(e.reason as string) && !ends.has(e.id)) {
+      ends.set(e.id, e.reason);
+      endMeta.set(e.id, e);
+    }
   }
-  return { ends, replies, senders };
+  return { ends, endMeta, replies, senders };
 }
 
 // The base, branch and worktreePath a start names; empty values count as unnamed.
@@ -563,6 +574,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           if (terminal || ends.has(id) || replies.has(id) || (expiresAt && expiresAt < Date.now())) continue;
           send(id, questions ? { kind: "choice", sender: item.sender, harness, text: questions[0].question, important: true }
             : { kind: "approval", sender: item.sender, harness, tool, text: summary, important: true });
+        } else if (item?.kind === "CreatePr" && !ends.has(item.createPr.id)) {
+          send(item.createPr.id, { kind: "approval", sender: item.sender, harness: item.createPr.harness, tool: "create_pr", text: item.createPr.note || "Open a pull request", important: true });
         } else if (item?.kind === "Question" && !replies.has(item.question) && !ends.has(item.question)) {
           const important = item.body.startsWith(IMPORTANT_PREFIX);
           send(item.question, { kind: "question", sender: item.sender, text: important ? item.body.slice(IMPORTANT_PREFIX.length) : item.body, important });
@@ -1084,7 +1097,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         .map(item => ({ ...item, quote: { id: item.replyOf, sender: "operator", body: String(mentions.get(item.replyOf).body || "").slice(0, QUOTE_MAX) } }));
       list = [...shared, ...mentionReplies, ...answers.map(answerMessage), ...terminalPrompts(activity(), sent)];
     }
-    const { ends, replies, senders } = outcomes(sharedEvents);
+    const { ends, endMeta, replies, senders } = outcomes(sharedEvents);
     // A reply carries its replied message's sender and opening text, even when that message is off the page.
     const byId = new Map(list.map(item => [item.id, item]));
     // A reply to a session's final text names that text's activity row; the rows are read only when a reply needs one.
@@ -1105,6 +1118,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return sorted.filter(item => archived || recent.has(item) || (session && item.queued))
       .map(item => {
         if (item.kind === "Approval") return { ...item, approval: withModeControl(project.cfg, item.from, approvalState(liveMode, item.approval, ends, replies, senders)) };
+        // A PR request's card shows its outcome once closed: created (with the url), dismissed, or the failure.
+        if (item.kind === "CreatePr") {
+          const end = endMeta.get(item.createPr.id);
+          if (!end) return item;
+          return { ...item, createPr: { ...item.createPr, state: ends.get(item.createPr.id), ...(end.url ? { url: end.url } : {}), ...(end.why ? { why: end.why } : {}) } };
+        }
         if (item.kind === "Question" && replies.has(item.question)) {
           const by = senders.get(item.question)[0];
           return { ...item, answer: replies.get(item.question)[0], ...(by ? { answeredBy: by } : {}) };
@@ -1185,6 +1204,48 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (approval.tool === LIMIT_TOOL) return answerLimit(project, approval, answer);
     await publishDecision(project, id, `reply ${id} ${answer}`, by, value => replyDecision(approval, value));
     return { sent: true, status: approval.questions ? "Answer sent" : decision === "allow" ? "Allow sent" : decision === "always" ? "Allow for this session sent" : "Deny sent" };
+  }
+
+  // The Create PR card's tap (lib/pr-card.ts): the thread is resolved from the requester's session address, never from
+  // anything the agent claimed, then the host opens the PR exactly like the thread's Diff tab does. The outcome closes
+  // the card and posts to the channel, where the requesting agent can read it.
+  async function openPrRequest(project: Json, { id, decision }: { id: string; decision: string }, by: string | undefined) {
+    if (hosted) reject(403, "Pull requests are opened on the host machine");
+    const events = project.hub.events(project.topic);
+    const item = events.map(entry).find((e: Json) => e?.kind === "CreatePr" && e.createPr.id === id);
+    if (!item) reject(404, "Unknown PR request");
+    if (outcomes(events).ends.has(id)) reject(409, "This request has closed");
+    const close = (reason: string, extra: Json = {}) =>
+      publish(project.cfg, project.topic, approvalEnd(project.operator, id, reason, extra), { title: "PR request", priority: 1, onPublished: project.hub.record });
+    if (decision === "dismiss") {
+      await close("skipped");
+      return { status: "Dismissed" };
+    }
+    // The thread may have gained its branch after the card was published, so read a fresh record before opening.
+    await project.threads?.refresh?.();
+    const thread = project.threads?.list?.().find((t: Json) => t.sessions?.includes(item.sender));
+    if (!thread) {
+      await close("cancelled", { why: "this session belongs to no thread" });
+      return { status: "Refused", why: "this session belongs to no thread" };
+    }
+    if (!thread.branch || !thread.worktree) {
+      await close("cancelled", { why: "the thread has no branch to open a PR from" });
+      return { status: "Refused", why: "the thread has no branch to open a PR from" };
+    }
+    try {
+      const opened = await land.open(thread.branch, thread.worktree, item.createPr.note || undefined);
+      const number = Number(opened.url.split("/").pop());
+      if (!thread.prs?.some((pr: Json) => pr.number === number)) {
+        await project.threads.handle({ op: "attach-pr", thread: thread.id, pr: { number, url: opened.url, head: thread.branch, base: "main", state: "open" } });
+      }
+      await close("allowed", { url: opened.url });
+      await sendMessage(project.operator, "all", `PR #${number} opened: ${opened.url}${by ? " · by " + by : ""}`, { system: true, onPublished: project.hub.record }).catch(() => {});
+      return { status: opened.created ? "PR opened" : "PR exists", url: opened.url };
+    } catch (err: Json) {
+      const why = err instanceof LandRefused ? err.message : String(err?.message || err);
+      await close("cancelled", { why });
+      return { status: "Refused", why };
+    }
   }
 
   // A limit card's pick: "Wait for reset" acknowledges; a replacement starts a session (lib/limit-alert.ts chooseLimit). No bus reply: no hook waits.
@@ -1451,7 +1512,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const entries = [...(current.messages || []), ...(current.sessions || []).flatMap((card: Json) => card.pending || [])];
     const sent = new Map();
     const now = Date.now();
-    for (const surface of [...entries.map(entry => surfaceOf(entry, now)), ...runTerminal.surfaces(current, now)]) {
+    for (const surface of [...entries.map(entry => surfaceOf(entry, now) || prSurfaceOf(entry, now)), ...runTerminal.surfaces(current, now)]) {
       if (!surface || sent.has(surface.id)) continue;
       const json = JSON.stringify(surface.operations);
       sent.set(surface.id, json);
@@ -1929,6 +1990,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (action === "a2ui") {
         const run = runTerminal.answer(cfg, forwardedProps?.a2uiAction?.userAction, by);
         if (run) return json(201, run);
+        const pr = prAnswer(forwardedProps?.a2uiAction?.userAction);
+        if (pr) return json(201, await openPrRequest(project, pr, by));
         const answer = surfaceAnswer(forwardedProps?.a2uiAction?.userAction);
         if (!answer) reject(400, "Unknown answer");
         return json(201, await answerSurface(project, answer, by));

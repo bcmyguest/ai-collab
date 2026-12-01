@@ -37,7 +37,7 @@ On connect, the UI sends one legacy `event: state` frame so older tabs can detec
 
 ## A2UI surfaces
 
-Approval, AskUserQuestion choice, and question cards render as [A2UI](https://a2ui.org) surfaces. The server sends one `ACTIVITY_SNAPSHOT` per card with `activityType: "a2ui-surface"`, `messageId` `approval-<id>` or `question-<id>`, and `content.a2ui_operations`. Frames go before the state frame, and a surface is re-sent only when its operations change. `web/lib/a2ui.js` builds the operations and maps answers back.
+Approval, AskUserQuestion choice, question, and create-PR cards render as [A2UI](https://a2ui.org) surfaces. The server sends one `ACTIVITY_SNAPSHOT` per card with `activityType: "a2ui-surface"`, `messageId` `approval-<id>`, `question-<id>` or `pr-<id>`, and `content.a2ui_operations`. Frames go before the state frame, and a surface is re-sent only when its operations change. `web/lib/a2ui.js` builds the operations and maps answers back; the create-PR card, whose tap runs host-side rather than replying to a waiting agent, is `web/lib/a2ui-pr.js`.
 
 - Protocol: v0.9.1. `@a2ui/react` 0.15.0 (Apache-2.0) exposes only the `v0_9` and `v0_8` entry points. `@a2ui/web_core` 0.15.0 has a `v1_0` processor, but the React renderer does not bind to it. Switch to v1.0 once `@a2ui/react` does.
 - Catalog: the basic catalog plus `OptionPicker` (`urn:ai-collab:a2ui:catalog:1`), which adds per-option descriptions, previews, multi-select, read-only display, and the Other field as its last row, and `Chip`. `Button` and `TextField` are overridden with the app's components (same schemas). `web/lib/a2ui-catalog.js` holds the schemas; `web/components/a2ui/` holds the React implementations.

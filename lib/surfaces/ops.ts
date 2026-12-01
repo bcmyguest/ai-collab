@@ -5,6 +5,7 @@ import { PAD_SECTION_MAX, padView, readPad, updatePad } from "../pad.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
+import { requestPr } from "../pr-card.ts";
 import { HISTORY_DEFAULT, HISTORY_MAX, PRIORITIES, RESPOND_STATES, channelHistory, replyToOperator, sendMessage } from "../messaging.ts";
 import { storedMode } from "../mode.ts";
 import { teamStart } from "../catalog/roster.ts";
@@ -117,6 +118,20 @@ export const OPS: Op[] = [
     handler: (args, { cfg, signal, host }) => waitForAnswer(cfg, passJs(args.id), passJs({
       seconds: args.wait_seconds, signal, important: false, choices: undefined, multiSelect: false, harness: host,
     })),
+  },
+  {
+    name: "request_pr",
+    description: "Ask the operator to open this thread's pull request. The phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel. Fire and forget: check the channel for the outcome.",
+    inputSchema: {
+      type: "object", required: ["session"], additionalProperties: false,
+      properties: {
+        session: IDENTITY,
+        note: { type: "string", maxLength: 500, description: "Proof of testing and any risk notes; used as the PR body." },
+      },
+    },
+    surfaces: ["mcp"],
+    needsSession: true,
+    handler: (args, { cfg, host }) => requestPr(cfg, typeof args.note === "string" ? args.note : "", host),
   },
   {
     name: "reply_to_operator",

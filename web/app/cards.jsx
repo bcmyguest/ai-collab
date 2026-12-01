@@ -1,6 +1,6 @@
 "use client";
 import { useContext, useState } from "react";
-import { Check, CheckCheck, CircleHelp, ShieldQuestion, SkipForward, SquareTerminal, X } from "lucide-react";
+import { Check, CheckCheck, CircleHelp, GitPullRequest, ShieldQuestion, SkipForward, SquareTerminal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MessageContent } from "@/components/ui/message";
@@ -9,6 +9,7 @@ import { ChoiceList, ChoiceSummary } from "@/components/ui/choice-list";
 import { Input } from "@ui-sdk/react/input";
 import { cn } from "@/lib/utils";
 import { ALWAYS_LABEL, allowLabel, BLOCKING_LABEL, IN_TERMINAL, SKIPPED, approvalOutcome, offersSessionGrant, isBlocking, approvalSurfaceId, questionText, questionSurfaceId, terminalHint } from "@/lib/a2ui";
+import { prOutcome, prSurfaceId } from "@/lib/a2ui-pr";
 import { CARD, Surface, SurfaceContext } from "@/components/a2ui/surface";
 import { ModeMenu } from "./mode-menu";
 import { ConfirmButton } from "./pattern-graph";
@@ -128,6 +129,27 @@ export function QuestionCard({ skip, ...props }) {
     <Surface id={questionSurfaceId(props.question)} head={props.head} kind="Question" open={open} fallback={<LegacyQuestionCard {...props}/>}/>
     {skip && open && <SkipButton disabled={props.disabled} onSkip={() => skip({ id: props.question })}/>}
   </>;
+}
+
+/** A create-PR request from an agent (lib/pr-card.ts): the A2UI surface when the stream sent one, else the card below. */
+export function PrCard({ createPr }) {
+  return <Surface id={prSurfaceId(createPr.id)} kind="Create PR" open={!prOutcome(createPr)} fallback={<LegacyPrCard createPr={createPr}/>}/>;
+}
+
+/** The fallback when no surface arrived: the note, then Create PR and Dismiss while open, or the outcome once closed. */
+function LegacyPrCard({ createPr }) {
+  const { submit, disabled } = useContext(SurfaceContext);
+  const outcome = prOutcome(createPr);
+  const send = name => submit?.({ forwardedProps: { a2uiAction: { userAction: { surfaceId: prSurfaceId(createPr.id), name, context: { id: createPr.id } } } } });
+  return <div className={cn(CARD, "flex flex-col gap-2", !outcome && "border-primary/50")} data-card="pr">
+    <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><GitPullRequest className="size-3.5"/>Create PR · {createPr.harness}</p>
+    {createPr.note && <pre className="max-h-40 overflow-auto rounded-lg border bg-muted/50 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{createPr.note}</pre>}
+    {outcome ? <p className="text-xs text-muted-foreground wrap-anywhere" data-outcome={createPr.state}>{outcome}</p>
+      : <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" className="rounded-md" disabled={disabled || !submit} onClick={() => send("dismiss")}>Dismiss</Button>
+        <Button size="sm" className="rounded-md" disabled={disabled || !submit} onClick={() => send("create-pr")}><GitPullRequest/>Create PR</Button>
+      </div>}
+  </div>;
 }
 
 /** An ask_question post: the question, then its answer, Skipped, or an answer field. */
