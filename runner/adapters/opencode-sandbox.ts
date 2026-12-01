@@ -109,7 +109,7 @@ export function sandboxConfig(host: Json) {
 /** The network policy: OpenCode's hosts and the bus (builderPolicy), plus each host provider port, for the uploaded binary. */
 export function opencodePolicy(ports: number[]): Json {
   // The bus policy also covers the staged node: the ai-collab MCP server runs under it, not under the OpenCode binary.
-  const policy = builderPolicy({ harness: "opencode", binaries: [OPENCODE_IN], ntfyBinaries: [NODE_IN] });
+  const policy = builderPolicy({ harness: "opencode", binaries: [OPENCODE_IN], ntfyBinaries: [NODE_IN], packages: true });
   if (ports.length) {
     policy.network_policies.host_providers = {
       name: "host-providers",

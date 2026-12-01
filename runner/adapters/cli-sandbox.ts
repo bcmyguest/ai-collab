@@ -141,7 +141,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
     try {
       const policy = join(dir, "policy.yaml");
-      const body = policyFor ? policyFor(inst, home) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN] });
+      const body = policyFor ? policyFor(inst, home) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });
       writeFileSync(policy, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
       await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     } finally {
