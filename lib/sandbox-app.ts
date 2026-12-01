@@ -64,7 +64,7 @@ export function piSandboxMcpJson(project: string) {
   return piMcpJson(piMcpServer({ command: server.command, script: MCP_IN, env: { ...MCP_ENV, ...server.env } }));
 }
 
-/** The opencode.json mcp.servers entry a sandboxed OpenCode gets: the bus server under the staged node. */
+/** The opencode.json mcp entry a sandboxed OpenCode gets: the bus server under the staged node. */
 export function opencodeSandboxMcpEntry(project: string) {
   const server = busMcpServer({ project, peer: "opencode", host: "opencode" });
   return { type: "local", command: [server.command, ...server.args], cwd: ".", enabled: true, environment: { ...MCP_ENV, ...server.env } };

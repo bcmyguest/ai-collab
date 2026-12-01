@@ -163,7 +163,9 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     const host = hostOpencodeConfig(env, home);
     const { config, ports } = sandboxConfig(host);
     // The host's mcp entries name host paths the sandbox lacks; the sandbox server gets only the bus server.
-    config.mcp = { servers: { "ai-collab": opencodeSandboxMcpEntry(box.project) } };
+    // The entry sits directly under mcp: opencode 2.2.6 ignores the newer mcp.servers form entirely
+    // (measured: `opencode mcp list` on a servers-form config reports none configured), so servers would ship no tools.
+    config.mcp = { "ai-collab": opencodeSandboxMcpEntry(box.project) };
     box.policyDir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-policy-"));
     const policy = join(box.policyDir, "policy.yaml");
     writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });

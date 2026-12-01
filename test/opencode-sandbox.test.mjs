@@ -138,6 +138,8 @@ test("an openshell session runs on the sandboxed server, and its close lands the
   assert.ok(existsSync(box(t, "opencode", "opencode")), "the binary is installed at /sandbox/opencode/opencode");
   const config = JSON.parse(readFileSync(box(t, "home", ".config", "opencode", "opencode.json"), "utf8"));
   assert.equal(config.provider.halogen.options.baseURL, "http://host.openshell.internal:8731/v1");
+  assert.equal(config.mcp["ai-collab"].type, "local", "the bus server is declared for the sandboxed server");
+  assert.equal(config.mcp.servers, undefined, "the entry sits under mcp, not mcp.servers, which opencode 2.2.6 ignores");
   assert.equal(statSync(box(t, "home", ".opencode-serve", "password")).mode & 0o077, 0, "the password file stays private");
   assert.equal(readFileSync(box(t, "home", ".local", "share", "opencode", "auth.json"), "utf8"), '{"copilot":"never-print-me"}\n');
   const password = readFileSync(box(t, "home", ".opencode-serve", "password"), "utf8");
