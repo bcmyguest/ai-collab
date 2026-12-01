@@ -64,7 +64,12 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   already mark the registry, and the sweep is fire-and-forget on the durable log.
 - **Digest.** Per harness: Claude `~/.claude/projects/**/<id>.jsonl`, Codex `CODEX_HOME/sessions/**`,
   OpenCode its SQLite store. Operator prompts and tool failures always survive; assistant text fills in
-  from the newest backward; the whole digest is capped (20 000 chars). Cursor has no digest yet.
+  from the newest backward; the whole digest, closing line included, is capped (20 000 chars). Cursor has no
+  digest yet. Claude digests read only `user` and `assistant` entries: `api-request-blob` entries replay whole
+  requests, and meta (skill bodies), compact-summary, `<system-reminder>`, `<task-notification>` and
+  interrupt text is the harness's, not the operator's. Codex rollouts log turns as `item_completed` items
+  (`UserMessage`, `AgentMessage`, `CommandExecution` with `exit_code`); older rollouts' `event_msg` payloads
+  still parse.
 - **Model turn.** `argv(harness, "author")` one-shot, like the team author: the digest plus a brief that
   demands a JSON array of `{lesson, evidence}`, at most 3, empty array when the session shows nothing.
   Entries without evidence are dropped before storage. Model: `AI_COLLAB_REFLECT_MODEL`, else

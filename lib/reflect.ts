@@ -131,7 +131,14 @@ export function codexTranscriptFile(nativeId: string, env: NodeJS.ProcessEnv = p
 type DigestEvent = { kind: "user" | "assistant" | "tool" | "error"; text: string };
 
 // user and error lines always survive; assistant lines fill from the newest backward; the last one is the outcome.
-function renderDigest(events: DigestEvent[], maxChars: number): string {
+function renderDigest(events: DigestEvent[], maxChars: number, lastAssistant = ""): string {
+  const closing = lastAssistant ? `final assistant text: ${lastAssistant}` : "";
+  const body = renderEvents(events, Math.max(0, maxChars - closing.length - 1));
+  if (!closing || body.includes(lastAssistant.slice(0, 80))) return body;
+  return (body ? `${body}\n${closing}` : closing).slice(0, maxChars);
+}
+
+function renderEvents(events: DigestEvent[], maxChars: number): string {
   const indexOf = new Map<DigestEvent, number>();
   events.forEach((event, i) => indexOf.set(event, i));
   const kept: DigestEvent[] = [];
@@ -154,19 +161,28 @@ function renderDigest(events: DigestEvent[], maxChars: number): string {
   return merged.map((e) => prefix[e.kind] + e.text).join("\n").slice(0, maxChars);
 }
 
+// A user text block minus what the harness injects (reminders, hook context, slash-command wrappers).
+function operatorText(text: unknown): string {
+  const stripped = String(text ?? "").replace(/<(system-reminder|task-notification|local-command-stdout|local-command-caveat|command-message|command-name)>[\s\S]*?<\/\1>/g, " ")
+    .replace(/\[Request interrupted by user[^\]]*\]/g, " ");
+  return oneLine(stripped);
+}
+
 /** Claude Code transcript lines: operator prompts, assistant text, tool calls, and tool failures. */
 export function digestClaudeText(text: string, maxChars = DIGEST_MAX_CHARS): string {
   const events: DigestEvent[] = [];
   let lastAssistant = "";
   for (const line of text.split("\n")) {
     const entry = parseLine(line);
-    if (!entry || entry.isSidechain === true) continue;
+    // api-request-blob entries replay whole requests; meta and compact-summary entries are harness text.
+    if (!entry || (entry.type !== "user" && entry.type !== "assistant") || entry.isSidechain === true || entry.isMeta === true || entry.isCompactSummary === true) continue;
     const message = entry.message;
     if (!message || typeof message !== "object") continue;
-    const blocks = Array.isArray(message.content) ? message.content : [];
+    const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content : [];
     if (message.role === "user") {
       for (const block of blocks) {
-        if (block?.type === "text" && oneLine(block.text)) events.push({ kind: "user", text: clip(oneLine(block.text), USER_LINE_MAX) });
+        const typed = block?.type === "text" ? operatorText(block.text) : "";
+        if (typed) events.push({ kind: "user", text: clip(typed, USER_LINE_MAX) });
         if (block?.type === "tool_result" && block.is_error === true) {
           const body = Array.isArray(block.content) ? block.content.map((c: Json) => oneLine(c?.text)).filter(Boolean).join(" ") : oneLine(block.content);
           if (body) events.push({ kind: "error", text: clip(body, ERROR_LINE_MAX) });
@@ -186,19 +202,35 @@ export function digestClaudeText(text: string, maxChars = DIGEST_MAX_CHARS): str
       }
     }
   }
-  const digest = renderDigest(events, maxChars);
-  if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
-  return digest;
+  return renderDigest(events, maxChars, lastAssistant);
 }
 
 /** Codex rollout lines: user and agent messages, shell commands, and failed commands with their output. */
 export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): string {
   const events: DigestEvent[] = [];
   let lastAssistant = "";
-  for (const line of text.split("\n")) {
-    const entry = parseLine(line);
+  const entries = text.split("\n").map(parseLine);
+  const items = entries.some((entry) => entry?.payload?.type === "item_completed");
+  for (const entry of entries) {
     const payload = entry?.payload;
     if (!payload || typeof payload !== "object") continue;
+    if (items) {
+      const item = payload.type === "item_completed" ? payload.item : null;
+      const said = Array.isArray(item?.content) ? oneLine(item.content.map((c: Json) => c?.text ?? "").join(" ")) : "";
+      if (item?.type === "UserMessage" && said) events.push({ kind: "user", text: clip(said, USER_LINE_MAX) });
+      else if (item?.type === "AgentMessage" && said) {
+        events.push({ kind: "assistant", text: clip(said, ASSISTANT_LINE_MAX) });
+        lastAssistant = clip(said, CLOSING_MAX);
+      } else if (item?.type === "CommandExecution") {
+        const command = oneLine(Array.isArray(item.command) ? item.command.at(-1) : item.command);
+        if (item.status === "failed" || (item.exit_code !== undefined && Number(item.exit_code) !== 0)) {
+          events.push({ kind: "error", text: clip(`${command} -> exit ${item.exit_code}: ${oneLine(item.aggregated_output)}`, ERROR_LINE_MAX) });
+        } else if (command) events.push({ kind: "tool", text: clip(`shell ${command}`, ASSISTANT_LINE_MAX) });
+      } else if (item?.type === "McpToolCall" && item.tool) {
+        events.push({ kind: item.result?.isError === true || item.status === "failed" ? "error" : "tool", text: clip(`${item.server}.${item.tool}`, ASSISTANT_LINE_MAX) });
+      }
+      continue;
+    }
     if (payload.type === "user_message" && oneLine(payload.message)) events.push({ kind: "user", text: clip(oneLine(payload.message), USER_LINE_MAX) });
     else if (payload.type === "agent_message" && oneLine(payload.message)) {
       events.push({ kind: "assistant", text: clip(oneLine(payload.message), ASSISTANT_LINE_MAX) });
@@ -212,9 +244,7 @@ export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): stri
       events.push({ kind: "tool", text: clip(String(payload.name), ASSISTANT_LINE_MAX) });
     }
   }
-  const digest = renderDigest(events, maxChars);
-  if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
-  return digest;
+  return renderDigest(events, maxChars, lastAssistant);
 }
 
 /** OpenCode session lines from its SQLite store: message texts and tool parts, errors marked. */
@@ -256,9 +286,7 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
         }
       }
     }
-    const digest = renderDigest(events, maxChars);
-    if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
-    return digest;
+    return renderDigest(events, maxChars, lastAssistant);
   } catch {
     return "";
   } finally {
