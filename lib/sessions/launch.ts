@@ -224,7 +224,8 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   if (!START_PLACES.includes(place)) return { status: "failed", detail: "Unknown start place" };
   const refused = startRefusal(harness, mode, model);
   if (refused) return { status: "failed", detail: refused };
-  const permission = claudePermissionFor(harness, cfg, env, { sandboxed: place === "openshell", setting: claudePermission });
+  // OpenShell is the boundary, as in the runner: an unnamed Claude start there runs with approvals off.
+  const permission = claudePermissionFor(harness, cfg, env, { sandboxed: place === "openshell", setting: claudePermission ?? (place === "openshell" ? "bypassPermissions" : undefined) });
   if (permission.error) return { status: "failed", detail: permission.error };
   const childVars = childEnv(env);
   if (system) childVars[SYSTEM_PROMPT_ENV] = "1";

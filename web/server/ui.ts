@@ -12,7 +12,7 @@ import { mkdirSync, watch } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { buzzes, readAlertLevel, writeAlertLevel } from "../../lib/alerts.ts";
-import { loadConfig, loadProjects, activityTopic, startDefaultSetting, startPlaceSetting, broadcastTopic, configDir, stateDir, inboxTopic, receiptsTopic, statusTopic, threadTopic, SESSION_LABEL, isGithubLogin, isValidName } from "../../lib/config.ts";
+import { autoDefaults, loadConfig, loadProjects, activityTopic, startDefaultSetting, startPlaceSetting, broadcastTopic, configDir, stateDir, inboxTopic, receiptsTopic, statusTopic, threadTopic, SESSION_LABEL, isGithubLogin, isValidName } from "../../lib/config.ts";
 import { ACTIVITY_TYPES } from "../../lib/activity.ts";
 import { stripControl } from "../../lib/format.ts";
 import { MESSAGE_MAX_BYTES, latestStatuses, changeQueuedMessage, queuedMessage, markUrgent, parseEnvelope, sendMessage } from "../../lib/messaging.ts";
@@ -722,7 +722,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (inThread) await report.project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
       return " starting a new session";
     }
-    const taggedStart = { ...options, prompt: checked.text, env, ...(threadTree ? { place: "folder", origin: threadTree } : { place: where }) };
+    // A tag start runs unattended, like a spawned member: Claude on the host takes auto unless defaults.json names a
+    // claudePermissionMode; in OpenShell startSession runs it with bypassPermissions.
+    const unattended = options.harness === "claude" && where !== "openshell" && autoDefaults(env)?.claudePermissionMode === undefined ? { claudePermission: "auto" } : {};
+    const taggedStart = { ...options, ...unattended, prompt: checked.text, env, ...(threadTree ? { place: "folder", origin: threadTree } : { place: where }) };
     // Only the real launcher reports how its process ended; a replacement launcher keeps the options it always got.
     const watching = launch === startSession && Boolean(report);
     let finish!: (log: string) => void;
