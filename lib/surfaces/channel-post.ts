@@ -26,8 +26,10 @@ export async function postToChannel(
 ) {
   const { mode } = storedMode(cfg);
   if (progress === true && mode === "quiet") return { sent: false, reason: "AFK mode is QUIET: progress posts are dropped." };
+  // A progress note is status for the operator: an @harness in its prose must not wake that harness's idle sessions.
+  const level = progress === true && priority === undefined && urgent !== true ? "fyi" : priority;
   // Validation (priority, expect-reply) runs in sendMessage, so a bad flag fails before anything is posted.
-  await sendMessage(cfg, "all", body, { replyTo, attachment, urgent, priority, expectReply });
+  await sendMessage(cfg, "all", body, { replyTo, attachment, urgent, priority: level, expectReply });
   if (progress !== true) return { sent: true, mode };
   // The post already went out, so a task store fault becomes a note and never a failed (retried) send.
   const notes: string[] = [];
