@@ -72,9 +72,10 @@ const RESUME: Record<string, (id: string, requireRunCode: boolean) => string> = 
 };
 
 // Every OpenCode session shares the long-lived `opencode serve` pid, so a live pid alone says nothing about one session.
+// An owned record carries the runner's pid instead, and the runner wakes the session on its next message.
 function isOnline(session: Session, now = Date.now()): boolean {
   if (!isRunning({ pid: session.pid as number, start: session.pidStart as string })) return false;
-  return session.harness !== "opencode" || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
+  return session.harness !== "opencode" || session.event === "owned" || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
 }
 
 function registry(cfg: Pick<SessionCfg, "stateDir" | "project">): string {
