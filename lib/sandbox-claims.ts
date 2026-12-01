@@ -196,6 +196,45 @@ export async function landCommits(a: {
 }
 
 /**
+ * Brings origin into the sandbox clone, which has no remote of its own (the reverse of landCommits): the host worktree
+ * fetches origin, bundles the ref down to what the clone already has, and the clone updates its own
+ * refs/remotes/origin/<ref>. A marker file in the sandbox remembers the last sha delivered per ref, so the first fetch
+ * of a ref ships it whole and later ones carry only the new commits. Returns the sha and the commit count carried.
+ */
+export async function fetchIntoSandbox(a: {
+  openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; ref: string;
+}): Promise<{ sha: string; count: number }> {
+  const ref = a.ref;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(ref) || ref.includes("..")) throw new Error(`invalid ref: ${ref}`);
+  await git(a.cwd, ["fetch", "--quiet", "origin", `+refs/heads/${ref}:refs/remotes/origin/${ref}`], a.env);
+  const sha = (await git(a.cwd, ["rev-parse", `refs/remotes/origin/${ref}`], a.env)).trim();
+  const repo = `${WORK}/${basename(a.cwd)}`;
+  const sandboxGit = `${TOOLS}/bin/git`;
+  const marker = `${WORK}/.fetched/${ref.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+  const have = await a.exec(a.sandbox, ["cat", marker]);
+  const since = /^[a-f0-9]{40}$/.test(have.stdout.trim()) ? have.stdout.trim() : "";
+  // A shared history lets the bundle carry only what the clone lacks; a force-push or the first fetch ships the ref whole.
+  const ancestor = since !== "" && (await runTool("git", ["-C", a.cwd, "merge-base", "--is-ancestor", since, sha], { env: a.env })).code === 0;
+  const count = Number((await git(a.cwd, ["rev-list", "--count", ancestor ? `${since}..${sha}` : sha], a.env)).trim()) || 0;
+  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-fetch-"));
+  const bundle = join(dir, "origin.bundle");
+  try {
+    await git(a.cwd, ["bundle", "create", bundle, ancestor ? `${since}..refs/remotes/origin/${ref}` : `refs/remotes/origin/${ref}`], a.env);
+    await uploadFile({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, local: bundle, remoteDir: `${WORK}/.fetch` });
+    // fetch runs git-fetch-pack and git-index-pack, which the uploaded git finds through the tool env that exec does not pass.
+    const fetched = await a.exec(a.sandbox, ["sh", "-c",
+      'export GIT_EXEC_PATH="$4" LD_LIBRARY_PATH="$5"; "$1" -C "$2" fetch --quiet --force "$3" "refs/remotes/origin/$6:refs/remotes/origin/$6" && mkdir -p "$(dirname "$7")" && printf "%s" "$8" > "$7"',
+      "sh", sandboxGit, repo, `${WORK}/.fetch/origin.bundle`, `${TOOLS}/git-core`, `${TOOLS}/lib`, ref, marker, sha]);
+    if (fetched.code !== 0) throw new Error(`could not fetch into the sandbox clone: ${fetched.stderr.trim() || `exit ${fetched.code}`}`);
+    a.log(`fetched origin/${ref} ${sha.slice(0, 8)} (${count} commit(s)) into ${a.sandbox}`);
+    return { sha, count };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await a.exec(a.sandbox, ["rm", "-f", `${WORK}/.fetch/origin.bundle`]).catch(() => undefined);
+  }
+}
+
+/**
  * Lands the sandbox's work on the host worktree. By default it refuses uncommitted work in the sandbox clone first and
  * copies the clone (land finish, close). With commitsOnly it lands just the commits, whatever is uncommitted (a turn's end), and
  * returns how many landed.

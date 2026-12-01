@@ -14,7 +14,7 @@ import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
   ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, SANDBOX, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
-import { claimableRecord, createClaimLedger, ensureSandboxBinary, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
+import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
@@ -282,6 +282,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     return {
       ...handle,
       syncBack: (opts?: { commitsOnly?: boolean }) => syncBackWork({ openshell, env, exec, sandbox: box.name, cwd, log: ctx.log, landing, ...opts }),
+      fetchOrigin: (ref: string) => fetchIntoSandbox({ openshell, env, exec, sandbox: box.name, cwd, log: ctx.log, ref }),
       async close() {
         if (closed) return;
         closed = true;
