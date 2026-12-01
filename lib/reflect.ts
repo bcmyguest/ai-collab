@@ -38,7 +38,8 @@ const ERROR_LINE_MAX = 300;
 const CLOSING_MAX = 1_200;
 /** Transcripts are read whole up to this size; a bigger one contributes its head and its tail. */
 const TRANSCRIPT_MAX_BYTES = 16 * 1024 * 1024;
-const REFLECT_TIMEOUT_MS = 120_000;
+// A local model (Halogen through OpenCode) takes 60-100 s on a full digest, more while other sessions share the GPU.
+const REFLECT_TIMEOUT_MS = 240_000;
 /** Registry events that mark a session end: the runner's own, and the harness SessionEnd hook. */
 export const ENDED_EVENTS = new Set(["ended", "SessionEnd"]);
 /** Only sessions that ended within this window are reflected; an old backlog is left alone. */
