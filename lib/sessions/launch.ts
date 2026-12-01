@@ -14,6 +14,7 @@ import { modeFlags } from "../../web/lib/start-mode.js";
 import { placeCommand, SANDBOX_NAME } from "./control.ts";
 import { findExecutable, scopeLaunch, utcStamp } from "./scope.ts";
 import { recordSession, type SessionCfg } from "./registry.ts";
+import { lessonsNote } from "../lessons.ts";
 import { noSubagentArgs, noSubagentEnv } from "../subagent-guard.ts";
 import { pickedWorktree, type WorktreePick } from "./git-refs.ts";
 
@@ -252,7 +253,7 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   }
   // `opencode run` takes its session folder from PWD, so an inherited PWD would start it outside the project.
   childVars.PWD = cwd;
-  const base = startCommand(harness, cwd, prompt, { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
+  const base = startCommand(harness, cwd, prompt + lessonsNote(cfg.stateDir, cfg.project, harness, env), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
   if (!base) return { status: "failed", detail: startRefusal(harness, mode, model) || "Unknown harness" };
   const sandbox = place === "openshell" ? openshellRunner(env) : null;
   if (place === "openshell" && !sandbox) return { status: "failed", detail: "AI_COLLAB_OPENSHELL_SANDBOX is not set" };

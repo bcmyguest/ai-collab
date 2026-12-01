@@ -868,7 +868,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const liveMode = projectModeReader(project);
     let posts: Map<string, number> | undefined;
     // The sender posted after this prompt: it moved on, so the prompt was answered elsewhere (its terminal).
-    const movedOn = (item: Json) => (posts ??= latestPosts(project)).get(item.from) > item.time;
+    const movedOn = (item: Json) => ((posts ??= latestPosts(project)).get(item.from) ?? 0) > item.time;
     const out = new Map();
     const add = (sender: string, item: Json) => { if (!out.has(sender)) out.set(sender, []); out.get(sender).push(item); };
     for (const item of entries(project.hub.events, project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
