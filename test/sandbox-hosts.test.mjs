@@ -1,9 +1,9 @@
 // Personal sandbox web hosts: file read/write and the personal policy rule; regenerating policy never writes the file.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { builderPolicy, PACKAGE_BINARIES } from "../lib/builder/policy.ts";
 import {
   addSandboxHosts,
@@ -16,8 +16,12 @@ import {
 } from "../lib/sandbox-hosts.ts";
 import { sandboxHostsCli } from "../lib/sandbox-hosts-cli.ts";
 
+const tempHomes = [];
+after(() => { for (const dir of tempHomes) rmSync(dir, { recursive: true, force: true }); });
+
 function tempEnv() {
   const home = mkdtempSync(path.join(tmpdir(), "aic-hosts-"));
+  tempHomes.push(home);
   mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true, mode: 0o700 });
   return { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
 }

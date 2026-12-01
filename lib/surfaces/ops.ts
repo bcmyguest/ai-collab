@@ -2,6 +2,7 @@
 import { BUILDER_HARNESSES, startBuilder } from "../builder.ts";
 import { agentDirectory, sessionDirectory, setIdentity, listSessions, readOwned } from "../sessions/registry.ts";
 import { PAD_SECTION_MAX, padView, readPad, updatePad } from "../pad.ts";
+import { ensureSurface, listSurface, readSurfaceFile, writeSurfaceFile } from "../harness-surface.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
@@ -332,6 +333,37 @@ export const OPS: Op[] = [
       const { session: _session, ...sections } = args;
       if (!Object.keys(sections).length) return { pad: padView(readPad(cfg, `${cfg.peer}#${cfg.session}`)) };
       return { pad: padView(updatePad(cfg, passJs({ label: cfg.session, sections }))) };
+    },
+  },
+  {
+    name: "harness_surface",
+    description: "Read or edit this project's Harness² surface files (SYSTEM.md, the memory/ OKF bundle: memory/index.md plus one-fact-per-file memory/<name>.md whose frontmatter requires only type, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
+    inputSchema: {
+      type: "object", required: ["session", "action"], additionalProperties: false,
+      properties: {
+        session: IDENTITY,
+        action: { type: "string", enum: ["list", "ensure", "read", "write"] },
+        path: { type: "string", minLength: 1, maxLength: 200, description: "Relative surface path for read/write, e.g. SYSTEM.md, memory/db-choice.md or skills/foo/SKILL.md" },
+        content: { type: "string", maxLength: 12000, description: "File body for write" },
+      },
+    },
+    surfaces: ["mcp"],
+    needsSession: true,
+    handler: (args, { cfg }) => {
+      const action = String(args.action);
+      if (action === "list") return listSurface(cfg.stateDir, cfg.project);
+      if (action === "ensure") { ensureSurface(cfg.stateDir, cfg.project); return listSurface(cfg.stateDir, cfg.project); }
+      if (action === "read") {
+        const result = readSurfaceFile(cfg.stateDir, cfg.project, String(args.path ?? ""));
+        if ("error" in result) throw new Error(result.error);
+        return result;
+      }
+      if (action === "write") {
+        const result = writeSurfaceFile(cfg.stateDir, cfg.project, String(args.path ?? ""), String(args.content ?? ""));
+        if ("error" in result) throw new Error(result.error);
+        return { ...result, note: "takes effect on the next turn" };
+      }
+      throw new Error(`unknown harness_surface action ${action}`);
     },
   },
   {
