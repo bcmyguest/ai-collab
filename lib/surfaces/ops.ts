@@ -150,7 +150,7 @@ export const OPS: Op[] = [
     handler: async (args, { cfg, signal }) => {
       const since = String(Math.floor(Date.now() / 1000) - 1);
       const id = await requestFetchOrigin(cfg, { ref: typeof args.ref === "string" && args.ref ? args.ref : undefined });
-      return waitForFetchOrigin(cfg, id, { seconds: args.wait_seconds, since, signal });
+      return waitForFetchOrigin(cfg, id, { seconds: typeof args.wait_seconds === "number" ? args.wait_seconds : undefined, since, signal });
     },
   },
   {
