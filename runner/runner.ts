@@ -13,7 +13,7 @@ import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatter
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
 import { SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
-import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
+import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, publish, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
 import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { formatInbox } from "../lib/format.ts";
@@ -1103,16 +1103,20 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (Object.keys(left).length !== Object.keys(entries).length) writeDispatchLedger(cfg, left);
   }
 
-  // Stalled-turn watchdog: a running session silent past stallMs tells its parent once per stall; a new adapter event re-arms it.
+  // Stalled-turn watchdog: a running session silent past stallMs tells its parent once per stall, or the operator's
+  // project channel when it has none; a new adapter event re-arms it. A channel post wakes no session unless it @mentions one.
   function noticeStalledTurns() {
     for (const s of sessions.values()) {
-      if (s.record.status !== "running" || !s.record.parent) continue;
+      if (s.record.status !== "running") continue;
       const idle = now() - s.lastActivityAt;
       if (idle <= stallMs || s.stallNotifiedAt === s.lastActivityAt) continue;
       s.stallNotifiedAt = s.lastActivityAt;
       const minutes = Math.max(1, Math.floor(idle / 60_000));
-      const text = `${REPORT_PREFIX} ${s.record.address} has had no activity for ${minutes} minute${minutes === 1 ? "" : "s"}; its turn may be stalled.`;
-      void sendMessage(s.cfg, s.record.parent, text).catch((error: Json) => log(`stall notice failed: ${error.message}`));
+      const stalled = `${s.record.address} has had no activity for ${minutes} minute${minutes === 1 ? "" : "s"}; its turn may be stalled.`;
+      const sent = s.record.parent
+        ? sendMessage(s.cfg, s.record.parent, `${REPORT_PREFIX} ${stalled}`)
+        : publish(s.cfg, broadcastTopic(s.cfg.project), `${stalled} Stop it with: ai-collab interrupt ${s.record.address}`, { title: "ai-collab: stalled turn" });
+      void sent.catch((error: Json) => log(`stall notice failed: ${error.message}`));
     }
   }
 
