@@ -9,7 +9,9 @@ import { execFile } from "node:child_process";
 import { closeSync, globSync, openSync, readFileSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { autoDefaults, listProjects, stateDir } from "./config.ts";
+import { autoDefaults, listProjects, loadProjects, stateDir } from "./config.ts";
+import type { Cfg } from "./messaging.ts";
+import { sessionActivity } from "./session-activity.ts";
 import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
 import { claudeConfigDir } from "./claude-socket.ts";
 import { cleanLesson, lessonsDir, readProjectLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson } from "./lessons.ts";
@@ -366,6 +368,26 @@ export function digestTranscript(harness: string, { nativeId = "", cwd = "", env
   return { file, digest };
 }
 
+/**
+ * The digest of a session from its steps on the project's activity topic: prompts, assistant text, tool calls and
+ * failed calls. Every runner-owned session publishes these, so this reaches sessions whose transcript stayed in an
+ * OpenShell sandbox, and harnesses with no transcript reader.
+ */
+export async function activityDigest(bus: Cfg, address: string, { maxChars = DIGEST_MAX_CHARS, since = "24h" }: { maxChars?: number; since?: string } = {}): Promise<string> {
+  const events: DigestEvent[] = [];
+  let lastAssistant = "";
+  for (const step of await sessionActivity(bus, address, { since })) {
+    const text = oneLine(step.type === "prompt" ? stripLessonNote(step.text) : step.text);
+    if (step.type === "prompt" && text) events.push({ kind: "user", text: clip(text, USER_LINE_MAX) });
+    else if (step.type === "text" && text) {
+      events.push({ kind: "assistant", text: clip(text, ASSISTANT_LINE_MAX) });
+      lastAssistant = clip(text, CLOSING_MAX);
+    } else if (step.type === "tool_call") events.push({ kind: "tool", text: clip(step.tool ?? "tool", ASSISTANT_LINE_MAX) });
+    else if (step.type === "error") events.push({ kind: "error", text: clip(`${step.tool ?? ""} ${text}`.trim(), ERROR_LINE_MAX) });
+  }
+  return renderDigest(events, maxChars, lastAssistant);
+}
+
 // ---------- the reflection turn ----------
 
 /** The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. */
@@ -472,10 +494,12 @@ async function askReflect(prompt: string, { harness, model = "", env = process.e
  * Reflect one finished session: digest its transcript, ask the cheap model for lessons, and store the ones
  * that cite an observation. Thin evidence writes nothing. `run` injects the model call in tests.
  */
-export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null }: {
+export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null, bus = null, address = "" }: {
   project: string; harness: string; nativeId?: string; cwd?: string; outcome?: string; stateDir: string; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
+  bus?: Cfg | null; address?: string;
 }): Promise<ReflectOutcome> {
-  const { digest } = digestTranscript(harness, { nativeId, cwd, env });
+  let { digest } = digestTranscript(harness, { nativeId, cwd, env });
+  if (!digest && bus && address) digest = await activityDigest(bus, address).catch(() => "");
   if (!digest) return { status: "no-transcript", added: 0 };
   const prompt = buildReflectPrompt({ project, harness, digest, outcome });
   const chosen = reflectModel(env);
@@ -538,11 +562,14 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
   let reflected = 0;
   let stored = 0;
   let failed = 0;
-  for (const item of due.slice(0, Math.max(0, limit))) {
+  const picked = due.slice(0, Math.max(0, limit));
+  const buses = new Map<string, Cfg>(picked.length ? loadProjects(env, { host: "runner" }).map((cfg) => [cfg.project, cfg as Cfg]) : []);
+  for (const item of picked) {
     const at = Number(item.session.seenAt) || now();
     const result = await reflectSession({
       project: item.project, harness: item.session.harness, nativeId: item.session.sessionId, cwd: item.session.cwd,
       outcome: cleanName(item.session.activity || item.session.name || ""), stateDir: sd, env, now, run,
+      bus: buses.get(item.project) ?? null, address: item.session.id,
     });
     // A busy marker file only means this session may be reflected again next sweep; the lessons stay stored.
     try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed"); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
