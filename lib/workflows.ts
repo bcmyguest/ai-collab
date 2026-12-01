@@ -411,6 +411,8 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
     await ready();
     const name = tickName(s.name);
     const id = manual ? `${s.name}@manual@${crypto.randomUUID()}` : tickId(s.name, scheduledTime);
+    // A boot inside a tick's period fires that tick again; one that already ran is not re-judged against itself.
+    if (!manual && (await statusRow(id))) return { id, status: "recorded" };
     const input = { scheduledTime, actualTime, ...(manual ? { manual: true } : {}) };
     // Mirror the sqlite engine: a tick that finds the previous run still going is skipped, and every
     // skip is recorded. DBOS has no public SKIPPED status, so the mirror table carries the visibility.
