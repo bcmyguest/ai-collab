@@ -764,15 +764,22 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     });
     let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? "") + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
+    // fyi input never starts a turn: an fyi-only batch waits here and runs ahead of the next other input.
+    let held: Json[] = [];
     for (;;) {
       if (!next) {
         const batch = await wf.recv("input", { all: true });
         if (batch.some((i: Json) => i.close)) {
           s.closing = true;
-          unread = batch.filter((i: Json) => !i.close);
+          unread = [...held, ...batch.filter((i: Json) => !i.close)];
           break;
         }
-        next = merge(batch);
+        if (batch.every((i: Json) => i.fyi)) {
+          held.push(...batch);
+          continue;
+        }
+        next = merge([...held, ...batch]);
+        held = [];
       }
       const turn = next;
       next = null;
@@ -865,9 +872,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     if (builder) await finishBuilder();
     const ended = await wf.step("close", () => endSession(s, "closed by the operator"));
-    // Input batched with the close: direct messages wake the ended session, unless it is a closed spawned child;
-    // the rest are reported undelivered.
-    const wakes = !builder && !s.record.spawn;
+    // Input batched with the close: direct messages wake the ended session, unless it is a closed spawned child or
+    // they are all fyi; the rest are reported undelivered.
+    const wakes = !builder && !s.record.spawn && unread.some((i: Json) => i.wake && !i.fyi);
     const woken = wakes ? unread.flatMap((i: Json) => (i.wake ? [i.wake] : [])) : [];
     if (woken.length) await startWake(project, s.record.address, woken);
     if (!wf.replaying && unread.some((i: Json) => !wakes || !i.wake)) await enqueuePublish(s, () => publishEvent(cfg, harness, { type: EventType.CUSTOM, name: ERROR, value: "input not delivered: the session closed first" }));
@@ -1588,7 +1595,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   }
 
   /** Queues input as a durable message, or steers the running run when asked and supported. */
-  async function send(address: string, { text, steer = false, messageIds = [], dedupe = null, wake = null }: Json = {}) {
+  async function send(address: string, { text, steer = false, fyi = false, messageIds = [], dedupe = null, wake = null }: Json = {}) {
     const s = find(address);
     if (typeof text !== "string" || !text.trim() || text.length > TEXT_MAX) fail(400, "Enter 1–4000 characters");
     if (s.record.status === "ended") fail(409, "The owned session has ended");
@@ -1603,9 +1610,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         return { status: "steered" };
       }
     }
-    const fresh = await durable.send(s.workflowId, "input", { text, messageIds, ...(wake ? { wake } : {}) }, { dedupe });
+    const fresh = await durable.send(s.workflowId, "input", { text, messageIds, ...(wake ? { wake } : {}), ...(fyi ? { fyi: true } : {}) }, { dedupe });
     if (!fresh) return { status: "duplicate" };
-    return { status: s.record.status === "running" ? "queued" : "sent" };
+    return { status: s.record.status === "running" || fyi ? "queued" : "sent" };
   }
 
   async function interrupt(address: string) {
@@ -1880,18 +1887,20 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (from === s.record.harness && (!sender || sender === s.record.label)) return;
     // The operator's own words feed the pad's constraints; a peer's are untrusted and never copied (piece 4).
     if (!s.record.padOff && (from === "operator" || message.operatorBroadcast === true)) recordPadConstraints(s.cfg, s.record.address, "operator", message.body);
+    const fyi = message.priority === "fyi";
     if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
-      // A spawned child its parent is closing stays closed: a wake would rerun a finished task.
-      if (isDirect && !s.record.builder && !(s.closing && s.record.spawn)) await wake(cfg, s, message);
+      // A spawned child its parent is closing stays closed: a wake would rerun a finished task. An fyi wakes nothing;
+      // it stays in the session's inbox.
+      if (isDirect && !fyi && !s.record.builder && !(s.closing && s.record.spawn)) await wake(cfg, s, message);
       return;
     }
     // A live session gets the message only after any attachment is in the shared cache, so it reads the file
     // rather than downloading it again.
     const [cached] = await cacheAttachmentsWithin({ ...cfg, peer: s.record.harness, session: s.record.label }, [message], { budgetMs: ATTACHMENT_BUDGET_MS });
     const text = formatInbox([cached as Json], { session: s.record.label, peer: s.record.harness });
-    await send(s.record.address, { text, steer: message.priority !== "fyi", messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
+    await send(s.record.address, { text, steer: !fyi, fyi, messageIds: [message.id], dedupe: `ntfy:${message.id}:${s.record.label}`, ...(isDirect && !s.record.builder ? { wake: message } : {}) }).catch(async (error: Json) => {
       // A close that began while the attachment cached turns the delivery into a wake.
-      if (s.closing && isDirect && !s.record.builder && !s.record.spawn) return wake(cfg, s, message);
+      if (s.closing && isDirect && !fyi && !s.record.builder && !s.record.spawn) return wake(cfg, s, message);
       log(`delivery failed: ${error.message}`);
     });
   }

@@ -149,7 +149,7 @@ A socket delivery with `expect_reply` is redelivered like any other push (see be
 
 ### Priority
 
-`priority` is `normal` (wakes an idle session), `urgent` (same as `urgent: true`) or `fyi` (queued; no waiter or dispatcher wakes the session for it). A hook still delivers an `fyi` message at the next hook event, including a Stop that already runs. `fyi` only skips the idle wake. An unmentioned project-chat post is not delivered into an agent's turn at all.
+`priority` is `normal` (wakes an idle session), `urgent` (same as `urgent: true`) or `fyi` (queued; no waiter or dispatcher wakes the session for it). A hook still delivers an `fyi` message at the next hook event, including a Stop that already runs. `fyi` only skips the idle wake. A runner-owned session holds an `fyi` until its next other input instead of starting a turn for it. An unmentioned project-chat post is not delivered into an agent's turn at all.
 
 ### Who a broadcast wakes
 
