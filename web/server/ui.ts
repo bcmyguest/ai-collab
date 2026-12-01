@@ -1580,8 +1580,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           ...selected, ready: false, last: "", surfaces: new Map(),
           ...(hosted ? {
             authorized: () => Boolean((auth as Auth).user(request)),
-            disconnect() { if (clients.has(client)) { close(); controller.close(); } },
+            disconnect() { if (clients.has(client)) client.end(); },
           } : {}),
+          end() {
+            close();
+            try { controller.close(); } catch { /* already closed or cancelled */ }
+          },
           send(event: Json) { this.write(`data: ${JSON.stringify(event)}\n\n`); },
           write(text: Json) {
             try { controller.enqueue(encoder.encode(text)); } catch { close(); }
@@ -2379,7 +2383,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     },
     close() {
       closed = true;
-      for (const client of clients) client.write = () => {};
+      // Ending each stream lets the HTTP server's close finish: next start waits on open connections at SIGTERM.
+      for (const client of [...clients]) {
+        client.write = () => {};
+        client.end?.();
+      }
       clients.clear();
       clearTimeout(pushTimer ?? undefined);
       for (const project of projects.values()) {
