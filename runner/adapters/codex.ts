@@ -601,7 +601,7 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
       }
     },
     restore: (record: Json) => sandbox?.restore(record),
-    reapplyPolicy: () => sandbox?.reapplyPolicy() ?? Promise.resolve(),
+    reapplyPolicy: (projects: string[]) => sandbox?.reapplyPolicy(projects) ?? Promise.resolve(),
     release: (record: Json) => (sandbox ? sandbox.release(record) : Promise.resolve(true)),
   };
   if (!sandbox) return adapter;

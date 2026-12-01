@@ -12,7 +12,7 @@ import { NODE_IN, opencodeSandboxMcpEntry, uploadApp } from "../../lib/sandbox-a
 import { opencodeRequest } from "../../lib/opencode-api.ts";
 import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
-  ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, SANDBOX, sandboxLabels, setSandboxPolicy, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, refreshSandboxPolicies, SANDBOX, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
 import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
@@ -324,16 +324,16 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       await stageWork(box, record.cwd, true);
       return wrap(await box.inner.resume(record, ctx), box, id, record.cwd, ctx);
     },
-    /** A runner start replaces the policy on sandboxes this process still holds, so a deploy reaches ones created earlier. */
-    async reapplyPolicy() {
-      const names = ledger.names();
+    /** A runner start replaces the policy on the project sandboxes that already exist, so a deploy reaches idle ones too. */
+    async reapplyPolicy(projects: string[]) {
+      const names = projects.map((project) => opencodeSandboxName(project));
       if (!names.length) return;
       const { ports } = sandboxConfig(hostOpencodeConfig(env, env.HOME || homedir()));
       const dir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-policy-"));
       try {
         const policy = join(dir, "policy.yaml");
         writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
-        for (const name of names) await setSandboxPolicy({ openshell, env, name, policy });
+        await refreshSandboxPolicies({ openshell, env, names, policy });
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

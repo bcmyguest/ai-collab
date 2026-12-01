@@ -17,7 +17,7 @@ import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, permissionSettings } from "../co
 import { builderPolicy } from "../../lib/builder.ts";
 import { MANAGED_ENV, subagentDenial } from "../../lib/subagent-guard.ts";
 import {
-  destroyOwnedSandboxes, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool, setSandboxPolicy,
+  destroyOwnedSandboxes, ensureSandbox as ensureSandboxIn, execArgv as sandboxExecArgv, runTool, refreshSandboxPolicies,
   sandboxLabels, sandboxName as sandboxNameFor, teamSandboxName, uploadFile, uploadLogins, uploadSecret, uploadTree,
 } from "../../lib/sandbox.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
@@ -832,16 +832,16 @@ export default function cursorAdapter(config = {}) {
       return closeSandbox(session);
     },
 
-    /** A runner start replaces the policy on sandboxes this process still holds, so a deploy reaches ones created earlier. */
-    async reapplyPolicy() {
-      const names = [...sandboxes.keys()];
+    /** A runner start replaces the policy on the project sandboxes that already exist, so a deploy reaches idle ones too. */
+    async reapplyPolicy(projects) {
+      const names = projects.map((project) => sandboxNameFor(project));
       if (!names.length) return;
       if (!policyPath) {
         policyPath = writePolicy(cursorTree);
         policyDir = policyPath && dirname(policyPath);
       }
       if (!policyPath) return;
-      for (const name of names) await setSandboxPolicy({ openshell: openshellBin, env: envOf, name, policy: policyPath });
+      await refreshSandboxPolicies({ openshell: openshellBin, env: envOf, names, policy: policyPath });
     },
     /** The runner is stopping: killed CLIs keep their sandboxes, so restored sessions resume without a rebuild. */
     suspend() { suspended = true; },

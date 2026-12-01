@@ -144,6 +144,20 @@ export async function setSandboxPolicy({ openshell, env, name, policy }: { opens
   await must(openshell, ["policy", "set", "--policy", policy, "--wait", name], { env, timeoutMs: SYNC_TIMEOUT_MS, what: "policy set" });
 }
 
+/**
+ * Replaces the policy on each named sandbox that exists on the gateway now, and returns those names. A sandbox that
+ * does not exist yet gets its policy at create. Lists once, so a runner start costs one `sandbox list` per harness.
+ */
+export async function refreshSandboxPolicies({ openshell, env, names, policy }: { openshell: string; env?: Env; names: string[]; policy: string }): Promise<string[]> {
+  if (!names.length) return [];
+  const list = await listAllSandboxes({ openshell, env });
+  if (list.code !== 0) throw new Error(`openshell sandbox list failed: ${list.stderr.trim() || `exit ${list.code}`}`);
+  const present = new Set(list.records.map((s) => s?.name).filter((n): n is string => typeof n === "string"));
+  const refreshed = [...new Set(names)].filter((name) => present.has(name));
+  for (const name of refreshed) await setSandboxPolicy({ openshell, env, name, policy });
+  return refreshed;
+}
+
 /** Runs a command to completion, throwing `<prefix><what> failed: <detail>` on a non-zero exit. */
 export async function must(bin: string, args: string[], { env, timeoutMs, what, errorPrefix = "openshell ", stdoutFallback = false }: { env?: Env; timeoutMs?: number; what: string } & Style): Promise<Run> {
   const out = await runTool(bin, args, { env, timeoutMs });

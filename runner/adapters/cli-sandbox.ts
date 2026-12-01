@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, setSandboxPolicy, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, refreshSandboxPolicies, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
 import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
@@ -235,9 +235,9 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
         throw error;
       }
     },
-    /** A runner start replaces the policy on sandboxes this process still holds, so a deploy reaches ones created earlier. */
-    async reapplyPolicy() {
-      const names = ledger.names();
+    /** A runner start replaces the policy on this harness's sandboxes that already exist, so a deploy reaches idle ones too. */
+    async reapplyPolicy(projects: string[]) {
+      const names = projects.map((project) => harnessSandboxName(harness, project));
       if (!names.length) return;
       const inst = install(env);
       const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
@@ -245,7 +245,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
         const policy = join(dir, "policy.yaml");
         const body = policyFor ? policyFor(inst, env.HOME || homedir()) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });
         writeFileSync(policy, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
-        for (const name of names) await setSandboxPolicy({ openshell, env, name, policy });
+        await refreshSandboxPolicies({ openshell, env, names, policy });
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

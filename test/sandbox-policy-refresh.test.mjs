@@ -49,7 +49,7 @@ test("reusing a sandbox sets the policy this process wrote", async (t) => {
   assert.match(saved, /allow_encoded_slash/);
 });
 
-test("a runner start sets the policy on a sandbox a restored session still holds", async (t) => {
+test("a runner start sets the policy on an existing project sandbox, idle or not", async (t) => {
   const { env } = sandboxEnv(t);
   const name = harnessSandboxName("claude", "demo");
   await ensureSandbox({ openshell: OPENSHELL, env, name });
@@ -58,8 +58,7 @@ test("a runner start sets the policy on a sandbox a restored session still holds
     env, harness: "claude", label: "claude", trailer: "test",
     install: () => ({ local: "/bin/true", file: true, dir: "/sandbox/claude", bin: "/sandbox/claude/claude", binaries: ["/sandbox/claude/claude"] }),
   });
-  sandbox.restore({ place: "openshell", status: "idle", address: "claude#abc", project: "demo" });
-  await sandbox.reapplyPolicy();
+  await sandbox.reapplyPolicy(["demo"]);
   const set = calls(env).find((c) => c[0] === "policy");
   assert.equal(set?.[1], "set");
   assert.equal(set?.at(-1), name);
@@ -89,4 +88,15 @@ test("boot calls reapplyPolicy on each adapter", async (t) => {
   await runner.boot();
   await runner.stop();
   assert.equal(callsN, 1);
+});
+
+test("a runner start does not create a sandbox that is missing", async (t) => {
+  const { env } = sandboxEnv(t);
+  const sandbox = createCliSandbox({
+    env, harness: "codex", label: "codex", trailer: "test",
+    install: () => ({ local: "/bin/true", file: true, dir: "/sandbox/codex", bin: "/sandbox/codex/codex", binaries: ["/sandbox/codex/codex"] }),
+  });
+  await sandbox.reapplyPolicy(["nosuch"]);
+  assert.equal(calls(env).some((c) => c[0] === "sandbox" && c[1] === "create"), false);
+  assert.equal(calls(env).some((c) => c[0] === "policy"), false);
 });

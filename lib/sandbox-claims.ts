@@ -19,8 +19,6 @@ export type ClaimLedger = {
   holds(name: string, id: string): boolean;
   /** true when this dropped the last claim */
   drop(name: string, id: string): boolean;
-  /** Sandboxes that still have a claim. */
-  names(): string[];
 };
 
 const GIT_TIMEOUT_MS = 120_000;
@@ -123,7 +121,6 @@ export function createClaimLedger(): ClaimLedger {
       claims.delete(name);
       return true;
     },
-    names: () => [...claims.keys()],
   };
 }
 
