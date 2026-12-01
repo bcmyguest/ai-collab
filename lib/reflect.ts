@@ -73,12 +73,27 @@ export function reflectEveryMs(env: NodeJS.ProcessEnv = process.env): number {
 
 /** The reflecting model: AI_COLLAB_REFLECT_MODEL, else defaults.json reflectModel, else the configured Cursor model, else the house cheap default. */
 export function reflectModel(env: NodeJS.ProcessEnv = process.env): ReflectModel {
-  const defaults = autoDefaults(env);
-  const cursor = typeof defaults?.models?.cursor === "string" && defaults.models.cursor.trim() ? defaults.models.cursor.trim() : FALLBACK_MODEL;
-  const raw = String(env.AI_COLLAB_REFLECT_MODEL || defaults?.reflectModel || formatHarnessModel({ harness: "cursor", model: cursor })).trim();
+  const raw = String(env.AI_COLLAB_REFLECT_MODEL || autoDefaults(env)?.reflectModel || formatHarnessModel(cursorReflectModel(env))).trim();
   const [harness] = raw.split(":");
   if (!isHarness(harness)) return { harness: "cursor", model: FALLBACK_MODEL };
   return parseHarnessModel(raw) ?? { harness, model: "" };
+}
+
+function cursorReflectModel(env: NodeJS.ProcessEnv): ReflectModel {
+  const cursor = autoDefaults(env)?.models?.cursor;
+  return { harness: "cursor", model: typeof cursor === "string" && cursor.trim() ? cursor.trim() : FALLBACK_MODEL };
+}
+
+/**
+ * The model a failed reflection retries on once: the configured Cursor model (a local model server that is down
+ * or wedged would otherwise spend the session's tries). Null when reflectModel already is it, or when defaults.json
+ * sets reflectFallback false to keep digests off any other model.
+ */
+export function reflectFallback(env: NodeJS.ProcessEnv = process.env): ReflectModel | null {
+  if (autoDefaults(env)?.reflectFallback === false) return null;
+  const chosen = reflectModel(env);
+  const fallback = cursorReflectModel(env);
+  return chosen.harness === fallback.harness && chosen.model === fallback.model ? null : fallback;
 }
 
 // ---------- transcript digests ----------
@@ -534,9 +549,22 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   const library = rankLessons(readLessons(dir).filter((l) => l.cue)).slice(0, LIBRARY_IN_BRIEF);
   const prompt = buildReflectPrompt({ project, harness, digest, outcome, library });
   const chosen = reflectModel(env);
-  const answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
+  let answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
+  let via = "";
+  const fallback = answer.status === "failed" ? reflectFallback(env) : null;
+  if (answer.status === "failed" && fallback) {
+    via = `${formatHarnessModel(chosen)} failed (${answer.detail}); answered by ${formatHarnessModel(fallback)}`;
+    const retry = await askReflect(prompt, { harness: fallback.harness, model: fallback.model, env, run });
+    if (retry.status === "failed") return { status: "failed", added: 0, detail: `${answer.detail}; ${formatHarnessModel(fallback)}: ${retry.detail}` };
+    answer = retry;
+  }
   if (answer.status !== "answered") return { status: "failed", added: 0, detail: answer.detail };
-  const { lessons, reinforces, error } = parseReflectReply(answer.reply);
+  const result = storeReply(answer.reply, { dir, harness, library, now });
+  return via ? { ...result, detail: result.detail ? `${via}; ${result.detail}` : via } : result;
+}
+
+function storeReply(reply: string, { dir, harness, library, now }: { dir: string; harness: string; library: Lesson[]; now: () => number }): ReflectOutcome {
+  const { lessons, reinforces, error } = parseReflectReply(reply);
   const hits = reinforces.flatMap(({ index, evidence }) => library[index - 1] ? [{ key: lessonKey(library[index - 1].lesson), evidence }] : []);
   if (!lessons.length && !hits.length) {
     if (error) return { status: "failed", added: 0, detail: error };

@@ -82,7 +82,10 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   contrast. The cue is the shape of situation the lesson applies to; the lesson names what it concerns
   (an instruction file, a skill, a hook, a tool, the first prompt). Entries missing a cue, a lesson or
   evidence are dropped, as Harness²'s `has_experience` drops them. Model: `AI_COLLAB_REFLECT_MODEL`, else
-  `defaults.json` `reflectModel`, else the configured `models.cursor`, else Cursor DeepSeek.
+  `defaults.json` `reflectModel`, else the configured `models.cursor`, else Cursor DeepSeek. When a
+  `reflectModel` such as `opencode:halogen/halogen-qwen3.8-flash-next` fails (the local server down or
+  wedged past the timeout), the reflection retries once on the Cursor model and logs which model answered;
+  `reflectFallback: false` keeps digests off any model but the configured one.
   `defaults.json` `reflect: false` or `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
   the interval.
 - **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
