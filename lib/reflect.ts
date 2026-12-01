@@ -63,9 +63,11 @@ export function reflectEveryMs(env: NodeJS.ProcessEnv = process.env): number {
   return minutes * 60_000;
 }
 
-/** The reflecting model: AI_COLLAB_REFLECT_MODEL, else defaults.json reflectModel, else the house cheap default. */
+/** The reflecting model: AI_COLLAB_REFLECT_MODEL, else defaults.json reflectModel, else the configured Cursor model, else the house cheap default. */
 export function reflectModel(env: NodeJS.ProcessEnv = process.env): ReflectModel {
-  const raw = String(env.AI_COLLAB_REFLECT_MODEL || autoDefaults(env)?.reflectModel || formatHarnessModel({ harness: "cursor", model: FALLBACK_MODEL })).trim();
+  const defaults = autoDefaults(env);
+  const cursor = typeof defaults?.models?.cursor === "string" && defaults.models.cursor.trim() ? defaults.models.cursor.trim() : FALLBACK_MODEL;
+  const raw = String(env.AI_COLLAB_REFLECT_MODEL || defaults?.reflectModel || formatHarnessModel({ harness: "cursor", model: cursor })).trim();
   const [harness] = raw.split(":");
   if (!isHarness(harness)) return { harness: "cursor", model: FALLBACK_MODEL };
   return parseHarnessModel(raw) ?? { harness, model: "" };
