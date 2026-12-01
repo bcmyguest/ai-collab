@@ -87,7 +87,23 @@ test("session/new and session/load send the bus MCP server and configured ones",
   assert.deepEqual(loaded.params.mcpServers, created.params.mcpServers);
   await again.close();
   await adapter.shutdown();
-  assert.deepEqual(sessionMcpServers({ place: "openshell", configured: [{ name: "x", command: "y", args: [], env: [] }] }).map((s) => s.name), ["x"]);
+  assert.deepEqual(sessionMcpServers({ place: "openshell", configured: [{ name: "x", command: "y", args: [], env: [] }] }).map((s) => s.name), ["ai-collab", "x"]);
+});
+
+test("a sandboxed session's bus server runs the staged node and script, env as name/value pairs", () => {
+  const [bus] = sessionMcpServers({ place: "openshell", project: "demo" });
+  assert.equal(bus.name, "ai-collab");
+  assert.equal(bus.command, "/sandbox/tools/node/bin/node");
+  assert.deepEqual(bus.args, ["/sandbox/tools/ai-collab/scripts/ai-collab-mcp.mjs", "cursor"]);
+  assert.ok(bus.env.every((pair) => typeof pair.name === "string" && typeof pair.value === "string"));
+  assert.ok(bus.env.some((pair) => pair.name === "AI_COLLAB_PROJECT" && pair.value === "demo"));
+});
+
+test("a host session's bus server still runs this checkout's script", () => {
+  const [bus] = sessionMcpServers({ place: "host", project: "demo", env: {} });
+  assert.equal(bus.name, "ai-collab");
+  assert.equal(bus.command, process.execPath);
+  assert.match(bus.args[0], /ai-collab-mcp\.mjs$/);
 });
 
 test("resume uses session/resume when advertised, and never replays", async () => {
