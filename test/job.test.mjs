@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { waitForIdle } from "../lib/agents.ts";
@@ -32,7 +33,12 @@ test("job run reports the child until exit and preserves its exit code", async t
   const exited = once(child, "exit");
   const [ready] = await once(child.stdout, "data");
   assert.equal(String(ready).trim(), "ready");
-  const [session] = listSessions(cfg);
+  // The child prints "ready" before `job run` has read its start time and recorded it, so wait for the record.
+  let [session] = listSessions(cfg);
+  for (let tries = 0; tries < 100 && session.runningJobs !== 1; tries++) {
+    await delay(50);
+    [session] = listSessions(cfg);
+  }
   assert.equal(session.runningJobs, 1);
   assert.equal(await sessionIdleState(session), "busy");
   assert.equal(sessionState(session, Date.now()), "working");

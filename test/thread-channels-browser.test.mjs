@@ -19,7 +19,7 @@ test("the composer in an open thread posts to its listeners, and the bell turns 
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const [thread] = fixture.threads;
   const [lead, child, gone] = thread.sessions;
-  await page.goto(fixture.url + "/#project=" + fixture.project + "&level=session&harness=claude&session=" + encodeURIComponent(lead));
+  await page.goto(fixture.url + "/#project=" + fixture.project + "&level=thread&thread=" + thread.id);
   const send = page.getByRole("button", { name: "Send · Everyone listening in UI redesign" });
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   await composer.fill("Ship the sidebar today");
@@ -45,13 +45,22 @@ test("the composer in an open thread posts to its listeners, and the bell turns 
     [topic, undefined], [inboxTopic(fixture.project, "claude"), sessionOf(lead)],
   ].sort());
 
-  // The muted child's chat still shows the post: listening decides delivery, not what the operator sees.
+  // The muted child's chat is its direct chat: the thread post is not in it, and a message there goes to that agent alone.
   await page.locator(`button[data-session="${child}"]`).first().click();
-  const post = page.locator("[data-message-id]").filter({ hasText: "Ship the sidebar today" });
-  await post.locator("[data-thread-post]").waitFor();
+  await page.waitForFunction(id => decodeURIComponent(location.hash).includes("session=" + id), child);
+  await page.locator("#composer-destination").getByText(/^Direct to /).waitFor();
+  await composer.fill("Child only");
+  const direct = page.getByRole("button", { name: /^Send · Direct to / });
+  await direct.waitFor();
+  assert.equal(await page.getByRole("button", { name: /Everyone listening/ }).count(), 0, "a session's chat has no thread destination");
+  await direct.click();
+  await page.waitForFunction(() => document.getElementById("composer")?.value === "", undefined, { timeout: 5000 });
+  await page.getByText("Child only").first().waitFor();
+  assert.equal(await page.locator("[data-message-id]").filter({ hasText: "Ship the sidebar today" }).count(), 0, "the thread post stays out of the direct chat");
+  assert.deepEqual(fixture.messageDeliveries("Child only"), [[inboxTopic(fixture.project, "codex"), sessionOf(child)]], "a direct message never rides the thread topic");
   if (SHOTS) await page.locator("main").screenshot({ path: SHOTS + "/muted-view.png" });
-  await page.locator(`button[data-session="${lead}"]`).first().click();
-  await page.waitForFunction(id => decodeURIComponent(location.hash).includes("session=" + id), lead);
+  await page.locator(`button[data-thread="${thread.id}"]`).click();
+  await page.waitForFunction(id => location.hash.includes("level=thread") && location.hash.includes("thread=" + id), thread.id);
 
   // Keyboard: focus the child's bell and press Space; the setting round-trips through the snapshot.
   await childBell.focus();
@@ -68,7 +77,7 @@ test("the composer in an open thread posts to its listeners, and the bell turns 
   await page.keyboard.press("Enter");
   await page.waitForFunction(id => document.querySelector(`[data-listen="${id}"]`)?.getAttribute("aria-pressed") === "false", child);
   await composer.fill("@codex check contrast");
-  await page.getByRole("button", { name: /^Send · Everyone listening in UI redesign · Direct to / }).click();
+  await page.getByRole("button", { name: /^Send · Everyone listening in UI redesign.* · Direct to / }).click();
   await page.waitForFunction(() => document.getElementById("composer")?.value === "", undefined, { timeout: 5000 });
   assert.ok(fixture.messageDeliveries("@codex check contrast").some(([to, session]) => to === inboxTopic(fixture.project, "codex") && session === sessionOf(child)));
 });

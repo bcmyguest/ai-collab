@@ -91,19 +91,25 @@ test("a UI thread post wakes every recipient, and an ended session gets no copy 
   assert.ok(!copies.some(([topic]) => topic === inboxTopic(operator.project, "codex")), `${ended.address} is ended`);
 });
 
-test("a thread session's chat shows every thread post, listening or muted", async (t) => {
+test("a thread session's chat is its direct messages only: no thread post, no copy of one", async (t) => {
   const { ui, ctrl, client, operator, lead, peer, post } = await setup(t);
   await stateWhere(ui, `project=${operator.project}`, d => d.threads?.length === 1, ctrl.signal);
   await client.setListening(THREAD, lead.address, false);
-  // Posted from the peer's chat, so the muted lead gets no reader copy.
   await post("Operator to the thread", peer.address);
   await sendMessage(peer.cfg, `thread:${THREAD}`, "Peer to the thread", { client, sessions: [{ id: lead.address }, { id: peer.address }] });
+  // A direct message from the session's own chat: no thread id, so the thread's history never holds it.
+  const direct = await ui.handle(new Request(`${base}/api/send`, {
+    method: "POST", headers: { Origin: base, "Content-Type": "application/json" },
+    body: JSON.stringify({ target: lead.address, body: "Operator to the lead" }),
+  }), "send");
+  assert.equal(direct.status, 201);
   const query = `project=${operator.project}&harness=claude&session=${encodeURIComponent(lead.address)}`;
-  const data = await stateWhere(ui, query, d => ["Operator to the thread", "Peer to the thread"].every(body => d.messages?.some(m => m.body === body)), ctrl.signal);
-  const shown = data.messages.filter(m => m.body.endsWith("to the thread"));
-  assert.deepEqual(shown.map(m => [m.body, m.from, m.scope]), [["Operator to the thread", "operator", "thread"], ["Peer to the thread", peer.address, "thread"]]);
-  // The listening peer's chat shows its own copy of the operator post once, not the post again.
+  const data = await stateWhere(ui, query, d => d.messages?.some(m => m.body === "Operator to the lead"), ctrl.signal);
+  assert.deepEqual(data.messages.filter(m => m.body.endsWith("to the thread")), [], "the muted lead's chat holds no thread post");
+  assert.ok(data.messages.every(m => m.scope !== "thread"));
+  // The listening peer got a copy of the operator post; that copy belongs to the thread view, not to its direct chat.
   const peerView = await stateWhere(ui, `project=${operator.project}&harness=cursor&session=${encodeURIComponent(peer.address)}`,
-    d => d.messages?.some(m => m.body === "Peer to the thread"), ctrl.signal);
-  assert.equal(peerView.messages.filter(m => m.body === "Operator to the thread").length, 1);
+    d => d.agents?.some(agent => agent.id === peer.address), ctrl.signal);
+  assert.deepEqual(peerView.messages.filter(m => m.body.endsWith("to the thread")), []);
+  assert.ok(!peerView.messages.some(m => m.body === "Operator to the lead"), "another session's direct message stays out");
 });
