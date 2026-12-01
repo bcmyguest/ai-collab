@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { controlSession, harnessCommand, harnessEnv, runnerFromEnv } from "../lib/sessions/control.ts";
 import { childEnv, resolveStartBinary } from "../lib/sessions/launch.ts";
+import { cursorBinary } from "../lib/harness.ts";
 import { sessionLabel } from "../lib/config.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
@@ -16,7 +17,7 @@ const host = { runner: { kind: "host" } };
 test("wake of an exited session resumes it once and permits retry after failure", async (t) => {
   process.env.AI_COLLAB_TOKEN = "secret";
   t.after(() => { delete process.env.AI_COLLAB_TOKEN; });
-  for (const [harness, binary] of [["claude", "claude"], ["codex", "codex"], ["cursor", "agent"]]) {
+  for (const [harness, binary] of [["claude", "claude"], ["codex", "codex"], ["cursor", cursorBinary(process.env.PATH)]]) {
     let calls = 0;
     const execute = async (file, args, { cwd, env }) => {
       assert.equal(file, binary);

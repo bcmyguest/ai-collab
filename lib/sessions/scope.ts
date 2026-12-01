@@ -102,8 +102,11 @@ export function scopeLaunch([file, ...args]: string[], { env = process.env, path
 }
 
 
-/** Absolute path of an executable on PATH, or "". */
+/** Absolute path of an executable on PATH, or "". An absolute name is checked as itself (cursorBinary may name a version tree). */
 export function findExecutable(name: string, path = ""): string {
+  if (isAbsolute(name)) {
+    try { accessSync(name, constants.X_OK); return name; } catch { return ""; }
+  }
   for (const dir of path.split(delimiter).filter((d) => isAbsolute(d))) {
     try {
       accessSync(join(dir, name), constants.X_OK);
