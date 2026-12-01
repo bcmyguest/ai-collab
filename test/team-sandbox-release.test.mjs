@@ -139,7 +139,8 @@ test("closing a session the runner restored after a restart releases its sandbox
   const tmp = tempDir(testCtx, "ai-collab-team-tmp-");
   const savedTmp = process.env.TMPDIR;
   process.env.TMPDIR = tmp;
-  testCtx.after(() => { process.env.TMPDIR = savedTmp; });
+  // Restore must delete, not assign undefined: assigning undefined leaves the string "undefined" and poisons os.tmpdir() for later tests.
+  testCtx.after(() => { if (savedTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = savedTmp; });
   const fake = await startFakeNtfy();
   const t = await cursorRunner(fake);
   const first = makeRunner(t, [cursorAdapter({ env: t.env })]);
@@ -160,6 +161,8 @@ test("closing a session the runner restored after a restart releases its sandbox
     assert.equal(second.runner.get(started.session).status, "idle");
     assert.deepEqual(await second.runner.close(started.session), { status: "ended" });
 
+    // The first runner's late close can trail the second's landing; give the landed file a moment to appear.
+    await until(() => existsSync(path.join(cwd, "made-inside.txt")), "the synced-back file on the host worktree");
     assert.equal(readFileSync(path.join(cwd, "made-inside.txt"), "utf8"), "from the sandbox\n");
     assert.deepEqual(names(t), [], "the sandbox is deleted");
   } finally {
