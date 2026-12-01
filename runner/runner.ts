@@ -198,6 +198,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   const proc: Json = selfProcess();
   let lastStartAt = 0;
   let pumpTimer: Json = null;
+  let stopped = false;
   let lastPruneAt = -Infinity;
   // In-memory read positions of the pump's peeks, keyed by lane, state file and topic; see recordPeek in lib/messaging.ts.
   const pumpPeeks = new Map();
@@ -339,6 +340,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     s.lastActivityAt = now();
     // A session released after its start was cancelled stays ended; its harness's late run events must not reopen it.
     if (s.released) return;
+    // A stopping runner keeps the records as they stand; an event from a run still settling must not rewrite them after stop().
+    if (stopped) return;
     // Once the record is ended the session is closed for good; late harness events must not reopen it on disk.
     if (s.record.status === "ended") return log(`${s.record.harness}: dropped event (session ended)`);
     const problem = eventProblem(e);
@@ -1906,6 +1909,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
 
   /** Stops watching, aborts workflows where they wait (open steps are cut at the next boot), closes handles. */
   async function stop() {
+    stopped = true;
     clearInterval(pumpTimer);
     pumpTimer = null;
     watchers.abort();
