@@ -5,6 +5,7 @@ import { argv } from "../harness.ts";
 import type { Harness } from "../harness.ts";
 import { TRACE_ENV } from "../cursor-trace.ts";
 import { SANDBOX, TOOLS } from "../sandbox.ts";
+import { normalizeHosts, readSandboxHosts, type SandboxHost } from "../sandbox-hosts.ts";
 
 export const APP_IN = "/sandbox/tools/ai-collab";
 
@@ -126,8 +127,12 @@ export const PACKAGE_HOSTS = [
 export const PACKAGE_BINARIES = ["/usr/bin/**", "/usr/local/bin/**", "/usr/lib/**", "/usr/local/lib/**", `${TOOLS}/**`];
 
 /** The sandbox policy (JSON is YAML): the harness's API hosts and the host's bus port, for the named binaries only.
- *  `packages` adds the package-registry rule (PACKAGE_HOSTS, for PACKAGE_BINARIES); runner sandboxes set it, builders do not. */
-export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages = false }: { harness: string; binaries: string[]; ntfyBinaries?: string[]; packages?: boolean }) {
+ *  `packages` adds the package-registry rule (PACKAGE_HOSTS, for PACKAGE_BINARIES); runner sandboxes set it, builders do not.
+ *  Personal hosts from `~/.config/ai-collab/sandbox-hosts.json` (or `userHosts`) become a `personal` rule; regenerating
+ *  policy never writes that file. Pass `userHosts: []` to omit them (tests). */
+export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages = false, userHosts }: {
+  harness: string; binaries: string[]; ntfyBinaries?: string[]; packages?: boolean; userHosts?: Array<string | SandboxHost>;
+}) {
   // Cursor and OpenCode keep their own TLS: through the TLS-terminating proxy Zen refuses free models (measured 2026-11-22).
   const apiEndpoint = (host: string) => TLS_PASSTHROUGH.includes(harness)
     ? { host, port: 443, protocol: "tcp", tls: "skip" }
@@ -135,12 +140,18 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages =
   const endpoint = (host: string, port: number) => ({ host, port, protocol: "rest", access: "full" });
   const hosts: string[] = API_HOSTS[harness as keyof typeof API_HOSTS];
   const binary = (path: string) => ({ path });
+  const personal = normalizeHosts(userHosts ?? readSandboxHosts());
   // Keyed by policy name: callers add entries (host providers) beside these. fromEntries keeps the inferred
   // endpoint shapes while still typing the dictionary by name, so piPolicy and opencodePolicy can add their own.
   const networkPolicies = Object.fromEntries([
     ...(hosts.length ? [[harness, { name: harness, endpoints: hosts.map(apiEndpoint), binaries: binaries.map(binary) }]] : []),
     ["ai_collab", { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map(binary) }],
     ...(packages ? [["packages", { name: "packages", endpoints: PACKAGE_HOSTS.map((host) => ({ ...endpoint(host, 443), allow_encoded_slash: true })), binaries: PACKAGE_BINARIES.map(binary) }]] : []),
+    ...(personal.length ? [["personal", {
+      name: "personal",
+      endpoints: personal.map(({ host, port }) => ({ ...endpoint(host, port), allow_encoded_slash: true })),
+      binaries: [...binaries, ...ntfyBinaries, ...PACKAGE_BINARIES].map(binary),
+    }]] : []),
   ]);
   return {
     version: 1,

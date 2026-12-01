@@ -379,7 +379,7 @@ test("harness argv, policy, hooks and recorded calls", () => {
   // Codex gets the hook-trust flag: without it a headless run in a fresh worktree fires no hooks at all.
   assert.deepEqual(harnessCommand({ harness: "codex", model: "gpt-6.2-sol", brief: "b", workdir: "/sandbox/work/x" }),
     ["codex", "exec", "-m", "gpt-6.2-sol", "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust", "--skip-git-repo-check", "-C", "/sandbox/work/x", "b"]);
-  const policy = builderPolicy({ harness: "codex", binaries: ["/sandbox/codex/r/bin/codex"], ntfyBinaries: ["/sandbox/tools/node/bin/node"] });
+  const policy = builderPolicy({ harness: "codex", binaries: ["/sandbox/codex/r/bin/codex"], ntfyBinaries: ["/sandbox/tools/node/bin/node"], userHosts: [] });
   assert.ok(policy.network_policies.codex.endpoints.some((e) => e.host === "chatgpt.com"));
   assert.deepEqual(policy.network_policies.ai_collab.binaries.map((b) => b.path), ["/sandbox/codex/r/bin/codex", "/sandbox/tools/node/bin/node"]);
   assert.deepEqual(captureHooks("codex", ["UserPromptSubmit"]), { hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "/sandbox/tools/bin/ob-capture codex" }] }] } });
@@ -397,7 +397,7 @@ test("harness argv, policy, hooks and recorded calls", () => {
 
 test("an OpenCode builder dials its APIs with its own TLS", () => {
   // Through OpenShell's TLS-terminating proxy, Zen answers free models with FreeUsageLimitError (measured 2026-11-22).
-  const policy = builderPolicy({ harness: "opencode", binaries: ["/sandbox/opencode/opencode"] });
+  const policy = builderPolicy({ harness: "opencode", binaries: ["/sandbox/opencode/opencode"], userHosts: [] });
   assert.deepEqual(policy.network_policies.opencode.endpoints, [
     { host: "opencode.ai", port: 443, protocol: "tcp", tls: "skip" },
     { host: "models.dev", port: 443, protocol: "tcp", tls: "skip" },

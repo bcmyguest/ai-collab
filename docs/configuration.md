@@ -42,6 +42,16 @@ An entry may also set `afkWaitSeconds` and `"activity": "off"` (see the table be
 
 A `teams` map on an entry names mixed-agent teams for that project: keys are 1–24 character names (`a-z`, `0-9`, single hyphens); values are arrays of members `harness` or `harness:model` (models use the same allowlists as phone starts). Global defaults live in `~/.config/ai-collab/teams.json`; a project name overrides the global roster. See [Phone UI](phone-ui.md#teams).
 
+## Personal sandbox web hosts (sandbox-hosts.json)
+
+OpenShell sandboxes only reach hosts listed in their network policy. Extra HTTPS sites you want every sandbox to reach (docs, internal APIs, model gateways) live in `~/.config/ai-collab/sandbox-hosts.json`, separate from `defaults.json` so regenerating policy never overwrites your edits:
+
+```json
+{ "hosts": ["docs.example.com", "api.example.com:8443"] }
+```
+
+Each entry is a hostname, or `hostname:port` (default port 443). `ai-collab sandbox-hosts list|add|remove` edits the file; you can also edit it by hand. Policy generation merges the list into a `personal` network rule for the harness binaries and the usual install tools. The next sandbox create, reuse (`ensureSandbox`), or deploy (`reapplyPolicy`) applies it with `policy set`. That rewrite replaces the live OpenShell policy from this file plus the built-in rules; it does not write `sandbox-hosts.json`.
+
 Hooks use the most specific configured workspace and assign a peer name from the harness.
 
 ## Sessions and routing

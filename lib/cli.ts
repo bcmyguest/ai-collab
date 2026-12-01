@@ -30,6 +30,7 @@ import { builder } from "./builder/cli.ts";
 import { spawn } from "./spawn-cli.ts";
 import { prune } from "./prune.ts";
 import { reflectCli } from "./reflect.ts";
+import { sandboxHostsCli } from "./sandbox-hosts-cli.ts";
 import { STATUSES } from "./tasks.ts";
 import { postToChannel } from "./surfaces/channel-post.ts";
 import { REQUIRE_RUN_CODE_ENV } from "./code-mode.ts";
@@ -126,6 +127,9 @@ export const USAGE = `usage: ai-collab <command>
   reflect [run [--limit N] | show [harness]]
                               reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
                               run does one sweep now (the runner does it on a schedule), show prints what is stored
+  sandbox-hosts list|add|remove [host[:port]...]
+                              personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
+                              merged into policy on create/reuse/deploy without overwriting that file
   help
 
 Required: AI_COLLAB_PROJECT, AI_COLLAB_PEER. Optional: AI_COLLAB_URL (default http://127.0.0.1:8794),
@@ -482,6 +486,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "builder") return builder(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "prune") return prune(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
+  if (cmd === "sandbox-hosts") return sandboxHostsCli(rest, { env, out, err });
 
   const cfg: Json = loadConfig(env);
   if (!cfg.enabled) {
