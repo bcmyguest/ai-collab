@@ -473,8 +473,10 @@ async function askReflect(prompt: string, { harness, model = "", env = process.e
   const command = argv(harness as Harness, "author", { prompt, model });
   if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
   const [file, authorArgs] = command;
-  // The reflector only reads its brief: Cursor's ask mode keeps it from editing files or running commands.
-  const args = harness === "cursor" ? [...authorArgs.slice(0, -1), "--mode", "ask", authorArgs.at(-1) as string] : authorArgs;
+  // The reflector only reads its brief: Cursor's ask mode and OpenCode's plan agent keep it from editing files or
+  // running commands.
+  const readOnly = harness === "cursor" ? ["--mode", "ask"] : harness === "opencode" ? ["--agent", "plan"] : [];
+  const args = [...authorArgs.slice(0, -1), ...readOnly, authorArgs.at(-1) as string];
   const exec = run ?? defaultExec;
   try {
     const result = await exec(file, args, { env: childEnv(env), cwd: env.HOME || process.cwd() });
