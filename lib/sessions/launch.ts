@@ -256,7 +256,9 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   }
   // `opencode run` takes its session folder from PWD, so an inherited PWD would start it outside the project.
   childVars.PWD = cwd;
-  const base = startCommand(harness, cwd, prompt + lessonsNote(cfg.stateDir, cfg.project, harness, env) + setupNote(setup), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
+  // The lesson note rides the hook's SessionStart context now; an OpenShell sandbox cannot read the library on the host, so it keeps the prompt append.
+  const lessons = place === "openshell" ? lessonsNote(cfg.stateDir, cfg.project, harness, env) : "";
+  const base = startCommand(harness, cwd, prompt + lessons + setupNote(setup), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
   if (!base) return { status: "failed", detail: startRefusal(harness, mode, model) || "Unknown harness" };
   const sandbox = place === "openshell" ? openshellRunner(env) : null;
   if (place === "openshell" && !sandbox) return { status: "failed", detail: "AI_COLLAB_OPENSHELL_SANDBOX is not set" };

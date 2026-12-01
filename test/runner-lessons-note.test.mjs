@@ -1,11 +1,12 @@
-// Harness² phase 3: an owned start's first prompt carries the harness's learned lessons, tagged, after the brief.
+// Harness² phase 3: an owned host start sends the brief alone; the lesson note reaches the session through the
+// hook's SessionStart context (test/lessons-hook.test.mjs). Only an OpenShell sandbox carries it in the prompt.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gitRepo } from "./helpers/runner-ctx.mjs";
 import { loadConfig } from "../lib/config.ts";
-import { lessonsDir, NOTE_TAG, storeLessons } from "../lib/lessons.ts";
+import { lessonsDir, storeLessons } from "../lib/lessons.ts";
 import { openDurable } from "../lib/durable.ts";
 import { createRunner } from "../runner/runner.ts";
 import { createFakeAdapter } from "../runner/adapters/fake.ts";
@@ -51,11 +52,9 @@ async function firstSend(adapter) {
   }
 }
 
-test("an owned start sends the brief, then the harness's lessons in the tagged note", (t) => withRunner(t, {}, async ({ runner, adapter }) => {
+test("an owned host start sends the brief alone; the note rides the hook, not the prompt", (t) => withRunner(t, {}, async ({ runner, adapter }) => {
   assert.equal((await runner.start({ project: "demo", harness: "codex", prompt: "fix the flaky test", place: "folder" })).status, "started");
-  const text = await firstSend(adapter);
-  assert.ok(text.startsWith("fix the flaky test\n\n<" + NOTE_TAG + ">"), text);
-  assert.match(text, /- When running the Python tests: use uv run pytest\n<\/ai-collab-lessons>$/);
+  assert.equal(await firstSend(adapter), "fix the flaky test");
 }));
 
 test("AI_COLLAB_LESSONS=off sends the brief alone", (t) => withRunner(t, { AI_COLLAB_LESSONS: "off" }, async ({ runner, adapter }) => {

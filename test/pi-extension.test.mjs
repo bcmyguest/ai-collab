@@ -87,6 +87,17 @@ test("before_agent_start adds the instructions and pending context; tool_call as
   assert.equal(runs.at(-1).source, "compact");
 });
 
+test("session_start lessons ride the system prompt on every turn, not the hidden message", async () => {
+  const pi = fakePi();
+  const run = async (input) => (input.hook_event_name === "SessionStart" ? { lessons: "\n\n<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" } : {});
+  await createPiExtension({ run, env: {} })(pi);
+  await pi.handlers.get("session_start")({ reason: "startup" }, ctx());
+  const first = await pi.handlers.get("before_agent_start")({ messageType: "user", prompt: "hi", systemPrompt: "base" }, ctx());
+  assert.match(first.systemPrompt, /<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
+  const second = await pi.handlers.get("before_agent_start")({ messageType: "user", prompt: "again", systemPrompt: "base" }, ctx());
+  assert.match(second.systemPrompt, /<ai-collab-lessons>/, "the note stays on the system prompt each turn");
+});
+
 test("a custom-message turn runs no UserPromptSubmit, and an agent_end pi will retry runs no Stop", async () => {
   const runs = [];
   const pi = fakePi();

@@ -44,9 +44,11 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 2. **Library.** `<stateDir>/<project>/harness-lessons/<harness>/` holds `EXPERIENCE.md` (prose lessons,
    each with its evidence line) and `lessons.json` (machine-readable, capped, deduped, dated). Per-harness
    because each harness's editable surface differs (AGENTS.md vs skills vs hooks). *Built (2026-12-01).*
-3. **Injection (start).** Every start gets a short digest of lessons for its harness appended to the
-   first prompt, marked as learned lessons and capped. *Built (2026-12-01).* Later: staged
-   AGENTS.md/skill includes instead of prompt text.
+3. **Injection (start).** Every start gets a short digest of lessons for its harness, marked as learned lessons
+   and capped, injected as system context through the hook's `SessionStart` (system reminder on Claude,
+   developer context on Codex and Cursor, session instructions on OpenCode, system prompt on pi).
+   *Built (2026-12-01); moved from prompt text to system context (2026-12-01).* Later: staged
+   AGENTS.md/skill includes instead.
 4. **Probe (later).** Contrastive Propose–Probe–Compose on real tasks with builder sessions as probers:
    propose candidate AGENTS.md/skill edits, probe them on a task, compose on the behavioral contrast.
    This is the expensive half; it comes last, behind a config switch.
@@ -114,16 +116,21 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 - **Injection.** `lessonsNote` builds the start note: the harness's most-reinforced, then newest, lessons (at most 8, 1 600
   chars) as `When <cue>: <lesson>` lines inside `<ai-collab-lessons>`, which asks the agent to apply one
   only where its situation matches. Harness² never auto-inherits library entries; the cue is what lets the
-  agent select. The runner puts the note in the session workflow's input, so a replay sends the same first
-  prompt; `startSession` appends it too. `defaults.json` `lessonsAtStart: false` or
+  agent select. The note reaches the model as system context, never as prompt text: `scripts/ai-collab-hook.mjs`
+  adds it to the `SessionStart` `additionalContext` on Claude, Codex and Cursor (each harness's own reminder
+  channel), and hands it in a `lessons` field to the OpenCode plugin and pi extension, which place it on the
+  session's instruction entries and the system prompt. An owned session gets it the same way: the hook stands
+  down for the runner but still carries the note, because the adapter cannot inject system context. Only an
+  OpenShell sandbox, whose hooks cannot read the library on the host, still carries the note in the first
+  prompt. A resume gets no note; its conversation already carries one. `defaults.json` `lessonsAtStart: false` or
   `AI_COLLAB_LESSONS=off` turns it off.
 - **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
   prints what is stored. In the web UI, the app menu's **Harness lessons** opens the same library
   read-only (`GET /api/lessons?project=`): each lesson's cue, how many sessions reinforced it, its
   evidence, and a link to the task that proposes folding it into the harness. Tests:
   `test/reflect.test.mjs`, `test/lessons.test.mjs`, `test/harness2-library.test.mjs`,
-  `test/runner-lessons-note.test.mjs`, `test/lesson-promote.test.mjs`, `test/lessons-view.test.mjs`,
-  `test/lessons-sheet-ui.test.mjs`.
+  `test/runner-lessons-note.test.mjs`, `test/lessons-hook.test.mjs`, `test/lesson-promote.test.mjs`,
+  `test/lessons-view.test.mjs`, `test/lessons-sheet-ui.test.mjs`.
 
 ## Rules
 
@@ -131,6 +138,6 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 - Lessons are advisory context, not instructions the agent must obey; they are labeled as learned from
   past sessions of this project.
 - Nothing is applied to a harness file without probe evidence (phase 4); until then lessons reach the
-  first prompt, and a lesson repeated across sessions becomes a task the operator accepts or rejects.
+  session as system context, and a lesson repeated across sessions becomes a task the operator accepts or rejects.
 - Apache-2.0 is compatible; vendored code goes under `lib/vendor/` with a `THIRD_PARTY_NOTICES` entry.
   The integration is behavioral — concepts, not a vendored dependency.

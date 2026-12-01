@@ -782,7 +782,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       s.live = null;
       await finishOwnedBuilder(builder, staged, finished?.outcome === "success" ? 0 : 1, env, log, undefined, finished?.usageLimit, wf.signal);
     });
-    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? "") + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    // Harness² phase 3: a host session gets the lesson note through the hook's SessionStart context; only an OpenShell
+    // sandbox, whose hooks cannot read the library on the host, carries it in the first prompt.
+    const sandboxLessons = place === "openshell" ? input.lessons ?? "" : "";
+    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + sandboxLessons + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
     // fyi input never starts a turn: an fyi-only batch waits here and runs ahead of the next other input.
     let held: Json[] = [];
@@ -864,7 +867,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }
       if (finished?.restart) {
         // The fresh conversation opens on the original task and the pad; a spawned child keeps its self note.
-        const task = (s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? "");
+        const task = (s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + sandboxLessons;
         next = { text: [task, await sessionPad(s)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
@@ -1315,7 +1318,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       traceSpawn("Admit", parent, workflowId);
     }
     const managed = Boolean(builder || patternRun || continuation || spawned || managedInput === true);
-    // Harness² phase 3: the harness's learned lessons ride in the workflow input, so a replay sends the same first prompt.
+    // Harness² phase 3: the note rides in the workflow input so a replay sends the same first prompt; the workflow appends it only for an OpenShell sandbox.
     const lessons = lessonsNote(configs.get(project)?.stateDir, project, harness, env);
     const claimed = claims.take(workflowId);
     const timer = new AbortController();
