@@ -66,8 +66,10 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   OpenCode its SQLite store. Operator prompts and tool failures always survive; assistant text fills in
   from the newest backward; the whole digest, closing line included, is capped (20 000 chars). Cursor reads
   `~/.cursor/projects/*/agent-transcripts/<id>`: the `<user_query>` of each prompt and the assistant text
-  (Cursor logs no tool calls there). pi has no digest yet, and a session that ran in OpenShell keeps its
-  transcript inside the sandbox (OpenCode's store, Codex's rollout), so neither is reflected yet. Every digest drops the start's lesson note, so a session
+  (Cursor logs no tool calls there). When no transcript gives a digest (a session that ran in OpenShell keeps
+  OpenCode's store or Codex's rollout inside the sandbox, and pi has no reader), the digest comes from the
+  session's steps on the project's activity topic (`activityDigest`, via `lib/session-activity.ts`): prompts,
+  assistant text, tool calls and failed calls, which every runner-owned session publishes. Every digest drops the start's lesson note, so a session
   never relearns what it was handed. Claude digests read only `user` and `assistant` entries: `api-request-blob` entries replay whole
   requests, and meta (skill bodies), compact-summary, `<system-reminder>`, `<task-notification>` and
   interrupt text is the harness's, not the operator's. Codex rollouts log turns as `item_completed` items
