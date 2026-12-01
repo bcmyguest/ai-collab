@@ -10,6 +10,8 @@
    reservation dropped) or releases it (releaseDelivery).
    A pusher can die; its reservation then expires (RESERVE_MS). A bus restart or prune makes the cursor unknown,
    and the next poll replays from the oldest event (the reset flag in lib/bus.ts and lib/bus-postgres.ts).
+   A cursor that is not a bus id (an ntfy-era state file) never reaches the bus: committedId reads it as no cursor,
+   and the claimer polls the first-contact window instead. Every cursor here is a bus id.
    Every message is for this reader, so a passed message is either taken or already seen. *)
 EXTENDS Naturals
 
