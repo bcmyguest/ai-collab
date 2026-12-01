@@ -242,8 +242,11 @@ export async function stopBuilder(id: string, { env, out, err }: { env: Env; out
     return 0;
   }
   const stopped = await S.runTool(env.AI_COLLAB_SYSTEMCTL_BIN || "systemctl", ["--user", "stop", state.unit], { env, timeoutMs: 41 * 60_000 });
+  // A unit already gone (exited, or unloaded after a reboot) refuses the stop; its supervisor never ran the sandbox cleanup, so run it here.
+  const gone = stopped.code !== 0 && ["inactive", "failed"].includes(await unitState(state.unit, env));
+  if (gone) await cleanupBuilderSandbox(state, paths, { openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, log: (line) => out.write(`${line}\n`) });
   const current = readState(paths);
-  if (stopped.code === 0) {
+  if (stopped.code === 0 || gone) {
     if (current.started === state.started && !FINAL_PHASES.includes(current.phase)) {
       updateState(paths, { phase: "stopped", ended: Date.now() });
     }
@@ -253,7 +256,7 @@ export async function stopBuilder(id: string, { env, out, err }: { env: Env; out
   } else {
     out.write([state.unit, "stop failed: " + (stopped.stderr || "").trim()].join("\t") + "\n");
   }
-  return stopped.code === 0 ? 0 : 1;
+  return stopped.code === 0 || gone ? 0 : 1;
 }
 
 export async function unitState(unit: string, env: Env) {
