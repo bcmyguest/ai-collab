@@ -100,8 +100,30 @@ export function harnessCommand({ harness, model, brief, workdir, launcher, build
   return [command[0], ...command[1]];
 }
 
-/** The sandbox policy (JSON is YAML): the harness's API hosts and the host's bus port, for the named binaries only. */
-export function builderPolicy({ harness, binaries, ntfyBinaries = [] }: { harness: string; binaries: string[]; ntfyBinaries?: string[] }) {
+// Package registries a runner sandbox pulls dependencies from, for most languages (npm, PyPI, crates, Go, RubyGems, Maven and
+// Gradle, NuGet, Packagist, Hex, pub, CRAN, conda). Only HTTPS on 443; OS packages (apt) are not listed.
+export const PACKAGE_HOSTS = [
+  "registry.npmjs.org", "registry.yarnpkg.com",
+  "pypi.org", "files.pythonhosted.org",
+  "index.crates.io", "static.crates.io", "crates.io",
+  "proxy.golang.org", "sum.golang.org",
+  "rubygems.org", "index.rubygems.org",
+  "repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org",
+  "api.nuget.org", "globalcdn.nuget.org",
+  "repo.packagist.org",
+  "repo.hex.pm", "hex.pm",
+  "pub.dev",
+  "cran.r-project.org",
+  "conda.anaconda.org",
+];
+
+// The executables a package install runs: the sandbox image's standard install prefixes (/usr is read-only there) and the
+// uploaded tools tree, so an interpreter or package manager there reaches the registries. A glob matches real paths.
+export const PACKAGE_BINARIES = ["/usr/bin/**", "/usr/local/bin/**", "/usr/lib/**", "/usr/local/lib/**", `${TOOLS}/**`];
+
+/** The sandbox policy (JSON is YAML): the harness's API hosts and the host's bus port, for the named binaries only.
+ *  `packages` adds the package-registry rule (PACKAGE_HOSTS, for PACKAGE_BINARIES); runner sandboxes set it, builders do not. */
+export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages = false }: { harness: string; binaries: string[]; ntfyBinaries?: string[]; packages?: boolean }) {
   // Cursor and OpenCode keep their own TLS: through the TLS-terminating proxy Zen refuses free models (measured 2026-11-22).
   const apiEndpoint = (host: string) => TLS_PASSTHROUGH.includes(harness)
     ? { host, port: 443, protocol: "tcp", tls: "skip" }
@@ -114,6 +136,7 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [] }: { harnes
   const networkPolicies = Object.fromEntries([
     ...(hosts.length ? [[harness, { name: harness, endpoints: hosts.map(apiEndpoint), binaries: binaries.map(binary) }]] : []),
     ["ai_collab", { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map(binary) }],
+    ...(packages ? [["packages", { name: "packages", endpoints: PACKAGE_HOSTS.map((host) => endpoint(host, 443)), binaries: PACKAGE_BINARIES.map(binary) }]] : []),
   ]);
   return {
     version: 1,

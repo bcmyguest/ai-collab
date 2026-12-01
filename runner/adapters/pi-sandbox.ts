@@ -81,7 +81,7 @@ export function sandboxPiModels(host: Json) {
 
 /** The policy: the bus (builderPolicy) and each models.json provider (host ports through host.openshell.internal), for the staged node. */
 export function piPolicy({ ports, hosts }: { ports: number[]; hosts: string[] }): Json {
-  const policy = builderPolicy({ harness: "pi", binaries: [NODE_IN] });
+  const policy = builderPolicy({ harness: "pi", binaries: [NODE_IN], packages: true });
   const endpoints = [
     ...ports.map((port) => ({ host: NTFY_HOST, port, protocol: "rest", access: "full" })),
     ...hosts.map((host) => ({ host, port: 443, protocol: "rest", access: "full" })),

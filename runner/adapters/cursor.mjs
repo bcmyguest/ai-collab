@@ -346,7 +346,7 @@ export function cursorPolicy(cursorTree) {
   try {
     files = readdirSync(cursorTree).filter((f) => { const st = statSync(join(cursorTree, f)); return st.isFile() && (st.mode & 0o111) !== 0; });
   } catch { /* no tree: the policy names no binary */ }
-  return builderPolicy({ harness: "cursor", binaries: files.map((f) => `${inTree}/${f}`) });
+  return builderPolicy({ harness: "cursor", binaries: files.map((f) => `${inTree}/${f}`), packages: true });
 }
 
 // Writes cursorPolicy to a private file once per adapter and returns its path; "" without a CLI tree.
