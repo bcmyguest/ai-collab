@@ -65,7 +65,8 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   failed end (retried up to 3 sweeps). Reflection never touches session end itself: hooks and the runner
   already mark the registry, and the sweep is fire-and-forget on the durable log.
 - **Digest.** Per harness: Claude `~/.claude/projects/**/<id>.jsonl`, Codex `CODEX_HOME/sessions/**`,
-  OpenCode its SQLite store. Operator prompts and tool failures always survive; assistant text fills in
+  OpenCode its SQLite store (2.x `session_message` rows, where a shell call that exits nonzero counts as a
+  failure; 1.x `message` and `part` rows). Operator prompts and tool failures always survive; assistant text fills in
   from the newest backward; the whole digest, closing line included, is capped (20 000 chars). Cursor reads
   `~/.cursor/projects/*/agent-transcripts/<id>`: the `<user_query>` of each prompt and the assistant text
   (Cursor logs no tool calls there). When no transcript gives a digest (a session that ran in OpenShell keeps
