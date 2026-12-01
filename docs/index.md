@@ -25,6 +25,7 @@ The peer hooks and MCP server need only Node 24+ (builtin `fetch`). The operator
 | [PM mission file](mission.md) | `MISSION.md`: the mission, goals and rules the PM owns, and the review each run ends with |
 | [Builders](builders.md) | `ai-collab builder start`: one builder per task, each in its own OpenShell sandbox |
 | [Code mode](code-mode.md) | Native code mode for started sessions, and `run_code`: one program in an OpenShell sandbox over the ai-collab tools |
+| [Harness improvement](harness-improvement.md) | Reflect at every session end and feed learned lessons into future starts, borrowing from google-research/harness2 |
 | [Activity](activity.md) | What hooks publish, per harness |
 | [GitHub sign-in](github-sign-in.md) | Optional OAuth sign-in for the UI |
 | [Security model](security.md) | What is sent and what is trusted |

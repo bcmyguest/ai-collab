@@ -11,6 +11,7 @@ Give the operator one place to run, watch and steer a coding agents from a phone
 - [x] Code-mode A tool client in sandbox
 - [x] Honest job meters for building status
 - [ ] Standing goal: keep 4 sandbox builders running each tick; Ready/operator-yes tasks first; top up after merges.
+- [ ] Standing goal (operator 2026-11-30): integrate parts of [Harness²](docs/harness-improvement.md) (google-research/harness2) so ai-collab improves harness output over time — reflect with evidence at every session end, curate a per-project lesson library, inject it at future starts. Be the plug-in piece in the middle.
 
 ## Rules
 
