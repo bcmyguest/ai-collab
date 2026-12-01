@@ -38,7 +38,7 @@ test("storeLessons dedupes folded repeats, caps at the newest entries, and rewri
   assert.equal(lessons[0].lesson, "Run uv run pytest, not bare pytest.");
   const experience = readFileSync(join(dir, "EXPERIENCE.md"), "utf8");
   assert.match(experience, /Harness experience: claude/);
-  assert.match(experience, /Evidence: push to main was refused/);
+  assert.match(experience, /\*\*evidence\*\*: push to main was refused/);
   assert.ok(!experience.includes("no evidence here"));
 
   const many = [];
