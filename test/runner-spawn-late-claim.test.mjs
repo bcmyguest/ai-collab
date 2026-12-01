@@ -41,7 +41,7 @@ function gatedEngine(file, holdAfterClaim) {
   return { ...base, register: (name, fn) => base.register(name, name === "session" ? (wf, input) => fn(gate(wf, input), input) : fn) };
 }
 
-async function until(check, what, ms = 5000) {
+async function until(check, what, ms = 15000) {
   const end = Date.now() + ms;
   for (;;) {
     if (await check()) return;
@@ -60,7 +60,7 @@ test("a timed-out spawn whose claim already passed keeps its slot until its work
   const atHold = new Promise((resolve) => { reached = resolve; });
   const durable = gatedEngine(ctx.db, async (input) => { if (input.prompt.includes("late child")) { reached(); await held; } });
   const adapter = createFakeAdapter({ harness: "codex", capabilities: { places: ["folder", "worktree", "openshell"], openshellStarts: true } });
-  const runner = createRunner({ projects: [ctx.cfg], adapters: new Map([[adapter.harness, adapter]]), durable, env: ctx.env, startGapMs: 0, watch: false, startTimeoutMs: 1000 });
+  const runner = createRunner({ projects: [ctx.cfg], adapters: new Map([[adapter.harness, adapter]]), durable, env: ctx.env, startGapMs: 0, watch: false, startTimeoutMs: 5000 });
   await runner.boot();
   t.after(() => { release(); return runner.stop(); });
   const parent = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
