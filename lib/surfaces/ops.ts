@@ -337,13 +337,13 @@ export const OPS: Op[] = [
   },
   {
     name: "harness_surface",
-    description: "Read or edit this project's Harness² surface files (SYSTEM.md, memory.md, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
+    description: "Read or edit this project's Harness² surface files (SYSTEM.md, the memory/ OKF bundle: memory/index.md plus one-fact-per-file memory/<name>.md whose frontmatter requires only type, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
     inputSchema: {
       type: "object", required: ["session", "action"], additionalProperties: false,
       properties: {
         session: IDENTITY,
         action: { type: "string", enum: ["list", "ensure", "read", "write"] },
-        path: { type: "string", minLength: 1, maxLength: 200, description: "Relative surface path for read/write, e.g. SYSTEM.md or skills/foo/SKILL.md" },
+        path: { type: "string", minLength: 1, maxLength: 200, description: "Relative surface path for read/write, e.g. SYSTEM.md, memory/db-choice.md or skills/foo/SKILL.md" },
         content: { type: "string", maxLength: 12000, description: "File body for write" },
       },
     },

@@ -1,8 +1,10 @@
 /**
  * Editable Harness² surfaces for a project (docs/harness-improvement.md): system prompt, file memory,
  * tool guidance, skills and deterministic helper scripts under `<stateDir>/<project>/harness-surface/`.
- * SessionStart injects a capped note; SYSTEM.md / memory.md / tool-guidance.md edits take effect on the
- * next UserPromptSubmit (and on the next start). Regenerating notes never invents content beyond stubs.
+ * Memory is an OKF bundle (Open Knowledge Format v0.3): `memory/index.md` catalogs one-fact-per-file
+ * concepts whose YAML frontmatter requires only `type`. SessionStart injects a capped note; SYSTEM.md /
+ * memory / tool-guidance.md edits take effect on the next UserPromptSubmit (and on the next start).
+ * Regenerating notes never invents content beyond stubs.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,17 +13,19 @@ import { writeFileAtomic } from "./store.ts";
 
 export const SURFACE_DIR = "harness-surface";
 export const SURFACE_TAG = "ai-collab-harness";
-export const ALWAYS_ON = ["SYSTEM.md", "memory.md", "tool-guidance.md"] as const;
+export const ALWAYS_ON = ["SYSTEM.md", "memory/index.md", "tool-guidance.md"] as const;
 export type AlwaysOnFile = (typeof ALWAYS_ON)[number];
 
 export const SURFACE_NOTE_MAX = 4_000;
 export const ALWAYS_ON_NOTE_MAX = 2_400;
 export const FILE_MAX_CHARS = 12_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
+// OKF reserves index.md and log.md at any level: they organize a bundle, they are not concepts.
+const MEMORY_CONCEPT = /^memory\/(?!index\.md$|log\.md$)([a-z0-9][a-z0-9_-]*)\.md$/;
 
 const STUBS = {
   "SYSTEM.md": "<!-- c1: project system prompt overlay. Edits apply on the next turn. -->\n",
-  "memory.md": "<!-- c3: durable project facts. Keep verified conventions here. -->\n",
+  "memory/index.md": "---\nokf_version: \"0.3\"\ntitle: Project memory\ndescription: Durable project facts as OKF concepts, one verified fact per file.\n---\n\n<!-- c3: durable project facts. memory/ is an OKF bundle: one fact per file as memory/<name>.md with YAML frontmatter whose only required key is type; add title, description, tags, sources, verified or stale_after when they help. Keep this index current: * [Title](file.md) - one-line summary. -->\n",
   "tool-guidance.md": "<!-- c4: tool parameter contracts and failure-avoidance tips. -->\n",
   "skills/README.md": "<!-- c6: skills as skills/<name>/SKILL.md with YAML name + description. -->\n",
   "scripts/README.md": "<!-- c7: deterministic helpers as scripts/<name>.mjs; run with node. -->\n",
@@ -39,9 +43,16 @@ function isCommentOnly(text: string): boolean {
   });
 }
 
-/** True when the body has operator/agent content beyond the HTML-comment stub. */
+/** Frontmatter is structure, not content: an index whose body is only the stub comment reads as empty. */
+function stripFrontmatter(text: string): string {
+  const block = /^---\n[\s\S]*?\n---\n?/.exec(text);
+  return block ? text.slice(block[0].length) : text;
+}
+
+/** True when the body has operator/agent content beyond the HTML-comment stub and any frontmatter block. */
 export function hasContent(text: string): boolean {
-  return Boolean(text.trim()) && !isCommentOnly(text);
+  const body = stripFrontmatter(text);
+  return Boolean(body.trim()) && !isCommentOnly(body);
 }
 
 /** Creates the surface directory and stub files when missing; never overwrites existing files. */
@@ -59,17 +70,52 @@ export function ensureSurface(stateDir: string, project: string): string {
 
 /**
  * A relative path on the editable surface, or null when it escapes. Allows always-on files,
- * skills/<name>/SKILL.md and scripts/<name>.mjs.
+ * memory concepts (memory/index.md, memory/log.md, memory/<name>.md), skills/<name>/SKILL.md
+ * and scripts/<name>.mjs.
  */
 export function normalizeSurfacePath(rel: string): string | null {
   const raw = rel.trim().replace(/\\/g, "/").replace(/^\.\//, "");
   if (!raw || raw.startsWith("/") || raw.split("/").includes("..")) return null;
   if ((ALWAYS_ON as readonly string[]).includes(raw)) return raw;
+  if (raw === "memory/log.md" || MEMORY_CONCEPT.test(raw)) return raw;
   const skill = /^skills\/([a-z0-9][a-z0-9_-]*)\/SKILL\.md$/.exec(raw);
   if (skill && NAME_RE.test(skill[1])) return raw;
   const script = /^scripts\/([a-z0-9][a-z0-9_-]*)\.mjs$/.exec(raw);
   if (script && NAME_RE.test(script[1])) return raw;
   return null;
+}
+
+/**
+ * The OKF concept rule for memory files: a memory/<name>.md must open with a YAML frontmatter block
+ * whose `type` is non-empty (OKF v0.3 §4.1). "" when the path is not a memory concept or the body conforms.
+ */
+export function memoryConceptError(rel: string, content: string): string {
+  if (!MEMORY_CONCEPT.test(rel)) return "";
+  const block = /^---\n([\s\S]*?)\n---(\n|$)/.exec(content);
+  if (!block) return `${rel} needs an OKF frontmatter block between --- lines; type is the only required key`;
+  if (!/^type:\s*\S+/m.test(block[1])) return `${rel} frontmatter needs a non-empty type (OKF v0.3)`;
+  return "";
+}
+
+function frontField(body: string, key: string): string {
+  const block = /^---\n([\s\S]*?)\n---/.exec(body);
+  const m = block && new RegExp(`^${key}:\\s*(.+)$`, "m").exec(block[1]);
+  return m ? m[1].trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1") : "";
+}
+
+/** Memory concepts under root: memory/<name>.md files whose frontmatter has a type; index and log are not concepts. */
+function memoryConcepts(root: string): Array<{ path: string; title: string; description: string }> {
+  let names: string[];
+  try { names = readdirSync(join(root, "memory")).sort(); } catch { return []; }
+  const out: Array<{ path: string; title: string; description: string }> = [];
+  for (const name of names) {
+    const path = `memory/${name}`;
+    if (!MEMORY_CONCEPT.test(path)) continue;
+    const body = readFile(root, path);
+    if (!frontField(body, "type")) continue;
+    out.push({ path, title: frontField(body, "title") || name.replace(/\.md$/, ""), description: frontField(body, "description") });
+  }
+  return out;
 }
 
 function readFile(root: string, rel: string): string {
@@ -108,11 +154,13 @@ export function readSurfaceFile(stateDir: string, project: string, rel: string):
   return { path, content: readFile(surfaceDir(stateDir, project), path) };
 }
 
-/** Writes one surface file (creates parents). Caps length. */
+/** Writes one surface file (creates parents). Caps length; memory concepts must carry OKF frontmatter. */
 export function writeSurfaceFile(stateDir: string, project: string, rel: string, content: string): { path: string; bytes: number } | { error: string } {
   const path = normalizeSurfacePath(rel);
   if (!path) return { error: `"${rel}" is not on the harness surface` };
   if (typeof content !== "string") return { error: "content must be a string" };
+  const conceptError = memoryConceptError(path, content);
+  if (conceptError) return { error: conceptError };
   if (content.length > FILE_MAX_CHARS) return { error: `content exceeds ${FILE_MAX_CHARS} characters` };
   const root = ensureSurface(stateDir, project);
   const file = join(root, path);
@@ -124,16 +172,18 @@ export function writeSurfaceFile(stateDir: string, project: string, rel: string,
 export type SurfaceList = {
   dir: string;
   alwaysOn: Array<{ path: AlwaysOnFile; empty: boolean }>;
+  memory: Array<{ path: string; title: string; description: string }>;
   skills: string[];
   scripts: string[];
 };
 
-/** Inventory for list: always-on flags, skill and script names. */
+/** Inventory for list: always-on flags, memory concepts, skill and script names. */
 export function listSurface(stateDir: string, project: string): SurfaceList {
   const dir = ensureSurface(stateDir, project);
   return {
     dir,
     alwaysOn: ALWAYS_ON.map((path) => ({ path, empty: !hasContent(readFile(dir, path)) })),
+    memory: memoryConcepts(dir),
     skills: listSkills(stateDir, project),
     scripts: listScripts(stateDir, project),
   };
@@ -152,6 +202,13 @@ function scriptDesc(body: string): string {
 function section(title: string, body: string): string {
   const text = body.trim();
   return text ? `## ${title}\n${text}` : "";
+}
+
+/** The Memory section: the OKF index body (when filled) plus one line per concept file. */
+function memorySection(root: string): string {
+  const index = readFile(root, "memory/index.md");
+  const concepts = memoryConcepts(root).map((c) => `- ${c.title} (${c.path})${c.description ? `: ${c.description}` : ""}`);
+  return section("Memory (memory/: OKF bundle, one fact per file)", [hasContent(index) ? index.trim() : "", concepts.join("\n")].filter(Boolean).join("\n\n"));
 }
 
 function buildNote(parts: string[], max: number): string {
@@ -178,7 +235,7 @@ export function surfaceAlwaysOnNote(stateDir: string, project: string): string {
   if (!existsSync(root)) return "";
   const parts = [
     section("System", hasContent(readFile(root, "SYSTEM.md")) ? readFile(root, "SYSTEM.md") : ""),
-    section("Memory", hasContent(readFile(root, "memory.md")) ? readFile(root, "memory.md") : ""),
+    memorySection(root),
     section("Tool guidance", hasContent(readFile(root, "tool-guidance.md")) ? readFile(root, "tool-guidance.md") : ""),
   ];
   return buildNote(parts, ALWAYS_ON_NOTE_MAX);
@@ -201,7 +258,7 @@ export function surfaceNote(stateDir: string, project: string): string {
   });
   const parts = [
     section("System", hasContent(readFile(root, "SYSTEM.md")) ? readFile(root, "SYSTEM.md") : ""),
-    section("Memory", hasContent(readFile(root, "memory.md")) ? readFile(root, "memory.md") : ""),
+    memorySection(root),
     section("Tool guidance", hasContent(readFile(root, "tool-guidance.md")) ? readFile(root, "tool-guidance.md") : ""),
     skills.length ? `## Skills\n${skills.join("\n")}` : "",
     scripts.length ? `## Scripts\n${scripts.join("\n")}` : "",

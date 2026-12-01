@@ -140,7 +140,7 @@ Project files the self-improvement loop (and agents) may edit live under
 | File | Component | Role |
 | --- | --- | --- |
 | `SYSTEM.md` | c1 system prompt | Overlay on the session's system channel; edits apply on the next turn |
-| `memory.md` | c3 memory | Durable project facts (file-based, not a vector store) |
+| `memory/` (OKF bundle) | c3 memory | Durable project facts as an OKF v0.3 bundle: `memory/index.md` catalogs one-fact-per-file concepts whose YAML frontmatter requires only `type` (file-based, not a vector store) |
 | `tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
 | `skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
 | `scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |

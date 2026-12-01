@@ -93,7 +93,7 @@ function startNote(cfg, host, msg) {
   return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surfaceNote(cfg.stateDir, cfg.project)].filter(Boolean).join("");
 }
 
-// UserPromptSubmit overlay: always-on surface so SYSTEM.md / memory.md edits land mid-session.
+// UserPromptSubmit overlay: always-on surface so SYSTEM.md / memory edits land mid-session.
 // Extension hosts (opencode, pi) put this on the lessons field, which replaces the session instruction
 // entry — so re-include the lesson library note whenever the surface note is non-empty.
 function turnSurfaceNote(cfg, host) {

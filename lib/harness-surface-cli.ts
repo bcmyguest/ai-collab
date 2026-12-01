@@ -10,12 +10,13 @@ import type { Cfg } from "./messaging.ts";
 type Writer = { write: (chunk: string) => void };
 
 const USAGE = `usage: ai-collab harness-surface <list|ensure|read|write> [path] [content|-]
-  list                 show always-on files, skills and scripts for this project
-  ensure               create stub SYSTEM.md, memory.md, tool-guidance.md, skills/, scripts/
-  read <path>          print one surface file (SYSTEM.md, memory.md, tool-guidance.md,
-                       skills/<name>/SKILL.md, scripts/<name>.mjs)
+  list                 show always-on files, memory concepts, skills and scripts for this project
+  ensure               create stub SYSTEM.md, memory/index.md, tool-guidance.md, skills/, scripts/
+  read <path>          print one surface file (SYSTEM.md, memory/index.md, memory/<name>.md,
+                       tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs)
   write <path> [text|-]
-                       write a surface file (stdin when text is - or omitted with a pipe)
+                       write a surface file (stdin when text is - or omitted with a pipe);
+                       memory/<name>.md is an OKF concept and needs frontmatter with a type
 Edits to SYSTEM.md apply on the next agent turn.`;
 
 const HELP_FLAGS = ["--help", "-h"];
