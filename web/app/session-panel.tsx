@@ -66,7 +66,7 @@ function CreatePr({ project, thread }: { project: string; thread: Thread }) {
   return <div className="flex flex-wrap items-center gap-2 text-sm">
     {opened
       ? <a href={opened.url} target="_blank" rel="noreferrer noopener" className="break-all underline">{opened.status}: {opened.url}</a>
-      : <Button type="button" variant="outline" disabled={busy} onClick={create}>{busy ? "Opening PR…" : "Create PR"}</Button>}
+      : <Button type="button" variant="outline" className="max-md:min-h-11" disabled={busy} onClick={create}>{busy ? "Opening PR…" : "Create PR"}</Button>}
     {error && <p role="alert" className="break-words text-destructive">{error}</p>}
   </div>;
 }
