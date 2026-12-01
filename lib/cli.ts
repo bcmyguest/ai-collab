@@ -6,6 +6,9 @@ import { parseArgs } from "node:util";
 import type { ReadStream } from "node:tty";
 import { loadConfig } from "./config.ts";
 import { HISTORY_DEFAULT, HISTORY_MAX, channelHistory, readStatuses, sendMessage } from "./messaging.ts";
+import { ACTIVITY_DEFAULT, ACTIVITY_MAX, formatActivity, sessionActivity } from "./session-activity.ts";
+
+const ACTIVITY_FOLLOW_MS = 2000;
 import { formatHistory, formatInbox, formatMessageLine } from "./format.ts";
 import { readInbox } from "./messaging.ts";
 import { MODES, currentModeKnown, operatorConfigs, publishMode, storedMode } from "./mode.ts";
@@ -47,6 +50,9 @@ export const USAGE = `usage: ai-collab <command>
                               --expect-reply redelivers until the target answers, --await waits for its answer
   inbox [--peek]              show new messages and mark them read (--peek leaves them unread)
   history [--limit N]         show the last N project-channel messages, oldest first (default 30, max 100); read-only
+  activity <peer#session> [--limit N] [--since 1h|ID] [--follow]
+                              show a session's last N steps (prompt, text, tool calls, results; default 20, max 200);
+                              --follow keeps printing new steps until interrupted; read-only
   thread listen <id> on|off   listen to every post in a thread, or only to posts that @mention this session
   thread messages <id> [--since ISO|ID] [--limit N]
                               show a thread's posts, oldest first (default 30, max 100); read-only
@@ -603,6 +609,27 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
       const messages = await channelHistory(cfg, { limit });
       out.write(messages.length ? `${formatHistory(messages)}\n` : "no messages on the project channel\n");
       return 0;
+    }
+
+    if (cmd === "activity") {
+      const { flags, words } = parseFlags(rest, { "--limit": 1, "--since": 1, "--follow": 0 });
+      const limit = flags["--limit"] === undefined ? ACTIVITY_DEFAULT : Number(flags["--limit"]);
+      const address = words[0] ?? "";
+      if (flags.bad || words.length !== 1 || !/^[a-z0-9-]+#[a-f0-9]{16}$/.test(address) || !Number.isInteger(limit) || limit < 1 || limit > ACTIVITY_MAX) {
+        err.write(`ai-collab: usage: activity <peer#session> [--limit N] (1-${ACTIVITY_MAX}, default ${ACTIVITY_DEFAULT}) [--since 1h|ID] [--follow]\n`);
+        return 1;
+      }
+      const lines = await sessionActivity(cfg, address, { since: flags["--since"] ?? "1h" });
+      out.write(lines.length ? `${lines.slice(-limit).map(formatActivity).join("\n")}\n` : `no activity from ${address} in that window\n`);
+      if (flags["--follow"] === undefined) return 0;
+      let cursor = lines.at(-1)?.id ?? flags["--since"] ?? "1h";
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, ACTIVITY_FOLLOW_MS));
+        const fresh = await sessionActivity(cfg, address, { since: cursor }).catch(() => []);
+        if (!fresh.length) continue;
+        out.write(`${fresh.map(formatActivity).join("\n")}\n`);
+        cursor = fresh.at(-1)?.id ?? cursor;
+      }
     }
 
     if (cmd === "thread") {
