@@ -2,7 +2,7 @@
 import { BUILDER_HARNESSES, startBuilder } from "../builder.ts";
 import { agentDirectory, sessionDirectory, setIdentity, listSessions, readOwned } from "../sessions/registry.ts";
 import { PAD_SECTION_MAX, padView, readPad, updatePad } from "../pad.ts";
-import { ensureSurface, listSurface, readSurfaceFile, writeSurfaceFile } from "../harness-surface.ts";
+import { ensureSurface, listSurface, memoryAdd, readSurfaceFile, writeSurfaceFile } from "../harness-surface.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
@@ -337,29 +337,46 @@ export const OPS: Op[] = [
   },
   {
     name: "harness_surface",
-    description: "Read or edit this project's Harness² surface files (SYSTEM.md, the memory/ OKF bundle: memory/index.md plus one-fact-per-file memory/<name>.md whose frontmatter requires only type, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
+    description: "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .ai-collab/memory/ OKF concepts (one fact per file, frontmatter type required), .ai-collab/tool-guidance.md, .agents/skills/<name>/SKILL.md, .ai-collab/scripts/<name>.mjs. action=list|ensure|read|write|memory_add; memory_add files one fact in a call (name, text; optional type, title, description). Edits apply on the next turn.",
     inputSchema: {
       type: "object", required: ["session", "action"], additionalProperties: false,
       properties: {
         session: IDENTITY,
-        action: { type: "string", enum: ["list", "ensure", "read", "write"] },
-        path: { type: "string", minLength: 1, maxLength: 200, description: "Relative surface path for read/write, e.g. SYSTEM.md, memory/db-choice.md or skills/foo/SKILL.md" },
+        action: { type: "string", enum: ["list", "ensure", "read", "write", "memory_add"] },
+        path: { type: "string", minLength: 1, maxLength: 200, description: "Surface path for read/write, e.g. AGENTS.local.md, memory/db-choice.md or skills/foo/SKILL.md" },
         content: { type: "string", maxLength: 12000, description: "File body for write" },
+        name: { type: "string", minLength: 1, maxLength: 64, description: "memory_add: concept file name (lowercase, hyphens)" },
+        text: { type: "string", maxLength: 8000, description: "memory_add: the fact itself" },
+        type: { type: "string", minLength: 1, maxLength: 40, description: "memory_add: OKF type (default Note)" },
+        title: { type: "string", maxLength: 120, description: "memory_add: display title (default: name)" },
+        description: { type: "string", maxLength: 200, description: "memory_add: one-line summary (default: first line)" },
       },
     },
     surfaces: ["mcp"],
     needsSession: true,
     handler: (args, { cfg }) => {
+      const root = cfg.root || "";
+      if (!root) throw new Error("this session has no project root: the surface lives in the project folder");
       const action = String(args.action);
-      if (action === "list") return listSurface(cfg.stateDir, cfg.project);
-      if (action === "ensure") { ensureSurface(cfg.stateDir, cfg.project); return listSurface(cfg.stateDir, cfg.project); }
+      if (action === "list") return listSurface(root);
+      if (action === "ensure") { ensureSurface(root); return listSurface(root); }
       if (action === "read") {
-        const result = readSurfaceFile(cfg.stateDir, cfg.project, String(args.path ?? ""));
+        const result = readSurfaceFile(root, String(args.path ?? ""));
         if ("error" in result) throw new Error(result.error);
         return result;
       }
       if (action === "write") {
-        const result = writeSurfaceFile(cfg.stateDir, cfg.project, String(args.path ?? ""), String(args.content ?? ""));
+        const result = writeSurfaceFile(root, String(args.path ?? ""), String(args.content ?? ""));
+        if ("error" in result) throw new Error(result.error);
+        return { ...result, note: "takes effect on the next turn" };
+      }
+      if (action === "memory_add") {
+        const result = memoryAdd(root, {
+          name: String(args.name ?? ""), text: String(args.text ?? ""),
+          type: args.type ? String(args.type) : undefined,
+          title: args.title ? String(args.title) : undefined,
+          description: args.description ? String(args.description) : undefined,
+        });
         if ("error" in result) throw new Error(result.error);
         return { ...result, note: "takes effect on the next turn" };
       }

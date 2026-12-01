@@ -1,19 +1,18 @@
 /**
- * Editable Harness² surfaces for a project (docs/harness-improvement.md): system prompt, file memory,
- * tool guidance, skills and deterministic helper scripts under `<stateDir>/<project>/harness-surface/`.
- * Memory is an OKF bundle (Open Knowledge Format v0.3): `memory/index.md` catalogs one-fact-per-file
- * concepts whose YAML frontmatter requires only `type`. SessionStart injects a capped note; SYSTEM.md /
- * memory / tool-guidance.md edits take effect on the next UserPromptSubmit (and on the next start).
+ * Editable Harness² surfaces for a project (docs/harness-improvement.md), at standard paths inside
+ * the project root: `AGENTS.local.md` (system overlay), `.ai-collab/memory/` (OKF bundle),
+ * `.ai-collab/tool-guidance.md`, `.ai-collab/scripts/` and `.agents/skills/`. Memory is an OKF
+ * bundle (Open Knowledge Format v0.3): `memory/index.md` catalogs one-fact-per-file concepts whose
+ * YAML frontmatter requires only `type`. SessionStart injects a capped note; overlay, memory and
+ * tool-guidance edits take effect on the next UserPromptSubmit (and on the next start).
  * Regenerating notes never invents content beyond stubs.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidName } from "./config.ts";
 import { writeFileAtomic } from "./store.ts";
 
-export const SURFACE_DIR = "harness-surface";
 export const SURFACE_TAG = "ai-collab-harness";
-export const ALWAYS_ON = ["SYSTEM.md", "memory/index.md", "tool-guidance.md"] as const;
+export const ALWAYS_ON = ["AGENTS.local.md", "memory/index.md", "tool-guidance.md"] as const;
 export type AlwaysOnFile = (typeof ALWAYS_ON)[number];
 
 export const SURFACE_NOTE_MAX = 4_000;
@@ -24,16 +23,18 @@ const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const MEMORY_CONCEPT = /^memory\/(?!index\.md$|log\.md$)([a-z0-9][a-z0-9_-]*)\.md$/;
 
 const STUBS = {
-  "SYSTEM.md": "<!-- c1: project system prompt overlay. Edits apply on the next turn. -->\n",
-  "memory/index.md": "---\nokf_version: \"0.3\"\ntitle: Project memory\ndescription: Durable project facts as OKF concepts, one verified fact per file.\n---\n\n<!-- c3: durable project facts. memory/ is an OKF bundle: one fact per file as memory/<name>.md with YAML frontmatter whose only required key is type; add title, description, tags, sources, verified or stale_after when they help. Keep this index current: * [Title](file.md) - one-line summary. -->\n",
+  "AGENTS.local.md": "<!-- c1: project system prompt overlay. Edits apply on the next turn. -->\n",
+  "memory/index.md": "---\nokf_version: \"0.3\"\ntitle: Project memory\ndescription: Durable project facts as OKF concepts, one verified fact per file.\n---\n\n<!-- c3: durable project facts. memory/ is an OKF bundle: one fact per file as memory/<name>.md with YAML frontmatter whose only required key is type; add title, description, tags, sources, verified or stale_after when they help. Keep this index current: * [Title](file.md) - one-line summary, or file a fact in one call with harness_surface action=memory_add. -->\n",
   "tool-guidance.md": "<!-- c4: tool parameter contracts and failure-avoidance tips. -->\n",
   "skills/README.md": "<!-- c6: skills as skills/<name>/SKILL.md with YAML name + description. -->\n",
   "scripts/README.md": "<!-- c7: deterministic helpers as scripts/<name>.mjs; run with node. -->\n",
 } as const satisfies Record<string, string>;
 
-/** Root directory for one project's editable harness surface. */
-export function surfaceDir(stateDir: string, project: string): string {
-  return join(stateDir, project, SURFACE_DIR);
+/** Absolute path of one surface file: skills live under `.agents/`, the rest under `.ai-collab/`. */
+export function surfacePath(root: string, rel: string): string {
+  if (rel === "AGENTS.local.md") return join(root, rel);
+  if (rel.startsWith("skills/")) return join(root, ".agents", rel);
+  return join(root, ".ai-collab", rel);
 }
 
 function isCommentOnly(text: string): boolean {
@@ -55,23 +56,23 @@ export function hasContent(text: string): boolean {
   return Boolean(body.trim()) && !isCommentOnly(body);
 }
 
-/** Creates the surface directory and stub files when missing; never overwrites existing files. */
-export function ensureSurface(stateDir: string, project: string): string {
-  if (!stateDir || !isValidName(project)) throw new Error("harness-surface needs a project");
-  const root = surfaceDir(stateDir, project);
-  mkdirSync(join(root, "skills"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(root, "scripts"), { recursive: true, mode: 0o700 });
+/** Creates the surface directories and stub files when missing; never overwrites existing files. */
+export function ensureSurface(root: string): string {
+  if (!root) throw new Error("harness-surface needs a project root");
+  mkdirSync(join(root, ".ai-collab", "memory"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(root, ".ai-collab", "scripts"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(root, ".agents", "skills"), { recursive: true, mode: 0o700 });
   for (const [rel, body] of Object.entries(STUBS)) {
-    const file = join(root, rel);
+    const file = surfacePath(root, rel);
     if (!existsSync(file)) writeFileAtomic(file, body);
   }
   return root;
 }
 
 /**
- * A relative path on the editable surface, or null when it escapes. Allows always-on files,
- * memory concepts (memory/index.md, memory/log.md, memory/<name>.md), skills/<name>/SKILL.md
- * and scripts/<name>.mjs.
+ * A relative path on the editable surface, or null when it escapes. Allows the always-on files
+ * (AGENTS.local.md, memory/index.md, tool-guidance.md), memory concepts (memory/log.md,
+ * memory/<name>.md), skills/<name>/SKILL.md and scripts/<name>.mjs.
  */
 export function normalizeSurfacePath(rel: string): string | null {
   const raw = rel.trim().replace(/\\/g, "/").replace(/^\.\//, "");
@@ -103,10 +104,18 @@ function frontField(body: string, key: string): string {
   return m ? m[1].trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1") : "";
 }
 
+function readFile(root: string, rel: string): string {
+  try {
+    return readFileSync(surfacePath(root, rel), "utf8");
+  } catch {
+    return "";
+  }
+}
+
 /** Memory concepts under root: memory/<name>.md files whose frontmatter has a type; index and log are not concepts. */
 function memoryConcepts(root: string): Array<{ path: string; title: string; description: string }> {
   let names: string[];
-  try { names = readdirSync(join(root, "memory")).sort(); } catch { return []; }
+  try { names = readdirSync(join(root, ".ai-collab", "memory")).sort(); } catch { return []; }
   const out: Array<{ path: string; title: string; description: string }> = [];
   for (const name of names) {
     const path = `memory/${name}`;
@@ -118,17 +127,9 @@ function memoryConcepts(root: string): Array<{ path: string; title: string; desc
   return out;
 }
 
-function readFile(root: string, rel: string): string {
-  try {
-    return readFileSync(join(root, rel), "utf8");
-  } catch {
-    return "";
-  }
-}
-
 /** Skill names present as skills/<name>/SKILL.md, sorted. */
-export function listSkills(stateDir: string, project: string): string[] {
-  const dir = join(surfaceDir(stateDir, project), "skills");
+export function listSkills(root: string): string[] {
+  const dir = join(root, ".agents", "skills");
   try {
     return readdirSync(dir).filter((name) => NAME_RE.test(name) && existsSync(join(dir, name, "SKILL.md"))).sort();
   } catch {
@@ -137,8 +138,8 @@ export function listSkills(stateDir: string, project: string): string[] {
 }
 
 /** Script basenames (`foo.mjs`) under scripts/, sorted. */
-export function listScripts(stateDir: string, project: string): string[] {
-  const dir = join(surfaceDir(stateDir, project), "scripts");
+export function listScripts(root: string): string[] {
+  const dir = join(root, ".ai-collab", "scripts");
   try {
     return readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9_-]*\.mjs$/.test(name) && statSync(join(dir, name)).isFile()).sort();
   } catch {
@@ -147,45 +148,81 @@ export function listScripts(stateDir: string, project: string): string[] {
 }
 
 /** Reads one surface file; "" when missing. Ensures stubs exist first. */
-export function readSurfaceFile(stateDir: string, project: string, rel: string): { path: string; content: string } | { error: string } {
+export function readSurfaceFile(root: string, rel: string): { path: string; content: string } | { error: string } {
   const path = normalizeSurfacePath(rel);
   if (!path) return { error: `"${rel}" is not on the harness surface` };
-  ensureSurface(stateDir, project);
-  return { path, content: readFile(surfaceDir(stateDir, project), path) };
+  ensureSurface(root);
+  return { path, content: readFile(root, path) };
 }
 
 /** Writes one surface file (creates parents). Caps length; memory concepts must carry OKF frontmatter. */
-export function writeSurfaceFile(stateDir: string, project: string, rel: string, content: string): { path: string; bytes: number } | { error: string } {
+export function writeSurfaceFile(root: string, rel: string, content: string): { path: string; bytes: number } | { error: string } {
   const path = normalizeSurfacePath(rel);
   if (!path) return { error: `"${rel}" is not on the harness surface` };
   if (typeof content !== "string") return { error: "content must be a string" };
   const conceptError = memoryConceptError(path, content);
   if (conceptError) return { error: conceptError };
   if (content.length > FILE_MAX_CHARS) return { error: `content exceeds ${FILE_MAX_CHARS} characters` };
-  const root = ensureSurface(stateDir, project);
-  const file = join(root, path);
+  ensureSurface(root);
+  const file = surfacePath(root, path);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, content.endsWith("\n") ? content : `${content}\n`);
   return { path, bytes: Buffer.byteLength(content.endsWith("\n") ? content : `${content}\n`) };
 }
 
+function yamlQuote(value: string): string {
+  return `"${value.replace(/"/g, "'").trim()}"`;
+}
+
+/** Appends `* [Title](name.md) - description` to memory/index.md unless the concept is already listed. */
+function indexFact(root: string, name: string, title: string, description: string): boolean {
+  const current = readFile(root, "memory/index.md");
+  if (current.includes(`(${name}.md)`)) return false;
+  const line = `* [${title}](${name}.md) - ${description}`;
+  const file = surfacePath(root, "memory/index.md");
+  writeFileAtomic(file, current.trim() ? `${current.trimEnd()}\n${line}\n` : `${line}\n`);
+  return true;
+}
+
+/**
+ * Files one memory fact as an OKF concept (`.ai-collab/memory/<name>.md`) and adds its index line,
+ * so an agent can record a fact without hand-writing frontmatter. Fails when the concept exists.
+ */
+export function memoryAdd(root: string, { name, text, type = "Note", title = "", description = "" }: {
+  name: string; text: string; type?: string; title?: string; description?: string;
+}): { path: string; bytes: number; index: "updated" | "unchanged" } | { error: string } {
+  if (!root) return { error: "harness-surface needs a project root" };
+  if (!NAME_RE.test(String(name ?? ""))) return { error: "name must be lowercase letters, digits, hyphens or underscores" };
+  const body = String(text ?? "").trim();
+  if (!body) return { error: "memory_add needs text: the fact itself" };
+  ensureSurface(root);
+  const path = `memory/${name}.md`;
+  const file = surfacePath(root, path);
+  if (existsSync(file)) return { error: `${path} already exists; read and write it to change the fact` };
+  const factTitle = (title || name.replace(/[-_]/g, " ")).trim();
+  const firstLine = body.split("\n").map((l) => l.trim()).find(Boolean) || factTitle;
+  const desc = (description || firstLine).slice(0, 160);
+  const content = `---\ntype: ${(type || "Note").trim()}\ntitle: ${yamlQuote(factTitle)}\ndescription: ${yamlQuote(desc)}\n---\n\n${body}\n`;
+  writeFileAtomic(file, content);
+  return { path, bytes: Buffer.byteLength(content), index: indexFact(root, name, factTitle, desc) ? "updated" : "unchanged" };
+}
+
 export type SurfaceList = {
-  dir: string;
+  root: string;
   alwaysOn: Array<{ path: AlwaysOnFile; empty: boolean }>;
   memory: Array<{ path: string; title: string; description: string }>;
   skills: string[];
   scripts: string[];
 };
 
-/** Inventory for list: always-on flags, memory concepts, skill and script names. */
-export function listSurface(stateDir: string, project: string): SurfaceList {
-  const dir = ensureSurface(stateDir, project);
+/** Inventory for list (read-only): always-on flags, memory concepts, skill and script names. */
+export function listSurface(root: string): SurfaceList {
   return {
-    dir,
-    alwaysOn: ALWAYS_ON.map((path) => ({ path, empty: !hasContent(readFile(dir, path)) })),
-    memory: memoryConcepts(dir),
-    skills: listSkills(stateDir, project),
-    scripts: listScripts(stateDir, project),
+    root,
+    alwaysOn: ALWAYS_ON.map((path) => ({ path, empty: !hasContent(readFile(root, path)) })),
+    memory: memoryConcepts(root),
+    skills: listSkills(root),
+    scripts: listScripts(root),
   };
 }
 
@@ -208,11 +245,11 @@ function section(title: string, body: string): string {
 function memorySection(root: string): string {
   const index = readFile(root, "memory/index.md");
   const concepts = memoryConcepts(root).map((c) => `- ${c.title} (${c.path})${c.description ? `: ${c.description}` : ""}`);
-  return section("Memory (memory/: OKF bundle, one fact per file)", [hasContent(index) ? index.trim() : "", concepts.join("\n")].filter(Boolean).join("\n\n"));
+  return section("Memory (.ai-collab/memory: OKF bundle, one fact per file)", [hasContent(index) ? index.trim() : "", concepts.join("\n")].filter(Boolean).join("\n\n"));
 }
 
 function buildNote(parts: string[], max: number): string {
-  const open = `<${SURFACE_TAG}>\nHarness surface for this project (system, memory, tool guidance, skills, scripts). Advisory overlays.`;
+  const open = `<${SURFACE_TAG}>\nHarness surface for this project (advisory overlays): system AGENTS.local.md, memory .ai-collab/memory/ (file a fact: harness_surface action=memory_add), guidance .ai-collab/tool-guidance.md, skills .agents/skills/, scripts .ai-collab/scripts/.`;
   const close = `</${SURFACE_TAG}>`;
   const kept: string[] = [];
   let used = open.length + close.length + 2;
@@ -228,13 +265,16 @@ function buildNote(parts: string[], max: number): string {
   return kept.length ? `\n\n${open}\n${kept.join("\n\n")}\n${close}` : "";
 }
 
-/** Always-on bodies only (for UserPromptSubmit so mid-session SYSTEM.md edits land). */
-export function surfaceAlwaysOnNote(stateDir: string, project: string): string {
-  if (!stateDir || !isValidName(project)) return "";
-  const root = surfaceDir(stateDir, project);
-  if (!existsSync(root)) return "";
+/** True when any surface location exists; nothing is created by the note functions. */
+function surfaceExists(root: string): boolean {
+  return Boolean(root) && (existsSync(join(root, ".ai-collab")) || existsSync(join(root, ".agents")) || existsSync(surfacePath(root, "AGENTS.local.md")));
+}
+
+/** Always-on bodies only (for UserPromptSubmit so mid-session AGENTS.local.md edits land). */
+export function surfaceAlwaysOnNote(root: string): string {
+  if (!surfaceExists(root)) return "";
   const parts = [
-    section("System", hasContent(readFile(root, "SYSTEM.md")) ? readFile(root, "SYSTEM.md") : ""),
+    section("System", hasContent(readFile(root, "AGENTS.local.md")) ? readFile(root, "AGENTS.local.md") : ""),
     memorySection(root),
     section("Tool guidance", hasContent(readFile(root, "tool-guidance.md")) ? readFile(root, "tool-guidance.md") : ""),
   ];
@@ -244,20 +284,18 @@ export function surfaceAlwaysOnNote(stateDir: string, project: string): string {
 /**
  * Full start note: always-on content plus skill and script indexes. "" when the surface is only stubs.
  */
-export function surfaceNote(stateDir: string, project: string): string {
-  if (!stateDir || !isValidName(project)) return "";
-  const root = surfaceDir(stateDir, project);
-  if (!existsSync(root)) return "";
-  const skills = listSkills(stateDir, project).map((name) => {
+export function surfaceNote(root: string): string {
+  if (!surfaceExists(root)) return "";
+  const skills = listSkills(root).map((name) => {
     const desc = skillDesc(readFile(root, `skills/${name}/SKILL.md`));
-    return `- ${name}: ${desc} (read skills/${name}/SKILL.md)`;
+    return `- ${name}: ${desc} (read .agents/skills/${name}/SKILL.md)`;
   });
-  const scripts = listScripts(stateDir, project).map((name) => {
+  const scripts = listScripts(root).map((name) => {
     const desc = scriptDesc(readFile(root, `scripts/${name}`));
-    return `- ${name}: ${desc} (run: node <state>/…/scripts/${name})`;
+    return `- ${name}: ${desc} (run: node ${join(root, ".ai-collab", "scripts", name)})`;
   });
   const parts = [
-    section("System", hasContent(readFile(root, "SYSTEM.md")) ? readFile(root, "SYSTEM.md") : ""),
+    section("System", hasContent(readFile(root, "AGENTS.local.md")) ? readFile(root, "AGENTS.local.md") : ""),
     memorySection(root),
     section("Tool guidance", hasContent(readFile(root, "tool-guidance.md")) ? readFile(root, "tool-guidance.md") : ""),
     skills.length ? `## Skills\n${skills.join("\n")}` : "",
