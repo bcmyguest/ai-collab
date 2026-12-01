@@ -201,7 +201,7 @@ export function lessonsAtStart(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /**
- * The note a start appends to its first prompt (Harness² phase 3): the harness's most-reinforced, then newest,
+ * The note a start injects as system context (Harness² phase 3): the harness's most-reinforced, then newest,
  * lessons as cue-keyed lines, capped, wrapped in NOTE_TAG. Harness² never auto-inherits library entries, so the note asks the agent to
  * apply a lesson only where its cue matches. "" when the library is empty or the note is switched off.
  */

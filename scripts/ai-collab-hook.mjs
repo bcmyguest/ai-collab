@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Agent hook. Reads one JSON object on stdin and writes exactly one JSON object on stdout.
- * Events: SessionStart (status start + current AFK mode + inbox), UserPromptSubmit / PostToolUse (inbox, throttled),
+ * Events: SessionStart (status start + current AFK mode + inbox + the harness's learned lessons), UserPromptSubmit / PostToolUse (inbox, throttled),
  * Stop (deliver waiting messages, AFK wait, important-question hold; see lib/stop.ts), SessionEnd (status stop).
  * Every event also publishes activity (prompts, tool calls and results, assistant text; never thinking) to the
  * project's activity topic unless AI_COLLAB_ACTIVITY=off; that publish runs alongside delivery under a 1.5 s cap.
@@ -11,6 +11,8 @@
  * InstructionsLoaded (Claude) records the instruction file it loaded in the session's context state (lib/usage.ts).
  * A prompt the operator typed records operatorPromptAt for this session; AFK mode changes only when the operator sets it.
  * --host opencode takes Claude-shaped input from the OpenCode plugin (lib/opencode-plugin.mjs) and answers in Claude's shapes.
+ * The lesson note joins SessionStart's additionalContext on claude, codex and cursor, where that is the harness's system
+ * channel; opencode and pi get it in a top-level lessons field for their plugin or extension to place on the system prompt.
  * PermissionDenied (Claude auto mode) posts the blocked call to the channel in AFK mode on or quiet (lib/blocked.ts).
  * PermissionRequest (Claude, Codex, OpenCode) and Cursor beforeShellExecution / beforeMCPExecution ask the operator's phone in AFK
  * mode on or quiet (lib/approvals.ts); no answer means no decision, so the harness shows its own prompt.
@@ -30,6 +32,7 @@ import { claimInbox, publishStatus, sendMessage } from "../lib/messaging.ts";
 import { childHint, exportParent, greetParent, parentLine, subagentToolHint } from "../lib/family.ts";
 import { blockedHint, deniedNote } from "../lib/blocked.ts";
 import { formatInbox, hookOutput, identityLine, stopOutput } from "../lib/format.ts";
+import { lessonsNote } from "../lib/lessons.ts";
 import { currentMode, operatorPrompt, storedMode, takeModeNote } from "../lib/mode.ts";
 import { SYSTEM_PROMPT_ENV } from "../lib/machine-prompt.ts";
 import { decideStop, markStopRunning, noteHeld, takeHeld } from "../lib/stop.ts";
@@ -78,6 +81,15 @@ const HOLD_TOOLS = new Set(["wait_for_answer", "wait_for_operator"]);
 const WORK_AFTER_HOLD = new Set(["messages", "answer"]);
 // Cursor permission hooks fall through to Cursor's own prompt with "ask".
 const CURSOR_PERMISSION = new Set(["beforeshellexecution", "beforemcpexecution"]);
+// Harnesses whose ai-collab plugin or extension places the lesson note on the system prompt itself; the note
+// reaches them in a lessons field. On the others additionalContext is already the harness's system channel.
+const EXTENSION_HOSTS = new Set(["opencode", "pi"]);
+
+// The Harness² start note (lib/lessons.ts). A resume continues a conversation that already carries the note, so it gets none.
+function startNote(cfg, host, msg) {
+  if (msg?.source === "resume") return "";
+  return lessonsNote(cfg.stateDir, cfg.project, host, process.env);
+}
 
 // A compaction start or clear carries the meter's last reading; a compaction start also counts the on-demand files it drops.
 function stampContext(cfg, events) {
@@ -188,8 +200,10 @@ async function deliver(cfg, host, event, msg, key) {
   sendReceipts(cfg, messages.map((m) => m.id));
   const note = await takeModeNote(cfg, { force: event === "SessionStart" });
   const identity = event === "SessionStart" ? identityLine(cfg) : "";
-  const text = [note, identity, family, formatInbox(messages, { session: cfg.session, peer: cfg.peer })].filter(Boolean).join("\n");
-  return hookOutput(host, event, text);
+  const lessons = event === "SessionStart" ? startNote(cfg, host, msg) : "";
+  const text = [note, identity, family, EXTENSION_HOSTS.has(host) ? "" : lessons, formatInbox(messages, { session: cfg.session, peer: cfg.peer })].filter(Boolean).join("\n");
+  const out = hookOutput(host, event, text);
+  return EXTENSION_HOSTS.has(host) && lessons ? { ...out, lessons } : out;
 }
 
 // Claude asyncRewake registration: waits for a peer message and exits 2 with it, which wakes an idle session.
@@ -274,7 +288,14 @@ async function main() {
   const cfg = loadConfig(env, { cwd, host, session });
   if (!cfg.enabled) return emit(neutral(host, key));
   // The runner drives an owned session and publishes everything itself (docs/owned-sessions-contract.md).
-  if (standsDown(cfg, { label: session })) return emit(key === "sessionstart" && compactPad(cfg, msg) ? hookOutput(host, "SessionStart", compactPad(cfg, msg)) : neutral(host, key));
+  // An owned session's runner cannot inject system context itself, so this hook still carries the lesson note and the compaction pad.
+  if (standsDown(cfg, { label: session })) {
+    if (key !== "sessionstart") return emit(neutral(host, key));
+    const lessons = startNote(cfg, host, msg);
+    const text = [compactPad(cfg, msg), EXTENSION_HOSTS.has(host) ? "" : lessons].filter(Boolean).join("\n");
+    const out = text ? hookOutput(host, "SessionStart", text) : neutral(host, key);
+    return emit(EXTENSION_HOSTS.has(host) && lessons ? { ...out, lessons } : out);
+  }
   if (argv.includes("--rewake")) return rewake(cfg, host, msg);
   // Marked before the session record and context report, so the rewake waiter yields from this hook's first moment.
   if (key === "stop" && !activityOnly && !(typeof msg.agent_id === "string" && msg.agent_id)) {

@@ -12,7 +12,7 @@ import { activityEvents, buildActivity } from "../lib/activity.ts";
 import { approvalOutput, approvalRequest } from "../lib/approvals.ts";
 import { contextTokens } from "../lib/usage.ts";
 import { sessionName } from "../lib/sessions/registry.ts";
-import { appendContent, createPlugin, permissionInput, resultOutput, runHook, stepTokens } from "../lib/opencode-plugin.mjs";
+import { appendContent, createPlugin, LESSONS_KEY, permissionInput, resultOutput, runHook, stepTokens } from "../lib/opencode-plugin.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const DIR = "/work/verify-opencode";
@@ -36,9 +36,10 @@ function channel() {
 }
 
 // A fake OpenCode 2 plugin context with the hook, session, and event surfaces the plugin uses.
-function fakeCtx({ sessions = {}, directory = DIR } = {}) {
+function fakeCtx({ sessions = {}, directory = DIR, instructionsFail = false } = {}) {
   const hooks = {};
   const synthetic = [];
+  const entries = [];
   const events = channel();
   const hook = (domain) => async (name, fn) => { hooks[`${domain}:${name}`] = fn; return { dispose: async () => {} }; };
   const ctx = {
@@ -47,12 +48,13 @@ function fakeCtx({ sessions = {}, directory = DIR } = {}) {
       hook: hook("session"),
       get: async ({ sessionID }) => sessions[sessionID] ?? { id: sessionID, location: { directory } },
       synthetic: async (input) => { synthetic.push(input); return { id: "inp_1" }; },
+      instructions: { entry: { put: async (input) => { if (instructionsFail) throw new Error("this release has no instruction entries"); entries.push(input); } } },
     },
     tool: { hook: hook("tool") },
     permission: { hook: hook("permission") },
     event: { subscribe: (options) => events.subscribe(options) },
   };
-  return { ctx, hooks, synthetic, events };
+  return { ctx, hooks, synthetic, entries, events };
 }
 
 // A recording stand-in for runHook; answer(input, options) gives each hook's output.
@@ -94,6 +96,30 @@ test("opencode first prompt runs SessionStart then UserPromptSubmit and appends 
   assert.equal(ev.prompt.text, "hello\n\n[ai-collab] SessionStart\n[ai-collab] UserPromptSubmit");
   await hooks["session:prompt"]({ sessionID: ROOT, prompt: { text: "again" } });
   assert.deepEqual(calls.slice(2).map((c) => c.input.hook_event_name), ["UserPromptSubmit"], "SessionStart runs once per session");
+  dispose();
+});
+
+test("opencode puts the lesson note on the session instructions, not the prompt", async () => {
+  const { hooks, entries, dispose } = await loaded({ sessions: { [ROOT]: { id: ROOT, location: { directory: DIR } } } },
+    (input) => (input.hook_event_name === "SessionStart"
+      ? { hookSpecificOutput: { additionalContext: "[ai-collab] SessionStart" }, lessons: "\n\n<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" }
+      : {}));
+  const ev = { sessionID: ROOT, prompt: { text: "hello" } };
+  await hooks["session:prompt"](ev);
+  assert.deepEqual(entries.map((e) => [e.sessionID, e.key]), [[ROOT, LESSONS_KEY]]);
+  assert.match(entries[0].value, /^<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
+  assert.ok(!ev.prompt.text.includes("ai-collab-lessons"), "the note must not ride the prompt");
+  assert.equal(ev.prompt.text, "hello\n\n[ai-collab] SessionStart");
+  dispose();
+});
+
+test("a service without instruction entries falls back to carrying the note in the prompt", async () => {
+  const { hooks, entries, dispose } = await loaded({ sessions: { [ROOT]: { id: ROOT, location: { directory: DIR } } }, instructionsFail: true },
+    (input) => (input.hook_event_name === "SessionStart" ? { lessons: "<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" } : {}));
+  const ev = { sessionID: ROOT, prompt: { text: "hello" } };
+  await hooks["session:prompt"](ev);
+  assert.equal(entries.length, 0);
+  assert.match(ev.prompt.text, /<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
   dispose();
 });
 
