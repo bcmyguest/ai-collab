@@ -49,6 +49,7 @@ import { ThreadAgents } from "./thread-agents";
 import { ThreadPlace } from "./thread-place";
 import { AgentName } from "./agent-mark";
 import { ScheduledJobs } from "./scheduled";
+import { HarnessLessons } from "./lessons";
 import { shortName } from "@/lib/thread-groups";
 import { ChatMessage, CompletionRow, LiveRow, QueueRow } from "./chat-message";
 import { Composer, modelsOf, useModels } from "./chat-composer";
@@ -127,6 +128,7 @@ export function Console({ account }) {
   // A deep link lands on its content; the header back button opens the thread list.
   const [navOpen, setNavOpen] = useState(false);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [lessonsOpen, setLessonsOpen] = useState(false);
   const wide = useWide();
   const [notice, setNotice] = useState("");
   const [replyTo, setReplyTo] = useState(null);
@@ -428,7 +430,7 @@ export function Console({ account }) {
     threadAction: (op, thread, fields, done) => action("thread", { op, thread, ...fields }, done),
     stop: session => action("interrupt", { target: session }, "Interrupt requested"),
     archiveThreads: ids => action("thread", { op: "archive", threads: ids }, "Archived " + ids.length),
-    openSchedules: () => setSchedulesOpen(true), account: account.user?.login, signOut: account.user ? signOut : undefined,
+    openSchedules: () => setSchedulesOpen(true), openLessons: () => setLessonsOpen(true), account: account.user?.login, signOut: account.user ? signOut : undefined,
     pause: () => action("project-pause", { paused: !paused }, paused ? "New work resumed" : "New work paused"),
     controls: <>
       <AfkToggle mode={data.mode || "off"} disabled={!ready || working} set={mode => action("afk", { mode }, "AFK " + mode)}/>
@@ -463,6 +465,14 @@ export function Console({ account }) {
         <SheetTitle className="sr-only">Scheduled jobs</SheetTitle>
         <SheetDescription className="sr-only">Scheduled jobs of the runner, read-only</SheetDescription>
         <div className="pt-4"><ScheduledJobs project={level === "home" || inbox ? "" : project} openRun={hash => { setSchedulesOpen(false); setNavOpen(false); location.hash = hash.slice(1); }}/></div>
+      </SheetContent>
+    </Sheet>
+    <Sheet open={lessonsOpen} onOpenChange={setLessonsOpen}>
+      <SheetContent side={wide ? "right" : "bottom"} className="max-h-dvh overflow-y-auto p-0 max-md:max-h-[85dvh]">
+        <div className="px-4 pt-4"><SheetTitle>Harness lessons</SheetTitle>
+        <SheetDescription>Learned from ended sessions, read-only</SheetDescription></div>
+        <div className="pt-3"><HarnessLessons project={level === "home" || inbox ? "" : project}
+          openTask={(owner, task) => { setLessonsOpen(false); navigate({ level: "tasks", project: owner, task }); }}/></div>
       </SheetContent>
     </Sheet>
     <OutcomeRequest project={outcomeProject} close={() => setOutcomeProject("")} disabled={working} error={outcomeError}

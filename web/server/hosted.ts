@@ -52,6 +52,7 @@ export function createHostedUi({ auth, projects, stateDir, origin, createUi }: H
     file: (name: string, request: Request) => call(request, "file", name),
     push: unavailable,
     schedules: unavailable,
+    lessons: unavailable,
     close() {
       for (const instance of instances.values()) instance.close();
       instances.clear();

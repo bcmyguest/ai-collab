@@ -114,8 +114,12 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   prompt; `startSession` appends it too. `defaults.json` `lessonsAtStart: false` or
   `AI_COLLAB_LESSONS=off` turns it off.
 - **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
-  prints what is stored. Tests: `test/reflect.test.mjs`, `test/lessons.test.mjs`,
-  `test/harness2-library.test.mjs`, `test/runner-lessons-note.test.mjs`, `test/lesson-promote.test.mjs`.
+  prints what is stored. In the web UI, the app menu's **Harness lessons** opens the same library
+  read-only (`GET /api/lessons?project=`): each lesson's cue, how many sessions reinforced it, its
+  evidence, and a link to the task that proposes folding it into the harness. Tests:
+  `test/reflect.test.mjs`, `test/lessons.test.mjs`, `test/harness2-library.test.mjs`,
+  `test/runner-lessons-note.test.mjs`, `test/lesson-promote.test.mjs`, `test/lessons-view.test.mjs`,
+  `test/lessons-sheet-ui.test.mjs`.
 
 ## Rules
 
