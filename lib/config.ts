@@ -7,15 +7,19 @@ import { readJson } from "./store.ts";
 import { claudePermissionError, FALLBACK_MODEL, formatHarnessModel, parseHarnessModel } from "./harness.ts";
 
 export const DEFAULT_URL = "http://127.0.0.1:8794";
-export const MAX_BODY_CHARS = 4000;
+// Longest message body. The bus takes 64 KB per publish and the client wraps the envelope in a second JSON
+// string, so SEND_MAX_BYTES leaves room for that escaping.
+export const MAX_BODY_CHARS = 16000;
 export const SESSION_LABEL = /^[a-f0-9]{16}$/;
 export const AFK_WAIT_DEFAULT_S = 600;
 // Phone approval wait; the approval hooks are registered with a 600 s timeout, so the wait ends first.
 export const APPROVAL_DEFAULT_S = 540;
 export const APPROVAL_MAX_S = 570;
-// The wire message cap. The local bus accepts more, but 4095 keeps every message deliverable to an
-// operator-run ntfy server too (ntfy documents 4096 and answers 500 at exactly 4096, measured on v2.38).
+// The encoded envelope cap for a message with an attachment (it travels in the query string, and the HTTP
+// header limit is 16 KB) and for the generated envelopes: cards, receipts and activity.
 export const MESSAGE_MAX_BYTES = 4095;
+// The encoded envelope cap for a plain message.
+export const SEND_MAX_BYTES = 30000;
 
 // 1-24 chars: lowercase letters and digits, single hyphens inside, no leading/trailing hyphen.
 // Names never contain "--", which keeps topic names unambiguous across project/peer pairs.

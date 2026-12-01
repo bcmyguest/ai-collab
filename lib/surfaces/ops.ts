@@ -125,7 +125,7 @@ export const OPS: Op[] = [
       type: "object", required: ["message_id", "body", "session"], additionalProperties: false,
       properties: {
         message_id: { type: "string", pattern: "^[a-zA-Z0-9-]{1,64}$" },
-        body: { type: "string", minLength: 1, maxLength: 4000 }, session: IDENTITY,
+        body: BODY, session: IDENTITY,
         attachment: { type: "string", description: ATTACHMENT_DESCRIPTION },
       },
     },
@@ -138,7 +138,7 @@ export const OPS: Op[] = [
     inputSchema: {
       type: "object", required: ["body", "session"], additionalProperties: false,
       properties: {
-        body: { type: "string", minLength: 1, maxLength: 4000 }, session: IDENTITY,
+        body: BODY, session: IDENTITY,
         reply_to: { type: "string", pattern: "^[a-zA-Z0-9-]{1,64}$", description: "ID of the operator broadcast you are answering." },
         progress: { type: "boolean", default: false, description: "True for a progress note rather than an answer." },
         attachment: { type: "string", description: ATTACHMENT_DESCRIPTION },
@@ -155,7 +155,7 @@ export const OPS: Op[] = [
       type: "object", required: ["to", "body", "session"], additionalProperties: false,
       properties: {
         to: { type: "string", pattern: "^[a-z0-9-]{1,24}(#[a-f0-9]{16})?$" },
-        body: { type: "string", minLength: 1, maxLength: 4000 }, session: IDENTITY,
+        body: BODY, session: IDENTITY,
       },
     },
     surfaces: ["mcp"],

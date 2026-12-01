@@ -12,7 +12,7 @@ import { getPattern } from "../lib/catalog/patterns.ts";
 import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, launchPatternRun, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun } from "../lib/pattern-runs.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
-import { SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
+import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
 import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, publish, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
 import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
@@ -89,7 +89,6 @@ const WAKE_TOPIC = "wake";
 // Longest pause, in pump ticks, after a tick that met a 429 from the bus URL (only an operator-run ntfy server rate-limits).
 const PUMP_BACKOFF_MAX_TICKS = 6;
 const STREAM_RETRY_MAX_MS = 30_000;
-const TEXT_MAX = 4000;
 const MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._:/[\]-]{0,119}$/;
 // Harnesses whose adapter runs a child per managed session, so the managed env marks only that session.
 // OpenCode and Cursor share one process; their hooks read the owned record instead.
@@ -1619,7 +1618,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   /** Queues input as a durable message, or steers the running run when asked and supported. */
   async function send(address: string, { text, steer = false, fyi = false, messageIds = [], dedupe = null, wake = null }: Json = {}) {
     const s = find(address);
-    if (typeof text !== "string" || !text.trim() || text.length > TEXT_MAX) fail(400, "Enter 1–4000 characters");
+    if (typeof text !== "string" || !text.trim() || text.length > MAX_BODY_CHARS) fail(400, `Enter 1–${MAX_BODY_CHARS} characters`);
     if (s.record.status === "ended") fail(409, "The owned session has ended");
     // A wake reads only its own bus messages and closes after its run: input queued for it would be lost.
     if (s.woken) fail(409, "The session is answering a woken direct message and closes after it; send a direct message");
@@ -1886,7 +1885,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (!text || parseQuestionText(text)) return;
     for (const s of sessions.values()) {
       if (!mentionsAgent(text, { peer: s.record.harness, session: s.record.label })) continue;
-      await deliver(cfg, s, { id: ev.id, from: "ntfy", to: "all", ts: "", body: text.slice(0, TEXT_MAX), operatorBroadcast: true }, false, "ntfy", "", true);
+      await deliver(cfg, s, { id: ev.id, from: "ntfy", to: "all", ts: "", body: text.slice(0, MAX_BODY_CHARS), operatorBroadcast: true }, false, "ntfy", "", true);
     }
   }
 

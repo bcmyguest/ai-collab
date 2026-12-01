@@ -40,7 +40,7 @@ export function QueueRow({ message, disabled, change }) {
       event.preventDefault();
       if (await change(message, "edit", draft)) setDraft(null);
     }}>
-      <textarea aria-label="Edit queued message" className="w-full rounded border bg-background p-2" autoFocus value={draft} maxLength={4000} onChange={event => setDraft(event.target.value)}/>
+      <textarea aria-label="Edit queued message" className="w-full rounded border bg-background p-2" autoFocus value={draft} maxLength={16000} onChange={event => setDraft(event.target.value)}/>
       <Button type="submit" size="sm" disabled={disabled || !draft.trim()}>Save</Button>
       <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Discard edit</Button>
     </form>}

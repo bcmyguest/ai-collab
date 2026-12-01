@@ -7,7 +7,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_BODY_CHARS, MESSAGE_MAX_BYTES, SESSION_LABEL, isGithubLogin, isValidName, statusTopic, inboxTopic, broadcastTopic, threadTopic, type loadConfig } from "./config.ts";
+import { MAX_BODY_CHARS, MESSAGE_MAX_BYTES, SEND_MAX_BYTES, SESSION_LABEL, isGithubLogin, isValidName, statusTopic, inboxTopic, broadcastTopic, threadTopic, type loadConfig } from "./config.ts";
 import { deepLink } from "./deep-link.ts";
 import { alertPriority, readAlertLevel } from "./alerts.ts";
 import { parsePhoneReply, parseQuestionText } from "./questions.ts";
@@ -529,8 +529,9 @@ export function urgentSince(cfg: Cfg, at: number): boolean {
 async function sendEnvelope(cfg: Cfg, topic: string, fields: Record<string, unknown>, { attachment, onPublished, threadId }: { attachment?: AttachmentInput; onPublished?: (ev: TransportEvent) => void; threadId?: string } = {}) {
   const msg = envelope(cfg, "msg", fields);
   // With an attachment the message travels in the query string, respelled by querySafe.
-  if (Buffer.byteLength(attachment === undefined ? msg : querySafe(msg)) > MESSAGE_MAX_BYTES) {
-    throw new Error(`encoded message exceeds the ${MESSAGE_MAX_BYTES}-byte wire limit`);
+  const limit = attachment === undefined ? SEND_MAX_BYTES : MESSAGE_MAX_BYTES;
+  if (Buffer.byteLength(attachment === undefined ? msg : querySafe(msg)) > limit) {
+    throw new Error(`encoded message exceeds the ${limit}-byte wire limit`);
   }
   const attach = attachment === undefined ? undefined
     : typeof attachment === "object" && Buffer.isBuffer(attachment.data) && typeof attachment.filename === "string"
@@ -548,7 +549,7 @@ export async function replyToOperator(cfg: Cfg, id: string, body: string, { atta
     throw new Error("Use the session and message ID supplied by the ai-collab hook");
   }
   if (typeof body !== "string" || !body.trim() || body.length > MAX_BODY_CHARS) {
-    throw new Error("Enter 1–4000 characters");
+    throw new Error(`Enter 1–${MAX_BODY_CHARS} characters`);
   }
   const topic = inboxTopic(cfg.project, cfg.peer);
   // The newest end: a long inbox exceeds one bounded poll, and the reply target is recent.

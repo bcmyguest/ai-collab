@@ -30,7 +30,7 @@ The plugin only ever used five ntfy endpoints (`POST /`, `PUT /<topic>` for atta
 | Attachments | ntfy file store, 12 h expiry, bandwidth-limited | blobs under `<state dir>/bus/files/`, same retention, no bandwidth accounting |
 | Auth | ntfy token, deny-all | same Bearer-token check, deny-all; setup writes the token to `~/.config/ai-collab/bus-token` |
 | Rate limits | 429 handling, exempt-hosts config | none: loopback-only behind a shared token |
-| Message cap | 4095 bytes (server quirk) | 64 KB on the wire; clients keep the 4095 cap so messages stay deliverable to an operator-run ntfy too |
+| Message cap | 4095 bytes (server quirk) | 64 KB on the wire. Clients send bodies up to 16000 characters (30000 encoded bytes, which leaves room for the second JSON escaping); a message with an attachment, and generated cards, receipts and activity, keep 4095 bytes. An operator-run ntfy server rejects what is over 4095 |
 | Test double | `test/helpers/fake-ntfy.mjs` (hand-written) | the same file name, now the production `lib/bus.ts` server on the memory store, so tests exercise production code |
 
 The wire stays ntfy-compatible on purpose: `defaults.json` can still point `url` at a real ntfy server,
