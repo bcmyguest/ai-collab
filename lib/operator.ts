@@ -19,7 +19,7 @@ export type OperatorConfig = Cfg;
 export type StreamFn = (cfg: OperatorConfig, topics: string[], opts: { since: string; signal?: AbortSignal; onOpen?: () => void }) => AsyncIterable<Envelope>;
 export type PollFn = (cfg: OperatorConfig, topic: string, since: string, signal?: AbortSignal) => Promise<Envelope[]>;
 export type WaitOutcome<T> = { status: "reply"; value: T; messageId: string } | { status: "skipped" } | { status: "afk-off" } | { status: "timeout" } | { status: "cancelled" };
-export type EndExtra = { session?: string; owned?: boolean };
+export type EndExtra = { session?: string; owned?: boolean; url?: string; why?: string };
 export type WaitOptions<T> = {
   cfg: OperatorConfig; topic: string; id: string; deadline: number; signal?: AbortSignal; mode: "stream" | "poll"; since?: string;
   questions?: ChoiceQuestion[]; read: (reply: Reply) => T | null;
@@ -111,11 +111,12 @@ export function reconnectBackoff(baseMs: number, maxMs = RETRY_MAX_MS) {
   };
 }
 
-/** The approval-end envelope that closes a card; session and owned appear only when given. */
+/** The approval-end envelope that closes a card; session, owned, url and why appear only when given. */
 export function approvalEnd(cfg: { peer: string; wire: string }, id: string, reason: string, extra: EndExtra = {}): string {
-  const { session, owned } = extra;
+  const { session, owned, url, why } = extra;
   return encodeEnvelope("approval-end", {
-    from: cfg.peer, ...(session !== undefined ? { session } : {}), id, reason, ...(owned ? { owned: true } : {}), ts: new Date().toISOString(),
+    from: cfg.peer, ...(session !== undefined ? { session } : {}), id, reason, ...(owned ? { owned: true } : {}),
+    ...(url ? { url } : {}), ...(why ? { why } : {}), ts: new Date().toISOString(),
   }, cfg.wire);
 }
 

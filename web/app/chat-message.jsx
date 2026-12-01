@@ -11,7 +11,7 @@ import { remarkPluginsFor } from "@/components/ui/markdown";
 import { cn } from "@/lib/utils";
 import { withMentions } from "@/lib/mentions";
 import { ChatImage } from "./chat-image";
-import { ApprovalCard, QuestionCard } from "./cards";
+import { ApprovalCard, PrCard, QuestionCard } from "./cards";
 import { Quote } from "./quote";
 import { Avatar, ago, clock, short } from "./chat-shared";
 
@@ -66,7 +66,7 @@ export function ChatMessage({ message, operator, me, now, replyFrom, open, act, 
   // The asking agent's avatar and name, the header row of an approval card; a question card leaves them to the message header.
   const cardHead = <><Avatar address={sender} by={other} className="size-6 text-xs"/><span className="truncate" title={sender}>{name || short(sender)}</span></>;
   // Cards take the whole row on a phone, so long option descriptions wrap less.
-  const card = message.kind === "Approval" || (message.kind === "Question" && Boolean(message.question));
+  const card = message.kind === "Approval" || message.kind === "CreatePr" || (message.kind === "Question" && Boolean(message.question));
   return <MessagePrimitive.Root data-message-id={message.id} data-reply-id={message.replyId} className={cn("flex max-w-full gap-3", outgoing && "flex-row-reverse")}
     onClick={event => { const tag = event.target.closest?.("[data-mention]"); if (tag) open(tag.textContent.replace(/^@/, "").split(/[:/]/)[0]); }}>
     {openable ? <button type="button" aria-label={"Open avatar " + sender} tabIndex={-1} className="shrink-0 self-start rounded-md" onClick={go}><Avatar address={sender}/></button> : <Avatar address={shown} by={other}/>}
@@ -90,6 +90,7 @@ export function ChatMessage({ message, operator, me, now, replyFrom, open, act, 
       </div>
       {message.quote && <Quote quote={message.quote} label={short(message.quote.sender)}/>}
       {message.kind === "Approval" ? <ApprovalCard approval={message.approval} now={now} disabled={disabled} act={act} skip={skip} setMode={setMode} head={cardHead}/>
+        : message.kind === "CreatePr" && message.createPr ? <PrCard createPr={message.createPr}/>
         : message.kind === "Question" && message.question ? <QuestionCard question={message.question} body={withMentions(message.body)} taskLinks={taskLinks} answer={message.answer} by={message.answeredBy} skipped={message.skipped} disabled={disabled} onAnswer={body => answer(message.question, body)} skip={skip}/>
         : (message.body || !message.attachment) && <BubbleContext.Provider value={bubble}>
           <div className={cn("bubble max-w-full rounded-2xl px-3.5 py-2 text-base leading-relaxed shadow-xs [overflow-wrap:anywhere]",
