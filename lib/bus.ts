@@ -17,6 +17,7 @@
 import http, { type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { threadRoute, type ThreadStore } from "./thread-routes.ts";
+import { agentsRoute, type AgentDirectory } from "./agents-route.ts";
 import { threadChannelRoute, type ThreadChannelStore } from "./thread-channel-store.ts";
 
 export const DEFAULT_RETENTION_MS = 7 * 24 * 3_600_000;
@@ -201,7 +202,7 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer>
  * (awaited first), fault(req) and onPoll(rec) may return {status, body, headers} to refuse a request, and
  * onPublish, onPoll, onSubscribe, onFileRead observe traffic. Production passes none and keeps no log.
  */
-export function createBusServer({ store, token = "", baseUrl = "", hooks = {} }: { store: BusStore; token?: string; baseUrl?: string; hooks?: BusHooks }) {
+export function createBusServer({ store, token = "", baseUrl = "", hooks = {}, directory = null }: { store: BusStore; token?: string; baseUrl?: string; hooks?: BusHooks; directory?: AgentDirectory | null }) {
   const server = http.createServer(async (req, res) => {
     await hooks.onRequest?.(req);
     if (token && req.headers.authorization !== `Bearer ${token}`) {
@@ -331,6 +332,7 @@ export function createBusServer({ store, token = "", baseUrl = "", hooks = {} }:
       return;
     }
 
+    if (agentsRoute(directory, req, res, url)) return;
     if (await threadChannelRoute(store, req, res, url)) return;
     if (await threadRoute(store, req, res, url)) return;
     res.writeHead(404);
@@ -348,9 +350,9 @@ export function createBusServer({ store, token = "", baseUrl = "", hooks = {} }:
 }
 
 /** The production bundle: an opened store (Postgres in production) plus the server in front of it. */
-export function openBus({ store, token = "", baseUrl = "" }: { store?: BusStore | null; token?: string; baseUrl?: string }) {
+export function openBus({ store, token = "", baseUrl = "", directory = null }: { store?: BusStore | null; token?: string; baseUrl?: string; directory?: AgentDirectory | null }) {
   if (!store) throw new Error("openBus: pass an opened store");
-  const bus = createBusServer({ store, token, baseUrl });
+  const bus = createBusServer({ store, token, baseUrl, directory });
   return {
     ...bus,
     store,
