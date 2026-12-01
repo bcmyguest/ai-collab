@@ -1,10 +1,11 @@
-// npm fetches scoped packages as /@scope%2fname, so the npm registry endpoints must allow an encoded slash.
+// The package-registry rule allows an encoded slash on every host. npm needs it for `@scope/name` (`/@scope%2fname`);
+// the proxy refuses `%2F` on the other registries the same way, so PyPI and the rest of PACKAGE_HOSTS get it too.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { builderPolicy } from "../lib/builder/policy.ts";
+import { builderPolicy, PACKAGE_HOSTS } from "../lib/builder/policy.ts";
 
-test("only the npm registries allow an encoded slash", () => {
+test("every package registry allows an encoded slash", () => {
   const { endpoints } = builderPolicy({ harness: "codex", binaries: [], packages: true }).network_policies.packages;
   const allowed = endpoints.filter((e) => e.allow_encoded_slash === true).map((e) => e.host);
-  assert.deepEqual(allowed, ["registry.npmjs.org", "registry.yarnpkg.com"]);
+  assert.deepEqual(allowed, PACKAGE_HOSTS);
 });

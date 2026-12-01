@@ -117,9 +117,9 @@ export const PACKAGE_HOSTS = [
   "conda.anaconda.org",
 ];
 
-// npm requests a scoped package as /@scope%2fname; without allow_encoded_slash the proxy resets the connection (EACCES), so
-// `npm ci` fails on every @scope/* dependency while unscoped ones install (measured 2026-12-01).
-const ENCODED_SLASH_HOSTS = ["registry.npmjs.org", "registry.yarnpkg.com"];
+// The OpenShell rest proxy refuses a `%2F` in the path (connect EACCES). npm sends one for every scoped package
+// (`/@scope%2fname`, measured 2026-12-01). The same refusal applies to any host in this rule, so PyPI, crates, Go,
+// RubyGems, Maven and Gradle, NuGet, Packagist, Hex, pub, CRAN and conda allow an encoded slash too.
 
 // The executables a package install runs: the sandbox image's standard install prefixes (/usr is read-only there) and the
 // uploaded tools tree, so an interpreter or package manager there reaches the registries. A glob matches real paths.
@@ -140,7 +140,7 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages =
   const networkPolicies = Object.fromEntries([
     ...(hosts.length ? [[harness, { name: harness, endpoints: hosts.map(apiEndpoint), binaries: binaries.map(binary) }]] : []),
     ["ai_collab", { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map(binary) }],
-    ...(packages ? [["packages", { name: "packages", endpoints: PACKAGE_HOSTS.map((host) => ({ ...endpoint(host, 443), ...(ENCODED_SLASH_HOSTS.includes(host) ? { allow_encoded_slash: true } : {}) })), binaries: PACKAGE_BINARIES.map(binary) }]] : []),
+    ...(packages ? [["packages", { name: "packages", endpoints: PACKAGE_HOSTS.map((host) => ({ ...endpoint(host, 443), allow_encoded_slash: true })), binaries: PACKAGE_BINARIES.map(binary) }]] : []),
   ]);
   return {
     version: 1,
