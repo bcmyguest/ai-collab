@@ -2,7 +2,7 @@
  * Harness names, their binaries, the `harness:model` text form, the fallback model and every per-harness command line.
  * A leaf module: start, controls, builder, team authoring, delivery, interrupt and the Cursor runner take them from here.
  */
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,8 @@ export const OPENCODE_MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}\/[a-zA-Z0-9
 // pi names a model provider/id with an optional :thinking level (`pi --help`, --model); the id may hold slashes and colons.
 export const PI_MODEL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}\/[a-zA-Z0-9][a-zA-Z0-9._:@/[\]-]{0,119}$/;
 // Cursor renamed its CLI to `agent`; `cursor-agent` is kept as the fallback for installs that predate it.
+// The Grok Build unified binary symlinks both names to its own ACP-less binary, so a name on PATH only
+// counts as the Cursor CLI when the file behind it is (see cursorBinary).
 export const CURSOR_BINARIES: readonly string[] = ["agent", "cursor-agent"];
 // The executable each harness starts as on a host; the Cursor name on a given PATH is cursorBinary's.
 export const LAUNCH_BINARY: Readonly<Record<Harness, string>> = { claude: "claude", codex: "codex", cursor: "cursor-agent", opencode: "opencode", pi: "pi" };
@@ -111,15 +113,48 @@ export function childPath(env: NodeJS.ProcessEnv = process.env, execPath = proce
   return [env.PATH, dirname(execPath), join(env.HOME || homedir(), ".local", "bin")].filter(Boolean).join(delimiter);
 }
 
-/** The Cursor CLI's binary name on this PATH: the first directory holding `agent` or the older `cursor-agent` decides. */
-export function cursorBinary(path = ""): string {
+/** Whether a PATH candidate is the Cursor CLI: a plain file (a wrapper, a test fake) always is; a symlink
+ * must land in a Cursor version tree, the directory holding the CLI and its bundled node. The Grok Build
+ * unified binary took the launcher names without either. */
+function isCursorCli(candidate: string, real: string): boolean {
+  return real === candidate || existsSync(join(dirname(real), "node"));
+}
+
+const isExecutable = (file: string) => {
+  try { accessSync(file, constants.X_OK); return true; } catch { return false; }
+};
+
+/** The newest Cursor version tree under `home` (`~/.local/share/cursor-agent/versions/<v>/`, CLI plus bundled node), or "". */
+function cursorVersionTree(home: string): string {
+  const root = join(home, ".local", "share", "cursor-agent", "versions");
+  let versions: string[];
+  try { versions = readdirSync(root).sort().reverse(); } catch { return ""; }
+  return versions.map((v) => join(root, v)).find((dir) => existsSync(join(dir, "node")) && CURSOR_BINARIES.some((name) => isExecutable(join(dir, name)))) || "";
+}
+
+/**
+ * The Cursor CLI to run: the first PATH directory holding a real `agent` or `cursor-agent` decides, by name.
+ * When those names belong to another build (the Grok Build unified binary symlinks all three of `agent`,
+ * `cursor-agent` and `grok` to its own ACP-less binary), fall back to the newest version tree under `home`
+ * and return its absolute path, so a service started with a bare PATH still finds the CLI. With neither,
+ * the first launcher name is returned and the start fails the way a missing CLI fails.
+ */
+export function cursorBinary(path = "", home = homedir()): string {
+  let lookalike = "";
   for (const dir of path.split(delimiter).filter((d) => isAbsolute(d))) {
-    const found = CURSOR_BINARIES.find((name) => {
-      try { accessSync(join(dir, name), constants.X_OK); return true; } catch { return false; }
-    });
-    if (found) return found;
+    for (const name of CURSOR_BINARIES) {
+      const candidate = join(dir, name);
+      if (!isExecutable(candidate)) continue;
+      let real = candidate;
+      try { real = realpathSync(candidate); } catch { continue; }
+      if (isCursorCli(candidate, real)) return name;
+      if (!lookalike) lookalike = name;
+    }
   }
-  return CURSOR_BINARIES[0];
+  const tree = cursorVersionTree(home);
+  const treeBin = tree && CURSOR_BINARIES.find((name) => isExecutable(join(tree, name)));
+  if (treeBin) return join(tree, treeBin);
+  return lookalike || CURSOR_BINARIES[0];
 }
 
 /** The Cursor binary a start or wake runs: the name cursorBinary finds on `path`. */
