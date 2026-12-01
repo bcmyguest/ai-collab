@@ -81,7 +81,7 @@ One workflow per owned session, id `session-<uuid>`, name `session`, input `{pro
 
 | Step | Does | On replay | When cut |
 |---|---|---|---|
-| `place` | Resolves the project root; for `worktree`, runs `git worktree add -b ai-collab/<harness>-<stamp>` under `.claude/worktrees/` | returns the cwd; never adds a second worktree | re-executes |
+| `place` | Resolves the project root; for `worktree`, runs `git worktree add -b ai-collab/<harness>-<stamp>` under `.claude/worktrees/`, then the project's setup from `.cursor/worktrees.json` (Cursor's format, `lib/worktree-setup.ts`; 45 s cap) in a worktree it created, and records `{cwd, setup}`; the first prompt says how the setup went | returns the cwd (and setup); never adds a second worktree or reruns setup | re-executes |
 | `open` | `adapter.open(options, ctx)`; records `{nativeId}` | returns `nativeId`; there is no live handle until the next input | the workflow ends: "the runner stopped while the session opened" |
 | `claim` | Writes `owned/<label>.json` (status `idle`) | skipped; the record is read from disk | re-executes (idempotent) |
 | *(not a step)* | Registry entry (`lib/sessions/registry.ts` `recordSession`, pid = runner); "owned session started" notice on the first run only | runs again, so the registry shows the restarted runner's pid | |

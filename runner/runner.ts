@@ -47,6 +47,7 @@ import { sessionOfCommand } from "../lib/schedule-session.ts";
 import { ALLOW_HOST_AGENT_ENV } from "../lib/agent-guard.ts";
 import { noSubagentEnv } from "../lib/subagent-guard.ts";
 import { lessonsNote } from "../lib/lessons.ts";
+import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
@@ -198,6 +199,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   const proc: Json = selfProcess();
   let lastStartAt = 0;
   let pumpTimer: Json = null;
+  // Worktrees placeCwd created in this process, so only a new one runs its setup.
+  const freshWorktrees = new Set<string>();
   let stopped = false;
   let lastPruneAt = -Infinity;
   // In-memory read positions of the pump's peeks, keyed by lane, state file and topic; see recordPeek in lib/messaging.ts.
@@ -602,7 +605,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const suffix = attempt === 0 || patternRun ? "" : "-" + randomBytes(3).toString("hex");
       const cwd = join(root, ".claude", "worktrees", base.name + suffix);
       code = (await git(gitFile, ["-C", root, "worktree", "add", "-b", pick.branch ?? base.branch + suffix, cwd, ...(pick.base ? [pick.base] : [])], { cwd: root, env: childEnv(env) })).code;
-      if (code === 0) return cwd;
+      if (code === 0) {
+        freshWorktrees.add(cwd);
+        return cwd;
+      }
       if (patternRun) break;
     }
     fail(500, `git worktree add exited ${code}`);
@@ -671,7 +677,16 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       await wf.step("builder.fail", () => finishOwnedBuilder(builder, null, 1, env, log, staged.failed));
       return { ended: staged.failed };
     }
-    const cwd = await wf.step("place", () => builder?.worktree ?? continuation?.worktree ?? placeCwd(project, harness, place, patternRun, pick));
+    // A worktree this start created also gets its setup (a team's shared one already has it; an OpenShell one syncs into the
+    // sandbox). The step records {cwd, setup} then, and a plain cwd otherwise, as runs recorded before setup existed did.
+    const placed: Json = await wf.step("place", async () => {
+      const dir = builder?.worktree ?? continuation?.worktree ?? await placeCwd(project, harness, place, patternRun, pick);
+      if (place !== "worktree" || !freshWorktrees.delete(dir)) return dir;
+      return { cwd: dir, setup: await setupWorktree(dir, projectRoot(project, env), { env: childEnv(env) }) };
+    });
+    const cwd = typeof placed === "string" ? placed : placed.cwd;
+    const setup: WorktreeSetup = typeof placed === "string" ? { ran: false } : placed.setup;
+    if (setup.ran) log(`${harness}: worktree setup in ${cwd}: ${setup.ok ? "ok" : "failed"} (${setup.detail.split("\n")[0]})`);
     const opened = await wf.step("open", async () => {
       // An adapter that starts its child before returning (Claude) calls beforeStart with the native id: the owned record exists first.
       let openingLabel;
@@ -747,7 +762,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       s.live = null;
       await finishOwnedBuilder(builder, staged, finished?.outcome === "success" ? 0 : 1, env, log, undefined, finished?.usageLimit, wf.signal);
     });
-    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? ""), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? "") + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
     for (;;) {
       if (!next) {
