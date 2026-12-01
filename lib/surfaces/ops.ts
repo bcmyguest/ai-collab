@@ -6,6 +6,7 @@ import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
 import { requestPr } from "../pr-card.ts";
+import { requestFetchOrigin, waitForFetchOrigin, FETCH_REF_DEFAULT } from "../fetch-origin.ts";
 import { HISTORY_DEFAULT, HISTORY_MAX, PRIORITIES, RESPOND_STATES, channelHistory, replyToOperator, sendMessage } from "../messaging.ts";
 import { storedMode } from "../mode.ts";
 import { teamStart } from "../catalog/roster.ts";
@@ -132,6 +133,25 @@ export const OPS: Op[] = [
     surfaces: ["mcp"],
     needsSession: true,
     handler: (args, { cfg, host }) => requestPr(cfg, typeof args.note === "string" ? args.note : "", host),
+  },
+  {
+    name: "fetch_origin",
+    description: "In an OpenShell sandbox: ask the runner to fetch a branch from origin in the host worktree and bring it into this session's sandbox clone as refs/remotes/origin/<ref> (the clone has no remote of its own). Waits up to wait_seconds; on done the ref is ready to rebase or merge against. Outside a runner sandbox it fails.",
+    inputSchema: {
+      type: "object", required: ["session"], additionalProperties: false,
+      properties: {
+        session: IDENTITY,
+        ref: { type: "string", maxLength: 100, description: `Branch name on origin (default ${FETCH_REF_DEFAULT}).` },
+        wait_seconds: WAIT,
+      },
+    },
+    surfaces: ["mcp"],
+    needsSession: true,
+    handler: async (args, { cfg, signal }) => {
+      const since = String(Math.floor(Date.now() / 1000) - 1);
+      const id = await requestFetchOrigin(cfg, { ref: typeof args.ref === "string" && args.ref ? args.ref : undefined });
+      return waitForFetchOrigin(cfg, id, { seconds: args.wait_seconds, since, signal });
+    },
   },
   {
     name: "reply_to_operator",

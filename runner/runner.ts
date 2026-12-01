@@ -16,6 +16,7 @@ import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName,
 import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, publish, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
 import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
+import { fetchOriginEnd } from "../lib/fetch-origin.ts";
 import { formatInbox } from "../lib/format.ts";
 import { attachmentOf, cacheAttachmentsWithin, localizedAttachment } from "../lib/attachment-cache.ts";
 import { streamEvents } from "../lib/messaging.ts";
@@ -1853,6 +1854,22 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const broadcast = topic === broadcastTopic(cfg.project);
     const m = parseEnvelope(ev.message || "");
     if (!m && broadcast) return deliverPlain(cfg, ev);
+    // fetch_origin (lib/fetch-origin.ts): a sandbox session asks its runner to bring origin into the clone.
+    if (broadcast && m?.kind === "fetch-origin" && isValidName(m.from) && APPROVAL_ID.test(String(m.id)) && SESSION_LABEL.test(String(m.session))) {
+      const s = sessions.get(`${m.from}#${m.session}`);
+      const answer = (reason: "done" | "failed", extra: Json = {}) =>
+        publish(cfg, topic, fetchOriginEnd(cfg, String(m.id), reason, extra), { title: "fetch origin" }).catch(() => undefined);
+      if (!s) return void await answer("failed", { why: `no runner session ${m.from}#${m.session}` });
+      if (!s.live?.fetchOrigin) return void await answer("failed", { why: "this session has no sandbox clone to fetch into" });
+      if (s.fetching) return void await answer("failed", { why: "a fetch is already running for this session" });
+      s.fetching = true;
+      // Off the pump: a slow origin must not hold up message delivery to every session.
+      void Promise.resolve().then(() => s.live.fetchOrigin(String(m.ref || "main"))).then(
+        (r: Json) => answer("done", { sha: r.sha, count: r.count }),
+        (error: Json) => answer("failed", { why: error?.message || String(error) })
+      ).finally(() => { s.fetching = false; });
+      return;
+    }
     if (m?.kind !== "msg" || typeof m.body !== "string" || !isValidName(m.from)) return;
     const sender = typeof m.session === "string" && SESSION_LABEL.test(m.session) ? m.session : "";
     const attachment = attachmentOf(ev);

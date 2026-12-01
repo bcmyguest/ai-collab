@@ -16,7 +16,7 @@ const EventType = Object.freeze({
 const CUSTOM_PREFIX = "ai-collab.";
 // oxlint-disable-next-line typescript/no-explicit-any -- wire events and envelopes are untrusted JSON checked field by field
 type Json = any;
-const ENVELOPE_KINDS = new Set(["activity", "msg", "receipt", "approval", "approval-view", "approval-end", "question", "mode", "status", "alert"]);
+const ENVELOPE_KINDS = new Set(["activity", "msg", "receipt", "approval", "approval-view", "approval-end", "question", "mode", "status", "alert", "fetch-origin", "fetch-origin-end"]);
 
 function object(value: unknown): value is Json {
   return value !== null && typeof value === "object" && !Array.isArray(value);
