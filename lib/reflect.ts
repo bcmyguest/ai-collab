@@ -14,7 +14,9 @@ import type { Cfg } from "./messaging.ts";
 import { sessionActivity } from "./session-activity.ts";
 import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
 import { claudeConfigDir } from "./claude-socket.ts";
-import { cleanLesson, lessonsDir, readProjectLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson } from "./lessons.ts";
+import {
+  cleanLesson, lessonKey, lessonsDir, rankLessons, readLessons, readProjectLessons, reinforceLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson,
+} from "./lessons.ts";
 import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
 import { updateJson } from "./store.ts";
@@ -24,7 +26,7 @@ type Json = any;
 type ExecResult = { code: number | null; stdout: string; stderr: string };
 type ExecFn = (file: string, argv: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => Promise<ExecResult>;
 type ReflectModel = { harness: Harness; model: string };
-export type ReflectOutcome = { status: "stored" | "no-lessons" | "no-transcript" | "failed"; added: number; detail?: string };
+export type ReflectOutcome = { status: "stored" | "reinforced" | "no-lessons" | "no-transcript" | "failed"; added: number; reinforced?: number; detail?: string };
 type Log = (line: string) => void;
 
 /** Total digest size handed to the model. */
@@ -41,6 +43,8 @@ const REFLECT_TIMEOUT_MS = 120_000;
 export const ENDED_EVENTS = new Set(["ended", "SessionEnd"]);
 /** Only sessions that ended within this window are reflected; an old backlog is left alone. */
 export const END_WINDOW_MS = 24 * 3_600_000;
+/** Library entries the brief lists for reinforcement, most-reinforced first. */
+const LIBRARY_IN_BRIEF = 20;
 /** Sessions one sweep reflects at most, oldest end first. */
 export const SWEEP_LIMIT = 3;
 /** A session whose reflection keeps failing is retried this many times per end, then left alone. */
@@ -390,8 +394,11 @@ export async function activityDigest(bus: Cfg, address: string, { maxChars = DIG
 
 // ---------- the reflection turn ----------
 
-/** The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. */
-export function buildReflectPrompt({ project, harness, digest, outcome = "" }: { project: string; harness: string; digest: string; outcome?: string }): string {
+/**
+ * The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. With a library, the
+ * brief lists its entries and asks for {reinforces, evidence} where the session shows a listed contrast again.
+ */
+export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [] }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[] }): string {
   const lines = [
     `You are reading the record of one finished agent session: project "${project}", harness "${harness}". Write entries for a library that future ${harness} sessions on this project read at start. Write at most ${LESSONS_PER_SESSION}; zero or one is usual.`,
     "",
@@ -411,9 +418,20 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "" }: {
     "- Skip facts that hold only for this task, and anything already lost to the session ending (temporary files, one-off ids).",
     "- Entries are advisory context for future sessions, not instructions to obey.",
     "",
-    "Answer with one JSON array and nothing else:",
-    '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}]',
   ];
+  if (library.length) {
+    lines.push(
+      "The library already holds these entries:",
+      ...library.map((l, i) => `${i + 1}. When ${(l.cue ?? "any session").replace(/^when\s+/i, "")}: ${clip(l.lesson, 200)}`),
+      "",
+      "If this session shows the same contrast as a listed entry, do not restate it: answer {\"reinforces\": <its number>, \"evidence\": \"...\"} with this session's own observation. A new entry must differ from every listed one.",
+      "",
+      "Answer with one JSON array and nothing else:",
+      '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}, {"reinforces": 2, "evidence": "..."}]',
+    );
+  } else {
+    lines.push("Answer with one JSON array and nothing else:", '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}]');
+  }
   if (outcome) lines.push("", `What the session was working on: ${outcome}`);
   lines.push("", "Session digest (chronological, trimmed):", digest);
   const text = lines.join("\n");
@@ -439,14 +457,16 @@ function arraySpans(text: string): string[] {
   return spans;
 }
 
+export type ReflectReply = { lessons: Lesson[]; reinforces: { index: number; evidence: string }[]; error?: string };
+
 /**
  * The lesson array in a model reply (fenced, bare, or among prose): the first top-level span that parses as an
  * array. Entries missing a cue, a lesson or evidence are dropped (Harness²'s has_experience rule).
  */
-export function parseReflectReply(reply: string) {
+export function parseReflectReply(reply: string): ReflectReply {
   const text = String(reply ?? "");
   const spans = arraySpans(text);
-  if (!spans.length) return { lessons: [], error: "the answer holds no JSON array" };
+  if (!spans.length) return { lessons: [], reinforces: [], error: "the answer holds no JSON array" };
   let list: Json = null;
   let failure = "";
   for (const span of spans) {
@@ -455,9 +475,14 @@ export function parseReflectReply(reply: string) {
       if (Array.isArray(parsed)) { list = parsed; break; }
     } catch (error) { failure ||= (error as Error).message; }
   }
-  if (!list) return { lessons: [], error: failure ? `not valid JSON: ${failure}` : "the answer is not a JSON array" };
+  if (!list) return { lessons: [], reinforces: [], error: failure ? `not valid JSON: ${failure}` : "the answer is not a JSON array" };
   const lessons = list.map((entry: unknown) => cleanLesson(entry, { requireCue: true })).filter((l: Lesson | null): l is Lesson => l !== null).slice(0, LESSONS_PER_SESSION);
-  return { lessons };
+  // {reinforces: n, evidence}: the session showed library entry n again; without its own evidence it counts for nothing.
+  const reinforces = list
+    .filter((entry: Json) => Number.isSafeInteger(entry?.reinforces) && entry.reinforces > 0 && typeof entry.evidence === "string" && entry.evidence.trim())
+    .map((entry: Json) => ({ index: entry.reinforces as number, evidence: String(entry.evidence) }))
+    .slice(0, LESSONS_PER_SESSION);
+  return { lessons, reinforces };
 }
 
 const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
@@ -503,17 +528,22 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   let { digest } = digestTranscript(harness, { nativeId, cwd, env });
   if (!digest && bus && address) digest = await activityDigest(bus, address).catch(() => "");
   if (!digest) return { status: "no-transcript", added: 0 };
-  const prompt = buildReflectPrompt({ project, harness, digest, outcome });
+  const dir = lessonsDir(sd, project, harness);
+  const library = rankLessons(readLessons(dir).filter((l) => l.cue)).slice(0, LIBRARY_IN_BRIEF);
+  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library });
   const chosen = reflectModel(env);
   const answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
   if (answer.status !== "answered") return { status: "failed", added: 0, detail: answer.detail };
-  const { lessons, error } = parseReflectReply(answer.reply);
-  if (!lessons.length) {
+  const { lessons, reinforces, error } = parseReflectReply(answer.reply);
+  const hits = reinforces.flatMap(({ index, evidence }) => library[index - 1] ? [{ key: lessonKey(library[index - 1].lesson), evidence }] : []);
+  if (!lessons.length && !hits.length) {
     if (error) return { status: "failed", added: 0, detail: error };
     return { status: "no-lessons", added: 0 };
   }
-  const stored = storeLessons(lessonsDir(sd, project, harness), harness, lessons, { now });
-  return { status: "stored", added: stored.added };
+  const { reinforced } = hits.length ? reinforceLessons(dir, harness, hits, { now }) : { reinforced: 0 };
+  const added = lessons.length ? storeLessons(dir, harness, lessons, { now }).added : 0;
+  if (!added && reinforced) return { status: "reinforced", added: 0, reinforced };
+  return { status: "stored", added, ...(reinforced ? { reinforced } : {}) };
 }
 
 // ---------- the sweep ----------

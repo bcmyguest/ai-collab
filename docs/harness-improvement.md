@@ -86,10 +86,17 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   `defaults.json` `reflect: false` or `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
   the interval.
 - **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
-  (oldest dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write, in Harness²'s field
+  (least recently seen dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write, in Harness²'s field
   layout: the cue as the heading, then lesson, evidence, confidence. Entries stored before cues existed
   read as "Any session".
-- **Injection.** `lessonsNote` builds the start note: the harness's newest lessons (at most 8, 1 600
+- **Reinforcement.** The brief lists the harness's library (up to 20 entries, most-reinforced first). When a
+  session shows a listed contrast again, the reflector answers `{"reinforces": n, "evidence": "..."}` instead of
+  restating it, and a verbatim repeat counts the same way. `reinforceLessons` raises the entry's `seen` count,
+  stamps `lastAt`, and keeps the two newest evidence lines in `also`; `EXPERIENCE.md` shows them. This is
+  Harness²'s compose rule across sessions: a lesson gains standing only from new observations. The start note
+  and the brief rank lessons by `seen`, then by last seen, and the cap evicts the least recently seen, so a lesson
+  sessions keep showing stays however old it is. A reflection that only reinforces logs `reinforced`.
+- **Injection.** `lessonsNote` builds the start note: the harness's most-reinforced, then newest, lessons (at most 8, 1 600
   chars) as `When <cue>: <lesson>` lines inside `<ai-collab-lessons>`, which asks the agent to apply one
   only where its situation matches. Harness² never auto-inherits library entries; the cue is what lets the
   agent select. The runner puts the note in the session workflow's input, so a replay sends the same first
