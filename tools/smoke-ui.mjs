@@ -10,6 +10,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
+/** The fixture's model lists. Claude and Codex are read from files; listing the others starts their CLI, which can outlive close(). */
+export async function fixtureModels(stateDir, env, options = {}) {
+  const { listModels } = await import("../lib/models.ts");
+  return listModels(stateDir, env, { ...options, peers: ["claude", "codex"] });
+}
+
 export async function phoneFixture({ homeSessions = false, inactive = false, kanban = false, threads: withThreads = false, start, models, peers = "claude" } = {}) {
   const { createUi, installUi } = await import("../web/server/ui.ts");
   const { broadcastTopic, inboxTopic, loadProjects, sessionLabel } = await import("../lib/config.ts");
@@ -84,7 +90,7 @@ export async function phoneFixture({ homeSessions = false, inactive = false, kan
   }
   const threadList = withThreads ? await threadFixture({ cfg, root: projectsConfig[0].root, address, label: sessionLabel, inject: fake.inject, settled: typeof withThreads === "number" ? withThreads : 0 }) : [];
   const threadClient = withThreads ? item => memoryThreads(item.project === cfg.project ? threadList : []) : undefined;
-  const ui = installUi(createUi({ projects, env, start, models, hasDraft: async () => false, threadClient,
+  const ui = installUi(createUi({ projects, env, start, models: models ?? fixtureModels, hasDraft: async () => false, threadClient,
     control: async () => ({ status: "requested" }) }));
   const next = createRequire(import.meta.url)("next");
   const app = next({ dir: fileURLToPath(new URL("../web", import.meta.url)), dev: false, hostname: "127.0.0.1" });
