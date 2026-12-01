@@ -8,5 +8,6 @@ web/.next-builds/
 .cursor/cli.json
 .claude/settings.local.json
 AGENTS.local.md
+.ai-collab/
 web/AGENTS.md
 web/next-env.d.ts

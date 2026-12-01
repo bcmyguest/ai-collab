@@ -241,11 +241,20 @@ function section(title: string, body: string): string {
   return text ? `## ${title}\n${text}` : "";
 }
 
-/** The Memory section: the OKF index body (when filled) plus one line per concept file. */
+/** Index prose without structure: frontmatter block and HTML comments out, blank lines collapsed. */
+function indexProse(text: string): string {
+  return stripFrontmatter(text)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .split("\n").filter((line) => line.trim())
+    .join("\n");
+}
+
+/** The Memory section: the OKF index prose (when filled) plus one line per concept file. */
 function memorySection(root: string): string {
   const index = readFile(root, "memory/index.md");
   const concepts = memoryConcepts(root).map((c) => `- ${c.title} (${c.path})${c.description ? `: ${c.description}` : ""}`);
-  return section("Memory (.ai-collab/memory: OKF bundle, one fact per file)", [hasContent(index) ? index.trim() : "", concepts.join("\n")].filter(Boolean).join("\n\n"));
+  const prose = indexProse(index);
+  return section("Memory (.ai-collab/memory: OKF bundle, one fact per file)", [prose, concepts.join("\n")].filter(Boolean).join("\n\n"));
 }
 
 function buildNote(parts: string[], max: number): string {
