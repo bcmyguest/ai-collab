@@ -139,6 +139,11 @@ export function runTool(bin: string, args: string[], { env, cwd, timeoutMs = SET
   });
 }
 
+/** Replaces a live sandbox's policy. `policy update` cannot change an endpoint that is already listed with different metadata. */
+export async function setSandboxPolicy({ openshell, env, name, policy }: { openshell: string; env?: Env; name: string; policy: string }): Promise<void> {
+  await must(openshell, ["policy", "set", "--policy", policy, "--wait", name], { env, timeoutMs: SYNC_TIMEOUT_MS, what: "policy set" });
+}
+
 /** Runs a command to completion, throwing `<prefix><what> failed: <detail>` on a non-zero exit. */
 export async function must(bin: string, args: string[], { env, timeoutMs, what, errorPrefix = "openshell ", stdoutFallback = false }: { env?: Env; timeoutMs?: number; what: string } & Style): Promise<Run> {
   const out = await runTool(bin, args, { env, timeoutMs });
@@ -207,8 +212,9 @@ export async function ensureSandbox({ openshell, env, name, policy, labels = {},
   }
   if (found) {
     const step = stateCommand(name, sandboxPhase(found));
-    if (!step) return name;
-    await must(openshell, ["sandbox", ...step], { env, what: `sandbox ${step[0]}` });
+    if (step) await must(openshell, ["sandbox", ...step], { env, what: `sandbox ${step[0]}` });
+    // Create applies --policy once. A sandbox kept from an older run gets the policy this process wrote.
+    if (policy) await setSandboxPolicy({ openshell, env, name, policy });
     return name;
   }
   await must(openshell, [

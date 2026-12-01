@@ -64,6 +64,15 @@ if (args[0] === "sandbox" && args[1] === "resume") {
   save(state);
   process.exit(0);
 }
+if (args[0] === "policy" && args[1] === "set") {
+  const state = load();
+  const fileAt = args.indexOf("--policy");
+  const name = args.find((arg, i) => i > 1 && !arg.startsWith("-") && args[i - 1] !== "--policy");
+  const policy = fileAt >= 0 ? readFileSync(args[fileAt + 1], "utf8") : "";
+  for (const s of state.sandboxes) if (s.name === name) s.policy = policy;
+  save(state);
+  process.exit(0);
+}
 if (args[0] === "sandbox" && args[1] === "delete") {
   const state = load();
   save({ ...state, sandboxes: state.sandboxes.filter((s) => s.name !== args[2]) });

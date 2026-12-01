@@ -141,6 +141,8 @@ export interface Adapter {
   restart?(record: OwnedRecord, ctx: SessionContext, env: Record<string, string>): Promise<SessionHandle>;
   listModels(env: Record<string, string>): Promise<Model[]>;
   listCommands(cwd: string, env: Record<string, string>): Promise<SlashCommand[]>;
+  // Replaces the policy on sandboxes this adapter still holds. The runner calls it once at boot, after a deploy restart.
+  reapplyPolicy?(): Promise<void>;
   // Stops shared children (one Codex app-server, one ACP process) once every session closed.
   shutdown(): Promise<void>;
 }

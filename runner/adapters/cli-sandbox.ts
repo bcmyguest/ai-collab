@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, sandboxLabels, setSandboxPolicy, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
 import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
@@ -233,6 +233,21 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       } catch (error) {
         if (!resume) await releaseClaimFor(name, id, project, box ? cwd : "", log);
         throw error;
+      }
+    },
+    /** A runner start replaces the policy on sandboxes this process still holds, so a deploy reaches ones created earlier. */
+    async reapplyPolicy() {
+      const names = ledger.names();
+      if (!names.length) return;
+      const inst = install(env);
+      const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
+      try {
+        const policy = join(dir, "policy.yaml");
+        const body = policyFor ? policyFor(inst, env.HOME || homedir()) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });
+        writeFileSync(policy, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
+        for (const name of names) await setSandboxPolicy({ openshell, env, name, policy });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
     },
     /** A record restored after a runner restart holds its sandbox until it resumes or is released. */

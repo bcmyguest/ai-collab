@@ -1814,6 +1814,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     await Promise.race([Promise.all(waits), delay(START_TIMEOUT_MS, null, { signal: timer.signal }).catch(() => {})]);
     timer.abort();
     for (const id of sessionIds) claims.drop(id);
+    // A deploy restarts this process. Sandboxes kept from the previous run get the policy this build writes.
+    for (const adapter of adapters.values()) {
+      await adapter.reapplyPolicy?.().catch((error: Json) => log(`${adapter.harness}: policy refresh failed: ${error.message}`));
+    }
     for (const cfg of configs.values()) {
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
