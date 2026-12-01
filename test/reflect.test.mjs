@@ -98,12 +98,12 @@ test("the reflection brief carries the contract, the outcome line, and the diges
   assert.ok(!buildReflectPrompt({ project: "p", harness: "h", digest: "d" }).includes("What the session was working on"));
 });
 
-test("the reply parser takes fenced or bare JSON, drops lessons without evidence, and caps at three", (t) => {
-  const good = [{ lesson: "use uv", evidence: "pytest was missing" }, { lesson: "no evidence", evidence: "" }];
+test("the reply parser takes fenced or bare JSON, drops lessons without a cue or evidence, and caps at three", (t) => {
+  const good = [{ cue: "running Python tests", lesson: "use uv", evidence: "pytest was missing" }, { cue: "any", lesson: "no evidence", evidence: "" }, { lesson: "no cue", evidence: "seen once" }];
   assert.deepEqual(parseReflectReply("```json\n" + JSON.stringify(good) + "\n```").lessons.map((l) => l.lesson), ["use uv"]);
   assert.deepEqual(parseReflectReply(`here: ${JSON.stringify(good)} done`).lessons.length, 1);
   const many = [];
-  for (let i = 0; i < 6; i++) many.push({ lesson: `l${i}`, evidence: `e${i}` });
+  for (let i = 0; i < 6; i++) many.push({ cue: `c${i}`, lesson: `l${i}`, evidence: `e${i}` });
   assert.equal(parseReflectReply(JSON.stringify(many)).lessons.length, 3);
   assert.ok(parseReflectReply("no array here").error);
   assert.ok(parseReflectReply("[{oops}").error);
@@ -136,7 +136,7 @@ test("reflectSession digests the transcript, asks the model once, and stores onl
     return {
       code: 0,
       stdout: "```json\n" + JSON.stringify([
-        { lesson: "Run tests with uv run pytest; bare pytest is not installed.", evidence: "pytest failed with command not found, uv run pytest passed" },
+        { cue: "running the Python tests", lesson: "Run tests with uv run pytest; bare pytest is not installed.", evidence: "pytest failed with command not found, uv run pytest passed", confidence: "medium: seen once" },
         { lesson: "generic advice without evidence", evidence: "" },
       ]) + "\n```",
       stderr: "",
@@ -177,7 +177,7 @@ test("the sweep reflects ended sessions once, ignores live, recent-event and old
   let calls = 0;
   const run = async () => {
     calls += 1;
-    return { code: 0, stdout: JSON.stringify([{ lesson: "use uv run pytest", evidence: "bare pytest was missing" }]), stderr: "" };
+    return { code: 0, stdout: JSON.stringify([{ cue: "running the Python tests", lesson: "use uv run pytest", evidence: "bare pytest was missing" }]), stderr: "" };
   };
   const first = await reflectSweep({ env, now: () => now, run });
   assert.deepEqual(first, { reflected: 1, stored: 1, failed: 0 });
@@ -213,7 +213,7 @@ test("the CLI runs a sweep and prints the library", async (t) => {
   claudeTranscript(env, CLAUDE_LINES);
   const chunks = [];
   const out = { write: (s) => chunks.push(s) };
-  const code = await reflectCli({ cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "proj" }, words: ["run", "--limit", "1"], out, err: out, env, now: () => now, run: async () => ({ code: 0, stdout: JSON.stringify([{ lesson: "use uv", evidence: "pytest missing" }]), stderr: "" }) });
+  const code = await reflectCli({ cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "proj" }, words: ["run", "--limit", "1"], out, err: out, env, now: () => now, run: async () => ({ code: 0, stdout: JSON.stringify([{ cue: "running the Python tests", lesson: "use uv", evidence: "pytest missing" }]), stderr: "" }) });
   assert.equal(code, 0);
   assert.match(chunks.join(""), /1 session\(s\) reflected, 1 lesson\(s\) stored/);
   const shown = [];
