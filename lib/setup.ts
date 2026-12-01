@@ -107,6 +107,51 @@ function installBus({ root, home, run, which, env, port }: { root: string; home:
   return r.code === 0 ? `running on http://127.0.0.1:${port}` : `systemctl enable failed: ${r.stderr.trim()}`;
 }
 
+// Codex VS Code loads a plugin's hooks and skills but not its mcpServers, so an interactive Codex
+// gets no bus tools from the plugin alone. config.toml mcp_servers load in every Codex surface, and
+// Codex keys servers by name, so these coexist with the plugin's and the runner's -c declarations.
+const CODEX_FRAGMENT_BEGIN = "# BEGIN AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
+const CODEX_FRAGMENT_END = "# END AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
+
+function codexMcpFragment(pluginDir: string): string {
+  const script = (name: string) => JSON.stringify(path.join(pluginDir, "scripts", `${name}-mcp.mjs`));
+  return [
+    CODEX_FRAGMENT_BEGIN,
+    "[mcp_servers.ai-collab]",
+    'command = "node"',
+    `args = [${script("ai-collab")}, "codex"]`,
+    "",
+    "[mcp_servers.ai-collab-code]",
+    'command = "node"',
+    `args = [${script("ai-collab-code")}, "codex"]`,
+    "tool_timeout_sec = 150",
+    CODEX_FRAGMENT_END,
+  ].join("\n");
+}
+
+/** Write or refresh the managed mcp_servers fragment in a Codex config.toml; says what changed. */
+export function ensureCodexMcpServers(file: string, pluginDir: string): "added" | "updated" | "kept" {
+  const fragment = codexMcpFragment(pluginDir);
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const begin = existing.indexOf(CODEX_FRAGMENT_BEGIN);
+  const end = existing.indexOf(CODEX_FRAGMENT_END);
+  let next: string;
+  let action: "added" | "updated" | "kept";
+  if (begin >= 0 && end > begin) {
+    const stop = end + CODEX_FRAGMENT_END.length;
+    if (existing.slice(begin, stop) === fragment) return "kept";
+    next = existing.slice(0, begin) + fragment + existing.slice(stop);
+    action = "updated";
+  } else {
+    const sep = existing.trim() ? (existing.endsWith("\n") ? "\n" : "\n\n") : "";
+    next = `${existing}${sep}${fragment}\n`;
+    action = "added";
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, next);
+  return action;
+}
+
 function installPlugin(peer: string, { root, home, env, run }: { root: string; home: string; env: NodeJS.ProcessEnv; run: Run }): string {
   const url = new URL("../package.json", import.meta.url).href;
   if (peer === "claude" || peer === "codex") {
@@ -127,7 +172,14 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
       const r = run("codex", args);
       if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return `codex ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
-    return "restart Codex and trust the hooks in /hooks";
+    let note = "restart Codex and trust the hooks in /hooks";
+    try {
+      const wrote = ensureCodexMcpServers(path.join(home, ".codex", "config.toml"), root);
+      if (wrote !== "kept") note += `; mcp_servers ${wrote} in config.toml`;
+    } catch (error) {
+      note += `; config.toml mcp_servers failed: ${(error as Error).message}`;
+    }
+    return note;
   }
   if (peer === "cursor") {
     const r = installCursorPlugin({ home, importMetaUrl: url, copy: true });
