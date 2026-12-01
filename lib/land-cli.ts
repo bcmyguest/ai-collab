@@ -7,6 +7,7 @@ import { checkoutBranch, deployLink, dbosVersion, dirty, inFlight, installUnits,
 import { AUTO_DEPLOY_TIMEOUT_MS, HOST_CHECKOUT, SERVICES, deployHost, execRun, finishBranch, mergeNode, npmCommand, readLastDeploy, requestLand, restartServices, writeLastDeploy } from "./land.ts";
 import { operatorConfigs } from "./mode.ts";
 import { refreshPluginCopies } from "./plugin-copy.ts";
+import { refreshCursorPlugin } from "./install-cursor.ts";
 import { publish } from "./messaging.ts";
 import { withLock } from "./state.ts";
 import { openTasks } from "./tasks.ts";
@@ -275,6 +276,7 @@ async function deployTree(flags: Flags, { env, run, hostCheckout, npm, nodePath,
   if (!env.HOME) return built;
   try {
     const peers = refreshPluginCopies(built.tree, env.HOME);
+    if (refreshCursorPlugin(built.tree, env.HOME)) peers.push("cursor");
     return peers.length ? { ...built, line: `${built.line}; refreshed ${peers.join(", ")} plugin` } : built;
   } catch (error) {
     // The services already run the new tree; a stale plugin copy is reported, not a failed deploy.

@@ -81,6 +81,16 @@ export function installCursorPlugin({ home = os.homedir(), importMetaUrl, copy =
   return { ok: true, dest, mode, ...(message ? { message } : {}) };
 }
 
+/** Re-copies root over an installed Cursor plugin copy and re-merges its hooks; a symlinked or missing install is left alone. */
+export function refreshCursorPlugin(root: string, home: string): boolean {
+  const dest = cursorPluginDest(home);
+  if (!fs.lstatSync(dest, { throwIfNoEntry: false })?.isDirectory()) return false;
+  cleanCopy(root, dest);
+  const hooks = installCursorHooks({ home, src: root, dest });
+  if (!hooks.ok) throw new Error(hooks.message);
+  return true;
+}
+
 /**
  * Cursor's CLI runs only some plugin hooks (sessionStart, stop) but every hook in ~/.cursor/hooks.json, so ours go
  * there: hooks/cursor-hooks.json with the plugin root resolved, replacing earlier ai-collab entries, keeping all others.

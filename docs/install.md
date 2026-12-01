@@ -50,7 +50,7 @@ Restart Codex and check `/hooks` to trust the enabled plugin hooks; trust again 
 node /path/to/ai-collab/scripts/install-cursor.mjs --copy
 ```
 
-The installer puts the plugin in `~/.cursor/plugins/local/ai-collab` (a symlink without `--copy`). Cursor requires a copy when the source is outside its local plugin directory. Restart Cursor afterwards.
+The installer puts the plugin in `~/.cursor/plugins/local/ai-collab` (a symlink without `--copy`). Cursor requires a copy when the source is outside its local plugin directory. Restart Cursor afterwards. `ai-collab deploy` (and auto-deploy) re-copies an installed copy and re-merges its hooks, as it refreshes the Claude and Codex copies; a symlinked install already reads the checkout.
 
 Cursor's CLI runs only `sessionStart` and `stop` from a plugin's hooks (observed with cursor-agent 2026.11.19: prompts, tool results and replies never reached plugin hooks, while the same events reached `~/.cursor/hooks.json`). So the installer writes `hooks/cursor-hooks.json`, with the plugin path filled in, into `~/.cursor/hooks.json`: it replaces earlier ai-collab entries and keeps every other tool's hooks. The plugin manifest registers no hooks, so nothing fires twice.
 
