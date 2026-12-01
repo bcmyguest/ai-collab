@@ -1979,6 +1979,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   /** Stops watching, aborts workflows where they wait (open steps are cut at the next boot), closes handles. */
   async function stop() {
     stopped = true;
+    // Closing a handle must not release its sandbox: sessions idle across a restart resume into theirs.
+    for (const adapter of adapters.values()) adapter.suspend?.();
     clearInterval(pumpTimer);
     pumpTimer = null;
     watchers.abort();

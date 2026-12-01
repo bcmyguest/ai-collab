@@ -141,6 +141,8 @@ export interface Adapter {
   restart?(record: OwnedRecord, ctx: SessionContext, env: Record<string, string>): Promise<SessionHandle>;
   listModels(env: Record<string, string>): Promise<Model[]>;
   listCommands(cwd: string, env: Record<string, string>): Promise<SlashCommand[]>;
+  // Called before a runner stop closes the session handles: handles closed after it leave their sandbox in place for the next boot.
+  suspend?(): void;
   // Stops shared children (one Codex app-server, one ACP process) once every session closed.
   shutdown(): Promise<void>;
 }

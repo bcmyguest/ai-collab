@@ -447,7 +447,7 @@ Cursor's `full-access` needs OpenShell. For the other harnesses the runner refus
 
 ## Cursor adapter
 
-`runner/adapters/cursor.mjs`. One `<cursor cli> acp` child per owned session (stdio, newline-delimited JSON-RPC 2.0), spawned in the session's cwd, or inside an OpenShell sandbox. The adapter does not share one ACP child across sessions, so each child's environment is its own. `shutdown()` kills the children still tracked.
+`runner/adapters/cursor.mjs`. One `<cursor cli> acp` child per owned session (stdio, newline-delimited JSON-RPC 2.0), spawned in the session's cwd, or inside an OpenShell sandbox. The adapter does not share one ACP child across sessions, so each child's environment is its own. `shutdown()` kills the children still tracked. A runner stop calls `suspend()` first (optional on `Adapter`), so the killed CLIs of sandboxed sessions keep their sandbox and claim instead of landing their edits and deleting the last sandbox; the restored records resume into it. Without `suspend()`, a close or `shutdown()` still releases.
 
 Argv: `<cursor cli> [--force] [--model <m>] acp`: `--force` for full-access and `--model` when a model is named, both before the subcommand because they are top-level options. Outside OpenShell, `--force` is refused. The binary is `agent` when the first PATH directory holding either name has it, else `cursor-agent` (`cursorBinary` in `lib/harness.ts`); `agent 2026.11.22-e9042b2` is installed here, and `~/.local/bin/cursor-agent` is the same symlink.
 
