@@ -660,9 +660,12 @@ export function reservedMessage<M extends { id: string }>(cfg: Cfg, message: M):
   return queuedMessage(message, readState(statePath(cfg)) as InboxState);
 }
 
+// Bus event ids are digits. An ntfy-era state file holds alphanumeric ids no bus event carries: reading from one
+// replays the whole topic past a seen list that matches nothing, so it counts as no cursor (first contact).
 function committedId(state: InboxState, topic: string): string {
   const cur = state.topics[topic];
-  return cur && typeof cur === "object" && typeof (cur as { id?: unknown }).id === "string" ? (cur as { id: string }).id : "";
+  const id = cur && typeof cur === "object" ? (cur as { id?: unknown }).id : undefined;
+  return typeof id === "string" && /^\d+$/.test(id) ? id : "";
 }
 
 // A peek is a read position per lane (live or wake path), state file and topic: each path refuses different messages.
