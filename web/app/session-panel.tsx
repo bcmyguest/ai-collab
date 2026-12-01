@@ -7,7 +7,9 @@ import { useTheme } from "next-themes";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import type { Thread } from "@/lib/thread-groups";
+import { api } from "./chat-api";
 import { Counts } from "./tool-diff";
 
 export const PANEL_TABS = [["diff", "Diff"], ["pr", "PR"], ["subagents", "Activity"], ["tasks", "Tasks"], ["raw", "Raw"]] as const;
@@ -43,6 +45,32 @@ export function splitPatch(text: string): DiffFile[] {
   });
 }
 
+// Opens the thread's branch as a ready-for-review PR into main; hidden when the thread already has an open PR.
+function CreatePr({ project, thread }: { project: string; thread: Thread }) {
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<{ status: string; url: string } | null>(null);
+  const [error, setError] = useState("");
+  if (!thread.branch || thread.prs?.some(pr => pr.state === "open" || pr.state === "draft")) return null;
+  async function create() {
+    setBusy(true);
+    setError("");
+    try {
+      const body = await api("create-pr", { project, thread: thread.id });
+      setOpened({ status: body.status, url: body.url });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="flex flex-wrap items-center gap-2 text-sm">
+    {opened
+      ? <a href={opened.url} target="_blank" rel="noreferrer noopener" className="break-all underline">{opened.status}: {opened.url}</a>
+      : <Button type="button" variant="outline" disabled={busy} onClick={create}>{busy ? "Opening PR…" : "Create PR"}</Button>}
+    {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+  </div>;
+}
+
 function DiffView({ project, thread }: { project: string; thread?: Thread }) {
   const [state, setState] = useState<DiffState>({ status: "idle" });
   const { resolvedTheme } = useTheme();
@@ -69,6 +97,7 @@ function DiffView({ project, thread }: { project: string; thread?: Thread }) {
   if (!files.length) return <Empty>No changes against {thread.baseRef || "the base branch"} yet.</Empty>;
   return <div className="flex min-w-0 flex-col gap-2 p-3">
     <p className="text-xs text-muted-foreground">{files.length} file{files.length === 1 ? "" : "s"} changed against <span className="font-mono">{thread.baseRef || "origin/HEAD"}</span></p>
+    <CreatePr project={project} thread={thread}/>
     {files.map(file => {
       const plain = <pre className="overflow-x-auto px-2.5 py-1.5 font-mono text-xs">{file.text}</pre>;
       return <details key={file.path} open={files.length <= 8} className="group min-w-0 overflow-hidden rounded-md border bg-card text-xs">

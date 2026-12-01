@@ -21,8 +21,9 @@ type DeployResult = { status: string; line?: string; to?: string; tree?: string;
 type LandCfg = { project?: string; peer?: string; session?: string };
 type InFlight = (env: NodeJS.ProcessEnv) => Promise<string[]>;
 
-const LAND_USAGE = `Usage: ai-collab land request <branch>
+const LAND_USAGE = `Usage: ai-collab land request <branch> [--proof <file>]
 Pushes <branch> (never main) and opens its PR into main, or reuses the open one. Prints the PR URL.
+The PR is ready for review. With --proof its body has the commits and the proof; without it, the title and body come from the commits.
 Usage: ai-collab land finish <branch> [--proof <file>] [--landing pr|packet|branch] [--task <id>]
 The default is a draft PR with the proof in its body when origin is GitHub and gh is signed in, else a
 review packet on the project's task board; never pushes main.
@@ -64,6 +65,12 @@ async function publishToOperators(line: string, env: NodeJS.ProcessEnv): Promise
     publish(cfg, broadcastTopic(cfg.project), line, { title: "ai-collab: deploy" })));
 }
 
+// The --proof file of `land request`: undefined when no flag, null on any other argument or a missing file.
+function requestProofFile(rest: string[]): string | undefined | null {
+  if (rest.length === 0) return undefined;
+  return rest.length === 2 && rest[0] === "--proof" && rest[1] ? rest[1] : null;
+}
+
 // Reads `land finish` flags; null on an unknown flag or a missing value.
 function finishFlags(rest: string[]): { proof?: string; landing?: string; task?: string } | null {
   const flags: Record<string, string> = {};
@@ -85,12 +92,14 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
   }
   const [action, branch, ...rest] = args;
   if (action === "request") {
-    if (!branch || rest.length) {
+    const proofFile = branch ? requestProofFile(rest) : null;
+    if (!branch || proofFile === null) {
       err.write(LAND_USAGE);
       return 1;
     }
     try {
-      const { url } = await requestLand(branch, { run, cwd });
+      const proof = proofFile === undefined ? undefined : readFileSync(proofFile, "utf8");
+      const { url } = await requestLand(branch, { run, cwd, proof });
       out.write(`${url}\n`);
       return 0;
     } catch (error) {
