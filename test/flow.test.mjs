@@ -41,7 +41,7 @@ test("send validates target, membership, and size; broadcast uses the all topic"
   await assert.rejects(sendMessage(alice, "dave", "x"), /not in AI_COLLAB_PEERS/);
   await assert.rejects(sendMessage(alice, "Bad Name", "x"), /invalid peer name/);
   await assert.rejects(sendMessage(alice, "bob", "   "), /empty message/);
-  await assert.rejects(sendMessage(alice, "bob", "x".repeat(4001)), /over 4000/);
+  await assert.rejects(sendMessage(alice, "bob", "x".repeat(16001)), /over 16000/);
   assert.equal(fake.state.publishes.length, 0);
   await sendMessage(alice, "all", "hi everyone");
   assert.equal(fake.state.publishes[0].topic, "ai-collab-demo--to--all");

@@ -19,7 +19,7 @@ import { encodeEnvelope, parseWireEnvelope } from "./agui.ts";
 import { sendReceipts, settleReceipts } from "./receipts.ts";
 import { reconnectBackoff } from "./operator.ts";
 
-export { MESSAGE_MAX_BYTES } from "./config.ts";
+export { MESSAGE_MAX_BYTES, SEND_MAX_BYTES } from "./config.ts";
 
 export const INITIAL_LOOKBACK_S = 3600; // first contact: deliver messages from the last hour
 export const MAX_PER_CLAIM = 20;

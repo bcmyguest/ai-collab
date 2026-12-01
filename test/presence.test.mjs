@@ -4,7 +4,7 @@ import { test, after } from "node:test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadConfig, sessionLabel } from "../lib/config.ts";
-import { claimInbox, MESSAGE_MAX_BYTES, sendMessage } from "../lib/messaging.ts";
+import { claimInbox, SEND_MAX_BYTES, sendMessage } from "../lib/messaging.ts";
 import { operatorPrompt, WAKE_PROMPT } from "../lib/mode.ts";
 import { askQuestion, requestWait } from "../lib/questions.ts";
 import { lastOperatorPromptAt, recordSession } from "../lib/sessions/registry.ts";
@@ -172,18 +172,23 @@ test("a session waiting in AFK releases when the mode turns off elsewhere", asyn
   assert.equal(clock.slept, 60_000, "stops when the off envelope arrives, not after 10 minutes");
 });
 
-test("sendMessage rejects an envelope over the 4095-byte wire cap", async (t) => {
+test("sendMessage rejects an envelope over the plain-message wire cap", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const cfg = loadConfig(peerEnv(fake, { peer: "alice" }));
-  assert.equal(MESSAGE_MAX_BYTES, 4095);
+  assert.equal(SEND_MAX_BYTES, 30000);
   await sendMessage(cfg, "all", "x");
   const overhead = Buffer.byteLength(fake.state.publishes[0].message) - 1;
-  // Two-byte characters reach the byte cap within the 4000-character body limit.
-  const body = (bytes) => "é".repeat(1000) + "x".repeat(bytes - overhead - 2000);
-  await sendMessage(cfg, "all", body(4095));
-  assert.equal(Buffer.byteLength(fake.state.publishes[1].message), 4095);
-  await assert.rejects(sendMessage(cfg, "all", body(4096)), /4095-byte wire limit/);
+  // Two-byte characters hit the byte cap inside the 16000-character body limit.
+  const fit = (bytes) => {
+    const payload = bytes - overhead;
+    const text = "é".repeat(Math.floor(payload / 2)) + (payload % 2 ? "x" : "");
+    assert.equal(Buffer.byteLength(text), payload);
+    return text;
+  };
+  await sendMessage(cfg, "all", fit(SEND_MAX_BYTES));
+  assert.equal(Buffer.byteLength(fake.state.publishes[1].message), SEND_MAX_BYTES);
+  await assert.rejects(sendMessage(cfg, "all", fit(SEND_MAX_BYTES + 1)), /30000-byte wire limit/);
 });
 
 test("task notifications and agent hand-backs are not operator prompts", () => {
