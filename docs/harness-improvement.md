@@ -58,7 +58,9 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 - **Sweep, not a per-end job.** The runner registers a built-in scheduled workflow `reflect`
   (`runner/main.mjs`, every `reflectEveryMinutes`, default 15). Each tick is one checkpointed sweep step:
   it walks every project's session registry for sessions whose last event is the runner's `ended` or a
-  harness `SessionEnd` hook within the last 24 h, and reflects at most 3 per sweep, oldest end first.
+  harness `SessionEnd` hook within the last 24 h, and reflects at most 3 per sweep, oldest end first. A
+  session on the shared `opencode serve` gets no `SessionEnd` until it is deleted, so its last `Stop` counts
+  once the registry calls it offline (15 min idle).
   A per-project marker (`harness-lessons/reflected.json`) records each end as done, or counts tries for a
   failed end (retried up to 3 sweeps). Reflection never touches session end itself: hooks and the runner
   already mark the registry, and the sweep is fire-and-forget on the durable log.

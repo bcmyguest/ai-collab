@@ -43,6 +43,13 @@ const TRANSCRIPT_MAX_BYTES = 16 * 1024 * 1024;
 const REFLECT_TIMEOUT_MS = 240_000;
 /** Registry events that mark a session end: the runner's own, and the harness SessionEnd hook. */
 export const ENDED_EVENTS = new Set(["ended", "SessionEnd"]);
+
+// A session on the shared `opencode serve` gets no SessionEnd until it is deleted: its last turn's Stop, once the
+// registry calls it offline (idle past the shared-process window), is its end.
+function hasEnded(session: Json): boolean {
+  if (session.online) return false;
+  return ENDED_EVENTS.has(session.event || "") || (session.harness === "opencode" && session.event === "Stop");
+}
 /** Only sessions that ended within this window are reflected; an old backlog is left alone. */
 export const END_WINDOW_MS = 24 * 3_600_000;
 /** Library entries the brief lists for reinforcement, most-reinforced first. */
@@ -584,7 +591,7 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
     const markerFile = join(sd, project.project, "harness-lessons", "reflected.json");
     const markers: ReflectMarker = readProjectMarkers(markerFile);
     for (const session of listSessions({ stateDir: sd, project: project.project, peers: [] })) {
-      if (!ENDED_EVENTS.has(session.event || "") || session.online) continue;
+      if (!hasEnded(session)) continue;
       const at = Number(session.seenAt) || 0;
       if (!at || now() - at > END_WINDOW_MS) continue;
       if (!safeId(session.sessionId) || !session.cwd) continue;
