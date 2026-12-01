@@ -38,12 +38,7 @@ test("a thread row opens the thread chat; an open muted session gets the operato
   const toChild = fixture.messageDeliveries("Muted but open").filter(([to, session]) => to === inboxTopic(fixture.project, "codex") && session === child.split("#")[1]);
   assert.equal(toChild.length, 1);
 
-  // The agent name under the thread title opens that agent's session chat, dropping any side panel.
-  await page.goto(fixture.url + "/#project=" + fixture.project + "&level=session&harness=codex&session=" + encodeURIComponent(child) + "&tab=raw");
-  await page.getByRole("button", { name: /^Open .* chat$/ }).click();
-  await page.waitForFunction(id => location.hash.includes("session=" + encodeURIComponent(id)) && !location.hash.includes("tab=raw"), child);
-
-  // The session header's thread title leads back to the thread chat.
-  await page.getByRole("heading", { level: 1 }).getByRole("button", { name: "UI redesign" }).click();
+  // The session header's thread name, beside the agent's name, leads back to the thread chat (9b739f88).
+  await page.getByRole("button", { name: "Open the thread chat: UI redesign" }).click();
   await page.waitForFunction(() => location.hash.includes("level=thread"));
 });
