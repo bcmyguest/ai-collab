@@ -5,7 +5,7 @@
  * (CLI) or are swallowed by hooks; there is no outbox or retry (read receipts: lib/receipts.ts).
  */
 import { setTimeout as delay } from "node:timers/promises";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { MAX_BODY_CHARS, MESSAGE_MAX_BYTES, SESSION_LABEL, isGithubLogin, isValidName, statusTopic, inboxTopic, broadcastTopic, threadTopic, type loadConfig } from "./config.ts";
 import { deepLink } from "./deep-link.ts";
@@ -454,7 +454,8 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
   if (channelOf !== undefined && (!MESSAGE_ID.test(channelOf) || !session || threadId === undefined)) throw new Error("channelOf needs a thread copy to a session");
   if (threadId !== undefined && ((cfg.peer !== "operator" && channelOf === undefined) || !THREAD_ID.test(threadId))) throw new Error("threadId must be a thread id on an operator message");
   if (priority === "urgent") urgent = true;
-  const sent = await sendEnvelope(cfg, topic, {
+  const project = session ? sessionProject(cfg, peer, session) : cfg.project;
+  const sent = await sendEnvelope(cfg, project === cfg.project ? topic : inboxTopic(project, peer), {
     to: peer, ...(session ? { toSession: session } : {}), ts: new Date().toISOString(), body,
     ...(operatorThread ? { operatorThread: true } : {}),
     ...(system === true ? { system: true } : {}),
@@ -472,8 +473,23 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     ...(threadId ? { threadId } : {}),
     ...(channelOf ? { channel: channelOf } : {}),
   }, { attachment, onPublished, ...(threadId && !channelOf ? { threadId } : {}) });
-  if (urgent === true) markUrgent(cfg, String(target));
+  if (urgent === true) markUrgent({ ...cfg, project }, String(target));
   return sent;
+}
+
+/**
+ * The project whose inbox reaches peer#session. A session label names one session machine-wide, so a target
+ * registered only under another project (a spawned child working in another repo, its parent here) lives there;
+ * otherwise, and when the registries are unreadable or ambiguous, the sender's own project.
+ */
+export function sessionProject(cfg: Pick<Cfg, "stateDir" | "project">, peer: string, session: string): string {
+  const file = `${peer}#${session}.json`;
+  const registered = (project: string) => existsSync(path.join(cfg.stateDir, project, "registry", file));
+  if (!cfg.stateDir || registered(cfg.project)) return cfg.project;
+  let names: string[] = [];
+  try { names = readdirSync(cfg.stateDir); } catch { return cfg.project; }
+  const found = names.filter((name) => name !== cfg.project && isValidName(name) && registered(name));
+  return found.length === 1 ? found[0] : cfg.project;
 }
 
 /** Publishes a thread-channel post once on its thread topic with events.thread_id set; nothing reads that topic for delivery. */
