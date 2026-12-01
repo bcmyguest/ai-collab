@@ -58,6 +58,18 @@ test("a sandboxed session with no host transcript is reflected from its bus acti
   assert.deepEqual(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "opencode")).map((l) => l.lesson), ["mark them artifacts"]);
 });
 
+test("an OpenCode reflector runs in the read-only plan agent", async (t) => {
+  const { env, bus } = await sandboxedEnd(t);
+  await publishActivity(bus, "opencode", [{ type: "prompt", input: "fix it" }]);
+  const calls = [];
+  const run = async (file, args) => { calls.push([file, args]); return { code: 0, stdout: "[]", stderr: "" }; };
+  await reflectSweep({ env: { ...env, AI_COLLAB_REFLECT_MODEL: "opencode:halogen/halogen-qwen3.8-flash-next" }, now: () => NOW, run });
+  assert.equal(calls.length, 1);
+  const [, args] = calls[0];
+  assert.deepEqual(args.slice(0, -1), ["run", "-m", "halogen/halogen-qwen3.8-flash-next", "--agent", "plan"]);
+  assert.match(args.at(-1), /operator: fix it/);
+});
+
 test("a session with neither a transcript nor bus activity is still no-transcript", async (t) => {
   const { env } = await sandboxedEnd(t);
   let calls = 0;
