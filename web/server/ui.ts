@@ -12,7 +12,7 @@ import { mkdirSync, watch } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { buzzes, readAlertLevel, writeAlertLevel } from "../../lib/alerts.ts";
-import { autoDefaults, loadConfig, loadProjects, activityTopic, startDefaultSetting, startPlaceSetting, broadcastTopic, configDir, stateDir, inboxTopic, receiptsTopic, statusTopic, threadTopic, SESSION_LABEL, isGithubLogin, isValidName } from "../../lib/config.ts";
+import { MAX_BODY_CHARS, autoDefaults, loadConfig, loadProjects, activityTopic, startDefaultSetting, startPlaceSetting, broadcastTopic, configDir, stateDir, inboxTopic, receiptsTopic, statusTopic, threadTopic, SESSION_LABEL, isGithubLogin, isValidName } from "../../lib/config.ts";
 import { ACTIVITY_TYPES } from "../../lib/activity.ts";
 import { stripControl } from "../../lib/format.ts";
 import { MESSAGE_MAX_BYTES, latestStatuses, changeQueuedMessage, queuedMessage, markUrgent, parseEnvelope, sendMessage } from "../../lib/messaging.ts";
@@ -2081,7 +2081,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         if (project.reads.get(id)?.has(target)) reject(409, "The agent already read this message");
         let change: Json;
         if (queueAction === "edit") {
-          if (typeof body !== "string" || !body.trim() || body.length > 4000) reject(400, "Enter 1–4000 characters");
+          if (typeof body !== "string" || !body.trim() || body.length > MAX_BODY_CHARS) reject(400, `Enter 1–${MAX_BODY_CHARS} characters`);
           change = { body: body.trim() };
         } else if (queueAction === "cancel") change = { cancelled: true };
         else if (queueAction === "steer") change = { urgent: true };
@@ -2126,7 +2126,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       }
       // A message starting with / is a command for the session, not chat; support is listed in web/lib/slash-commands.js.
       if (action === "command") {
-        if (typeof command !== "string" || command.length > 4000) reject(400, "Enter 1–4000 characters");
+        if (typeof command !== "string" || command.length > MAX_BODY_CHARS) reject(400, `Enter 1–${MAX_BODY_CHARS} characters`);
         const parsed = parseCommand(command);
         if (!parsed) reject(400, "Commands start with /name");
         // /afk is the sidebar switch typed in any chat: it sets every project's mode, not the session's.
@@ -2195,7 +2195,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         // The runner owns the harness trigger for a session it started; a terminal session falls back to controls.
         return json(200, (await runnerCompact(target, runner, env)) ?? await control("compact", session, { cfg }));
       }
-      if (typeof body !== "string" || (!body.trim() && !attachment) || body.length > 4000) reject(400, "Enter 1–4000 characters");
+      if (typeof body !== "string" || (!body.trim() && !attachment) || body.length > MAX_BODY_CHARS) reject(400, `Enter 1–${MAX_BODY_CHARS} characters`);
       if (action === "reply" || question !== undefined) {
         if (attachment) reject(400, "Question replies require text");
         if (typeof question !== "string" || !/^[a-f0-9]{12}$/.test(question) || (target && target !== "all")) reject(400, "Invalid question");
@@ -2266,7 +2266,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           if (tagged.length) notes.push(to === "all" ? "Project chat" : "To " + to);
         }
       } catch (err: Json) {
-        if (err.message.includes("-byte limit")) reject(400, `Message exceeds ${MESSAGE_MAX_BYTES} encoded bytes`);
+        if (err.message.includes("-byte wire limit")) reject(400, err.message);
         throw err;
       }
       const confirmed = { sent: true, ...(reply?.quoted ? { quoted: true } : {}), ...(wake ? { wake } : {}) };

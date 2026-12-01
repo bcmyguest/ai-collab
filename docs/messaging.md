@@ -47,6 +47,10 @@ Peer agents' messages carry no reply hint. An agent's own `ask_question` post is
 
 Messages ai-collab sends on its own initiative travel under the operator's address, so the reply routes above work unchanged, but carry `"system": true`. Readers show them as a system sender, not as the operator: the UI chat labels them **system**, and the hook text says they are from ai-collab, not the operator, and expect no reply. Today: the compaction request a running session cannot compact from outside (`COMPACT_REQUEST`, `lib/sessions/control.ts`) and pattern-run notices and role briefs (`lib/pattern-runs.ts`).
 
+### Message size
+
+A message body may be 1–16000 characters (`MAX_BODY_CHARS`), and its encoded envelope up to 30000 bytes (`SEND_MAX_BYTES`): the bus takes 64 KB per publish and the client wraps the envelope in a second JSON string. A message with an attachment keeps 4095 encoded bytes, because it travels in the query string. The old 4000-character cap came from ntfy. A start prompt keeps its own 4000-character cap (`PROMPT_MAX_CHARS`).
+
 ### Screenshots
 
 `send --file /abs/image.png`, and the `attachment` field of the MCP `send_to_all` and `reply_to_operator` tools, upload one image as an attachment. Allowed: `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, at most 15 MB, with file bytes that match the extension (a renamed text file is refused). The UI shows the image inline and serves it through `/api/file/<id>` only when that ID appears in a loaded topic. The bus keeps attachments for its retention (7 days by default); `/file/<id>` needs the bus token, and IDs are unguessable.
