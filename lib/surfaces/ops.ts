@@ -22,6 +22,8 @@ import { RUN_TERMINAL_OPS } from "./run-terminal-ops.ts";
 import { closeAgent, spawnAgent } from "../spawn.ts";
 import { threadListen, threadMessages } from "../thread-channels.ts";
 import { MESSAGES_DEFAULT, MESSAGES_MAX } from "../thread-channel-store.ts";
+import { fetchAgents } from "../agents-route.ts";
+import { onHost } from "../run-terminal.ts";
 
 // A handler's result is JSON-serialisable: it goes back to the agent as a JSON text.
 export type OpResult = object;
@@ -181,7 +183,15 @@ export const OPS: Op[] = [
     },
     surfaces: ["mcp", "code"],
     listing: true,
-    handler: (args, { cfg }) => ({ agents: agentDirectory(cfg, passJs({ all: args.all === true, tags: Array.isArray(args.tags) ? args.tags : [] })) }),
+    handler: async (args, { cfg, env }) => {
+      const query = { all: args.all === true, tags: Array.isArray(args.tags) ? args.tags as string[] : [] };
+      // A sandbox has no host registry; a bus without the route answers non-200 and leaves the local listing.
+      if (!onHost(env)) {
+        const agents = await fetchAgents(cfg, query).catch(() => null);
+        if (agents) return { agents };
+      }
+      return { agents: agentDirectory(cfg, query) };
+    },
   },
   {
     name: "send",

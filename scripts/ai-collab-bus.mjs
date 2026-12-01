@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { configDir, listProjects, loadProjects, stateDir } from "../lib/config.ts";
 import { DEFAULT_RETENTION_MS, openBus, resolveBusStoreKind } from "../lib/bus.ts";
+import { hostAgentDirectory } from "../lib/agents-route.ts";
 import { openPostgresBusStore } from "../lib/bus-postgres.ts";
 import { pgPasswordFile, pgReachable, pgUrl } from "../lib/postgres.ts";
 import { listOwned, listSessions } from "../lib/sessions/registry.ts";
@@ -92,7 +93,7 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     return 1;
   }
   if (store.threads) await backfillThreads(store.threads, env, log);
-  const bus = openBus({ token, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store });
+  const bus = openBus({ token, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env) });
   const port = busPort(env);
   const url = await bus.listen(port, "127.0.0.1");
   const prune = async () => { try { const { events, files } = await bus.prune(); if (events || files) log(`pruned ${events} event(s), ${files} file(s)`); } catch (error) { log(`prune failed: ${error.message}`); } };
