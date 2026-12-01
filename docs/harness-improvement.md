@@ -44,14 +44,14 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 2. **Library.** `<stateDir>/<project>/harness-lessons/<harness>/` holds `EXPERIENCE.md` (prose lessons,
    each with its evidence line) and `lessons.json` (machine-readable, capped, deduped, dated). Per-harness
    because each harness's editable surface differs (AGENTS.md vs skills vs hooks). *Built (2026-12-01).*
-3. **Injection (start).** A start with no operator-named instructions gets a short digest of lessons for
-   its harness appended to the first prompt, marked as learned lessons and capped. Later: staged
+3. **Injection (start).** Every start gets a short digest of lessons for its harness appended to the
+   first prompt, marked as learned lessons and capped. *Built (2026-12-01).* Later: staged
    AGENTS.md/skill includes instead of prompt text.
 4. **Probe (later).** Contrastive Propose–Probe–Compose on real tasks with builder sessions as probers:
    propose candidate AGENTS.md/skill edits, probe them on a task, compose on the behavioral contrast.
    This is the expensive half; it comes last, behind a config switch.
 
-## Implementation (phases 1-2)
+## Implementation (phases 1-3)
 
 `lib/reflect.ts` owns the reflector; `lib/lessons.ts` owns the library.
 
@@ -64,21 +64,38 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
   already mark the registry, and the sweep is fire-and-forget on the durable log.
 - **Digest.** Per harness: Claude `~/.claude/projects/**/<id>.jsonl`, Codex `CODEX_HOME/sessions/**`,
   OpenCode its SQLite store. Operator prompts and tool failures always survive; assistant text fills in
-  from the newest backward; the whole digest, closing line included, is capped (20 000 chars). Cursor has no
-  digest yet. Claude digests read only `user` and `assistant` entries: `api-request-blob` entries replay whole
+  from the newest backward; the whole digest, closing line included, is capped (20 000 chars). Cursor reads
+  `~/.cursor/projects/*/agent-transcripts/<id>`: the `<user_query>` of each prompt and the assistant text
+  (Cursor logs no tool calls there). pi has no digest yet, and a session that ran in OpenShell keeps its
+  transcript inside the sandbox (OpenCode's store, Codex's rollout), so neither is reflected yet. Every digest drops the start's lesson note, so a session
+  never relearns what it was handed. Claude digests read only `user` and `assistant` entries: `api-request-blob` entries replay whole
   requests, and meta (skill bodies), compact-summary, `<system-reminder>`, `<task-notification>` and
   interrupt text is the harness's, not the operator's. Codex rollouts log turns as `item_completed` items
   (`UserMessage`, `AgentMessage`, `CommandExecution` with `exit_code`); older rollouts' `event_msg` payloads
   still parse.
-- **Model turn.** `argv(harness, "author")` one-shot, like the team author: the digest plus a brief that
-  demands a JSON array of `{lesson, evidence}`, at most 3, empty array when the session shows nothing.
-  Entries without evidence are dropped before storage. Model: `AI_COLLAB_REFLECT_MODEL`, else
-  `defaults.json` `reflectModel`, else Cursor DeepSeek. `defaults.json` `reflect: false` or
-  `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets the interval.
+- **Model turn.** `argv(harness, "author")` one-shot, like the team author; a Cursor reflector runs in
+  `--mode ask`, so it cannot edit files or run commands. The brief follows Harness²'s experience prompt
+  (`harness2/core/prompts.py` `experience`): read for behavioral contrasts, and answer a JSON array of
+  `{cue, lesson, evidence, confidence}`, at most 3, empty when the session shows no concrete, reusable
+  contrast. The cue is the shape of situation the lesson applies to; the lesson names what it concerns
+  (an instruction file, a skill, a hook, a tool, the first prompt). Entries missing a cue, a lesson or
+  evidence are dropped, as Harness²'s `has_experience` drops them. Model: `AI_COLLAB_REFLECT_MODEL`, else
+  `defaults.json` `reflectModel`, else the configured `models.cursor`, else Cursor DeepSeek.
+  `defaults.json` `reflect: false` or `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
+  the interval.
 - **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
-  (oldest dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write.
+  (oldest dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write, in Harness²'s field
+  layout: the cue as the heading, then lesson, evidence, confidence. Entries stored before cues existed
+  read as "Any session".
+- **Injection.** `lessonsNote` builds the start note: the harness's newest lessons (at most 8, 1 600
+  chars) as `When <cue>: <lesson>` lines inside `<ai-collab-lessons>`, which asks the agent to apply one
+  only where its situation matches. Harness² never auto-inherits library entries; the cue is what lets the
+  agent select. The runner puts the note in the session workflow's input, so a replay sends the same first
+  prompt; `startSession` appends it too. `defaults.json` `lessonsAtStart: false` or
+  `AI_COLLAB_LESSONS=off` turns it off.
 - **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
-  prints what is stored. Tests: `test/reflect.test.mjs`, `test/lessons.test.mjs`.
+  prints what is stored. Tests: `test/reflect.test.mjs`, `test/lessons.test.mjs`,
+  `test/harness2-library.test.mjs`, `test/runner-lessons-note.test.mjs`.
 
 ## Rules
 

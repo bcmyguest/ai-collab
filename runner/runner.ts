@@ -46,6 +46,7 @@ import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, LIMIT, NOTICE, PERMISSION
 import { sessionOfCommand } from "../lib/schedule-session.ts";
 import { ALLOW_HOST_AGENT_ENV } from "../lib/agent-guard.ts";
 import { noSubagentEnv } from "../lib/subagent-guard.ts";
+import { lessonsNote } from "../lib/lessons.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
@@ -743,7 +744,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       s.live = null;
       await finishOwnedBuilder(builder, staged, finished?.outcome === "success" ? 0 : 1, env, log, undefined, finished?.usageLimit, wf.signal);
     });
-    let next: Json = { text: spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt, messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? ""), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
     for (;;) {
       if (!next) {
@@ -817,7 +818,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }
       if (finished?.restart) {
         // The fresh conversation opens on the original task and the pad; a spawned child keeps its self note.
-        const task = s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt;
+        const task = (s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + (input.lessons ?? "");
         next = { text: [task, await sessionPad(s)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
@@ -1264,6 +1265,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       traceSpawn("Admit", parent, workflowId);
     }
     const managed = Boolean(builder || patternRun || continuation || spawned || managedInput === true);
+    // Harness² phase 3: the harness's learned lessons ride in the workflow input, so a replay sends the same first prompt.
+    const lessons = lessonsNote(configs.get(project)?.stateDir, project, harness, env);
     const claimed = claims.take(workflowId);
     const timer = new AbortController();
     const timeout = builder ? BUILDER_START_TIMEOUT_MS : startTimeoutMs;
@@ -1271,7 +1274,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let cancelled = false;
     let outcome = "OpenFail";
     try {
-      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) });
+      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, ...(lessons ? { lessons } : {}), system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) });
       if (builder) watchBuilderFailure(workflowId, run);
       const ended = run.then((out: Json) => fail(502, `${harness} session ended at once: ${out?.ended || "no reason"}`));
       ended.catch(() => {});

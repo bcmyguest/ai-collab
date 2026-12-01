@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { autoDefaults, listProjects, stateDir } from "./config.ts";
 import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
 import { claudeConfigDir } from "./claude-socket.ts";
-import { cleanLesson, lessonsDir, readProjectLessons, storeLessons, LESSONS_PER_SESSION, type Lesson } from "./lessons.ts";
+import { cleanLesson, lessonsDir, readProjectLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson } from "./lessons.ts";
 import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
 import { updateJson } from "./store.ts";
@@ -130,6 +130,25 @@ export function codexTranscriptFile(nativeId: string, env: NodeJS.ProcessEnv = p
   return "";
 }
 
+/** The Cursor agent transcript of a session: ~/.cursor/projects/<cwd slug>/agent-transcripts first, else any project's. */
+export function cursorTranscriptFile(nativeId: string, cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  const id = safeId(nativeId);
+  if (!id) return "";
+  const dir = join(env.HOME || "", ".cursor", "projects");
+  const inProject = (name: string) => [join(dir, name, "agent-transcripts", id, `${id}.jsonl`), join(dir, name, "agent-transcripts", `${id}.jsonl`)]
+    .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile()) ?? "";
+  const slug = cwd.replace(/^\/+/, "").replace(/[^a-zA-Z0-9]+/g, "-");
+  const direct = slug ? inProject(slug) : "";
+  if (direct) return direct;
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { return ""; }
+  for (const name of names) {
+    const found = inProject(name);
+    if (found) return found;
+  }
+  return "";
+}
+
 type DigestEvent = { kind: "user" | "assistant" | "tool" | "error"; text: string };
 
 // user and error lines always survive; assistant lines fill from the newest backward; the last one is the outcome.
@@ -163,9 +182,13 @@ function renderEvents(events: DigestEvent[], maxChars: number): string {
   return merged.map((e) => prefix[e.kind] + e.text).join("\n").slice(0, maxChars);
 }
 
+const LESSON_NOTE = new RegExp(`<${NOTE_TAG}>[\\s\\S]*?</${NOTE_TAG}>`, "g");
+// The lesson note a start appended: the reflector never reads the library back as the operator's words.
+const stripLessonNote = (text: unknown): string => String(text ?? "").replace(LESSON_NOTE, " ");
+
 // A user text block minus what the harness injects (reminders, hook context, slash-command wrappers).
 function operatorText(text: unknown): string {
-  const stripped = String(text ?? "").replace(/<(system-reminder|task-notification|local-command-stdout|local-command-caveat|command-message|command-name)>[\s\S]*?<\/\1>/g, " ")
+  const stripped = stripLessonNote(text).replace(/<(system-reminder|task-notification|local-command-stdout|local-command-caveat|command-message|command-name)>[\s\S]*?<\/\1>/g, " ")
     .replace(/\[Request interrupted by user[^\]]*\]/g, " ");
   return oneLine(stripped);
 }
@@ -207,6 +230,37 @@ export function digestClaudeText(text: string, maxChars = DIGEST_MAX_CHARS): str
   return renderDigest(events, maxChars, lastAssistant);
 }
 
+// Cursor wraps the typed prompt in <user_query> beside injected context (timestamp, reminders, attached files).
+function cursorOperatorText(text: unknown): string {
+  const raw = stripLessonNote(text);
+  const query = raw.match(/<user_query>([\s\S]*?)<\/user_query>/);
+  if (query) return oneLine(query[1]);
+  return oneLine(raw.replace(/<([a-z_]+)>[\s\S]*?<\/\1>/g, " "));
+}
+
+/** Cursor agent transcript lines: operator prompts and assistant text (Cursor logs no tool calls there). */
+export function digestCursorText(text: string, maxChars = DIGEST_MAX_CHARS): string {
+  const events: DigestEvent[] = [];
+  let lastAssistant = "";
+  for (const line of text.split("\n")) {
+    const entry = parseLine(line);
+    if (!entry || (entry.role !== "user" && entry.role !== "assistant")) continue;
+    const content = entry.message?.content;
+    const blocks = typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
+    for (const block of blocks) {
+      if (block?.type !== "text") continue;
+      if (entry.role === "user") {
+        const typed = cursorOperatorText(block.text);
+        if (typed) events.push({ kind: "user", text: clip(typed, USER_LINE_MAX) });
+      } else if (oneLine(block.text)) {
+        events.push({ kind: "assistant", text: clip(oneLine(block.text), ASSISTANT_LINE_MAX) });
+        lastAssistant = clip(oneLine(block.text), CLOSING_MAX);
+      }
+    }
+  }
+  return renderDigest(events, maxChars, lastAssistant);
+}
+
 /** Codex rollout lines: user and agent messages, shell commands, and failed commands with their output. */
 export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): string {
   const events: DigestEvent[] = [];
@@ -219,7 +273,7 @@ export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): stri
     if (items) {
       const item = payload.type === "item_completed" ? payload.item : null;
       const said = Array.isArray(item?.content) ? oneLine(item.content.map((c: Json) => c?.text ?? "").join(" ")) : "";
-      if (item?.type === "UserMessage" && said) events.push({ kind: "user", text: clip(said, USER_LINE_MAX) });
+      if (item?.type === "UserMessage" && oneLine(stripLessonNote(said))) events.push({ kind: "user", text: clip(oneLine(stripLessonNote(said)), USER_LINE_MAX) });
       else if (item?.type === "AgentMessage" && said) {
         events.push({ kind: "assistant", text: clip(said, ASSISTANT_LINE_MAX) });
         lastAssistant = clip(said, CLOSING_MAX);
@@ -233,7 +287,7 @@ export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): stri
       }
       continue;
     }
-    if (payload.type === "user_message" && oneLine(payload.message)) events.push({ kind: "user", text: clip(oneLine(payload.message), USER_LINE_MAX) });
+    if (payload.type === "user_message" && oneLine(stripLessonNote(payload.message))) events.push({ kind: "user", text: clip(oneLine(stripLessonNote(payload.message)), USER_LINE_MAX) });
     else if (payload.type === "agent_message" && oneLine(payload.message)) {
       events.push({ kind: "assistant", text: clip(oneLine(payload.message), ASSISTANT_LINE_MAX) });
       lastAssistant = clip(oneLine(payload.message), CLOSING_MAX);
@@ -275,7 +329,8 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
       if (role !== "user" && role !== "assistant") continue;
       for (const part of byMessage.get(row.id) ?? []) {
         if (part?.type === "text" && oneLine(part.text)) {
-          const text2 = oneLine(part.text);
+          const text2 = oneLine(role === "user" ? stripLessonNote(part.text) : part.text);
+          if (!text2) continue;
           if (role === "user") events.push({ kind: "user", text: clip(text2, USER_LINE_MAX) });
           else {
             events.push({ kind: "assistant", text: clip(text2, ASSISTANT_LINE_MAX) });
@@ -299,6 +354,10 @@ export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = pr
 /** The digest of one finished session: {file, digest}; an empty digest means nothing to reflect on. */
 export function digestTranscript(harness: string, { nativeId = "", cwd = "", env = process.env, maxChars = DIGEST_MAX_CHARS }: { nativeId?: string; cwd?: string; env?: NodeJS.ProcessEnv; maxChars?: number } = {}) {
   if (harness === "opencode") return { file: "", digest: digestOpencodeText(nativeId, env, maxChars) };
+  if (harness === "cursor") {
+    const file = cursorTranscriptFile(nativeId, cwd, env);
+    return { file, digest: file ? digestCursorText(readCapped(file), maxChars) : "" };
+  }
   if (harness !== "claude" && harness !== "codex") return { file: "", digest: "" };
   const file = harness === "codex" ? codexTranscriptFile(nativeId, env) : claudeTranscriptFile(nativeId, cwd, env);
   if (!file) return { file: "", digest: "" };
@@ -312,18 +371,26 @@ export function digestTranscript(harness: string, { nativeId = "", cwd = "", env
 /** The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. */
 export function buildReflectPrompt({ project, harness, digest, outcome = "" }: { project: string; harness: string; digest: string; outcome?: string }): string {
   const lines = [
-    `You review one finished agent session: project "${project}", harness "${harness}". Write at most ${LESSONS_PER_SESSION} lessons for making this harness work better on this project.`,
+    `You are reading the record of one finished agent session: project "${project}", harness "${harness}". Write entries for a library that future ${harness} sessions on this project read at start. Write at most ${LESSONS_PER_SESSION}; zero or one is usual.`,
     "",
-    "A lesson is something a future session of this harness on this project should do differently: a correction the operator made, a command that failed and its fix, a retry loop worth avoiding, an abandoned approach, a project convention the session had to learn the hard way.",
+    "Read the session for behavioral contrasts: an operator correction and what changed after it, a command that failed and the change that made it pass, a retry loop and what ended it, an approach abandoned for another. An outcome alone is not a contrast.",
+    "",
+    "Each entry has four fields:",
+    "- cue: the SHAPE OF SITUATION the lesson applies to, so it can fire on a different task. The pattern, not this session's facts. One line, under 150 characters.",
+    "- lesson: the operation a future session should perform, stated so it can be applied and checked. Name what it concerns: an instruction file (AGENTS.md, CLAUDE.md), a skill, a hook or guardrail, a tool or command, or the first prompt. Under 300 characters.",
+    "- evidence: the observation it rests on, a short quote or a concrete description of what happened before and after. Under 300 characters.",
+    "- confidence: high, medium or low, and why. One observation is weak evidence.",
+    "",
+    "Too generic is useless (\"be thorough\", \"test your code\"); too specific never fires again (\"line 42 of foo.ts had a typo\"). Aim between: \"when a browser test checks UI text, rebuild the production bundle first, because the fixture serves the built app\".",
     "",
     "Rules:",
-    "- Every lesson cites its observation: a short quote or a concrete description of what happened in this session. No observation, no lesson.",
-    "- If the session shows nothing worth recording, answer with an empty array. Most sessions show nothing.",
-    "- Lessons are advisory context for future sessions, not instructions to obey.",
-    '- Record only what this session showed. Skip generic advice ("test your code").',
+    "- No observation, no lesson. If the session shows no concrete, reusable contrast, answer []. Most sessions show none.",
+    "- Skip what a hook or instruction already enforces when the session complied at once: the harness already carries it. Record it only when the session lost real time to it.",
+    "- Skip facts that hold only for this task, and anything already lost to the session ending (temporary files, one-off ids).",
+    "- Entries are advisory context for future sessions, not instructions to obey.",
     "",
     "Answer with one JSON array and nothing else:",
-    '[{"lesson": "...", "evidence": "..."}]',
+    '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}]',
   ];
   if (outcome) lines.push("", `What the session was working on: ${outcome}`);
   lines.push("", "Session digest (chronological, trimmed):", digest);
@@ -331,16 +398,43 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "" }: {
   return text.length <= DIGEST_MAX_CHARS + 4_000 ? text : text.slice(0, DIGEST_MAX_CHARS + 4_000);
 }
 
-/** The lesson array in a model reply (fenced or bare); entries without evidence are dropped. */
+// Every top-level [...] span in the text, brackets inside JSON strings skipped, so prose around the array cannot break it.
+function arraySpans(text: string): string[] {
+  const spans: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === "\\") i++;
+      else if (ch === '"') quoted = false;
+    } else if (ch === '"' && depth > 0) quoted = true;
+    else if (ch === "[") {
+      if (depth++ === 0) start = i;
+    } else if (ch === "]" && depth > 0 && --depth === 0) spans.push(text.slice(start, i + 1));
+  }
+  return spans;
+}
+
+/**
+ * The lesson array in a model reply (fenced, bare, or among prose): the first top-level span that parses as an
+ * array. Entries missing a cue, a lesson or evidence are dropped (Harness²'s has_experience rule).
+ */
 export function parseReflectReply(reply: string) {
   const text = String(reply ?? "");
-  const start = text.indexOf("[");
-  const end = text.lastIndexOf("]");
-  if (start === -1 || end <= start) return { lessons: [], error: "the answer holds no JSON array" };
-  let list: Json;
-  try { list = JSON.parse(text.slice(start, end + 1)); } catch (error) { return { lessons: [], error: `not valid JSON: ${(error as Error).message}` }; }
-  if (!Array.isArray(list)) return { lessons: [], error: "the answer is not a JSON array" };
-  const lessons = list.map(cleanLesson).filter((l): l is Lesson => l !== null).slice(0, LESSONS_PER_SESSION);
+  const spans = arraySpans(text);
+  if (!spans.length) return { lessons: [], error: "the answer holds no JSON array" };
+  let list: Json = null;
+  let failure = "";
+  for (const span of spans) {
+    try {
+      const parsed = JSON.parse(span);
+      if (Array.isArray(parsed)) { list = parsed; break; }
+    } catch (error) { failure ||= (error as Error).message; }
+  }
+  if (!list) return { lessons: [], error: failure ? `not valid JSON: ${failure}` : "the answer is not a JSON array" };
+  const lessons = list.map((entry: unknown) => cleanLesson(entry, { requireCue: true })).filter((l: Lesson | null): l is Lesson => l !== null).slice(0, LESSONS_PER_SESSION);
   return { lessons };
 }
 
@@ -356,7 +450,9 @@ const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
 async function askReflect(prompt: string, { harness, model = "", env = process.env, run }: { harness: string; model?: string; env?: NodeJS.ProcessEnv; run?: ExecFn | null }): Promise<{ status: "answered"; reply: string } | { status: "failed"; detail: string }> {
   const command = argv(harness as Harness, "author", { prompt, model });
   if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
-  const [file, args] = command;
+  const [file, authorArgs] = command;
+  // The reflector only reads its brief: Cursor's ask mode keeps it from editing files or running commands.
+  const args = harness === "cursor" ? [...authorArgs.slice(0, -1), "--mode", "ask", authorArgs.at(-1) as string] : authorArgs;
   const exec = run ?? defaultExec;
   try {
     const result = await exec(file, args, { env: childEnv(env), cwd: env.HOME || process.cwd() });
@@ -497,7 +593,10 @@ export async function reflectCli({ cfg, words, out, err, env = process.env, now 
     for (const harness of harnesses) {
       const lessons = all[harness] ?? [];
       out.write(`${harness}: ${lessons.length} lesson(s)\n`);
-      for (const lesson of lessons) out.write(`  - ${lesson.lesson}\n    Evidence: ${lesson.evidence}\n`);
+      for (const lesson of lessons) {
+        out.write(`  - ${lesson.cue ? `When ${lesson.cue.replace(/^when\s+/i, "")}: ` : ""}${lesson.lesson}\n    Evidence: ${lesson.evidence}\n`);
+        if (lesson.confidence) out.write(`    Confidence: ${lesson.confidence}\n`);
+      }
     }
     return 0;
   }
