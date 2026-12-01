@@ -40,15 +40,40 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
    model reads a transcript digest plus the session's outcome and posts at most a few lessons, each
    citing its observation (an operator correction, a failed command and its fix, a retry loop, an
    abandoned approach). Harness² evidence rule: no observation, no lesson; thin evidence writes nothing.
+   *Built (2026-12-01).*
 2. **Library.** `<stateDir>/<project>/harness-lessons/<harness>/` holds `EXPERIENCE.md` (prose lessons,
    each with its evidence line) and `lessons.json` (machine-readable, capped, deduped, dated). Per-harness
-   because each harness's editable surface differs (AGENTS.md vs skills vs hooks).
+   because each harness's editable surface differs (AGENTS.md vs skills vs hooks). *Built (2026-12-01).*
 3. **Injection (start).** A start with no operator-named instructions gets a short digest of lessons for
    its harness appended to the first prompt, marked as learned lessons and capped. Later: staged
    AGENTS.md/skill includes instead of prompt text.
 4. **Probe (later).** Contrastive Propose–Probe–Compose on real tasks with builder sessions as probers:
    propose candidate AGENTS.md/skill edits, probe them on a task, compose on the behavioral contrast.
    This is the expensive half; it comes last, behind a config switch.
+
+## Implementation (phases 1-2)
+
+`lib/reflect.ts` owns the reflector; `lib/lessons.ts` owns the library.
+
+- **Sweep, not a per-end job.** The runner registers a built-in scheduled workflow `reflect`
+  (`runner/main.mjs`, every `reflectEveryMinutes`, default 15). Each tick is one checkpointed sweep step:
+  it walks every project's session registry for sessions whose last event is the runner's `ended` or a
+  harness `SessionEnd` hook within the last 24 h, and reflects at most 3 per sweep, oldest end first.
+  A per-project marker (`harness-lessons/reflected.json`) records each end as done, or counts tries for a
+  failed end (retried up to 3 sweeps). Reflection never touches session end itself: hooks and the runner
+  already mark the registry, and the sweep is fire-and-forget on the durable log.
+- **Digest.** Per harness: Claude `~/.claude/projects/**/<id>.jsonl`, Codex `CODEX_HOME/sessions/**`,
+  OpenCode its SQLite store. Operator prompts and tool failures always survive; assistant text fills in
+  from the newest backward; the whole digest is capped (20 000 chars). Cursor has no digest yet.
+- **Model turn.** `argv(harness, "author")` one-shot, like the team author: the digest plus a brief that
+  demands a JSON array of `{lesson, evidence}`, at most 3, empty array when the session shows nothing.
+  Entries without evidence are dropped before storage. Model: `AI_COLLAB_REFLECT_MODEL`, else
+  `defaults.json` `reflectModel`, else Cursor DeepSeek. `defaults.json` `reflect: false` or
+  `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets the interval.
+- **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
+  (oldest dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write.
+- **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
+  prints what is stored. Tests: `test/reflect.test.mjs`, `test/lessons.test.mjs`.
 
 ## Rules
 

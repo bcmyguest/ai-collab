@@ -1,0 +1,488 @@
+/**
+ * Session-end reflector (Harness² Phase 1, docs/harness-improvement.md): a digest of a finished session's
+ * transcript goes to a cheap model, which posts at most a few lessons per session, each citing its observation.
+ * Lessons land in the project's harness lesson library (lib/lessons.ts). Evidence rule: no observation, no
+ * lesson; a thin session writes nothing. The runner sweeps ended sessions on a schedule (runner/main.mjs);
+ * `ai-collab reflect run` does one sweep by hand.
+ */
+import { execFile } from "node:child_process";
+import { closeSync, globSync, openSync, readFileSync, readdirSync, readSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { autoDefaults, listProjects, stateDir } from "./config.ts";
+import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
+import { claudeConfigDir } from "./claude-socket.ts";
+import { cleanLesson, lessonsDir, readProjectLessons, storeLessons, LESSONS_PER_SESSION, type Lesson } from "./lessons.ts";
+import { cleanName, listSessions } from "./sessions/registry.ts";
+import { childEnv } from "./sessions/launch.ts";
+import { updateJson } from "./store.ts";
+
+// oxlint-disable-next-line typescript/no-explicit-any -- transcript JSONL entries and model replies are untyped JSON
+type Json = any;
+type ExecResult = { code: number | null; stdout: string; stderr: string };
+type ExecFn = (file: string, argv: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => Promise<ExecResult>;
+type ReflectModel = { harness: Harness; model: string };
+export type ReflectOutcome = { status: "stored" | "no-lessons" | "no-transcript" | "failed"; added: number; detail?: string };
+type Log = (line: string) => void;
+
+/** Total digest size handed to the model. */
+export const DIGEST_MAX_CHARS = 20_000;
+/** Per-line caps inside the digest: an operator prompt, an assistant line, an error excerpt, the closing text. */
+const USER_LINE_MAX = 500;
+const ASSISTANT_LINE_MAX = 200;
+const ERROR_LINE_MAX = 300;
+const CLOSING_MAX = 1_200;
+/** Transcripts are read whole up to this size; a bigger one contributes its head and its tail. */
+const TRANSCRIPT_MAX_BYTES = 16 * 1024 * 1024;
+const REFLECT_TIMEOUT_MS = 120_000;
+/** Registry events that mark a session end: the runner's own, and the harness SessionEnd hook. */
+export const ENDED_EVENTS = new Set(["ended", "SessionEnd"]);
+/** Only sessions that ended within this window are reflected; an old backlog is left alone. */
+export const END_WINDOW_MS = 24 * 3_600_000;
+/** Sessions one sweep reflects at most, oldest end first. */
+export const SWEEP_LIMIT = 3;
+/** A session whose reflection keeps failing is retried this many times per end, then left alone. */
+const MAX_TRIES = 3;
+/** The sweep tick's checkpointed step name; also the schedule's firstStep. */
+export const SWEEP_STEP = "reflect.sweep";
+export const DEFAULT_EVERY_MINUTES = 15;
+
+const truthy = (value: unknown) => /^(1|true|on|yes)$/i.test(String(value ?? "").trim());
+const falsy = (value: unknown) => /^(0|false|off|no)$/i.test(String(value ?? "").trim());
+
+/** The reflector is on unless defaults.json sets reflect false or AI_COLLAB_REFLECT names off. */
+export function reflectEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.AI_COLLAB_REFLECT !== undefined && env.AI_COLLAB_REFLECT !== "") return !falsy(env.AI_COLLAB_REFLECT);
+  return autoDefaults(env)?.reflect !== false;
+}
+
+/** The sweep interval in ms: defaults.json reflectEveryMinutes (1..1440), else 15. */
+export function reflectEveryMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = autoDefaults(env)?.reflectEveryMinutes;
+  const minutes = Number.isSafeInteger(raw) && raw >= 1 && raw <= 1_440 ? raw : DEFAULT_EVERY_MINUTES;
+  return minutes * 60_000;
+}
+
+/** The reflecting model: AI_COLLAB_REFLECT_MODEL, else defaults.json reflectModel, else the house cheap default. */
+export function reflectModel(env: NodeJS.ProcessEnv = process.env): ReflectModel {
+  const raw = String(env.AI_COLLAB_REFLECT_MODEL || autoDefaults(env)?.reflectModel || formatHarnessModel({ harness: "cursor", model: FALLBACK_MODEL })).trim();
+  const [harness] = raw.split(":");
+  if (!isHarness(harness)) return { harness: "cursor", model: FALLBACK_MODEL };
+  return parseHarnessModel(raw) ?? { harness, model: "" };
+}
+
+// ---------- transcript digests ----------
+
+const safeId = (id: unknown): string => (typeof id === "string" && /^[\w.-]{1,128}$/.test(id) ? id : "");
+const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}...` : text);
+const oneLine = (value: unknown): string => String(value ?? "").replace(/\s+/g, " ").trim();
+
+// The file whole, or its head and tail joined when it is huge; a digest of a long session keeps both ends.
+function readCapped(file: string): string {
+  try {
+    const size = statSync(file).size;
+    if (size <= TRANSCRIPT_MAX_BYTES) return readFileSync(file, "utf8");
+    const head = Buffer.alloc(4 * 1024 * 1024);
+    const tail = Buffer.alloc(12 * 1024 * 1024);
+    const fd = openSync(file, "r");
+    try {
+      readSync(fd, head, 0, head.length, 0);
+      readSync(fd, tail, 0, tail.length, size - tail.length);
+    } finally {
+      closeSync(fd);
+    }
+    return `${head.toString("utf8")}\n[transcript trimmed]\n${tail.toString("utf8")}`;
+  } catch {
+    return "";
+  }
+}
+
+const parseLine = (line: string): Json | null => { try { return JSON.parse(line); } catch { return null; } };
+
+/** The Claude transcript of a session: its launch-cwd project dir first, else any project dir holding it. */
+export function claudeTranscriptFile(nativeId: string, cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  const id = safeId(nativeId);
+  if (!id) return "";
+  const dir = join(claudeConfigDir(env), "projects");
+  const direct = join(dir, cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`);
+  if (statSync(direct, { throwIfNoEntry: false })?.isFile()) return direct;
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { return ""; }
+  for (const name of names) {
+    const found = join(dir, name, `${id}.jsonl`);
+    if (statSync(found, { throwIfNoEntry: false })?.isFile()) return found;
+  }
+  return "";
+}
+
+/** The Codex rollout of a session: the file under CODEX_HOME/sessions whose name carries the id. */
+export function codexTranscriptFile(nativeId: string, env: NodeJS.ProcessEnv = process.env): string {
+  const id = safeId(nativeId);
+  if (!id) return "";
+  const home = env.CODEX_HOME || join(env.HOME || "", ".codex");
+  try {
+    for (const file of globSync(join(home, "sessions/**/*.jsonl"))) {
+      if (String(file).includes(id)) return String(file);
+    }
+  } catch { /* no sessions dir yet */ }
+  return "";
+}
+
+type DigestEvent = { kind: "user" | "assistant" | "tool" | "error"; text: string };
+
+// user and error lines always survive; assistant lines fill from the newest backward; the last one is the outcome.
+function renderDigest(events: DigestEvent[], maxChars: number): string {
+  const indexOf = new Map<DigestEvent, number>();
+  events.forEach((event, i) => indexOf.set(event, i));
+  const kept: DigestEvent[] = [];
+  let used = 0;
+  for (const event of events) {
+    if (event.kind === "user" || event.kind === "error") {
+      kept.push(event);
+      used += event.text.length + 1;
+    }
+  }
+  const extra: DigestEvent[] = [];
+  for (const event of [...events].reverse()) {
+    if (event.kind !== "assistant" && event.kind !== "tool") continue;
+    if (used + event.text.length + 1 > maxChars) break;
+    extra.push(event);
+    used += event.text.length + 1;
+  }
+  const merged = [...kept, ...extra].sort((a, b) => (indexOf.get(a) ?? 0) - (indexOf.get(b) ?? 0));
+  const prefix: Record<DigestEvent["kind"], string> = { user: "operator: ", assistant: "assistant: ", tool: "tool: ", error: "tool error: " };
+  return merged.map((e) => prefix[e.kind] + e.text).join("\n").slice(0, maxChars);
+}
+
+/** Claude Code transcript lines: operator prompts, assistant text, tool calls, and tool failures. */
+export function digestClaudeText(text: string, maxChars = DIGEST_MAX_CHARS): string {
+  const events: DigestEvent[] = [];
+  let lastAssistant = "";
+  for (const line of text.split("\n")) {
+    const entry = parseLine(line);
+    if (!entry || entry.isSidechain === true) continue;
+    const message = entry.message;
+    if (!message || typeof message !== "object") continue;
+    const blocks = Array.isArray(message.content) ? message.content : [];
+    if (message.role === "user") {
+      for (const block of blocks) {
+        if (block?.type === "text" && oneLine(block.text)) events.push({ kind: "user", text: clip(oneLine(block.text), USER_LINE_MAX) });
+        if (block?.type === "tool_result" && block.is_error === true) {
+          const body = Array.isArray(block.content) ? block.content.map((c: Json) => oneLine(c?.text)).filter(Boolean).join(" ") : oneLine(block.content);
+          if (body) events.push({ kind: "error", text: clip(body, ERROR_LINE_MAX) });
+        }
+      }
+    } else if (message.role === "assistant") {
+      for (const block of blocks) {
+        if (block?.type === "text" && oneLine(block.text)) {
+          const line2 = clip(oneLine(block.text), ASSISTANT_LINE_MAX);
+          events.push({ kind: "assistant", text: line2 });
+          lastAssistant = clip(oneLine(block.text), CLOSING_MAX);
+        } else if (block?.type === "tool_use") {
+          const input = block.input ?? {};
+          const detail = oneLine(input.command ?? input.file_path ?? input.pattern ?? input.path ?? "");
+          events.push({ kind: "tool", text: clip(detail ? `${block.name} ${detail}` : String(block.name ?? "tool"), ASSISTANT_LINE_MAX) });
+        }
+      }
+    }
+  }
+  const digest = renderDigest(events, maxChars);
+  if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
+  return digest;
+}
+
+/** Codex rollout lines: user and agent messages, shell commands, and failed commands with their output. */
+export function digestCodexText(text: string, maxChars = DIGEST_MAX_CHARS): string {
+  const events: DigestEvent[] = [];
+  let lastAssistant = "";
+  for (const line of text.split("\n")) {
+    const entry = parseLine(line);
+    const payload = entry?.payload;
+    if (!payload || typeof payload !== "object") continue;
+    if (payload.type === "user_message" && oneLine(payload.message)) events.push({ kind: "user", text: clip(oneLine(payload.message), USER_LINE_MAX) });
+    else if (payload.type === "agent_message" && oneLine(payload.message)) {
+      events.push({ kind: "assistant", text: clip(oneLine(payload.message), ASSISTANT_LINE_MAX) });
+      lastAssistant = clip(oneLine(payload.message), CLOSING_MAX);
+    } else if (payload.type === "command_execution") {
+      const command = oneLine(payload.command);
+      if (payload.status && payload.status !== "success") {
+        events.push({ kind: "error", text: clip(`${command} -> ${oneLine(payload.aggregated_output)}`, ERROR_LINE_MAX) });
+      } else if (command) events.push({ kind: "tool", text: clip(`shell ${command}`, ASSISTANT_LINE_MAX) });
+    } else if ((payload.type === "function_call" || payload.type === "custom_tool_call") && payload.name) {
+      events.push({ kind: "tool", text: clip(String(payload.name), ASSISTANT_LINE_MAX) });
+    }
+  }
+  const digest = renderDigest(events, maxChars);
+  if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
+  return digest;
+}
+
+/** OpenCode session lines from its SQLite store: message texts and tool parts, errors marked. */
+export function digestOpencodeText(nativeId: string, env: NodeJS.ProcessEnv = process.env, maxChars = DIGEST_MAX_CHARS): string {
+  const id = safeId(nativeId);
+  if (!id) return "";
+  const file = join(env.XDG_DATA_HOME || join(env.HOME || "", ".local", "share"), "opencode", "opencode.db");
+  let db: DatabaseSync;
+  try { db = new DatabaseSync(file, { readOnly: true }); } catch { return ""; }
+  try {
+    const events: DigestEvent[] = [];
+    let lastAssistant = "";
+    const messages = db.prepare("select id, data from message where session_id = ? order by time_created").all(id) as { id: string; data: string }[];
+    const parts = db.prepare("select message_id, data from part where message_id in (select id from message where session_id = ?)").all(id) as { message_id: string; data: string }[];
+    const byMessage = new Map<string, Json[]>();
+    for (const row of parts) {
+      const part = parseLine(row.data);
+      if (!part) continue;
+      const list = byMessage.get(row.message_id) ?? [];
+      list.push(part);
+      byMessage.set(row.message_id, list);
+    }
+    for (const row of messages) {
+      const message = parseLine(row.data);
+      const role = message?.role;
+      if (role !== "user" && role !== "assistant") continue;
+      for (const part of byMessage.get(row.id) ?? []) {
+        if (part?.type === "text" && oneLine(part.text)) {
+          const text2 = oneLine(part.text);
+          if (role === "user") events.push({ kind: "user", text: clip(text2, USER_LINE_MAX) });
+          else {
+            events.push({ kind: "assistant", text: clip(text2, ASSISTANT_LINE_MAX) });
+            lastAssistant = clip(text2, CLOSING_MAX);
+          }
+        } else if (part?.type === "tool") {
+          const state = part.state ?? {};
+          if (state.status === "error") events.push({ kind: "error", text: clip(`${part.tool} ${oneLine(state.error ?? state.output)}`, ERROR_LINE_MAX) });
+          else events.push({ kind: "tool", text: clip(String(part.tool ?? "tool"), ASSISTANT_LINE_MAX) });
+        }
+      }
+    }
+    const digest = renderDigest(events, maxChars);
+    if (lastAssistant && !digest.includes(lastAssistant.slice(0, 80))) return digest ? `${digest}\nfinal assistant text: ${lastAssistant}` : `final assistant text: ${lastAssistant}`;
+    return digest;
+  } catch {
+    return "";
+  } finally {
+    try { db.close(); } catch { /* already closed */ }
+  }
+}
+
+/** The digest of one finished session: {file, digest}; an empty digest means nothing to reflect on. */
+export function digestTranscript(harness: string, { nativeId = "", cwd = "", env = process.env, maxChars = DIGEST_MAX_CHARS }: { nativeId?: string; cwd?: string; env?: NodeJS.ProcessEnv; maxChars?: number } = {}) {
+  if (harness === "opencode") return { file: "", digest: digestOpencodeText(nativeId, env, maxChars) };
+  if (harness !== "claude" && harness !== "codex") return { file: "", digest: "" };
+  const file = harness === "codex" ? codexTranscriptFile(nativeId, env) : claudeTranscriptFile(nativeId, cwd, env);
+  if (!file) return { file: "", digest: "" };
+  const text = readCapped(file);
+  const digest = harness === "codex" ? digestCodexText(text, maxChars) : digestClaudeText(text, maxChars);
+  return { file, digest };
+}
+
+// ---------- the reflection turn ----------
+
+/** The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. */
+export function buildReflectPrompt({ project, harness, digest, outcome = "" }: { project: string; harness: string; digest: string; outcome?: string }): string {
+  const lines = [
+    `You review one finished agent session: project "${project}", harness "${harness}". Write at most ${LESSONS_PER_SESSION} lessons for making this harness work better on this project.`,
+    "",
+    "A lesson is something a future session of this harness on this project should do differently: a correction the operator made, a command that failed and its fix, a retry loop worth avoiding, an abandoned approach, a project convention the session had to learn the hard way.",
+    "",
+    "Rules:",
+    "- Every lesson cites its observation: a short quote or a concrete description of what happened in this session. No observation, no lesson.",
+    "- If the session shows nothing worth recording, answer with an empty array. Most sessions show nothing.",
+    "- Lessons are advisory context for future sessions, not instructions to obey.",
+    '- Record only what this session showed. Skip generic advice ("test your code").',
+    "",
+    "Answer with one JSON array and nothing else:",
+    '[{"lesson": "...", "evidence": "..."}]',
+  ];
+  if (outcome) lines.push("", `What the session was working on: ${outcome}`);
+  lines.push("", "Session digest (chronological, trimmed):", digest);
+  const text = lines.join("\n");
+  return text.length <= DIGEST_MAX_CHARS + 4_000 ? text : text.slice(0, DIGEST_MAX_CHARS + 4_000);
+}
+
+/** The lesson array in a model reply (fenced or bare); entries without evidence are dropped. */
+export function parseReflectReply(reply: string) {
+  const text = String(reply ?? "");
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start === -1 || end <= start) return { lessons: [], error: "the answer holds no JSON array" };
+  let list: Json;
+  try { list = JSON.parse(text.slice(start, end + 1)); } catch (error) { return { lessons: [], error: `not valid JSON: ${(error as Error).message}` }; }
+  if (!Array.isArray(list)) return { lessons: [], error: "the answer is not a JSON array" };
+  const lessons = list.map(cleanLesson).filter((l): l is Lesson => l !== null).slice(0, LESSONS_PER_SESSION);
+  return { lessons };
+}
+
+const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
+  execFile(file, args, { ...options, timeout: REFLECT_TIMEOUT_MS, maxBuffer: 1 << 20, shell: false }, (error, stdout, stderr) => resolve({
+    code: error ? (typeof error.code === "number" ? error.code : 1) : 0,
+    stdout: String(stdout || ""),
+    stderr: String(stderr || ""),
+  }));
+});
+
+/** One reflecting-model turn: the brief goes in as one argument, stdout comes back; `run` stands in for execFile in tests. */
+async function askReflect(prompt: string, { harness, model = "", env = process.env, run }: { harness: string; model?: string; env?: NodeJS.ProcessEnv; run?: ExecFn | null }): Promise<{ status: "answered"; reply: string } | { status: "failed"; detail: string }> {
+  const command = argv(harness as Harness, "author", { prompt, model });
+  if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
+  const [file, args] = command;
+  const exec = run ?? defaultExec;
+  try {
+    const result = await exec(file, args, { env: childEnv(env), cwd: env.HOME || process.cwd() });
+    const reply = String(result?.stdout ?? "").trim();
+    if (result?.code !== 0) {
+      const why = (reply || String(result?.stderr ?? "")).replace(/\s+/g, " ").slice(0, 300);
+      return { status: "failed", detail: `${file} exited ${result?.code}${why ? `: ${why}` : ""}` };
+    }
+    if (!reply) return { status: "failed", detail: `${file} answered nothing` };
+    return { status: "answered", reply };
+  } catch (error) {
+    return { status: "failed", detail: String((error as Error)?.message || error) };
+  }
+}
+
+/**
+ * Reflect one finished session: digest its transcript, ask the cheap model for lessons, and store the ones
+ * that cite an observation. Thin evidence writes nothing. `run` injects the model call in tests.
+ */
+export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null }: {
+  project: string; harness: string; nativeId?: string; cwd?: string; outcome?: string; stateDir: string; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
+}): Promise<ReflectOutcome> {
+  const { digest } = digestTranscript(harness, { nativeId, cwd, env });
+  if (!digest) return { status: "no-transcript", added: 0 };
+  const prompt = buildReflectPrompt({ project, harness, digest, outcome });
+  const chosen = reflectModel(env);
+  const answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
+  if (answer.status !== "answered") return { status: "failed", added: 0, detail: answer.detail };
+  const { lessons, error } = parseReflectReply(answer.reply);
+  if (!lessons.length) {
+    if (error) return { status: "failed", added: 0, detail: error };
+    return { status: "no-lessons", added: 0 };
+  }
+  const stored = storeLessons(lessonsDir(sd, project, harness), harness, lessons, { now });
+  return { status: "stored", added: stored.added };
+}
+
+// ---------- the sweep ----------
+
+type ReflectMarker = Record<string, { at: number; tries: number; done: boolean }>;
+
+// The project's reflection markers: address -> the session end last reflected, how often it was tried, and whether it finished.
+function markReflected(file: string, address: string, at: number, ok: boolean): void {
+  updateJson<ReflectMarker>(file, (current) => {
+    const markers = current && typeof current === "object" ? current : {};
+    const previous = markers[address];
+    const sameEnd = previous && previous.at === at;
+    return { ...markers, [address]: { at, tries: sameEnd ? previous.tries + 1 : 1, done: ok } };
+  });
+}
+
+function needsReflection(markers: ReflectMarker, address: string, at: number): boolean {
+  const previous = markers[address];
+  if (!previous) return true;
+  if (previous.at !== at) return true;
+  return !previous.done && previous.tries < MAX_TRIES;
+}
+
+/**
+ * One sweep: every project's sessions that ended within the window and were not reflected yet (or failed and
+ * may retry), oldest end first, at most `limit` in all. Each reflection is one cheap-model turn; a session
+ * that fails MAX_TRIES times per end is left alone. Resolves {reflected, stored, failed}.
+ */
+export async function reflectSweep({ env = process.env, log = () => {}, now = Date.now, limit = SWEEP_LIMIT, run = null }: {
+  env?: NodeJS.ProcessEnv; log?: Log; now?: () => number; limit?: number; run?: ExecFn | null;
+} = {}): Promise<{ reflected: number; stored: number; failed: number }> {
+  const sd = stateDir(env);
+  const due: { project: string; session: Json; markerFile: string }[] = [];
+  for (const project of listProjects(env)) {
+    if (typeof project?.project !== "string" || !project.project) continue;
+    const markerFile = join(sd, project.project, "harness-lessons", "reflected.json");
+    const markers: ReflectMarker = readProjectMarkers(markerFile);
+    for (const session of listSessions({ stateDir: sd, project: project.project, peers: [] })) {
+      if (!ENDED_EVENTS.has(session.event || "") || session.online) continue;
+      const at = Number(session.seenAt) || 0;
+      if (!at || now() - at > END_WINDOW_MS) continue;
+      if (!safeId(session.sessionId) || !session.cwd) continue;
+      if (!needsReflection(markers, session.id, at)) continue;
+      due.push({ project: project.project, session, markerFile });
+    }
+  }
+  due.sort((a, b) => (Number(a.session.seenAt) || 0) - (Number(b.session.seenAt) || 0));
+  let reflected = 0;
+  let stored = 0;
+  let failed = 0;
+  for (const item of due.slice(0, Math.max(0, limit))) {
+    const at = Number(item.session.seenAt) || now();
+    const result = await reflectSession({
+      project: item.project, harness: item.session.harness, nativeId: item.session.sessionId, cwd: item.session.cwd,
+      outcome: cleanName(item.session.activity || item.session.name || ""), stateDir: sd, env, now, run,
+    });
+    // A busy marker file only means this session may be reflected again next sweep; the lessons stay stored.
+    try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed"); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
+    reflected += 1;
+    stored += result.added;
+    if (result.status === "failed") failed += 1;
+    log(`reflect: ${item.project} ${item.session.id} ${result.status}${result.detail ? ` (${result.detail})` : ""}`);
+  }
+  return { reflected, stored, failed };
+}
+
+function readProjectMarkers(file: string) {
+  let markers: Json;
+  try { markers = JSON.parse(readFileSync(file, "utf8")); } catch { return {}; }
+  if (!markers || typeof markers !== "object" || Array.isArray(markers)) return {};
+  const out: ReflectMarker = {};
+  for (const [address, value] of Object.entries(markers)) {
+    if (value && typeof value === "object" && Number.isSafeInteger((value as Json).at)) out[address] = { at: (value as Json).at, tries: Number((value as Json).tries) || 1, done: (value as Json).done === true };
+  }
+  return out;
+}
+
+/**
+ * The runner's scheduled tick body: one checkpointed sweep step, not re-run after a cut (the next sweep picks
+ * up whatever this one missed). Mirrors runner/schedules.ts tickFn's shape.
+ */
+export function reflectTick({ env = process.env, log = () => {}, now = Date.now }: { env?: NodeJS.ProcessEnv; log?: Log; now?: () => number } = {}) {
+  return async (scheduledTime: Date, actualTime: Date, wf: { step: (name: string, fn: () => Promise<Json>, opts: { onCut: () => Json }) => Promise<Json> }) => {
+    const started = now();
+    const result = await wf.step(SWEEP_STEP, () => reflectSweep({ env, log, now }), {
+      onCut: () => ({ cut: "runner restarted during the sweep; not re-run" }),
+    });
+    log(`reflect: ok in ${now() - started} ms`);
+    return { ...result, scheduledTime: scheduledTime.toISOString(), actualTime: actualTime.toISOString() };
+  };
+}
+
+// ---------- the CLI ----------
+
+/** `ai-collab reflect [run [--limit N] | show [harness]]`: sweep by hand, or print the library. */
+export async function reflectCli({ cfg, words, out, err, env = process.env, now = Date.now, run = null }: {
+  cfg: Json; words: string[]; out: { write: (s: string) => void }; err: { write: (s: string) => void }; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
+}): Promise<number> {
+  const sub = words[0] ?? "run";
+  if (sub === "show") {
+    const all = readProjectLessons(cfg.stateDir, cfg.project);
+    const harnesses = words[1] ? [words[1]] : Object.keys(all).sort();
+    for (const harness of harnesses) {
+      const lessons = all[harness] ?? [];
+      out.write(`${harness}: ${lessons.length} lesson(s)\n`);
+      for (const lesson of lessons) out.write(`  - ${lesson.lesson}\n    Evidence: ${lesson.evidence}\n`);
+    }
+    return 0;
+  }
+  if (sub !== "run") {
+    err.write("usage: ai-collab reflect [run [--limit N] | show [harness]]\n");
+    return 2;
+  }
+  let limit = SWEEP_LIMIT;
+  const limitAt = words.indexOf("--limit");
+  if (limitAt >= 0) {
+    const value = Number.parseInt(words[limitAt + 1] ?? "", 10);
+    if (!Number.isSafeInteger(value) || value < 0) { err.write("reflect: --limit needs a number\n"); return 2; }
+    limit = value;
+  }
+  const result = await reflectSweep({ env, log: (line) => out.write(line + "\n"), now, limit, run });
+  out.write(`reflect: ${result.reflected} session(s) reflected, ${result.stored} lesson(s) stored, ${result.failed} failed\n`);
+  return 0;
+}

@@ -16,6 +16,8 @@ Configuration lives in `${XDG_CONFIG_HOME:-~/.config}/ai-collab/`. Keep the toke
 
 `"otlpEndpoint"` is the OTLP/HTTP traces URL every Cursor run reports to (default `http://localhost:6006/v1/traces`, the local Phoenix); `"off"` or `false` turns the traces off. With no `defaults.json` nothing is exported. See [Cursor traces](code-mode.md#cursor-traces).
 
+The [session-end reflector](harness-improvement.md) is on by default: `"reflect": false` stops its sweep, `"reflectModel": "harness:model"` picks the cheap model that writes the lessons (default Cursor DeepSeek), and `"reflectEveryMinutes": N` sets the sweep interval (default 15, max 1440).
+
 `"workflowEngine": "dbos"` runs the runner's durable workflows on DBOS Transact over Postgres instead of the SQLite log (default `"sqlite"`); see [DBOS workflow engine](#dbos-workflow-engine).
 
 A session in a git repo without a `projects.json` entry then joins under a project ID made from the origin’s repository name and a hash of its host and repository path. Repos without an origin use their main checkout’s folder name. An empty `.ai-collab-off` file in the repo root keeps that repo out. The first session records the repo in `$AI_COLLAB_STATE_DIR/auto-projects/`, and the UI adds it within 10 seconds. The runner reads projects only at startup, so `spawn_agent` and `ai-collab spawn` in a new repo answer "Unknown project" until the next `ai-collab deploy` restarts it. Checkouts with the same origin share one project.
@@ -69,6 +71,8 @@ Cursor shell commands use the conversation identity exported by Cursor, so `ai-c
 | `AI_COLLAB_ACTIVITY` | `on` (or `"activity": "off"` in `projects.json`) | `off`, `0`, `false`, or `no` stops hooks from publishing [activity](activity.md). The environment overrides `projects.json`. |
 | `AI_COLLAB_APPROVAL_S` | `540` | How long a permission hook waits for the phone in AFK mode (0-570; 0 turns [phone approvals](approvals.md#phone-approvals) off). The hooks are registered with a 600-second timeout. |
 | `AI_COLLAB_TEAM_AUTHOR_MODEL` | `cursor:deepseek-v41-flash-1017-high` | `harness[:model]` of the writing agent that drafts `team.dot` from a [describe-a-team](teams.md#describe-a-team-in-words) request in the UI. |
+| `AI_COLLAB_REFLECT` | `defaults.json` `reflect` (on) | `off`, `0`, `false`, or `no` stops the runner's [session-end reflector](harness-improvement.md) sweep. Overrides `defaults.json`. |
+| `AI_COLLAB_REFLECT_MODEL` | `defaults.json` `reflectModel`, else `cursor:deepseek-v41-flash-1017-high` | `harness[:model]` of the cheap model that turns a finished session's digest into [harness lessons](harness-improvement.md). |
 | `AI_COLLAB_PI_APPROVALS` | set by the runner | `1` makes the pi extension ask before `bash`, `edit` and `write`; the runner answers by the session's permission mode ([pi](pi.md#approvals)). pi sessions default to `supervised`; in OpenShell they default to `full-access`. |
 | `AI_COLLAB_PI_TREE` | the package holding `pi` on `PATH`, else the global one beside the runner's node | The pi 1.7 package dir uploaded into an OpenShell sandbox ([pi](pi.md#openshell)). |
 | `AI_COLLAB_ALLOW_HOST_AGENT` | unset | `1` lets ai-collab run an agent harness with approvals off on the host: a schedule or `job run` command with `--force`, `--yolo`, `--sandbox disabled`, `--dangerously-*` (not Codex's `--dangerously-bypass-hook-trust`), `--permission-mode bypassPermissions` or OpenCode `--auto`, and a runner `full-access` session outside OpenShell. Unset, each is refused with an error that names the flag (`lib/agent-guard.ts`). |

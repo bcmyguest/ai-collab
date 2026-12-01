@@ -26,6 +26,7 @@ import { analyze } from "./analyze-run-code.ts";
 import { builder } from "./builder/cli.ts";
 import { spawn } from "./spawn-cli.ts";
 import { prune } from "./prune.ts";
+import { reflectCli } from "./reflect.ts";
 import { STATUSES } from "./tasks.ts";
 import { postToChannel } from "./surfaces/channel-post.ts";
 import { REQUIRE_RUN_CODE_ENV } from "./code-mode.ts";
@@ -116,6 +117,9 @@ export const USAGE = `usage: ai-collab <command>
   builder clean               delete oldest finished, then failed, then stopped builders past 50
   prune [--apply] [--older-than 7d] [--json]
                               dry run by default: remove builder copies and worktrees older than the cutoff, at least 24h (docs/builders.md)
+  reflect [run [--limit N] | show [harness]]
+                              reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
+                              run does one sweep now (the runner does it on a schedule), show prints what is stored
   help
 
 Required: AI_COLLAB_PROJECT, AI_COLLAB_PEER. Optional: AI_COLLAB_URL (default http://127.0.0.1:8794),
@@ -471,6 +475,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "spawn") return spawn(rest, { env, cfg: configOf(env), out, err, readStdin: io.readStdin || readStdinDefault });
   if (cmd === "builder") return builder(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "prune") return prune(rest, { env, cfg: configOf(env), out, err });
+  if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
 
   const cfg: Json = loadConfig(env);
   if (!cfg.enabled) {
