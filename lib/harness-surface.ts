@@ -19,13 +19,13 @@ export const ALWAYS_ON_NOTE_MAX = 2_400;
 export const FILE_MAX_CHARS = 12_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
 
-const STUBS: Record<string, string> = {
+const STUBS = {
   "SYSTEM.md": "<!-- c1: project system prompt overlay. Edits apply on the next turn. -->\n",
   "memory.md": "<!-- c3: durable project facts. Keep verified conventions here. -->\n",
   "tool-guidance.md": "<!-- c4: tool parameter contracts and failure-avoidance tips. -->\n",
   "skills/README.md": "<!-- c6: skills as skills/<name>/SKILL.md with YAML name + description. -->\n",
   "scripts/README.md": "<!-- c7: deterministic helpers as scripts/<name>.mjs; run with node. -->\n",
-};
+} as const satisfies Record<string, string>;
 
 /** Root directory for one project's editable harness surface. */
 export function surfaceDir(stateDir: string, project: string): string {
@@ -121,13 +121,15 @@ export function writeSurfaceFile(stateDir: string, project: string, rel: string,
   return { path, bytes: Buffer.byteLength(content.endsWith("\n") ? content : `${content}\n`) };
 }
 
-/** Inventory for list: always-on flags, skill and script names. */
-export function listSurface(stateDir: string, project: string): {
+export type SurfaceList = {
   dir: string;
   alwaysOn: Array<{ path: AlwaysOnFile; empty: boolean }>;
   skills: string[];
   scripts: string[];
-} {
+};
+
+/** Inventory for list: always-on flags, skill and script names. */
+export function listSurface(stateDir: string, project: string): SurfaceList {
   const dir = ensureSurface(stateDir, project);
   return {
     dir,
