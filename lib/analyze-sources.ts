@@ -329,10 +329,10 @@ export function cursorSource({ home = homedir() }: { home?: string } = {}): Sour
   };
 }
 
-/** Runner schedule log lines `<name>: ok|failed in <ms> ms` from the user journal. `run` returns journalctl JSON lines. */
+/** Runner schedule log lines `<name>: ok|failed[ (<reason>)] in <ms> ms` from the user journal. `run` returns journalctl JSON lines. */
 export function journalSource({ run }: { run?: (win: SourceWindow) => string } = {}): Source {
   const exec = run || ((win: SourceWindow): string => {
-    const args: string[] = ["--user", "-u", "ai-collab-runner", "-o", "json", "--no-pager", "-g", "(ok|failed) in [0-9]+ ms"];
+    const args: string[] = ["--user", "-u", "ai-collab-runner", "-o", "json", "--no-pager", "-g", "(ok|failed)( \\(.*\\))? in [0-9]+ ms"];
     if (win.since != null) args.push("--since", new Date(win.since).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     if (win.until != null) args.push("--until", new Date(win.until).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     return execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -345,7 +345,7 @@ export function journalSource({ run }: { run?: (win: SourceWindow) => string } =
       const scheduleRuns: ScheduleRun[] = [];
       for (const line of raw.split("\n")) {
         const d = line ? parse(line) : null;
-        const m = d ? (/(?:^|\s)([\w.-]+): (ok|failed) in (\d+) ms\s*$/.exec(text((d as JsonObj).MESSAGE))) : null;
+        const m = d ? (/(?:^|\s)([\w.-]+): (ok|failed)(?: \(.*\))? in (\d+) ms\s*$/.exec(text((d as JsonObj).MESSAGE))) : null;
         if (!m) continue;
         const ts = Number((d as JsonObj)?.__REALTIME_TIMESTAMP) / 1000;
         if (inWindow(ts, win)) scheduleRuns.push({ name: m[1], ok: m[2] === "ok", ms: Number(m[3]), ts });

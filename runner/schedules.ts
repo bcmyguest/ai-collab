@@ -251,8 +251,14 @@ export function tickFn(entry: ScheduleEntry, { env = process.env, log = () => {}
     }, {
       onCut: () => ({ ok: false, exitCode: null, signal: null, timedOut: false, durationMs: 0, tail: "", cut: "runner restarted during the run; not re-run" }),
     });
-    const how = result.timedOut ? " (timed out)" : result.signal ? ` (${result.signal})` : "";
-    log(`${entry.name}: ${result.ok ? "ok" : "failed"}${how} in ${result.durationMs} ms`);
+    // A cut tick never ran here: its line must not match the "ok|failed in N ms" the journal analyzer counts.
+    if (result.cut) log(`${entry.name}: ${result.cut}`);
+    else {
+      const notStarted = !result.ok && result.exitCode === null && !result.signal && !result.timedOut;
+      const reason = notStarted ? String(result.tail || "").split("\n").find((l) => l.trim())?.trim().slice(0, 160) : "";
+      const how = result.timedOut ? " (timed out)" : result.signal ? ` (${result.signal})` : reason ? ` (${reason})` : "";
+      log(`${entry.name}: ${result.ok ? "ok" : "failed"}${how} in ${result.durationMs} ms`);
+    }
     return { ...result, scheduledTime: scheduledTime.toISOString(), actualTime: actualTime.toISOString() };
   };
 }
