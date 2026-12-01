@@ -274,11 +274,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, { cwd = process
     }
   }
   const label = session || env.AI_COLLAB_SESSION || sessionLabel(env.CURSOR_CONVERSATION_ID);
+  // The project root rides along whenever it matches the resolved project, so surfaces can live in the project.
+  const project = String(env.AI_COLLAB_PROJECT || settings.project || "").trim();
+  const root = typeof settings.root === "string" && project && project === settings.project ? settings.root : "";
   const cfg: LoadedConfig = {
     url: String(env.AI_COLLAB_URL || settings.url || DEFAULT_URL).trim().replace(/\/+$/, ""),
     token: String(token || "").trim(),
     ...(!settings.auto && isGithubLogin(settings.owner) && !env.AI_COLLAB_PROJECT ? { owner: settings.owner.toLowerCase() } : {}),
-    project: String(env.AI_COLLAB_PROJECT || settings.project || "").trim(),
+    project,
     peer: String(env.AI_COLLAB_PEER || (settings.project && (host || (env.CURSOR_CONVERSATION_ID ? "cursor" : ""))) || "").trim(),
     peers: [],
     session: SESSION_LABEL.test(label) ? label : "",
@@ -294,7 +297,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, { cwd = process
     wire: String(env.AI_COLLAB_WIRE ?? settings.wire ?? "agui").trim() === "agui" ? "agui" : "legacy",
     enabled: false,
     reason: "",
-    ...(settings.auto && !env.AI_COLLAB_PROJECT ? { auto: true, root: settings.root } : {}),
+    ...(settings.auto && !env.AI_COLLAB_PROJECT ? { auto: true } : {}),
+    ...(root ? { root } : {}),
   };
 
   const problems: string[] = [];

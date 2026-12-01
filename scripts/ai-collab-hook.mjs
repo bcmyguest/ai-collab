@@ -90,14 +90,14 @@ const EXTENSION_HOSTS = new Set(["opencode", "pi"]);
 // A resume continues a conversation that already carries them, so it gets none.
 function startNote(cfg, host, msg) {
   if (msg?.source === "resume") return "";
-  return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surfaceNote(cfg.stateDir, cfg.project)].filter(Boolean).join("");
+  return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surfaceNote(cfg.root || "")].filter(Boolean).join("");
 }
 
-// UserPromptSubmit overlay: always-on surface so SYSTEM.md / memory edits land mid-session.
+// UserPromptSubmit overlay: always-on surface so AGENTS.local.md / memory edits land mid-session.
 // Extension hosts (opencode, pi) put this on the lessons field, which replaces the session instruction
 // entry — so re-include the lesson library note whenever the surface note is non-empty.
 function turnSurfaceNote(cfg, host) {
-  const surface = surfaceAlwaysOnNote(cfg.stateDir, cfg.project);
+  const surface = surfaceAlwaysOnNote(cfg.root || "");
   if (!surface) return "";
   if (!EXTENSION_HOSTS.has(host)) return surface;
   return [lessonsNote(cfg.stateDir, cfg.project, host, process.env), surface].filter(Boolean).join("");

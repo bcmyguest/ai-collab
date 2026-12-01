@@ -7,7 +7,7 @@ import { codexRequiredRunCodeArgs } from "../lib/code-mode.ts";
 import { authorCommand } from "../lib/catalog/author.ts";
 import { pushSession } from "../lib/deliver-push.ts";
 import { acpArgs } from "../runner/adapters/cursor.mjs";
-import { argv, claudePermissionFlag } from "../lib/harness.ts";
+import { argv, claudePermissionFlag, cursorBinary } from "../lib/harness.ts";
 import { WAKE_PROMPT } from "../lib/mode.ts";
 
 // Pinned from the per-harness sites before they moved into lib/harness.ts; each row is what that site returned.
@@ -42,7 +42,7 @@ test("wake argv per harness; compact only for opencode", () => {
   assert.deepEqual(wake("claude"), ["claude", ["--print", "--resume", "ses-1", WAKE_PROMPT]]);
   assert.deepEqual(wake("codex"), ["codex", ["exec", "resume", "ses-1", WAKE_PROMPT]]);
   assert.deepEqual(wake("codex", true), ["codex", ["exec", ...codexRequiredRunCodeArgs(), "resume", "ses-1", WAKE_PROMPT]]);
-  assert.deepEqual(wake("cursor"), ["agent", ["--print", "--resume", "ses-1", WAKE_PROMPT]]);
+  assert.deepEqual(wake("cursor"), [cursorBinary(process.env.PATH), ["--print", "--resume", "ses-1", WAKE_PROMPT]]);
   assert.deepEqual(wake("opencode"), ["opencode", ["run", "--session", "ses-1", WAKE_PROMPT]]);
   for (const harness of ["claude", "codex", "cursor"]) {
     assert.equal(wakeCommand("compact", harness, "ses-1", false, { path: "" }), null);
@@ -87,7 +87,7 @@ test("argv is the one owner: interrupt and the kinds a harness lacks return null
   assert.equal(argv("claude", "queue", { id: UUID, text: "x" }), null);
   assert.equal(argv("codex", "compact", { id: UUID }), null);
   assert.equal(argv("opencode", "acp", {}), null);
-  assert.deepEqual(argv("cursor", "wake", { id: "ses-1", prompt: "WAKE", path: "" }), ["agent", ["--print", "--resume", "ses-1", "WAKE"]]);
+  assert.deepEqual(argv("cursor", "wake", { id: "ses-1", prompt: "WAKE", path: "" }), [cursorBinary(process.env.PATH), ["--print", "--resume", "ses-1", "WAKE"]]);
   assert.deepEqual(argv("codex", "wake", { id: "ses-1", prompt: "WAKE", requireRunCode: true }), ["codex", ["exec", ...codexRequiredRunCodeArgs(), "resume", "ses-1", "WAKE"]]);
 });
 

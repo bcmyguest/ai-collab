@@ -134,21 +134,22 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
 
 ## Editable surface (c1, c3, c4, c6, c7)
 
-Project files the self-improvement loop (and agents) may edit live under
-`<stateDir>/<project>/harness-surface/`:
+Project files the self-improvement loop (and agents) may edit live, at standard paths in the
+project root:
 
-| File | Component | Role |
+| Path | Component | Role |
 | --- | --- | --- |
-| `SYSTEM.md` | c1 system prompt | Overlay on the session's system channel; edits apply on the next turn |
-| `memory/` (OKF bundle) | c3 memory | Durable project facts as an OKF v0.3 bundle: `memory/index.md` catalogs one-fact-per-file concepts whose YAML frontmatter requires only `type` (file-based, not a vector store) |
-| `tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
-| `skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
-| `scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
+| `AGENTS.local.md` | c1 system prompt | Overlay on the session's system channel; edits apply on the next turn |
+| `.ai-collab/memory/` (OKF bundle) | c3 memory | Durable project facts as an OKF v0.3 bundle: `memory/index.md` catalogs one-fact-per-file concepts whose YAML frontmatter requires only `type` (file-based, not a vector store) |
+| `.ai-collab/tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
+| `.agents/skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
+| `.ai-collab/scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
 
-`ai-collab harness-surface list|ensure|read|write` and the MCP tool `harness_surface` manage them.
+`ai-collab harness-surface list|ensure|read|write|memory-add` and the MCP tool `harness_surface`
+manage them; `memory_add` (or `memory-add`) files one fact and updates the index in one call.
 `ensure` creates HTML-comment stubs and never overwrites existing files. SessionStart injects a capped
-`<ai-collab-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so a
-`SYSTEM.md` write lands mid-session. Sequential Propose–Probe–Compose (phase 4) will mutate these paths;
+`<ai-collab-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so an
+`AGENTS.local.md` write lands mid-session. Sequential Propose–Probe–Compose (phase 4) will mutate these paths;
 until then, promoted lessons still become tasks the operator accepts into this tree by hand.
 
 ## Rules

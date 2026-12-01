@@ -527,7 +527,7 @@
     },
     {
       "name": "harness_surface",
-      "description": "Read or edit this project's Harness² surface files (SYSTEM.md, the memory/ OKF bundle: memory/index.md plus one-fact-per-file memory/<name>.md whose frontmatter requires only type, tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs) under the state dir. action=list|ensure|read|write. Writing SYSTEM.md updates the system prompt overlay on the next turn.",
+      "description": "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .ai-collab/memory/ OKF concepts (one fact per file, frontmatter type required), .ai-collab/tool-guidance.md, .agents/skills/<name>/SKILL.md, .ai-collab/scripts/<name>.mjs. action=list|ensure|read|write|memory_add; memory_add files one fact in a call (name, text; optional type, title, description). Edits apply on the next turn.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -547,19 +547,47 @@
               "list",
               "ensure",
               "read",
-              "write"
+              "write",
+              "memory_add"
             ]
           },
           "path": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Relative surface path for read/write, e.g. SYSTEM.md, memory/db-choice.md or skills/foo/SKILL.md"
+            "description": "Surface path for read/write, e.g. AGENTS.local.md, memory/db-choice.md or skills/foo/SKILL.md"
           },
           "content": {
             "type": "string",
             "maxLength": 12000,
             "description": "File body for write"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "memory_add: concept file name (lowercase, hyphens)"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "memory_add: the fact itself"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "memory_add: OKF type (default Note)"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "memory_add: display title (default: name)"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "memory_add: one-line summary (default: first line)"
           }
         }
       }
