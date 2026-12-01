@@ -14,9 +14,10 @@ const timeOf = (state) => (state === "busy" ? { created: 1, updated: 2, busy: 2 
 /**
  * status: session id -> "idle" | "busy" (read on GET /api/session/:id); permissions: session id -> listed asks.
  * parents: child session id -> parent id, read on GET /api/session/:id.
+ * messages: session id -> message list, read on GET /api/session/:id/message (desc order, newest first).
  * holdReplies(true) parks permission reply POSTs until releaseReplies().
  */
-export async function fakeOpencodeService({ status = {}, permissions = {}, parents = {} } = {}) {
+export async function fakeOpencodeService({ status = {}, permissions = {}, parents = {}, messages = {} } = {}) {
   const state = mkdtempSync(path.join(os.tmpdir(), "ai-collab-opencode-fake-"));
   const calls = [];
   const streams = [];
@@ -41,9 +42,10 @@ export async function fakeOpencodeService({ status = {}, permissions = {}, paren
     const session = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(req.url);
     if (!session) return send(404, { error: "unscripted route" });
     const id = decodeURIComponent(session[1]);
-    const rest = session[2] ?? "";
+    const rest = (session[2] ?? "").split("?")[0];
     if (req.method === "GET" && rest === "") return send(200, { data: { id, time: timeOf(status[id] ?? "idle"), ...(parents[id] ? { parentID: parents[id] } : {}) } });
     if (req.method === "GET" && rest === "/permission") return send(200, { data: permissions[id] ?? [] });
+    if (req.method === "GET" && rest === "/message") return send(200, { data: messages[id] ?? [] });
     if (req.method === "POST" && rest === "/prompt") return send(200, { data: { id: "msg_1" } });
     if (req.method === "POST" && /^\/permission\/[^/]+\/reply$/.test(rest)) {
       if (!hold) return send(200, {});
@@ -62,6 +64,7 @@ export async function fakeOpencodeService({ status = {}, permissions = {}, paren
     streams,
     status,
     permissions,
+    messages,
     emit(event) { for (const res of streams) res.write(`data: ${JSON.stringify(event)}\n\n`); },
     // Ends every open event stream, as a dropped connection does.
     dropStreams() { for (const res of [...streams]) res.end(); },
