@@ -13,7 +13,7 @@ import { autoDefaults, isValidName, listProjects, loadProjects, stateDir } from 
 import type { Cfg } from "./messaging.ts";
 import { sessionActivity } from "./session-activity.ts";
 import { DETAIL_MAX, openTasks, TITLE_MAX } from "./tasks.ts";
-import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
+import { argv, cursorBinary, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
 import { claudeConfigDir } from "./claude-socket.ts";
 import {
   cleanLesson, lessonKey, lessonsDir, markPromoted, rankLessons, readLessons, readProjectLessons, reinforceLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson,
@@ -571,10 +571,12 @@ const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
 async function askReflect(prompt: string, { harness, model = "", env = process.env, run }: { harness: string; model?: string; env?: NodeJS.ProcessEnv; run?: ExecFn | null }): Promise<{ status: "answered"; reply: string } | { status: "failed"; detail: string }> {
   const command = argv(harness as Harness, "author", { prompt, model });
   if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
-  const [file, authorArgs] = command;
+  const [binary, authorArgs] = command;
+  const exec = run ?? defaultExec;
+  // A real Cursor turn runs the CLI cursorBinary resolves: the launcher names may belong to the Grok Build binary.
+  const file = exec === defaultExec && harness === "cursor" ? cursorBinary(childEnv(env).PATH, env.HOME || undefined) : binary;
   const readOnly = READ_ONLY_ARGS[harness as Harness] ?? [];
   const args = [...authorArgs.slice(0, -1), ...readOnly, authorArgs.at(-1) as string];
-  const exec = run ?? defaultExec;
   try {
     const result = await exec(file, args, { env: childEnv(env), cwd: env.HOME || process.cwd() });
     const reply = String(result?.stdout ?? "").trim();
