@@ -29,6 +29,7 @@ export async function requestPr(cfg: Cfg, note: string = "", harness: string = "
     expiresAt: 0,
     ts: new Date().toISOString(),
   }, undefined, cfg.wire);
+  if (!message) throw new Error("create_pr card did not fit the approval envelope");
   await publish(cfg, topic, message, { title, click: deepLink({ project: cfg.project }), priority: alertPriority(readAlertLevel(), "question") });
   return id;
 }

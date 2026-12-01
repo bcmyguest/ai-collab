@@ -116,6 +116,58 @@
       }
     },
     {
+      "name": "request_pr",
+      "description": "Ask the operator to open this thread's pull request. The phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel. Fire and forget: check the channel for the outcome.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$",
+            "description": "Session label from the ai-collab hook context."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Proof of testing and any risk notes; used as the PR body."
+          }
+        }
+      }
+    },
+    {
+      "name": "fetch_origin",
+      "description": "In an OpenShell sandbox: ask the runner to fetch a branch from origin in the host worktree and bring it into this session's sandbox clone as refs/remotes/origin/<ref> (the clone has no remote of its own). Waits up to wait_seconds; on done the ref is ready to rebase or merge against. Outside a runner sandbox it fails.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$",
+            "description": "Session label from the ai-collab hook context."
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Branch name on origin (default main)."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45,
+            "default": 25
+          }
+        }
+      }
+    },
+    {
       "name": "reply_to_operator",
       "description": "Reply in the operator's direct chat. Use the message ID and session label supplied by the ai-collab hook. respond with state=reply does the same.",
       "inputSchema": {
@@ -134,7 +186,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -162,7 +214,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -205,7 +257,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -265,7 +317,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -343,7 +395,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000,
+            "maxLength": 16000,
             "description": "The answer; defaults to the state name."
           }
         }
@@ -521,7 +573,7 @@
           "task": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -554,7 +606,7 @@
           "brief": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "worktree": {
             "type": "boolean",
@@ -743,7 +795,7 @@
           "task": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "session": {
             "type": "string",
@@ -946,7 +998,7 @@
           "brief": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 16000
           },
           "harness": {
             "type": "string",

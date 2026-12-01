@@ -46,7 +46,7 @@ test("a host loopback provider points at host.openshell.internal and the policy 
   assert.deepEqual(ports, [8731]);
   assert.deepEqual(hosts, ["api.example.com"]);
   const policy = piPolicy({ ports, hosts });
-  assert.deepEqual(Object.keys(policy.network_policies).sort(), ["ai_collab", "pi_providers"]);
+  assert.deepEqual(Object.keys(policy.network_policies).sort(), ["ai_collab", "packages", "pi_providers"]);
   assert.deepEqual(policy.network_policies.pi_providers.endpoints.map((e) => `${e.host}:${e.port}`), ["host.openshell.internal:8731", "api.example.com:443"]);
   assert.deepEqual(policy.network_policies.pi_providers.binaries, [{ path: NODE_IN }]);
   assert.equal(policy.network_policies.ai_collab.endpoints[0].port, 8794);
