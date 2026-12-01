@@ -3,6 +3,7 @@ import {
   ensureSurface,
   listSurface,
   memoryAdd,
+  memoryEdit,
   readSurfaceFile,
   writeSurfaceFile,
 } from "./harness-surface.ts";
@@ -10,7 +11,7 @@ import type { Cfg } from "./messaging.ts";
 
 type Writer = { write: (chunk: string) => void };
 
-const USAGE = `usage: ai-collab harness-surface <list|ensure|read|write|memory-add> [args]
+const USAGE = `usage: ai-collab harness-surface <list|ensure|read|write|memory-add|memory-edit> [args]
   list                 show always-on files, memory concepts, skills and scripts for this project
   ensure               create stubs (AGENTS.local.md, .ai-collab/memory|scripts, .agents/skills)
   read <path>          print one surface file (AGENTS.local.md, memory/index.md, memory/<name>.md,
@@ -19,8 +20,10 @@ const USAGE = `usage: ai-collab harness-surface <list|ensure|read|write|memory-a
                        write a surface file (stdin when text is - or omitted with a pipe);
                        memory/<name>.md is an OKF concept and needs frontmatter with a type
   memory-add <name> <text...>
-                       file one memory fact (.ai-collab/memory/<name>.md) and index it;
-                       flags --type T --title T --description D
+                       file one memory fact (.ai-collab/memory/<name>.md) and index it
+  memory-edit <name> [text...]
+                       change an existing fact's body and/or fields; omitted fields keep their value
+  flags: --type T --title T --description D
 Edits to AGENTS.local.md apply on the next agent turn.`;
 
 const HELP_FLAGS = ["--help", "-h"];
@@ -77,13 +80,15 @@ export async function harnessSurfaceCli(argv: string[], { env, cfg, out, err, re
       out.write(`wrote ${result.path} (${result.bytes} bytes); takes effect on the next turn\n`);
       return 0;
     }
-    if (sub === "memory-add") {
+    if (sub === "memory-add" || sub === "memory-edit") {
       const [name, ...tail] = rest;
       const { flags, rest: words } = pullFlags(tail, ["--type", "--title", "--description"]);
-      if (!name || !words.length) { err.write("ai-collab: usage: harness-surface memory-add <name> <text...> [--type T] [--title T] [--description D]\n"); return 1; }
-      const result = memoryAdd(cfg.root, { name, text: words.join(" "), type: flags.type, title: flags.title, description: flags.description });
+      const fields = { type: flags.type, title: flags.title, description: flags.description };
+      const result = sub === "memory-add"
+        ? memoryAdd(cfg.root, { name, text: words.join(" "), ...fields })
+        : memoryEdit(cfg.root, { name, text: words.length ? words.join(" ") : undefined, ...fields });
       if ("error" in result) { err.write(`ai-collab: harness-surface: ${result.error}\n`); return 1; }
-      out.write(`filed ${result.path} (index ${result.index}); takes effect on the next turn\n`);
+      out.write(`${sub === "memory-add" ? "filed" : "edited"} ${result.path} (index ${result.index}); takes effect on the next turn\n`);
       return 0;
     }
     err.write(`ai-collab: harness-surface: unknown command "${sub}"\n${USAGE}\n`);

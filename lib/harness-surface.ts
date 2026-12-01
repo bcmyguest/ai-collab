@@ -174,6 +174,27 @@ function yamlQuote(value: string): string {
   return `"${value.replace(/"/g, "'").trim()}"`;
 }
 
+function conceptFile({ type, title, description, body }: { type: string; title: string; description: string; body: string }): string {
+  return `---\ntype: ${type}\ntitle: ${yamlQuote(title)}\n${description ? `description: ${yamlQuote(description)}\n` : ""}---\n\n${body}\n`;
+}
+
+/** Body of a concept after its frontmatter block. */
+function conceptBody(text: string): string {
+  const block = /^---\n[\s\S]*?\n---\n?/.exec(text);
+  return (block ? text.slice(block[0].length) : text).trim();
+}
+
+/** Write or replace `* [Title](name.md) - description` in memory/index.md; true when it changed. */
+function upsertIndexLine(root: string, name: string, title: string, description: string): boolean {
+  const current = readFile(root, "memory/index.md");
+  const line = `* [${title}](${name}.md)${description ? ` - ${description}` : ""}`;
+  const listed = new RegExp(`^\\* \\[[^\\]]*\\]\\(${name}\\.md\\).*$`, "m");
+  const next = listed.test(current) ? current.replace(listed, line) : `${current.trimEnd()}\n${line}\n`;
+  if (next === current) return false;
+  writeFileAtomic(surfacePath(root, "memory/index.md"), next);
+  return true;
+}
+
 /** Appends `* [Title](name.md) - description` to memory/index.md unless the concept is already listed. */
 function indexFact(root: string, name: string, title: string, description: string): boolean {
   const current = readFile(root, "memory/index.md");
@@ -202,9 +223,31 @@ export function memoryAdd(root: string, { name, text, type = "Note", title = "",
   const factTitle = (title || name.replace(/[-_]/g, " ")).trim();
   const firstLine = body.split("\n").map((l) => l.trim()).find(Boolean) || factTitle;
   const desc = (description || firstLine).slice(0, 160);
-  const content = `---\ntype: ${(type || "Note").trim()}\ntitle: ${yamlQuote(factTitle)}\ndescription: ${yamlQuote(desc)}\n---\n\n${body}\n`;
+  const content = conceptFile({ type: (type || "Note").trim(), title: factTitle, description: desc, body });
   writeFileAtomic(file, content);
   return { path, bytes: Buffer.byteLength(content), index: indexFact(root, name, factTitle, desc) ? "updated" : "unchanged" };
+}
+
+/**
+ * Edits an existing memory concept in place: new body and/or frontmatter fields (omitted fields keep
+ * their value) and refreshes its index line. Fails when the concept does not exist — use memory_add.
+ */
+export function memoryEdit(root: string, { name, text, type, title, description }: {
+  name: string; text?: string; type?: string; title?: string; description?: string;
+}): { path: string; bytes: number; index: "updated" | "unchanged" } | { error: string } {
+  if (!root) return { error: "harness-surface needs a project root" };
+  if (!NAME_RE.test(String(name ?? ""))) return { error: "name must be lowercase letters, digits, hyphens or underscores" };
+  const path = `memory/${name}.md`;
+  const current = readFile(root, path);
+  if (!current) return { error: `${path} not found; use memory_add to file a new fact` };
+  const body = text !== undefined && String(text).trim() ? String(text).trim() : conceptBody(current);
+  if (!body) return { error: "memory_edit needs text or a field to change" };
+  const nextType = (type || frontField(current, "type") || "Note").trim();
+  const nextTitle = (title || frontField(current, "title") || name.replace(/[-_]/g, " ")).trim();
+  const nextDesc = (description !== undefined ? String(description) : frontField(current, "description")).trim().slice(0, 160);
+  const content = conceptFile({ type: nextType, title: nextTitle, description: nextDesc, body });
+  writeFileAtomic(surfacePath(root, path), content);
+  return { path, bytes: Buffer.byteLength(content), index: upsertIndexLine(root, name, nextTitle, nextDesc) ? "updated" : "unchanged" };
 }
 
 export type SurfaceList = {

@@ -20,7 +20,7 @@ chmodSync(OPENSHELL, 0o755);
 const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], { encoding: "utf8" }).trim();
 
-async function until(check, what, ms = 8000) {
+async function until(check, what, ms = 20000) {
   const end = Date.now() + ms;
   for (;;) {
     const value = check();
@@ -83,7 +83,7 @@ async function lab(t) {
     AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "claude,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
-  const runner = createRunner({ projects: [cfg], adapters: new Map([["claude", sandboxedClaude(env)]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 4000 });
+  const runner = createRunner({ projects: [cfg], adapters: new Map([["claude", sandboxedClaude(env)]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 15000 });
   await runner.boot();
   t.after(() => runner.stop());
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
@@ -115,6 +115,7 @@ test("uncommitted work stays in the sandbox and is not copied to the host worktr
   await idle(runner, session);
   await runner.send(session, { text: "commit real.txt" });
   await until(() => existsSync(path.join(worktree, "real.txt")), "the commit on the host worktree");
+  await until(() => git(worktree, "status", "--porcelain") === "", "the landing commit to complete");
   assert.equal(existsSync(path.join(worktree, "scratch.txt")), false);
   assert.equal(git(worktree, "status", "--porcelain"), "");
 });

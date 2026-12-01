@@ -8,6 +8,7 @@ import {
   ensureSurface,
   listSurface,
   memoryAdd,
+  memoryEdit,
   normalizeSurfacePath,
   readSurfaceFile,
   surfaceAlwaysOnNote,
@@ -93,6 +94,22 @@ test("memoryAdd files a concept with frontmatter and indexes it once", () => {
   assert.equal(memoryAdd(root, { name: "bus-port", text: "dup" }).error, "memory/bus-port.md already exists; read and write it to change the fact");
   assert.equal(memoryAdd(root, { name: "bus-port", text: "x" }).index, undefined);
   assert.equal(listSurface(root).memory.length, 1);
+});
+
+test("memoryEdit changes body and fields in place and refreshes the index line", () => {
+  const root = tempRoot();
+  assert.match(memoryEdit(root, { name: "nope", text: "x" }).error, /not found/);
+  memoryAdd(root, { name: "bus-port", text: "The bus listens on 13306.", description: "Bus port" });
+  const r = memoryEdit(root, { name: "bus-port", text: "The bus listens on 13307.", title: "Bus port v2" });
+  assert.equal(r.path, "memory/bus-port.md");
+  assert.equal(r.index, "updated");
+  const body = readFileSync(surfacePath(root, "memory/bus-port.md"), "utf8");
+  assert.match(body, /^---\ntype: Note\ntitle: "Bus port v2"\ndescription: "Bus port"\n---/);
+  assert.match(body, /13307/);
+  const index = readFileSync(surfacePath(root, "memory/index.md"), "utf8");
+  assert.match(index, /\* \[Bus port v2\]\(bus-port\.md\) - Bus port/);
+  assert.equal(index.match(/\(bus-port\.md\)/g).length, 1);
+  assert.equal(memoryEdit(root, { name: "bus-port", description: "Bus port" }).index, "unchanged");
 });
 
 test("surfaceAlwaysOnNote picks up AGENTS.local.md for mid-session edits", () => {
