@@ -15,6 +15,7 @@ import { placeCommand, SANDBOX_NAME } from "./control.ts";
 import { findExecutable, scopeLaunch, utcStamp } from "./scope.ts";
 import { recordSession, type SessionCfg } from "./registry.ts";
 import { lessonsNote } from "../lessons.ts";
+import { setupNote, setupWorktree, type WorktreeSetup } from "../worktree-setup.ts";
 import { noSubagentArgs, noSubagentEnv } from "../subagent-guard.ts";
 import { pickedWorktree, type WorktreePick } from "./git-refs.ts";
 
@@ -244,16 +245,18 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   if (picked.existing) cwd = picked.existing;
   // Claude's --worktree takes no base, so a picked base or branch gets a worktree git creates, as other harnesses do.
   const ownTree = Boolean(tree && harness === "claude" && !picked.existing && !picked.base && !picked.branch);
+  let setup: WorktreeSetup = { ran: false };
   if (tree && !ownTree && !picked.existing && START_HARNESSES.includes(harness as Harness)) {
     const gitFile = findExecutable("git", childVars.PATH);
     if (!gitFile) return { status: "failed", detail: "git is not installed" };
     cwd = join(root, ".claude", "worktrees", tree.name);
     const code = await git(gitFile, ["-C", root, "worktree", "add", "-b", picked.branch ?? tree.branch, cwd, ...(picked.base ? [picked.base] : [])], { cwd: root, env: childVars });
     if (code !== 0) return { status: "failed", detail: `git worktree add exited ${code}` };
+    setup = await setupWorktree(cwd, root, { env: childVars });
   }
   // `opencode run` takes its session folder from PWD, so an inherited PWD would start it outside the project.
   childVars.PWD = cwd;
-  const base = startCommand(harness, cwd, prompt + lessonsNote(cfg.stateDir, cfg.project, harness, env), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
+  const base = startCommand(harness, cwd, prompt + lessonsNote(cfg.stateDir, cfg.project, harness, env) + setupNote(setup), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
   if (!base) return { status: "failed", detail: startRefusal(harness, mode, model) || "Unknown harness" };
   const sandbox = place === "openshell" ? openshellRunner(env) : null;
   if (place === "openshell" && !sandbox) return { status: "failed", detail: "AI_COLLAB_OPENSHELL_SANDBOX is not set" };
