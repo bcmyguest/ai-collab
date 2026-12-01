@@ -45,6 +45,7 @@ import { ThreadSidebar } from "./thread-sidebar";
 import { PhoneNav } from "./phone-nav";
 import { SessionPanel } from "./session-panel";
 import { ThreadSwitcher } from "./thread-switcher";
+import { ThreadAgents } from "./thread-agents";
 import { ThreadPlace } from "./thread-place";
 import { AgentName } from "./agent-mark";
 import { ScheduledJobs } from "./scheduled";
@@ -542,6 +543,8 @@ export function Console({ account }) {
         {level === "project" && project && <Button variant={shownPanel ? "secondary" : "ghost"} size="icon" aria-label={shownPanel ? "Close tasks" : "Open tasks"} aria-pressed={Boolean(shownPanel)}
           title="Tasks and the plan" onClick={() => setProjectPanel(!projectPanel)}><ListTodo/></Button>}
       </header>
+      {level === "thread" && <ThreadAgents thread={currentThread} agents={data.agents || []} now={now}
+        open={session => navigate({ project, level: "session", harness: session.split("#")[0], session })}/>}
       <div className={cn("flex flex-col gap-2 px-3 empty:hidden", composing && "min-h-0 flex-1 justify-end pb-3")}>
         {composing && <div className="mx-auto w-full max-w-3xl px-1 pb-2">
           <h2 className="text-xl font-semibold">{startingIn ? "New agent in " + (startingIn.title || "Untitled") : "New thread"}</h2>

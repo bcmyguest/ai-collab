@@ -28,7 +28,7 @@ export function missingSession(id: string): Agent {
 }
 
 /** A session the sidebar shows as live: not gone, and either working now or online. */
-function sessionLive(agent: Agent, now: number): boolean {
+export function sessionLive(agent: Agent, now: number): boolean {
   return !agent.gone && (isLive(agent, now) || Boolean(agent.online));
 }
 
