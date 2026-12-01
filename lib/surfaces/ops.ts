@@ -347,7 +347,7 @@ export const OPS: Op[] = [
         content: { type: "string", maxLength: 12000, description: "File body for write" },
       },
     },
-    surfaces: ["mcp", "code"],
+    surfaces: ["mcp"],
     needsSession: true,
     handler: (args, { cfg }) => {
       const action = String(args.action);
