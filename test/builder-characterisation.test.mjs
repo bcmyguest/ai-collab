@@ -137,7 +137,7 @@ test("claudeSettings, claudeMcpConfig and captureHooks keep their shapes", () =>
 });
 
 test("builderPolicy keeps the filesystem and network shape per harness", () => {
-  const policy = builderPolicy({ harness: "cursor", binaries: ["/sandbox/cursor/x"], ntfyBinaries: ["/sandbox/tools/node/bin/node"] });
+  const policy = builderPolicy({ harness: "cursor", binaries: ["/sandbox/cursor/x"], ntfyBinaries: ["/sandbox/tools/node/bin/node"], userHosts: [] });
   assert.equal(policy.version, 1);
   assert.equal(policy.filesystem_policy.include_workdir, true);
   assert.ok(policy.filesystem_policy.read_only.includes("/usr"));
@@ -147,7 +147,7 @@ test("builderPolicy keeps the filesystem and network shape per harness", () => {
   assert.ok(cursor.endpoints.every((e) => e.tls === "skip"), "cursor keeps its own TLS");
   assert.deepEqual(cursor.binaries, [{ path: "/sandbox/cursor/x" }]);
   assert.deepEqual(policy.network_policies.ai_collab.endpoints, [{ host: "host.openshell.internal", port: 8794, protocol: "rest", access: "full" }]);
-  const codex = builderPolicy({ harness: "codex", binaries: [] });
+  const codex = builderPolicy({ harness: "codex", binaries: [], userHosts: [] });
   assert.ok(codex.network_policies.codex.endpoints.every((e) => e.protocol === "rest" && e.access === "full"), "codex goes through the proxy");
 });
 

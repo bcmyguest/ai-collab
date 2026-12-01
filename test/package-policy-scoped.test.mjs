@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { builderPolicy, PACKAGE_HOSTS } from "../lib/builder/policy.ts";
 
 test("every package registry allows an encoded slash", () => {
-  const { endpoints } = builderPolicy({ harness: "codex", binaries: [], packages: true }).network_policies.packages;
+  const { endpoints } = builderPolicy({ harness: "codex", binaries: [], packages: true, userHosts: [] }).network_policies.packages;
   const allowed = endpoints.filter((e) => e.allow_encoded_slash === true).map((e) => e.host);
   assert.deepEqual(allowed, PACKAGE_HOSTS);
 });

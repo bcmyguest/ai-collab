@@ -9,12 +9,13 @@ import { cursorPolicy } from "../runner/adapters/cursor.mjs";
 const NODE = "/sandbox/tools/node/bin/node";
 
 test("the default builder policy has no package rule", () => {
-  const policy = builderPolicy({ harness: "codex", binaries: ["/sandbox/codex/r/bin/codex"], ntfyBinaries: [NODE] });
+  const policy = builderPolicy({ harness: "codex", binaries: ["/sandbox/codex/r/bin/codex"], ntfyBinaries: [NODE], userHosts: [] });
   assert.equal(policy.network_policies.packages, undefined);
+  assert.equal(policy.network_policies.personal, undefined);
 });
 
 test("packages: true adds an HTTPS rule to each registry for the install binaries only", () => {
-  const policy = builderPolicy({ harness: "codex", binaries: [], packages: true });
+  const policy = builderPolicy({ harness: "codex", binaries: [], packages: true, userHosts: [] });
   const rule = policy.network_policies.packages;
   assert.equal(rule.name, "packages");
   assert.deepEqual(rule.endpoints.map((e) => e.host), PACKAGE_HOSTS);
@@ -26,8 +27,8 @@ test("packages: true adds an HTTPS rule to each registry for the install binarie
 });
 
 test("the package rule keeps the harness's own rules unchanged", () => {
-  const plain = builderPolicy({ harness: "cursor", binaries: ["/sandbox/agent/x/cursor-agent"], ntfyBinaries: [NODE] });
-  const packaged = builderPolicy({ harness: "cursor", binaries: ["/sandbox/agent/x/cursor-agent"], ntfyBinaries: [NODE], packages: true });
+  const plain = builderPolicy({ harness: "cursor", binaries: ["/sandbox/agent/x/cursor-agent"], ntfyBinaries: [NODE], userHosts: [] });
+  const packaged = builderPolicy({ harness: "cursor", binaries: ["/sandbox/agent/x/cursor-agent"], ntfyBinaries: [NODE], packages: true, userHosts: [] });
   const { packages, ...rest } = packaged.network_policies;
   assert.ok(packages);
   assert.deepEqual(rest, plain.network_policies);

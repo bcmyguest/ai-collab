@@ -32,8 +32,9 @@ const HARNESSES = ["cursor", "codex", "claude", "opencode"];
 test("the sandbox policy bytes per harness are unchanged", () => {
   for (const harness of HARNESSES) {
     const binaries = [`/sandbox/${harness}/bin/x`, "/sandbox/tools/bin/y"];
-    assert.equal(digest(builderPolicy({ harness, binaries, ntfyBinaries: ["/sandbox/tools/node/bin/node"] })), PINNED[`policy.${harness}`], harness);
-    assert.equal(digest(builderPolicy({ harness, binaries: ["/sandbox/x"] })), PINNED[`policyNoNtfy.${harness}`], harness);
+    // userHosts: [] keeps the pin free of the machine's sandbox-hosts.json.
+    assert.equal(digest(builderPolicy({ harness, binaries, ntfyBinaries: ["/sandbox/tools/node/bin/node"], userHosts: [] })), PINNED[`policy.${harness}`], harness);
+    assert.equal(digest(builderPolicy({ harness, binaries: ["/sandbox/x"], userHosts: [] })), PINNED[`policyNoNtfy.${harness}`], harness);
   }
 });
 
