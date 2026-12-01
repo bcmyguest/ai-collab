@@ -287,7 +287,9 @@ A closed card shows **Skipped**. A second Skip, or an answer after a Skip, retur
 
 ## Landing from the phone
 
-An agent finishes a branch with `ai-collab land finish <branch> --proof <file>`. With a GitHub `origin` and a signed-in `gh` it pushes the branch (never `main`) and opens a draft PR into `main` with the proof in its body, or reuses the open one. Otherwise it files a review packet on the project's task board and pushes nothing. `--landing pr|packet|branch` forces one path; a team sets it with the graph attribute `landing` ([Teams and patterns](teams.md#landing-policy)). `ai-collab land request <branch>` still pushes the branch and opens a non-draft PR.
+An agent finishes a branch with `ai-collab land finish <branch> --proof <file>`. With a GitHub `origin` and a signed-in `gh` it pushes the branch (never `main`) and opens a draft PR into `main` with the proof in its body, or reuses the open one. Otherwise it files a review packet on the project's task board and pushes nothing. `--landing pr|packet|branch` forces one path; a team sets it with the graph attribute `landing` ([Teams and patterns](teams.md#landing-policy)). `ai-collab land request <branch>` pushes the branch and opens a ready PR (not a draft); `--proof <file>` puts the commits and the proof in its body.
+
+**Create PR** in a thread's Diff tab does the same for the thread's branch (`POST /api/land` with `{action: "create-pr", project, thread}`, optional `proof`). It opens a ready PR into `main` or reuses the open one, attaches it to the thread, and is hidden while the thread has an open PR. It takes the same sign-in and same-origin checks as the merge, and refuses hosted mode. GitHub only for now: it uses `gh`.
 
 **Land green reviews** on Home (`POST /api/land-reviews`) opens the PR for each review answered "merge when green" whose branch tip still equals the submitted commit. It never pushes `main` and leaves each task in review; the receipt reads **PR opened**.
 

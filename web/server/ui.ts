@@ -100,7 +100,7 @@ export { mentionedNames, mentionedTeams, startOnlyMentions };
 
 const INSTANCE = Symbol.for("ai-collab.ui");
 const shared = globalThis as typeof globalThis & { [INSTANCE]?: Json };
-const ACTIONS = ["history", "messages", "send", "reply", "nudge", "queue", "compact", "model", "wake", "afk", "alerts", "close", "reopen", "delete","approve", "a2ui", "start", "models", "dispose", "team", "interrupt", "end", "command", "pattern", "decide", "move-task", "continue-builder", "recover-builder", "project-pause", "land-reviews", "land", "review", "skip", "request-outcome", "approve-outcome", "accept-outcome", "thread"];
+const ACTIONS = ["history", "messages", "send", "reply", "nudge", "queue", "compact", "model", "wake", "afk", "alerts", "close", "reopen", "delete","approve", "a2ui", "start", "models", "dispose", "team", "interrupt", "end", "command", "pattern", "decide", "move-task", "continue-builder", "recover-builder", "project-pause", "land-reviews", "land", "create-pr", "review", "skip", "request-outcome", "approve-outcome", "accept-outcome", "thread"];
 const HOSTED_ACTIONS = new Set(["history", "messages", "send", "reply", "afk", "approve", "a2ui", "skip"]);
 const START_GAP_MS = 10_000;
 const REFRESH_MS = 10_000;
@@ -1782,6 +1782,29 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         }
         const deploy = await land.startDeploy().then(() => "deploy started", err => "deploy not started: " + err.message);
         return json(201, { status: "Merged", detail: `#${number} merged; ${deploy}` });
+      }
+      // Pushes a thread's branch and opens its ready-for-review PR into main (or reuses the open one), then attaches the PR to the thread.
+      // The optional proof is the commands run and their output; it goes in the PR body.
+      if (action === "create-pr") {
+        if (hosted) reject(403, "Pull requests are unavailable in hosted mode");
+        const project = projectFor(name);
+        const id = typeof input.thread === "string" ? input.thread : "";
+        if (!THREAD_ID.test(id)) reject(400, "Invalid thread id");
+        const thread = project.threads?.list().find((item: Json) => item.id === id);
+        if (!thread) reject(404, "Thread unavailable");
+        if (!thread.branch || !thread.worktree) reject(409, "This thread has no branch to open a PR from");
+        if (input.proof !== undefined && typeof input.proof !== "string") reject(400, "proof must be text");
+        let opened: { url: string; created: boolean };
+        try {
+          opened = await land.open(thread.branch, thread.worktree, input.proof ?? undefined);
+        } catch (err: Json) {
+          reject(err instanceof LandRefused ? 409 : 502, err.message);
+        }
+        const number = Number(opened.url.split("/").pop());
+        if (!thread.prs?.some((pr: Json) => pr.number === number)) {
+          await project.threads.handle({ op: "attach-pr", thread: id, pr: { number, url: opened.url, head: thread.branch, base: "main", state: "open" } });
+        }
+        return json(201, { status: opened.created ? "PR opened" : "PR exists", detail: opened.url, url: opened.url });
       }
       if (action === "afk") {
         if (!MODES.includes(mode)) reject(400, "Mode must be on, off, or quiet");

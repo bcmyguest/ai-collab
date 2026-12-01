@@ -127,15 +127,31 @@ export async function listOpenPrs({ run = execRun, cwd = HOST_CHECKOUT }: RunSco
   return prs.map(toPr);
 }
 
-/** Pushes branch (never main) and returns its open PR into main, creating one when none is open. */
-export async function requestLand(branch: string, { run = execRun, cwd = process.cwd() }: RunScope = {}): Promise<{ url: string; created: boolean }> {
+/**
+ * Pushes branch (never main) and returns its open PR into main, creating one when none is open.
+ * The PR is ready for review. Without proof its title and body come from the commits (--fill); with proof the body
+ * is the commit list and the proof, as finishBranch writes it.
+ */
+export async function requestLand(branch: string, { run = execRun, cwd = process.cwd(), proof }: RunScope & { proof?: string } = {}): Promise<{ url: string; created: boolean }> {
   if (!BRANCH.test(branch) || branch === "main") throw new LandRefused(`refusing to land ${branch}`);
   const pushed = await run("git", ["push", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, encoding: "utf8" });
   if (pushed.status !== 0) throw new Error(`git push ${branch} failed: ${lastLine(pushed.stderr) || `exit ${pushed.status}`}`);
   const open = JSON.parse(await gh(run, cwd, ["pr", "list", "--head", branch, "--base", "main", "--state", "open", "--json", "url", "--limit", "1"]));
   if (open.length) return { url: open[0].url, created: false };
-  const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--fill"]));
+  if (proof === undefined) {
+    const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--fill"]));
+    return { url, created: true };
+  }
+  const title = lastLine(await gitOut(run, cwd, ["log", "-1", "--format=%s", `refs/heads/${branch}`]));
+  const commits = logSubjects(await gitOut(run, cwd, ["log", "--format=%s", `refs/remotes/origin/main..refs/heads/${branch}`]));
+  const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", prBody({ subjects: commits, proof })]));
   return { url, created: true };
+}
+
+async function gitOut(run: LandRun, cwd: string, argv: string[]): Promise<string> {
+  const result = await run("git", argv, { cwd, encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${argv[0]} failed: ${lastLine(result.stderr) || `exit ${result.status}`}`);
+  return result.stdout;
 }
 
 /** Whether this checkout can land through GitHub: origin is on github.com and gh is signed in there. */
@@ -303,6 +319,7 @@ export function deployedField(env: Env = process.env): DeployedField {
 export const hostLand = {
   list: () => listOpenPrs(),
   merge: (number: number, headSha: string) => mergePr(number, headSha),
+  open: (branch: string, cwd: string, proof: string) => requestLand(branch, { cwd, proof }),
   startDeploy: () => startDeploy(),
   lastDeploy: (env?: Env) => readLastDeploy(env),
 };
