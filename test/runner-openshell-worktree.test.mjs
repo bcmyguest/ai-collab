@@ -2,13 +2,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { loadConfig } from "../lib/config.ts";
 import { openDurable } from "../lib/durable.ts";
 import { createRunner } from "../runner/runner.ts";
 import { createFakeAdapter } from "../runner/adapters/fake.ts";
-import { tempDir } from "./helpers/tmp.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
 const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
@@ -16,7 +16,7 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 test("an OpenShell start naming a thread's worktree opens there with full access", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-runner-openshell-wt-");
+  const home = mkdtempSync(path.join(os.tmpdir(), "ai-collab-runner-openshell-wt-"));
   const root = path.join(home, "demo");
   const bin = path.join(home, "bin");
   mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
@@ -37,7 +37,16 @@ test("an OpenShell start naming a thread's worktree opens there with full access
   const adapter = createFakeAdapter({ harness: "opencode", capabilities: { places: ["folder", "worktree", "openshell"], permissionModes: ["supervised", "auto", "full-access"] } });
   const runner = createRunner({ projects: [loadConfig(env, { cwd: root })], adapters: new Map([["opencode", adapter]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 2000, now: () => 1_800_000_000_000 });
   await runner.boot();
-  t.after(() => runner.stop());
+  // runner.stop aborts the session workflow, and the workflow's end writes the owned record under home/state
+  // when the abort lands — possibly after stop() resolves. Delete the home only once it stays gone.
+  t.after(async () => {
+    await runner.stop();
+    for (let i = 0; i < 40 && existsSync(home); i++) {
+      rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  });
   const made = await runner.start({ project: "demo", harness: "opencode", prompt: "go", system: false, place: "openshell", worktreePath: thread });
   assert.equal(made.status, "started", JSON.stringify(made));
   const [opened] = adapter.calls.filter((call) => call.op === "open");
