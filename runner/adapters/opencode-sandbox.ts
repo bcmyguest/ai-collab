@@ -281,7 +281,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     let closed = false;
     return {
       ...handle,
-      syncBack: () => syncBackWork({ openshell, env, exec, sandbox: box.name, cwd, log: ctx.log, landing }),
+      syncBack: (opts?: { commitsOnly?: boolean }) => syncBackWork({ openshell, env, exec, sandbox: box.name, cwd, log: ctx.log, landing, ...opts }),
       async close() {
         if (closed) return;
         closed = true;

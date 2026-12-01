@@ -587,6 +587,27 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
   }
 
+  // A plain OpenShell session's commits reach its host worktree branch when each turn ends, so the operator lands that
+  // branch by name like any worktree session's. Pattern members (land finish), builders and spawned children (mergeChild)
+  // land their own way. Uncommitted work stays in the sandbox; a failure is noted once per distinct reason.
+  async function landTurn(s: Json) {
+    const r = s.record;
+    if (r.place !== "openshell" || r.builder || r.patternRun || r.spawn || !s.live?.syncBack) return;
+    try {
+      const landed = await s.live.syncBack({ commitsOnly: true });
+      delete s.landNote;
+      if (typeof landed !== "number" || landed < 1) return;
+      const branch = (await hostGit()?.(["rev-parse", "--abbrev-ref", "HEAD"], r.cwd))?.stdout.trim();
+      const where = branch && branch !== "HEAD" ? `branch ${branch}` : r.cwd;
+      await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: `landed ${landed} commit${landed === 1 ? "" : "s"} from the sandbox on ${where}${branch && branch !== "HEAD" ? `; open its PR with: ai-collab land request ${branch}` : ""}` }));
+    } catch (error: Json) {
+      const note = `not copied to the host worktree yet: ${error.message}`;
+      if (s.landNote === note) return;
+      s.landNote = note;
+      await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: note }));
+    }
+  }
+
   // The folder a session runs in: the project root, a fresh worktree, or (OpenShell) a worktree the sandbox syncs.
   async function placeCwd(project: Json, harness: string, place: Json, patternRun: Json, pick: Json = {}) {
     let root;
@@ -831,6 +852,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         const done = builder && !s.live ? await interrupted() : await waitRun(s, sent.runId);
         // Inside run.wait, so the recorded op sequence is unchanged; before the handoff, so the next role finds the PR or packet.
         if (patternRun && done?.landFinish) await finishSandboxedMember(s, staged, done.landFinish);
+        if (done && !done.cut) await landTurn(s);
         if (reports && done?.outcome === "success" && s.record.spawn?.mergeInto) done.merge = await mergeChild(s);
         if (reports) await reportToParent(s, done);
         // Piece 5: the threshold restart is decided inside this step, so a replay answers from the recorded result.

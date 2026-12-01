@@ -715,11 +715,11 @@ export default function cursorAdapter(config = {}) {
       // Configured MCP servers outlive a runner restart, so resume sends the same list.
       resumeData() { return session.mcpConfigured === undefined ? {} : { mcpServers: session.mcpConfigured }; },
       // Copies the sandbox's commits to the host worktree for land finish; uncommitted work is refused so the two never diverge.
-      async syncBack() {
+      async syncBack(opts) {
         if (!session.sandbox || !session.cwd) throw new Error("this session has no sandbox to copy back");
-        await syncBackWork({
+        return syncBackWork({
           openshell: openshellBin, env: session.env, exec: makeExec(openshellBin, session.env), sandbox: session.sandbox, cwd: session.cwd,
-          log: session.ctx.log, landing: { label: "cursor", trailer: "Assisted-by: Cursor:cursor-agent" },
+          log: session.ctx.log, landing: { label: "cursor", trailer: "Assisted-by: Cursor:cursor-agent" }, ...opts,
         });
       },
       // Closing a sandbox session ends its CLI, copies its edits back, then deletes the sandbox.

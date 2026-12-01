@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
-  commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
+  commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, OUT, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
 } from "./sandbox.ts";
 import type { Env, Run } from "./sandbox.ts";
 
@@ -163,10 +163,47 @@ export async function linkDeps(a: {
   if (linked.code !== 0) throw new Error(`could not link node_modules in ${a.sandbox}: ${linked.stderr.trim()}`);
 }
 
-/** Refuses uncommitted work in the sandbox clone, then lands its commits on the host worktree. */
-export async function syncBackWork(a: {
+/**
+ * Lands the sandbox clone's commits on the host worktree without downloading the clone (a clone with its history runs to
+ * gigabytes): one git bundle of what is new since the host HEAD travels alone. Uncommitted work stays in the sandbox.
+ * Returns how many commits landed; throws when the host worktree moved on or cannot fast-forward.
+ */
+export async function landCommits(a: {
   openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; landing: Landing;
-}): Promise<void> {
+}): Promise<number> {
+  const base = (await git(a.cwd, ["rev-parse", "HEAD"], a.env)).trim();
+  const repo = `${WORK}/${basename(a.cwd)}`;
+  const sandboxGit = `${TOOLS}/bin/git`;
+  const counted = await a.exec(a.sandbox, [sandboxGit, "-C", repo, "rev-list", "--count", `${base}..HEAD`]);
+  if (counted.code !== 0) throw new Error(`the sandbox clone does not have the host's ${base.slice(0, 8)}: ${counted.stderr.trim() || `exit ${counted.code}`}`);
+  const ahead = Number(counted.stdout.trim()) || 0;
+  if (!ahead) return 0;
+  const remote = `${OUT}/land`;
+  // bundle runs git-pack-objects, which the uploaded git finds through the tool env that exec does not pass.
+  const made = await a.exec(a.sandbox, ["sh", "-c", 'export GIT_EXEC_PATH="$5" LD_LIBRARY_PATH="$6"; rm -rf "$1" && mkdir -p "$1" && "$2" -C "$3" bundle create "$1/land.bundle" "$4..HEAD"', "sh", remote, sandboxGit, repo, base, `${TOOLS}/git-core`, `${TOOLS}/lib`]);
+  if (made.code !== 0) throw new Error(`could not bundle the sandbox commits: ${made.stderr.trim() || `exit ${made.code}`}`);
+  const incoming = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-land-"));
+  try {
+    await downloadTree({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, remote, local: incoming });
+    await git(a.cwd, ["fetch", "--quiet", join(incoming, "land.bundle"), "HEAD"], a.env);
+    await git(a.cwd, ["merge", "--quiet", "--ff-only", "FETCH_HEAD"], a.env);
+    a.log(`${a.landing.label}: landed ${ahead} commit(s) from the sandbox on ${a.cwd}`);
+    return ahead;
+  } finally {
+    rmSync(incoming, { recursive: true, force: true });
+    await a.exec(a.sandbox, ["rm", "-rf", remote]).catch(() => undefined);
+  }
+}
+
+/**
+ * Lands the sandbox's work on the host worktree. By default it refuses uncommitted work in the sandbox clone first and
+ * copies the clone (land finish, close). With commitsOnly it lands just the commits, whatever is uncommitted (a turn's end), and
+ * returns how many landed.
+ */
+export async function syncBackWork(a: {
+  openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; landing: Landing; commitsOnly?: boolean;
+}): Promise<number | void> {
+  if (a.commitsOnly) return landCommits(a);
   const status = await a.exec(a.sandbox, [`${TOOLS}/bin/git`, "-C", `${WORK}/${basename(a.cwd)}`, "status", "--porcelain"]);
   if (status.code !== 0) throw new Error(`git status in the sandbox failed: ${status.stderr.trim() || `exit ${status.code}`}`);
   if (status.stdout.trim()) throw new Error("commit your work in the sandbox first");

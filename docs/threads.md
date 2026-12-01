@@ -108,6 +108,12 @@ After each successful run, the runner first copies the sandbox's commits to the 
 
 `main` and `master` are never a merge target; the operator lands the thread's branch.
 
+## Landing from OpenShell
+
+A plain OpenShell session (not a builder, a pattern member or a spawned child, which land their own way) has a host worktree on its own branch. When each turn ends, the runner copies the sandbox's new commits to that branch (`syncBack` with `commitsOnly`, `lib/sandbox-claims.ts` `landCommits`): the sandbox bundles what is new since the host worktree's HEAD, only that bundle comes down (a clone with its history runs to gigabytes), and the host fast-forwards. Uncommitted work stays in the sandbox. The session's timeline then says `landed <n> commits from the sandbox on branch <branch>; open its PR with: ai-collab land request <branch>`, and the operator lands the branch by name like any worktree session's.
+
+If the host worktree moved on (a commit the sandbox lacks) or cannot fast-forward, the turn says `not copied to the host worktree yet: <reason>` once per reason, and the commits stay in the sandbox until the close, which keeps its download of the clone when it cannot fast-forward either.
+
 ## Naming
 
 The agent names its thread. `sync` titles a thread from its lead session (`leadSession`, else its first session; `sessionTitle` and `nextTitle` in `lib/threads.ts`):
