@@ -383,6 +383,8 @@ export default function cursorAdapter(config = {}) {
   let policyDir = "";
   let policyUsers = 0;
   const connections = new Set();
+  // Set by suspend() when the runner stops: no session releases its sandbox from then on.
+  let suspended = false;
   // Sandbox releases in flight, including those a dying CLI starts; shutdown waits for them.
   const releasing = new Set();
   // One sandbox per project, reused: created by the first session and deleted when the last one closes.
@@ -642,6 +644,8 @@ export default function cursorAdapter(config = {}) {
   // Copies a sandbox session's edits back to the host worktree, then drops the session's claim on the sandbox;
   // the sandbox is deleted when no session holds it any more. Logs rather than throws, and runs at most once.
   function closeSandbox(session) {
+    // A runner stop keeps the sandbox: the session resumes into it after the restart (restore re-claims it).
+    if (suspended) return Promise.resolve(true);
     if (!session.release) {
       session.release = releaseSandbox(session);
       releasing.add(session.release);
@@ -839,6 +843,8 @@ export default function cursorAdapter(config = {}) {
       if (!policyPath) return;
       for (const name of names) await setSandboxPolicy({ openshell: openshellBin, env: envOf, name, policy: policyPath });
     },
+    /** The runner is stopping: killed CLIs keep their sandboxes, so restored sessions resume without a rebuild. */
+    suspend() { suspended = true; },
 
     async shutdown() {
       const exits = [...connections].map((conn) => conn.closed);
