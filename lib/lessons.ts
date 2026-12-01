@@ -15,8 +15,11 @@ import { writeFileAtomic } from "./store.ts";
 // oxlint-disable-next-line typescript/no-explicit-any -- lesson files are JSON; each field is checked on read
 type Json = any;
 
-/** `seen` counts the sessions that showed the lesson's contrast (absent: one), `lastAt` the newest, `also` their evidence. */
-export type Lesson = { cue?: string; lesson: string; evidence: string; confidence?: string; at: number; seen?: number; lastAt?: number; also?: string[] };
+/**
+ * `seen` counts the sessions that showed the lesson's contrast (absent: one), `lastAt` the newest, `also` their
+ * evidence; `promoted` is the task proposing it for a harness file.
+ */
+export type Lesson = { cue?: string; lesson: string; evidence: string; confidence?: string; at: number; seen?: number; lastAt?: number; also?: string[]; promoted?: string };
 
 /** Entries kept per harness; oldest drop first when the cap is passed. */
 export const LESSONS_CAP = 40;
@@ -53,9 +56,10 @@ export function cleanLesson(entry: unknown, { requireCue = false }: { requireCue
   const seen = Number.isSafeInteger((entry as Json).seen) && (entry as Json).seen > 1 ? (entry as Json).seen : 0;
   const lastAt = Number.isSafeInteger((entry as Json).lastAt) && (entry as Json).lastAt >= at ? (entry as Json).lastAt : 0;
   const also = Array.isArray((entry as Json).also) ? (entry as Json).also.map((e: unknown) => cleanText(e, EVIDENCE_MAX)).filter(Boolean).slice(-ALSO_MAX) : [];
+  const promoted = cleanText((entry as Json).promoted, CUE_MAX);
   return {
     ...(cue ? { cue } : {}), lesson, evidence, ...(confidence ? { confidence } : {}), at,
-    ...(seen ? { seen } : {}), ...(lastAt ? { lastAt } : {}), ...(also.length ? { also } : {}),
+    ...(seen ? { seen } : {}), ...(lastAt ? { lastAt } : {}), ...(also.length ? { also } : {}), ...(promoted ? { promoted } : {}),
   };
 }
 
@@ -112,6 +116,7 @@ export function renderExperience(harness: string, lessons: Lesson[]): string {
     `- **learned**: ${new Date(l.at).toISOString().slice(0, 10)}`,
     ...(l.seen ? [`- **seen**: ${l.seen} sessions, last ${new Date(lastSeen(l)).toISOString().slice(0, 10)}`] : []),
     ...(l.also ?? []).map((e) => `- **also**: ${e}`),
+    ...(l.promoted ? [`- **proposed for the harness**: task ${l.promoted}`] : []),
   ].join("\n")).join("\n\n");
   return `${head}\n${body}\n`;
 }
@@ -158,6 +163,16 @@ export function reinforceLessons(dir: string, harness: string, hits: { key: stri
   }
   if (reinforced) writeLibrary(dir, harness, stored);
   return { reinforced };
+}
+
+/** Records the task that proposes a stored lesson for a harness file; false when the lesson is gone. */
+export function markPromoted(dir: string, harness: string, key: string, taskId: string): boolean {
+  const stored = readLessons(dir);
+  const lesson = stored.find((l) => dedupeKey(l.lesson) === key);
+  if (!lesson) return false;
+  lesson.promoted = taskId;
+  writeLibrary(dir, harness, stored);
+  return true;
 }
 
 /** Every harness name with a library under a project's harness-lessons folder. */

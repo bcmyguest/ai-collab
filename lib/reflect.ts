@@ -9,13 +9,14 @@ import { execFile } from "node:child_process";
 import { closeSync, globSync, openSync, readFileSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { autoDefaults, listProjects, loadProjects, stateDir } from "./config.ts";
+import { autoDefaults, isValidName, listProjects, loadProjects, stateDir } from "./config.ts";
 import type { Cfg } from "./messaging.ts";
 import { sessionActivity } from "./session-activity.ts";
+import { DETAIL_MAX, openTasks, TITLE_MAX } from "./tasks.ts";
 import { argv, FALLBACK_MODEL, formatHarnessModel, isHarness, parseHarnessModel, type Harness } from "./harness.ts";
 import { claudeConfigDir } from "./claude-socket.ts";
 import {
-  cleanLesson, lessonKey, lessonsDir, rankLessons, readLessons, readProjectLessons, reinforceLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson,
+  cleanLesson, lessonKey, lessonsDir, markPromoted, rankLessons, readLessons, readProjectLessons, reinforceLessons, storeLessons, LESSONS_PER_SESSION, NOTE_TAG, type Lesson,
 } from "./lessons.ts";
 import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
@@ -611,7 +612,60 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
     if (result.status === "failed") failed += 1;
     log(`reflect: ${item.project} ${item.session.id} ${result.status}${result.detail ? ` (${result.detail})` : ""}`);
   }
+  await promoteLessons({ env, stateDir: sd, log, now });
   return { reflected, stored, failed };
+}
+
+/** Lessons seen in at least this many sessions are proposed for a harness file. */
+export const PROMOTE_AT = 3;
+
+/** Proposals are on unless defaults.json sets promoteLessons false or AI_COLLAB_PROMOTE names off. */
+export function promoteEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.AI_COLLAB_PROMOTE !== undefined && env.AI_COLLAB_PROMOTE !== "") return !falsy(env.AI_COLLAB_PROMOTE);
+  return autoDefaults(env)?.promoteLessons !== false;
+}
+
+function promotionTask(harness: string, lesson: Lesson) {
+  const cue = (lesson.cue ?? "any session").replace(/^when\s+/i, "");
+  const seen = lesson.seen ?? 1;
+  const detail = [
+    `Seen in ${seen} ${harness} sessions, last on ${new Date(lesson.lastAt ?? lesson.at).toISOString().slice(0, 10)}.`,
+    `When ${cue}: ${lesson.lesson}`,
+    `Evidence: ${lesson.evidence}`,
+    ...(lesson.also ?? []).map((e) => `Also: ${e}`),
+    `Each session above showed this contrast on its own, which is the evidence Harness² asks for before a lesson changes a harness file. Accept: make the change the lesson names (AGENTS.md, a skill, a hook) and close this task. Reject: close it with a note; the lesson stays advisory in the ${harness} start note.`,
+  ].join(" | ");
+  return { title: `Fold a recurring ${harness} lesson into the harness: ${cue}`.slice(0, TITLE_MAX), detail: detail.slice(0, DETAIL_MAX) };
+}
+
+/**
+ * Proposes each lesson seen in PROMOTE_AT or more sessions as a task on its project's board, once: the operator-gated
+ * half of Harness²'s harness edits. A task with the same title already on the board is reused, so a sweep cut between
+ * the add and the mark files nothing twice. Resolves the count of new proposals.
+ */
+export async function promoteLessons({ env = process.env, stateDir: sd, log = () => {}, now = Date.now }: { env?: NodeJS.ProcessEnv; stateDir: string; log?: Log; now?: () => number }): Promise<number> {
+  if (!promoteEnabled(env)) return 0;
+  let promoted = 0;
+  for (const entry of listProjects(env)) {
+    const project = entry?.project;
+    if (typeof project !== "string" || !isValidName(project)) continue;
+    for (const [harness, lessons] of Object.entries(readProjectLessons(sd, project))) {
+      for (const lesson of lessons) {
+        if ((lesson.seen ?? 1) < PROMOTE_AT || lesson.promoted) continue;
+        try {
+          const tasks = openTasks(project, env);
+          const { title, detail } = promotionTask(harness, lesson);
+          const task = tasks.list().find((t: Json) => t.title === title) ?? await tasks.add({ title, detail, priority: "P2" }, now());
+          markPromoted(lessonsDir(sd, project, harness), harness, lessonKey(lesson.lesson), task.id);
+          promoted += 1;
+          log(`reflect: ${project} ${harness} lesson proposed as task ${task.id}`);
+        } catch (error: Json) {
+          log(`reflect: proposing a ${project} ${harness} lesson failed: ${error.message}`);
+        }
+      }
+    }
+  }
+  return promoted;
 }
 
 function readProjectMarkers(file: string) {
@@ -656,6 +710,7 @@ export async function reflectCli({ cfg, words, out, err, env = process.env, now 
       for (const lesson of lessons) {
         out.write(`  - ${lesson.cue ? `When ${lesson.cue.replace(/^when\s+/i, "")}: ` : ""}${lesson.lesson}\n    Evidence: ${lesson.evidence}\n`);
         if (lesson.confidence) out.write(`    Confidence: ${lesson.confidence}\n`);
+        if (lesson.seen) out.write(`    Seen: ${lesson.seen} sessions${lesson.promoted ? `; proposed for the harness as task ${lesson.promoted}` : ""}\n`);
       }
     }
     return 0;
