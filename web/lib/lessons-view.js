@@ -3,7 +3,9 @@
 /** "When the tests fail" from a stored cue, or "Any session" for a lesson stored before cues existed. */
 export function cueLabel(lesson) {
   const cue = typeof lesson?.cue === "string" ? lesson.cue.trim().replace(/^when\s+/i, "") : "";
-  return cue ? "When " + cue : "Any session";
+  // "Full test suite fails" reads "When full test suite fails"; an acronym such as "CI fails" keeps its case.
+  const lowered = /^[A-Z][a-z]/.test(cue) ? cue[0].toLowerCase() + cue.slice(1) : cue;
+  return cue ? "When " + lowered : "Any session";
 }
 
 /** How many sessions showed the lesson: an absent count is the one session it was learned from. */
