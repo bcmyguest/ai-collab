@@ -41,6 +41,12 @@ export function busMcpServer({ project, peer, host }: { project?: string; peer: 
   return { command: NODE_IN, args: [MCP_IN, ...(host ? [host] : [])], env: { ...(project ? { AI_COLLAB_PROJECT: project } : {}), AI_COLLAB_PEER: peer } };
 }
 
+/** The bus MCP server as a sandboxed harness starts it: the staged node and script, with the sandbox home's config env. */
+export function sandboxBusMcpServer({ project, peer }: { project?: string; peer: string }) {
+  const server = busMcpServer({ project, peer, host: peer });
+  return { command: server.command, args: server.args, env: { ...MCP_ENV, ...server.env } };
+}
+
 /** The code-mode MCP server beside it, run the same way; null when the app has no such script. */
 export function codeMcpServer({ project, peer, host }: { project?: string; peer: string; host?: string }, root = APP_ROOT) {
   if (!existsSync(join(root, CODE_MCP))) return null;
@@ -68,6 +74,19 @@ export function piSandboxMcpJson(project: string) {
 export function opencodeSandboxMcpEntry(project: string) {
   const server = busMcpServer({ project, peer: "opencode", host: "opencode" });
   return { type: "local", command: [server.command, ...server.args], cwd: ".", enabled: true, environment: { ...MCP_ENV, ...server.env } };
+}
+
+/** Uploads only the app's scripts and libraries under TOOLS/ai-collab, for a harness that stages its own bus config and token. */
+export async function uploadAppTree({ openshell, env, sandbox }: { openshell: string; env: NodeJS.ProcessEnv; sandbox: string }) {
+  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-app-"));
+  try {
+    const tools = join(dir, "tools");
+    mkdirSync(tools, { recursive: true });
+    stageApp(tools);
+    await uploadTree({ openshell, env, sandbox, local: join(tools, "ai-collab"), remote: TOOLS, gitIgnore: false });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**

@@ -22,6 +22,7 @@ import {
 } from "../../lib/sandbox.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 import { sandboxBus, sandboxDefaults } from "../../lib/builder/policy.ts";
+import { sandboxBusMcpServer, uploadAppTree } from "../../lib/sandbox-app.ts";
 // The landing lives in lib/sandbox-claims.ts; re-exported so imports of cursor.mjs keep working.
 import { makeExec, syncBackWork, syncSandboxBack, uploadClone } from "../../lib/sandbox-claims.ts";
 export { syncSandboxBack, uploadClone };
@@ -91,9 +92,17 @@ function busMcpEnv(env, project) {
  */
 export function sessionMcpServers({ place, project, env = {}, configured, mcpCapabilities = {} } = {}) {
   const extra = acpMcpServers(configured);
-  const bus = place === "openshell" || extra.some((s) => s.name === "ai-collab")
-    ? [] : [{ name: "ai-collab", command: process.execPath, args: [BUS_MCP_SCRIPT, "cursor"], env: busMcpEnv(env, project) }];
+  // A sandbox session runs the copy prepareSandbox staged under /sandbox/tools; a host session runs this checkout's.
+  const bus = extra.some((s) => s.name === "ai-collab") ? []
+    : place === "openshell" ? [sandboxBusServer(project)]
+      : [{ name: "ai-collab", command: process.execPath, args: [BUS_MCP_SCRIPT, "cursor"], env: busMcpEnv(env, project) }];
   return [...bus, ...extra].filter((s) => (s.type === "http" ? mcpCapabilities.http === true : s.type === "sse" ? mcpCapabilities.sse === true : true));
+}
+
+// The bus MCP server inside a sandbox, in the ACP shape (env as name/value pairs).
+function sandboxBusServer(project) {
+  const server = sandboxBusMcpServer({ project, peer: "cursor" });
+  return { name: "ai-collab", command: server.command, args: server.args, env: Object.entries(server.env).map(([name, value]) => ({ name, value: String(value) })) };
 }
 
 /**
@@ -246,6 +255,8 @@ export async function prepareSandbox({ openshell, env, sandbox, cwd, home = home
     if (reuseWorktree && (await exec(["touch", marker])).code !== 0) throw new Error("Could not mark team worktree ready");
   }
   await uploadToolchain({ openshell, env, sandbox, label: "cursor", log });
+  // The app scripts the sandbox's bus MCP server runs; stageNtfy below stages the bus config and token.
+  await uploadAppTree({ openshell, env, sandbox });
   const execEnv = { ...TOOL_ENV, HOME: SANDBOX_HOME, XDG_CONFIG_HOME: `${SANDBOX_HOME}/.config` };
   if (cursorTree) {
     // The host install tree is about 500 MB, so it is uploaded once per sandbox and reused after that; the
