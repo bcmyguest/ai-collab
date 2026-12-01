@@ -58,7 +58,7 @@ export function claudePermissionFor(harness: string, cfg: SessionCfg, env: NodeJ
   if (named !== undefined && claudePermissionError(named)) return { error: claudePermissionError(named) };
   const configured = named === undefined ? claudePermissionSetting(env) : undefined;
   if (configured?.error) return { error: configured.error };
-  const mode = named ?? configured?.mode ?? "default";
+  const mode = named ?? configured?.mode ?? "auto";
   const afk = ["on", "quiet"].includes(recordedMode(cfg)?.mode as string);
   const flag = claudePermissionFlag(mode, afk);
   const refusal = bypassRefusal(flag, { sandboxed }, env);

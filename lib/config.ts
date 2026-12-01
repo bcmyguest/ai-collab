@@ -105,9 +105,9 @@ export function startPlaceSetting(env: NodeJS.ProcessEnv = process.env): string 
   return START_PLACE_NAMES.includes(value) ? value : START_PLACE;
 }
 
-/** The configured Claude permission mode as {mode}: defaults.json claudePermissionMode ("default" when absent), else {error}. */
+/** The configured Claude permission mode as {mode}: defaults.json claudePermissionMode ("auto" when absent), else {error}. */
 export function claudePermissionSetting(env: NodeJS.ProcessEnv = process.env) {
-  const value = autoDefaults(env)?.claudePermissionMode ?? "default";
+  const value = autoDefaults(env)?.claudePermissionMode ?? "auto";
   const error = claudePermissionError(value);
   return error ? { error: `defaults.json ${error}` } : { mode: value };
 }
