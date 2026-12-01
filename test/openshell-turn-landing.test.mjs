@@ -105,6 +105,8 @@ test("a plain OpenShell session's commits land on its host worktree branch at th
   assert.equal(calls().filter((c) => c[1] === "download").every((c) => !c[3].endsWith("/work") && c[3].startsWith("/sandbox/out/")), true, "only the bundle directory came down, never the clone");
   await runner.send(session, { text: "commit two.txt" });
   await until(() => existsSync(path.join(worktree, "two.txt")), "the second commit on the host worktree");
+  // The bundle lands its files before the commit completes: wait for the commit, not the file.
+  await until(() => git(worktree, "log", "--format=%s", "-1") === "add two.txt", "the second commit to complete");
   assert.deepEqual(git(worktree, "log", "--format=%s", "-3").split("\n"), ["add two.txt", "add one.txt", "init"]);
 });
 
