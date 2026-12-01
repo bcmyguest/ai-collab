@@ -64,6 +64,12 @@ export function piSandboxMcpJson(project: string) {
   return piMcpJson(piMcpServer({ command: server.command, script: MCP_IN, env: { ...MCP_ENV, ...server.env } }));
 }
 
+/** The opencode.json mcp.servers entry a sandboxed OpenCode gets: the bus server under the staged node. */
+export function opencodeSandboxMcpEntry(project: string) {
+  const server = busMcpServer({ project, peer: "opencode", host: "opencode" });
+  return { type: "local", command: [server.command, ...server.args], cwd: ".", enabled: true, environment: { ...MCP_ENV, ...server.env } };
+}
+
 /**
  * Uploads the app, the home's bus config and the host's bus token into a runner sandbox, so its MCP servers start and
  * reach the host bus. The token goes as an uploaded file, never through argv or env; Codex also gets its config.toml, pi its mcp.json.

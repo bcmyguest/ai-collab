@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { EventType } from "@ag-ui/core";
 import openCodeAdapter from "../runner/adapters/opencode.ts";
 import { forwardPort, OPENCODE_IN, opencodePolicy, parseJsonc, sandboxConfig } from "../runner/adapters/opencode-sandbox.ts";
+import { MCP_IN, NODE_IN, opencodeSandboxMcpEntry } from "../lib/sandbox-app.ts";
 import { opencodeSandboxName, sandboxName } from "../lib/sandbox.ts";
 import { openshellHarnesses } from "../lib/sessions/launch.ts";
 import { tempDir } from "./helpers/tmp.mjs";
@@ -93,6 +94,21 @@ test("opencodePolicy lets only the uploaded binary reach each host provider port
   assert.deepEqual(policy.network_policies.host_providers.binaries, [{ path: OPENCODE_IN }]);
   assert.deepEqual(policy.network_policies.opencode.binaries, [{ path: OPENCODE_IN }]);
   assert.equal(opencodePolicy([]).network_policies.host_providers, undefined);
+});
+
+test("the bus policy covers the staged node, so the sandboxed ai-collab MCP server reaches the host bus", () => {
+  const binaries = opencodePolicy([]).network_policies.ai_collab.binaries.map((b) => b.path);
+  assert.deepEqual(binaries, [OPENCODE_IN, NODE_IN]);
+});
+
+test("the sandboxed OpenCode's mcp entry runs the bus server under the staged node for its project", () => {
+  const entry = opencodeSandboxMcpEntry("myproj");
+  assert.equal(entry.type, "local");
+  assert.deepEqual(entry.command, [NODE_IN, MCP_IN, "opencode"]);
+  assert.equal(entry.enabled, true);
+  assert.equal(entry.environment.AI_COLLAB_PROJECT, "myproj");
+  assert.equal(entry.environment.AI_COLLAB_PEER, "opencode");
+  assert.equal(entry.environment.XDG_CONFIG_HOME.endsWith("/.config"), true);
 });
 
 test("forwardPort reads the port openshell 0.1.9 prints", () => {

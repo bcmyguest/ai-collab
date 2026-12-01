@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { builderPolicy, NTFY_HOST, OPENCODE_DIR } from "../../lib/builder/policy.ts";
+import { NODE_IN, opencodeSandboxMcpEntry, uploadApp } from "../../lib/sandbox-app.ts";
 import { opencodeRequest } from "../../lib/opencode-api.ts";
 import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
@@ -107,7 +108,8 @@ export function sandboxConfig(host: Json) {
 
 /** The network policy: OpenCode's hosts and the bus (builderPolicy), plus each host provider port, for the uploaded binary. */
 export function opencodePolicy(ports: number[]): Json {
-  const policy = builderPolicy({ harness: "opencode", binaries: [OPENCODE_IN] });
+  // The bus policy also covers the staged node: the ai-collab MCP server runs under it, not under the OpenCode binary.
+  const policy = builderPolicy({ harness: "opencode", binaries: [OPENCODE_IN], ntfyBinaries: [NODE_IN] });
   if (ports.length) {
     policy.network_policies.host_providers = {
       name: "host-providers",
@@ -160,11 +162,15 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
   async function startBox(box: Box, home: string, log: (line: string) => void) {
     const host = hostOpencodeConfig(env, home);
     const { config, ports } = sandboxConfig(host);
+    // The host's mcp entries name host paths the sandbox lacks; the sandbox server gets only the bus server.
+    config.mcp = { servers: { "ai-collab": opencodeSandboxMcpEntry(box.project) } };
     box.policyDir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-policy-"));
     const policy = join(box.policyDir, "policy.yaml");
     writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
     await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     await uploadToolchain({ openshell, env, sandbox: box.name, label: "opencode", log });
+    // The app, its bus config and the token: the sandboxed server's ai-collab MCP entry runs them against the host bus.
+    await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness: "opencode" });
     // The binary is about 250 MB, so a sandbox that already has it keeps it; opencodeBin is only named when it is missing.
     if ((await exec(box.name, ["test", "-x", OPENCODE_IN])).code !== 0) {
       await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: opencodeBin(), remoteDir: OPENCODE_DIR, bin: OPENCODE_IN, harnessName: LABEL });
