@@ -254,8 +254,12 @@ export function tickFn(entry: ScheduleEntry, { env = process.env, log = () => {}
     // A cut tick never ran here: its line must not match the "ok|failed in N ms" the journal analyzer counts.
     if (result.cut) log(`${entry.name}: ${result.cut}`);
     else {
+      const lines = String(result.tail || "").split("\n").map((l) => l.trim()).filter(Boolean);
       const notStarted = !result.ok && result.exitCode === null && !result.signal && !result.timedOut;
-      const reason = notStarted ? String(result.tail || "").split("\n").find((l) => l.trim())?.trim().slice(0, 160) : "";
+      // A failed command's reason is its first error line, else its last output line.
+      const errorLine = lines.find((l) => /^\w*(Error|Exception)\b|\berror:/i.test(l)) ?? lines.at(-1) ?? "";
+      const reason = notStarted ? (lines[0] ?? "").slice(0, 160)
+        : !result.ok && typeof result.exitCode === "number" ? `exit ${result.exitCode}${errorLine ? `: ${errorLine.slice(0, 160)}` : ""}` : "";
       const how = result.timedOut ? " (timed out)" : result.signal ? ` (${result.signal})` : reason ? ` (${reason})` : "";
       log(`${entry.name}: ${result.ok ? "ok" : "failed"}${how} in ${result.durationMs} ms`);
     }

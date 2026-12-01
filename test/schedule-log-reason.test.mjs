@@ -23,6 +23,15 @@ test("a refused tick logs the refusal", async () => {
   assert.match(lines[0], /^auto-deploy: failed \(refused to run cursor with --force on the host.*\) in 0 ms$/);
 });
 
+test("a command that exits non-zero logs its exit code and its error line", async () => {
+  const script = "console.log('starting'); console.error(\"Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/x/config.mjs'\"); console.error('    at resolve (node:internal)'); process.exit(1)";
+  const lines = await logged({ step: (_name, run) => run() }, [process.execPath, "-e", script]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^auto-deploy: failed \(exit 1: Error \[ERR_MODULE_NOT_FOUND\]: Cannot find module '\/x\/config\.mjs'\) in \d+ ms$/);
+  const quiet = await logged({ step: (_name, run) => run() }, [process.execPath, "-e", "console.log('last words'); process.exit(3)"]);
+  assert.match(quiet[0], /^auto-deploy: failed \(exit 3: last words\) in \d+ ms$/);
+});
+
 test("the journal analyzer counts failures that carry a reason and skips cut ticks", async () => {
   const line = (message, ms) => JSON.stringify({ __REALTIME_TIMESTAMP: String(ms * 1000), MESSAGE: `ai-collab-runner: ${message}` });
   const raw = [
