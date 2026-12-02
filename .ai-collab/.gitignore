@@ -1,0 +1,3 @@
+# ai-collab surface defaults: runtime history and the edit log stay local; the rest is project knowledge — commit it.
+.history/
+surface-log.jsonl
