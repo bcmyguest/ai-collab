@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { sessionLabel } from "../lib/config.ts";
 import { readLessons } from "../lib/lessons.ts";
+import { memoryAdd, readSurfaceLog } from "../lib/harness-surface.ts";
 import {
   buildReflectPrompt, claudeTranscriptFile, codexTranscriptFile, digestClaudeText, digestCodexText,
   parseReflectReply, reflectCli, reflectEnabled, reflectEveryMs, reflectModel, reflectSession, reflectSweep, reflectTick,
@@ -222,4 +223,35 @@ test("the CLI runs a sweep and prints the library", async (t) => {
   assert.match(shown.join(""), /claude: 1 lesson\(s\)/);
   assert.match(shown.join(""), /use uv/);
   assert.equal(await reflectCli({ cfg: {}, words: ["bogus"], out: { write: () => {} }, err: { write: () => {} }, env }), 2);
+});
+
+test("the reply parser reads surface verdicts and requires evidence and a known verdict", () => {
+  const reply = JSON.stringify([
+    { surface: 2, verdict: "recurred", evidence: "the same failure happened again" },
+    { surface: 1, verdict: "helped" },
+    { surface: 9, verdict: "nonsense", evidence: "x" },
+    { surface: 0, verdict: "unused", evidence: "zero index" },
+  ]);
+  assert.deepEqual(parseReflectReply(reply).verdicts, [{ index: 2, verdict: "recurred", evidence: "the same failure happened again" }]);
+});
+
+test("the brief lists recent surface edits and the verdict answer shape", (t) => {
+  const prompt = buildReflectPrompt({ project: "p", harness: "claude", digest: "d", surface: [{ t: 1, op: "write", path: "tool-guidance.md", note: "uv policy" }] });
+  assert.ok(prompt.includes("1. tool-guidance.md — uv policy"));
+  assert.ok(prompt.includes('"verdict": "helped"|"unused"|"recurred"'));
+  assert.ok(!buildReflectPrompt({ project: "p", harness: "claude", digest: "d" }).includes("verdict"));
+});
+
+test("reflectSession records surface verdicts against recent edits in the surface log", async (t) => {
+  const { env } = fakeEnv(t);
+  claudeTranscript(env, CLAUDE_LINES);
+  const root = tempDir(t);
+  memoryAdd(root, { name: "uv-policy", text: "use uv run pytest" });
+  const run = async () => ({ code: 0, stdout: '[{"surface": 1, "verdict": "helped", "evidence": "the session ran uv run pytest after the note"}]', stderr: "" });
+  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run, root });
+  assert.equal(result.status, "no-lessons", "a verdict alone stores no lesson");
+  const verdict = readSurfaceLog(root).at(-1);
+  assert.equal(verdict.op, "verdict");
+  assert.equal(verdict.path, "memory/uv-policy.md");
+  assert.equal(verdict.verdict, "helped");
 });
