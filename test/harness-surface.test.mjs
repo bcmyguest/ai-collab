@@ -1,16 +1,21 @@
 // Harness² editable surface at standard project paths: stubs, path safety, notes, memory_add.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import {
   ensureSurface,
   listSurface,
+  listSurfaceHistory,
+  logSurfaceEdit,
   memoryAdd,
   memoryEdit,
   normalizeSurfacePath,
   readSurfaceFile,
+  readSurfaceLog,
+  recentSurfaceEdits,
+  restoreSurfaceFile,
   surfaceAlwaysOnNote,
   surfaceNote,
   surfacePath,
@@ -129,4 +134,56 @@ test("read and list refuse escapes; list reports empty always-on until filled", 
   assert.ok(listed.alwaysOn.every((f) => f.empty));
   writeSurfaceFile(root, "tool-guidance.md", "Pass session on every MCP call.\n");
   assert.equal(listSurface(root).alwaysOn.find((f) => f.path === "tool-guidance.md").empty, false);
+});
+
+test("ensureSurface writes the default .gitignore once and never overwrites it", () => {
+  const root = tempRoot();
+  ensureSurface(root);
+  const file = path.join(root, ".ai-collab", ".gitignore");
+  const gi = readFileSync(file, "utf8");
+  assert.match(gi, /^\.history\/$/m);
+  assert.match(gi, /^surface-log\.jsonl$/m);
+  writeFileSync(file, "mine\n");
+  ensureSurface(root);
+  assert.equal(readFileSync(file, "utf8"), "mine\n");
+});
+
+test("writes archive the previous body and log the edit; restore puts a version back", () => {
+  const root = tempRoot();
+  writeSurfaceFile(root, "tool-guidance.md", "first rule\n", { by: "opencode#abc" });
+  writeSurfaceFile(root, "tool-guidance.md", "second rule\n");
+  const hist = listSurfaceHistory(root, "tool-guidance.md");
+  assert.equal(hist.versions.length, 1, "the stub body is not archived, the real one is");
+  const log = readSurfaceLog(root);
+  assert.deepEqual(log.map((e) => e.op), ["write", "write"]);
+  assert.equal(log[0].by, "opencode#abc");
+  const restored = restoreSurfaceFile(root, "tool-guidance.md", hist.versions[0].id);
+  assert.equal(restored.path, "tool-guidance.md");
+  assert.equal(readSurfaceFile(root, "tool-guidance.md").content, "first rule\n");
+  const after = readSurfaceLog(root);
+  assert.equal(after.at(-1).op, "restore");
+  assert.match(after.at(-1).note, /restored from/);
+  assert.equal(listSurfaceHistory(root, "tool-guidance.md").versions.length, 2, "the pre-restore body is archived too");
+  assert.ok("error" in restoreSurfaceFile(root, "tool-guidance.md", "9999999999999-000.md"));
+});
+
+test("memory_add and memory_edit record the edit log; edit archives the concept", () => {
+  const root = tempRoot();
+  memoryAdd(root, { name: "fact-one", text: "a fact", by: "claude#x" });
+  memoryEdit(root, { name: "fact-one", text: "a corrected fact" });
+  const log = readSurfaceLog(root);
+  assert.deepEqual(log.map((e) => e.op), ["memory_add", "memory_edit"]);
+  assert.equal(log[0].by, "claude#x");
+  assert.equal(listSurfaceHistory(root, "memory/fact-one.md").versions.length, 1);
+});
+
+test("readSurfaceLog skips junk lines; recentSurfaceEdits excludes verdicts; history prunes to 20", () => {
+  const root = tempRoot();
+  ensureSurface(root);
+  appendFileSync(path.join(root, ".ai-collab", "surface-log.jsonl"), "not json\n{nope}\n");
+  for (let i = 0; i < 25; i++) writeSurfaceFile(root, "tool-guidance.md", `rule ${i}\n`);
+  logSurfaceEdit(root, { t: Date.now(), op: "verdict", path: "tool-guidance.md", verdict: "helped", evidence: "used it" });
+  assert.equal(readSurfaceLog(root).length, 26);
+  assert.deepEqual(recentSurfaceEdits(root, 3).map((e) => e.op), ["write", "write", "write"]);
+  assert.equal(listSurfaceHistory(root, "tool-guidance.md").versions.length, 20);
 });
