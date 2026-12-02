@@ -255,3 +255,9 @@ test("reflectSession records surface verdicts against recent edits in the surfac
   assert.equal(verdict.path, "memory/uv-policy.md");
   assert.equal(verdict.verdict, "helped");
 });
+
+test("the brief biases procedural lessons toward executable targets", (t) => {
+  const prompt = buildReflectPrompt({ project: "p", harness: "claude", digest: "d" });
+  assert.ok(prompt.includes("executable target"));
+  assert.ok(prompt.includes("an agent runs a script"));
+});
