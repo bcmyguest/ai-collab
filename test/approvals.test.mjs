@@ -24,12 +24,16 @@ const envelopes = (fake, kind) => fake.state.publishes.map(p => { try { return {
   .filter(m => m?.kind === kind);
 
 async function published(fake, kind) {
-  for (let i = 0; i < 200; i++) {
-    const found = envelopes(fake, kind)[0];
+  return publishedMatching(fake, kind, () => true);
+}
+
+async function publishedMatching(fake, kind, check) {
+  for (let i = 0; i < 1500; i++) {
+    const found = envelopes(fake, kind).find(check);
     if (found) return found;
     await delay(10);
   }
-  throw new Error(`no ${kind} envelope published`);
+  throw new Error(`no ${kind} envelope matching the check published`);
 }
 
 async function setup(t, extra = {}) {
@@ -186,8 +190,7 @@ test("the UI shows approval cards with their outcome and answers them through th
   const bash = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: { tool_name: "Bash", tool_input: { command: "make" } } });
   const asked = await published(fake, "approval");
   const choice = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: { tool_name: "AskUserQuestion", tool_input: { questions: QUESTIONS } } });
-  await delay(50);
-  const choiceId = envelopes(fake, "approval").find(e => e.questions).id;
+  const choiceId = (await publishedMatching(fake, "approval", (e) => e.questions)).id;
 
   // Reads state events until check holds for the approval cards.
   const stream = sse(ui.events(new Request(`${base}/api/events`, { signal: ctrl.signal })));

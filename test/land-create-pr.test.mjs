@@ -59,6 +59,23 @@ test("requestLand with proof still refuses main", async () => {
   assert.equal(run.calls.length, 0);
 });
 
+test("requestLand with title and description uses the author's text and skips the commit list", async () => {
+  const run = fakeRun();
+  await requestLand("feat/widget", { run, cwd: "/work", title: "Widget, finished", description: "## What\nShips the widget.\n" });
+  const argv = createCall(run).argv;
+  assert.equal(argv[argv.indexOf("--title") + 1], "Widget, finished");
+  const body = argv[argv.indexOf("--body") + 1];
+  assert.equal(body, "## What\nShips the widget.");
+  assert.equal(body.includes("## Proof"), false, "no proof section when proof was not given");
+});
+
+test("requestLand with description and proof appends the proof section", async () => {
+  const run = fakeRun();
+  await requestLand("feat/widget", { run, cwd: "/work", proof: PROOF, description: "Why: the operator asked." });
+  const argv = createCall(run).argv;
+  assert.match(argv[argv.indexOf("--body") + 1], /^Why: the operator asked\.\n\n## Proof/);
+});
+
 test("land request --proof reads the file and passes it to the PR body", async (t) => {
   const dir = tempDir(t, "land-proof-");
   const file = join(dir, "proof.txt");

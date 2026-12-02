@@ -145,10 +145,8 @@ class Close {
     const topic = broadcastTopic("demo");
     if (this.how === "reply") r.ntfy.inject(topic, `reply ${item.id} ${item.kind === "approval" ? "allow" : item.kind === "choice" ? "Yes" : "ok"}`);
     else r.ntfy.inject(topic, JSON.stringify({ v: 1, kind: "approval-end", from: this.how === "skip" ? "operator" : "bob", id: item.id, reason: this.how === "skip" ? "skipped" : "timeout" }));
-    // A timeout end closes approval cards; ask_question has no timeout end, so only reply and skip close it.
-    if (this.how !== "timeout" || item.kind === "approval" || item.kind === "choice") {
-      item.closed = true;
-    }
+    // An end closes its card whatever kind it was (lib/approvals.ts: approval-end closes both card types); a reply closes as answered.
+    item.closed = true;
     await settle(m, r);
   }
   toString() { return `Close(${this.index},${this.how})`; }

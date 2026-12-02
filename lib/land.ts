@@ -36,7 +36,7 @@ type TaskBackend = {
   add: (fields: { title: string }, now: number) => Promise<{ id: string }>;
   submitReview: (id: string, packet: Json, now: number) => Promise<Json>;
 };
-type FinishOptions = { landing?: string; proof?: string; run?: LandRun; cwd?: string; tasks?: TaskBackend; task?: string; by?: string; now?: number };
+type FinishOptions = { landing?: string; proof?: string; title?: string; description?: string; run?: LandRun; cwd?: string; tasks?: TaskBackend; task?: string; by?: string; now?: number };
 type DeployOptions = {
   run?: LandRun; hostCheckout?: string; env?: Env; ifMoved?: boolean; nodePath?: string; npm?: string[]; deployed?: string;
   build?: string[]; returning?: boolean; check?: () => Promise<string | null>;
@@ -129,22 +129,22 @@ export async function listOpenPrs({ run = execRun, cwd = HOST_CHECKOUT }: RunSco
 
 /**
  * Pushes branch (never main) and returns its open PR into main, creating one when none is open.
- * The PR is ready for review. Without proof its title and body come from the commits (--fill); with proof the body
- * is the commit list and the proof, as finishBranch writes it.
+ * The PR is ready for review. Without proof or author text its title and body come from the commits (--fill);
+ * proof puts the commit list and the proof in the body, and title/description let the author choose them instead.
  */
-export async function requestLand(branch: string, { run = execRun, cwd = process.cwd(), proof }: RunScope & { proof?: string } = {}): Promise<{ url: string; created: boolean }> {
+export async function requestLand(branch: string, { run = execRun, cwd = process.cwd(), proof, title: chosen, description }: RunScope & { proof?: string; title?: string; description?: string } = {}): Promise<{ url: string; created: boolean }> {
   if (!BRANCH.test(branch) || branch === "main") throw new LandRefused(`refusing to land ${branch}`);
   const pushed = await run("git", ["push", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, encoding: "utf8" });
   if (pushed.status !== 0) throw new Error(`git push ${branch} failed: ${lastLine(pushed.stderr) || `exit ${pushed.status}`}`);
   const open = JSON.parse(await gh(run, cwd, ["pr", "list", "--head", branch, "--base", "main", "--state", "open", "--json", "url", "--limit", "1"]));
   if (open.length) return { url: open[0].url, created: false };
-  if (proof === undefined) {
+  if (proof === undefined && chosen === undefined && description === undefined) {
     const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--fill"]));
     return { url, created: true };
   }
-  const title = lastLine(await gitOut(run, cwd, ["log", "-1", "--format=%s", `refs/heads/${branch}`]));
+  const title = (chosen ? chosen.replace(/\s+/g, " ").trim() : lastLine(await gitOut(run, cwd, ["log", "-1", "--format=%s", `refs/heads/${branch}`]))).slice(0, TITLE_MAX);
   const commits = logSubjects(await gitOut(run, cwd, ["log", "--format=%s", `refs/remotes/origin/main..refs/heads/${branch}`]));
-  const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", prBody({ subjects: commits, proof })]));
+  const url = lastLine(await gh(run, cwd, ["pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", prBody({ subjects: commits, proof, description })]));
   return { url, created: true };
 }
 
@@ -163,14 +163,17 @@ export async function githubReady({ run = execRun, cwd = process.cwd() }: RunSco
 }
 
 // The draft PR body: the branch's commit subjects, then the session proof fenced as text.
-function prBody({ subjects, proof }: { subjects: string[]; proof: string }): string {
+// An author-chosen description replaces the commit list; the proof section still follows when proof was given.
+function prBody({ subjects, proof, description }: { subjects: string[]; proof?: string; description?: string }): string {
+  const proofSection = proof === undefined ? "" : `\n\n## Proof\n\n\`\`\`text\n${proof.trim() || "No proof supplied."}\n\`\`\`\n`;
+  if (description !== undefined) return `${description.trim()}${proofSection}`.slice(0, PR_BODY_MAX);
   const commits = subjects.map((subject) => `- ${subject}`).join("\n");
-  const body = `## Commits\n${commits}\n\n## Proof\n\n\`\`\`text\n${proof.trim() || "No proof supplied."}\n\`\`\`\n`;
+  const body = `## Commits\n${commits}\n\n## Proof\n\n\`\`\`text\n${(proof ?? "").trim() || "No proof supplied."}\n\`\`\`\n`;
   return body.slice(0, PR_BODY_MAX);
 }
 
 /** Finishes branch as a draft PR ("pr"), a review packet ("packet") or a bare push ("branch"); defaults to pr when githubReady, else packet. */
-export async function finishBranch(branch: string, { landing, proof = "", run = execRun, cwd = process.cwd(), tasks, task, by = "cli", now = Date.now() }: FinishOptions = {}): Promise<Json> {
+export async function finishBranch(branch: string, { landing, proof = "", title: chosen, description, run = execRun, cwd = process.cwd(), tasks, task, by = "cli", now = Date.now() }: FinishOptions = {}): Promise<Json> {
   if (!BRANCH.test(branch) || branch === "main") throw new LandRefused(`refusing to land ${branch}`);
   if (landing !== undefined && !LANDING_POLICIES.includes(landing)) throw new LandRefused(`unknown landing policy ${landing}`);
   const git = async (...argv: string[]): Promise<string> => {
@@ -192,9 +195,9 @@ export async function finishBranch(branch: string, { landing, proof = "", run = 
     await push();
     const open = JSON.parse(await gh(run, cwd, ["pr", "list", "--head", branch, "--base", "main", "--state", "open", "--json", "url", "--limit", "1"]));
     if (open.length) return { landing: "pr", url: open[0].url, created: false };
-    const title = lastLine(await git("log", "-1", "--format=%s", `refs/heads/${branch}`));
+    const title = (chosen ? chosen.replace(/\s+/g, " ").trim() : lastLine(await git("log", "-1", "--format=%s", `refs/heads/${branch}`))).slice(0, TITLE_MAX);
     const commits = logSubjects(await git("log", "--format=%s", `refs/remotes/origin/main..refs/heads/${branch}`));
-    const url = lastLine(await gh(run, cwd, ["pr", "create", "--draft", "--base", "main", "--head", branch, "--title", title, "--body", prBody({ subjects: commits, proof })]));
+    const url = lastLine(await gh(run, cwd, ["pr", "create", "--draft", "--base", "main", "--head", branch, "--title", title, "--body", prBody({ subjects: commits, proof, description })]));
     return { landing: "pr", url, created: true };
   }
   const commit = lastLine(await git("rev-parse", "--verify", `refs/heads/${branch}^{commit}`));
@@ -207,7 +210,7 @@ export async function finishBranch(branch: string, { landing, proof = "", run = 
     numstat: await git("diff", "--numstat", `${base}..${commit}`),
     at: now,
   });
-  const id = task ?? (await (tasks as TaskBackend).add({ title: `Review ${branch}: ${commits[0] ?? ""}`.trim().slice(0, TITLE_MAX) }, now)).id;
+  const id = task ?? (await (tasks as TaskBackend).add({ title: `Review ${branch}: ${chosen ? chosen.replace(/\s+/g, " ").trim() : commits[0] || ""}`.trim().slice(0, TITLE_MAX) }, now)).id;
   await (tasks as TaskBackend).submitReview(id, packet, now);
   return { landing: "packet", task: id };
 }

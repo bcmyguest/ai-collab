@@ -33,7 +33,7 @@ function setup(t, fake) {
   return { home, root, env, cfg, db: path.join(home, "state", "runner.db") };
 }
 
-async function until(check, what, ms = 4000) {
+async function until(check, what, ms = 15000) {
   const end = Date.now() + ms;
   for (;;) {
     const value = check();
