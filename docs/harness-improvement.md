@@ -68,7 +68,9 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
 - **Evaluation log per edit. *Built (2026-12-02).* ** The reflector's brief lists the project's recent
   surface edits; where a session's record bears on one, the model answers
   `{surface: n, verdict: helped|unused|recurred, evidence}` and the verdict joins the surface log. An
-  edit accumulates hit/miss evidence from later sessions instead of faith.
+  edit accumulates hit/miss evidence from later sessions instead of faith. The log has teeth: a path
+  with two `recurred` verdicts since its last proposal files one operator-gated revert-or-fix task
+  (the surface log records the proposal, so a standing verdict set is proposed once).
 - **Pareto selection.** Probe candidate edits on held-out task instances and keep every candidate that
   wins on some instance; the composer merges complementary lessons across that frontier instead of
   hill-climbing one aggregate winner (GEPA's core result).
@@ -76,8 +78,10 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
   example per inner step, edit–debug iteratively before proposing (MemPro's Edit/Debug/Terminate
   expansion); do not accept a proposal one-shot. Both papers' ablations show one-shot edits and
   full-corpus re-evaluation per step are the weak designs.
-- **Executable first.** When a lesson is procedural, prefer the script (c7) and skill (c6) edit over
-  prose: MemPro's w/o-Code ablation shows evolving executable pieces beats prompt-only evolution.
+- **Executable first. *Built (2026-12-02).* ** The reflector's brief biases procedural contrasts — a
+  command sequence, a recipe, a repeated manual chore — toward naming a script (c7) or skill (c6) step
+  as the lesson's target rather than prose: MemPro's w/o-Code ablation shows evolving executable pieces
+  beats prompt-only evolution.
 - **Selection criteria.** When choosing which lesson or edit to pursue next: frequent failure mode,
   generalizable direction, high score — MemPro's selection criteria, which the promote-at-3 rule
   already approximates by frequency.
