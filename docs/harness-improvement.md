@@ -49,13 +49,15 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
    developer context on Codex and Cursor, session instructions on OpenCode, system prompt on pi).
    *Built (2026-12-01); moved from prompt text to system context (2026-12-01).* Later: staged
    AGENTS.md/skill includes instead.
-4. **Probe. *v1 built (2026-12-02).* ** Contrastive Propose–Probe–Compose, opt-in (`defaults.json`
-   `probe: true` or `AI_COLLAB_PROBE=on`): `ai-collab probe <harness> --file F --cue C --lesson L --task T...`
-   drafts a candidate surface file from a lesson (propose), runs each task once under the current and
-   once under the candidate guidance as read-only one-shot turns (probe), and a judge turn picks a
-   winner per instance (compose). Adoption is Pareto-clean only — ≥1 win, 0 losses (GEPA's frontier
-   rule) — and every run is audited to the surface log (`op: probe`). v2 upgrades the probe from
-   one-shot answers to real builder-session trajectories targeted at the motivating failure.
+4. **Probe. *v1 built (2026-12-02); targeted debug probes built (2026-12-02).* ** Contrastive
+   Propose–Probe–Compose, opt-in (`defaults.json` `probe: true` or `AI_COLLAB_PROBE=on`):
+   `ai-collab probe <harness> --file F --from-lesson "<text or key>"` takes a stored lesson and builds
+   its instances from the recorded failure (the lesson's cue and evidence, then the newest `recurred`
+   verdicts for the file); `--cue/--lesson/--task` state them by hand instead. The candidate is probed
+   against the motivating instance first and re-proposed with the judge's evidence until it wins or 3
+   rounds pass (MemPro's Edit/Debug/Terminate); only then do the remaining instances run. Adoption is
+   Pareto-clean only — ≥1 win, 0 losses (GEPA's frontier rule) — and every round and the verdict are
+   audited to the surface log (`op: probe`). Later: real builder-session trajectories as the probe.
 
 ## Phase 4 design constraints (GEPA, MemPro)
 
@@ -78,11 +80,14 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
 - **Pareto selection. *v1 built (2026-12-02).* ** A probe candidate is adopted only when it wins at
   least one task instance and loses none — the frontier rule at v1 scale (one lesson per run). Full
   multi-candidate frontier merging comes with v2 probes.
-- **Targeted debug probes. *v2.* ** Probe the exact failure that motivated an edit first — one
-  diagnostic example per inner step, edit–debug iteratively before proposing (MemPro's
-  Edit/Debug/Terminate expansion); do not accept a proposal one-shot. Both papers' ablations show
-  one-shot edits and full-corpus re-evaluation per step are the weak designs. v1 takes `--task`
-  instances from the caller; pointing them at recorded failures automatically is the v2 work.
+- **Targeted debug probes. *Built (2026-12-02).* ** The exact failure that motivated an edit is probed
+  first: `--from-lesson` builds the motivating instance from the stored lesson's cue and evidence and
+  appends the newest `recurred` verdict evidence for the file (at most 3, newest first); a candidate
+  that loses the motivating instance is re-proposed with the judge's evidence, at most 3 rounds
+  (MemPro's Edit/Debug/Terminate), and the remaining instances run only after a win or the cap. A
+  proposal is never accepted one-shot. Both papers' ablations show one-shot edits and full-corpus
+  re-evaluation per step are the weak designs. Builder-session trajectories for the probe instances
+  remain later work on this seam.
 - **Executable first. *Built (2026-12-02).* ** The reflector's brief biases procedural contrasts — a
   command sequence, a recipe, a repeated manual chore — toward naming a script (c7) or skill (c6) step
   as the lesson's target rather than prose: MemPro's w/o-Code ablation shows evolving executable pieces
