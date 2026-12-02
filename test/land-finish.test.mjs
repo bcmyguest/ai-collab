@@ -109,3 +109,12 @@ test("finish never pushes main and refuses an unknown policy", async (t) => {
     assert.deepEqual(run.calls, []);
   }
 });
+
+test("finish uses the author's title and description for the draft PR", async (t) => {
+  const run = repo();
+  const result = await finishBranch("feat/widget", { run, cwd: "/work", tasks: store(t), proof: PROOF, title: "Widget, finished", description: "## What\nShips the widget.\n" });
+  assert.equal(result.landing, "pr");
+  const argv = created(run)[0].argv;
+  assert.equal(argv[argv.indexOf("--title") + 1], "Widget, finished");
+  assert.match(argv[argv.indexOf("--body") + 1], /^## What\nShips the widget\.\n\n## Proof/);
+});

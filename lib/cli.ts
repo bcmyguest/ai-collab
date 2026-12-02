@@ -115,7 +115,8 @@ export const USAGE = `usage: ai-collab <command>
   mission remove-rule <n>     delete rule n
   mission help                print every mission command; any command also takes --help
   land request <branch>       push <branch> and open or reuse its PR into main; prints the PR URL
-  land finish <branch> [--proof F] [--landing pr|packet|branch] [--task ID]
+                              --proof <file> --title "<text>" --description <file> shape the PR (land --help)
+  land finish <branch> [--proof F] [--title T] [--description F] [--landing pr|packet|branch] [--task ID]
                               draft a PR with the proof, or a review packet on the task board (land --help)
   deploy [--if-moved]         host only: pull origin/main, build, deploy the UI, restart the services
   builder start --task <id> [--harness cursor|codex|claude|opencode] [--model M] --brief <file> [--branch B]

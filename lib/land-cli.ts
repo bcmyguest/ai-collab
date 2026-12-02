@@ -21,10 +21,11 @@ type DeployResult = { status: string; line?: string; to?: string; tree?: string;
 type LandCfg = { project?: string; peer?: string; session?: string };
 type InFlight = (env: NodeJS.ProcessEnv) => Promise<string[]>;
 
-const LAND_USAGE = `Usage: ai-collab land request <branch> [--proof <file>]
+const LAND_USAGE = `Usage: ai-collab land request <branch> [--proof <file>] [--title "<text>"] [--description <file>]
 Pushes <branch> (never main) and opens its PR into main, or reuses the open one. Prints the PR URL.
-The PR is ready for review. With --proof its body has the commits and the proof; without it, the title and body come from the commits.
-Usage: ai-collab land finish <branch> [--proof <file>] [--landing pr|packet|branch] [--task <id>]
+Without flags the title and body come from the commits. --proof adds the commits and proof to the body;
+--title and --description let the author choose the PR title and body (write them; do not settle for the log).
+Usage: ai-collab land finish <branch> [--proof <file>] [--title "<text>"] [--description <file>] [--landing pr|packet|branch] [--task <id>]
 The default is a draft PR with the proof in its body when origin is GitHub and gh is signed in, else a
 review packet on the project's task board; never pushes main.
 `;
@@ -65,19 +66,13 @@ async function publishToOperators(line: string, env: NodeJS.ProcessEnv): Promise
     publish(cfg, broadcastTopic(cfg.project), line, { title: "ai-collab: deploy" })));
 }
 
-// The --proof file of `land request`: undefined when no flag, null on any other argument or a missing file.
-function requestProofFile(rest: string[]): string | undefined | null {
-  if (rest.length === 0) return undefined;
-  return rest.length === 2 && rest[0] === "--proof" && rest[1] ? rest[1] : null;
-}
-
-// Reads `land finish` flags; null on an unknown flag or a missing value.
-function finishFlags(rest: string[]): { proof?: string; landing?: string; task?: string } | null {
+// Reads `land` flags (--proof, --title, --description plus any extra allowed flags); null on an unknown flag or a missing value.
+function landFlags(rest: string[], extra: string[] = []): Record<string, string> | null {
   const flags: Record<string, string> = {};
   for (let i = 0; i < rest.length; i++) {
     const name = rest[i];
     const value = rest[++i];
-    if (value === undefined || !["--proof", "--landing", "--task"].includes(name)) return null;
+    if (value === undefined || !["--proof", "--title", "--description", ...extra].includes(name)) return null;
     flags[name.slice(2)] = value;
   }
   return flags;
@@ -92,14 +87,15 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
   }
   const [action, branch, ...rest] = args;
   if (action === "request") {
-    const proofFile = branch ? requestProofFile(rest) : null;
-    if (!branch || proofFile === null) {
+    const flags = branch ? landFlags(rest) : null;
+    if (!branch || flags === null) {
       err.write(LAND_USAGE);
       return 1;
     }
     try {
-      const proof = proofFile === undefined ? undefined : readFileSync(proofFile, "utf8");
-      const { url } = await requestLand(branch, { run, cwd, proof });
+      const proof = flags.proof === undefined ? undefined : readFileSync(flags.proof, "utf8");
+      const description = flags.description === undefined ? undefined : readFileSync(flags.description, "utf8");
+      const { url } = await requestLand(branch, { run, cwd, ...(proof !== undefined ? { proof } : {}), ...(flags.title ? { title: flags.title } : {}), ...(description !== undefined ? { description } : {}) });
       out.write(`${url}\n`);
       return 0;
     } catch (error) {
@@ -107,23 +103,24 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
       return 1;
     }
   }
-  const flags = action === "finish" && branch ? finishFlags(rest) : null;
+  const flags = action === "finish" && branch ? landFlags(rest, ["--landing", "--task"]) : null;
   if (!flags) {
     err.write(LAND_USAGE);
     return 1;
   }
-  const { proof: proofFile, landing, task } = flags;
+  const { proof: proofFile, landing, task, title, description: descriptionFile } = flags;
   if (!proofFile && landing !== "branch") {
     err.write("ai-collab: land: finish needs --proof <file> unless --landing branch\n");
     return 1;
   }
   try {
     const proof = proofFile ? readFileSync(proofFile, "utf8") : "";
+    const description = descriptionFile ? readFileSync(descriptionFile, "utf8") : undefined;
     const by = cfg.peer && cfg.session ? `${cfg.peer}#${cfg.session}` : cfg.peer || "cli";
     // The store opens only when the packet path uses it; without a project that path refuses.
     const noBoard = () => { throw new Error("the packet landing needs a project task board: set AI_COLLAB_PROJECT or pass --landing pr|branch"); };
     const tasks = cfg.project ? openTasks(cfg.project, env) : { add: noBoard, submitReview: noBoard };
-    const result = await finishBranch(branch, passJs({ run, cwd, proof, tasks, by, ...(landing ? { landing } : {}), ...(task ? { task } : {}) }));
+    const result = await finishBranch(branch, passJs({ run, cwd, proof, tasks, by, ...(landing ? { landing } : {}), ...(task ? { task } : {}), ...(title ? { title } : {}), ...(description !== undefined ? { description } : {}) }));
     if (result.landing === "pr") out.write(`pr: ${result.url}${result.created ? "" : " (existing)"}\n`);
     else if (result.landing === "packet") out.write(`packet: task ${result.task}\n`);
     else out.write(`branch: pushed ${result.branch}\n`);
