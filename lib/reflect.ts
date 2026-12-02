@@ -26,7 +26,7 @@ import { updateJson } from "./store.ts";
 // oxlint-disable-next-line typescript/no-explicit-any -- transcript JSONL entries and model replies are untyped JSON
 type Json = any;
 type ExecResult = { code: number | null; stdout: string; stderr: string };
-type ExecFn = (file: string, argv: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => Promise<ExecResult>;
+export type ExecFn = (file: string, argv: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => Promise<ExecResult>;
 type ReflectModel = { harness: Harness; model: string };
 export type ReflectOutcome = { status: "stored" | "reinforced" | "no-lessons" | "no-transcript" | "failed"; added: number; reinforced?: number; detail?: string };
 type Log = (line: string) => void;
@@ -585,8 +585,8 @@ const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
   }));
 });
 
-/** One reflecting-model turn: the brief goes in as one argument, stdout comes back; `run` stands in for execFile in tests. */
-async function askReflect(prompt: string, { harness, model = "", env = process.env, run }: { harness: string; model?: string; env?: NodeJS.ProcessEnv; run?: ExecFn | null }): Promise<{ status: "answered"; reply: string } | { status: "failed"; detail: string }> {
+/** One read-only one-shot model turn (the reflector's and the prober's workhorse): the brief goes in as one argument, stdout comes back; `run` stands in for execFile in tests. */
+export async function askReflect(prompt: string, { harness, model = "", env = process.env, run }: { harness: string; model?: string; env?: NodeJS.ProcessEnv; run?: ExecFn | null }): Promise<{ status: "answered"; reply: string } | { status: "failed"; detail: string }> {
   const command = argv(harness as Harness, "author", { prompt, model });
   if (!command) return { status: "failed", detail: `unknown harness "${harness}"` };
   const [binary, authorArgs] = command;
