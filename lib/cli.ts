@@ -30,6 +30,7 @@ import { builder } from "./builder/cli.ts";
 import { spawn } from "./spawn-cli.ts";
 import { prune } from "./prune.ts";
 import { reflectCli } from "./reflect.ts";
+import { probeCli } from "./probe.ts";
 import { sandboxHostsCli } from "./sandbox-hosts-cli.ts";
 import { harnessSurfaceCli } from "./harness-surface-cli.ts";
 import { STATUSES } from "./tasks.ts";
@@ -129,6 +130,9 @@ export const USAGE = `usage: ai-collab <command>
   reflect [run [--limit N] | show [harness]]
                               reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
                               run does one sweep now (the runner does it on a schedule), show prints what is stored
+  probe <harness> --file F --cue C --lesson L --task T [--task T...]
+                              phase 4: propose a surface edit from a lesson, probe each task under current and
+                              candidate guidance, adopt only Pareto-clean wins (off by default; probe --help)
   sandbox-hosts list|add|remove [host[:port]...]
                               personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
                               merged into policy on create/reuse/deploy without overwriting that file
@@ -493,6 +497,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "builder") return builder(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "prune") return prune(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
+  if (cmd === "probe") return probeCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "sandbox-hosts") return sandboxHostsCli(rest, { env, out, err });
   if (cmd === "harness-surface") return harnessSurfaceCli(rest, { env, cfg: configOf(env), out, err, readStdin: io.readStdin || readStdinDefault });
 
