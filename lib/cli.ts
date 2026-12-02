@@ -132,9 +132,11 @@ export const USAGE = `usage: ai-collab <command>
   sandbox-hosts list|add|remove [host[:port]...]
                               personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
                               merged into policy on create/reuse/deploy without overwriting that file
-  harness-surface list|ensure|read|write|memory-add [args]
+  harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log [args]
                               project's Harness² surface (AGENTS.local.md, .ai-collab/memory, tool guidance,
-                              .agents/skills, scripts); AGENTS.local.md edits apply on the next turn (docs/harness-improvement.md)
+                              .agents/skills, scripts); every write is archived and logged, history/restore
+                              put a previous version back; AGENTS.local.md edits apply on the next turn
+                              (docs/harness-improvement.md)
   help
 
 Required: AI_COLLAB_PROJECT, AI_COLLAB_PEER. Optional: AI_COLLAB_URL (default http://127.0.0.1:8794),

@@ -51,7 +51,36 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
    AGENTS.md/skill includes instead.
 4. **Probe (later).** Contrastive Propose–Probe–Compose on real tasks with builder sessions as probers:
    propose candidate AGENTS.md/skill edits, probe them on a task, compose on the behavioral contrast.
-   This is the expensive half; it comes last, behind a config switch.
+   This is the expensive half; it comes last, behind a config switch. Its design constraints are below.
+
+## Phase 4 design constraints (GEPA, MemPro)
+
+Distilled from GEPA (arXiv 2507.19457: reflective prompt evolution, Pareto-frontier candidate
+selection) and MemPro (arXiv 2606.00619: memory systems as evolvable programs; a version tree of
+runnable implementations with per-node evaluation logs), endorsed by the operator 2026-12-02:
+
+- **Version the surface. *Built (2026-12-02).* ** Every surface write archives the previous body under
+  `.ai-collab/.history/` (newest 20 kept) and appends one line to `.ai-collab/surface-log.jsonl` (who,
+  what, when). `harness_surface` actions `history`/`restore` and the CLI subcommands list and put back
+  versions, so a regressed edit is one restore from its parent — MemPro's tree in git-friendly form:
+  the surface is committed project knowledge (`.ai-collab/.gitignore` ships the defaults: `.history/`
+  and `surface-log.jsonl` stay local), and a phase-4 candidate is a branch of it.
+- **Evaluation log per edit. *Built (2026-12-02).* ** The reflector's brief lists the project's recent
+  surface edits; where a session's record bears on one, the model answers
+  `{surface: n, verdict: helped|unused|recurred, evidence}` and the verdict joins the surface log. An
+  edit accumulates hit/miss evidence from later sessions instead of faith.
+- **Pareto selection.** Probe candidate edits on held-out task instances and keep every candidate that
+  wins on some instance; the composer merges complementary lessons across that frontier instead of
+  hill-climbing one aggregate winner (GEPA's core result).
+- **Targeted debug probes.** Probe the exact failure that motivated an edit first — one diagnostic
+  example per inner step, edit–debug iteratively before proposing (MemPro's Edit/Debug/Terminate
+  expansion); do not accept a proposal one-shot. Both papers' ablations show one-shot edits and
+  full-corpus re-evaluation per step are the weak designs.
+- **Executable first.** When a lesson is procedural, prefer the script (c7) and skill (c6) edit over
+  prose: MemPro's w/o-Code ablation shows evolving executable pieces beats prompt-only evolution.
+- **Selection criteria.** When choosing which lesson or edit to pursue next: frequent failure mode,
+  generalizable direction, high score — MemPro's selection criteria, which the promote-at-3 rule
+  already approximates by frequency.
 
 ## Implementation (phases 1-3)
 
@@ -145,8 +174,10 @@ project root:
 | `.agents/skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
 | `.ai-collab/scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
 
-`ai-collab harness-surface list|ensure|read|write|memory-add` and the MCP tool `harness_surface`
+`ai-collab harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log` and the
+MCP tool `harness_surface`
 manage them; `memory_add` (or `memory-add`) files one fact and updates the index in one call.
+Every write archives the previous body and logs the edit (see the phase-4 constraints above).
 `ensure` creates HTML-comment stubs and never overwrites existing files. SessionStart injects a capped
 `<ai-collab-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so an
 `AGENTS.local.md` write lands mid-session. Sequential Propose–Probe–Compose (phase 4) will mutate these paths;

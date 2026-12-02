@@ -20,6 +20,7 @@ import {
 } from "./lessons.ts";
 import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
+import { logSurfaceEdit, recentSurfaceEdits, type SurfaceLogEntry } from "./harness-surface.ts";
 import { updateJson } from "./store.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- transcript JSONL entries and model replies are untyped JSON
@@ -472,7 +473,7 @@ export async function activityDigest(bus: Cfg, address: string, { maxChars = DIG
  * The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. With a library, the
  * brief lists its entries and asks for {reinforces, evidence} where the session shows a listed contrast again.
  */
-export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [] }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[] }): string {
+export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [], surface = [] }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[]; surface?: SurfaceLogEntry[] }): string {
   const lines = [
     `You are reading the record of one finished agent session: project "${project}", harness "${harness}". Write entries for a library that future ${harness} sessions on this project read at start. Write at most ${LESSONS_PER_SESSION}; zero or one is usual.`,
     "",
@@ -500,12 +501,21 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "", lib
       "",
       "If this session shows the same contrast as a listed entry, do not restate it: answer {\"reinforces\": <its number>, \"evidence\": \"...\"} with this session's own observation. A new entry must differ from every listed one.",
       "",
-      "Answer with one JSON array and nothing else:",
-      '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}, {"reinforces": 2, "evidence": "..."}]',
     );
-  } else {
-    lines.push("Answer with one JSON array and nothing else:", '[{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}]');
   }
+  if (surface.length) {
+    lines.push(
+      "Recent harness surface edits (this project's memory, guidance, skills, scripts):",
+      ...surface.map((e, i) => `${i + 1}. ${e.path}${e.note ? ` — ${clip(e.note, 100)}` : ""}`),
+      "",
+      "Where this session's record bears on a listed edit, judge it with {\"surface\": <its number>, \"verdict\": \"helped\"|\"unused\"|\"recurred\", \"evidence\": \"...\"}: helped, the session followed or benefited from the edit; unused, the edit's situation arose and the session neither used nor needed it; recurred, the problem the edit addresses happened again anyway. Judge only edits the session actually bears on.",
+      "",
+    );
+  }
+  const shapes = ['{"cue": "...", "lesson": "...", "evidence": "...", "confidence": "..."}'];
+  if (library.length) shapes.push('{"reinforces": 2, "evidence": "..."}');
+  if (surface.length) shapes.push('{"surface": 1, "verdict": "helped", "evidence": "..."}');
+  lines.push("Answer with one JSON array and nothing else:", `[${shapes.join(", ")}]`);
   if (outcome) lines.push("", `What the session was working on: ${outcome}`);
   lines.push("", "Session digest (chronological, trimmed):", digest);
   const text = lines.join("\n");
@@ -531,7 +541,9 @@ function arraySpans(text: string): string[] {
   return spans;
 }
 
-export type ReflectReply = { lessons: Lesson[]; reinforces: { index: number; evidence: string }[]; error?: string };
+export type ReflectReply = { lessons: Lesson[]; reinforces: { index: number; evidence: string }[]; verdicts: { index: number; verdict: string; evidence: string }[]; error?: string };
+/** What a reflector may judge a recent surface edit to be, per the brief. */
+export const SURFACE_VERDICTS = new Set(["helped", "unused", "recurred"]);
 
 /**
  * The lesson array in a model reply (fenced, bare, or among prose): the first top-level span that parses as an
@@ -540,7 +552,7 @@ export type ReflectReply = { lessons: Lesson[]; reinforces: { index: number; evi
 export function parseReflectReply(reply: string): ReflectReply {
   const text = String(reply ?? "");
   const spans = arraySpans(text);
-  if (!spans.length) return { lessons: [], reinforces: [], error: "the answer holds no JSON array" };
+  if (!spans.length) return { lessons: [], reinforces: [], verdicts: [], error: "the answer holds no JSON array" };
   let list: Json = null;
   let failure = "";
   for (const span of spans) {
@@ -549,14 +561,19 @@ export function parseReflectReply(reply: string): ReflectReply {
       if (Array.isArray(parsed)) { list = parsed; break; }
     } catch (error) { failure ||= (error as Error).message; }
   }
-  if (!list) return { lessons: [], reinforces: [], error: failure ? `not valid JSON: ${failure}` : "the answer is not a JSON array" };
+  if (!list) return { lessons: [], reinforces: [], verdicts: [], error: failure ? `not valid JSON: ${failure}` : "the answer is not a JSON array" };
   const lessons = list.map((entry: unknown) => cleanLesson(entry, { requireCue: true })).filter((l: Lesson | null): l is Lesson => l !== null).slice(0, LESSONS_PER_SESSION);
   // {reinforces: n, evidence}: the session showed library entry n again; without its own evidence it counts for nothing.
   const reinforces = list
     .filter((entry: Json) => Number.isSafeInteger(entry?.reinforces) && entry.reinforces > 0 && typeof entry.evidence === "string" && entry.evidence.trim())
     .map((entry: Json) => ({ index: entry.reinforces as number, evidence: String(entry.evidence) }))
     .slice(0, LESSONS_PER_SESSION);
-  return { lessons, reinforces };
+  // {surface: n, verdict, evidence}: the session bears on surface edit n; evidence is required, as everywhere.
+  const verdicts = list
+    .filter((entry: Json) => Number.isSafeInteger(entry?.surface) && entry.surface > 0 && SURFACE_VERDICTS.has(entry?.verdict) && typeof entry.evidence === "string" && entry.evidence.trim())
+    .map((entry: Json) => ({ index: entry.surface as number, verdict: String(entry.verdict), evidence: String(entry.evidence) }))
+    .slice(0, LESSONS_PER_SESSION);
+  return { lessons, reinforces, verdicts };
 }
 
 const defaultExec: ExecFn = (file, args, options) => new Promise((resolve) => {
@@ -595,16 +612,17 @@ async function askReflect(prompt: string, { harness, model = "", env = process.e
  * Reflect one finished session: digest its transcript, ask the cheap model for lessons, and store the ones
  * that cite an observation. Thin evidence writes nothing. `run` injects the model call in tests.
  */
-export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null, bus = null, address = "" }: {
+export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null, bus = null, address = "", root = "" }: {
   project: string; harness: string; nativeId?: string; cwd?: string; outcome?: string; stateDir: string; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
-  bus?: Cfg | null; address?: string;
+  bus?: Cfg | null; address?: string; root?: string;
 }): Promise<ReflectOutcome> {
   let { digest } = digestTranscript(harness, { nativeId, cwd, env });
   if (!digest && bus && address) digest = await activityDigest(bus, address).catch(() => "");
   if (!digest) return { status: "no-transcript", added: 0 };
   const dir = lessonsDir(sd, project, harness);
   const library = rankLessons(readLessons(dir).filter((l) => l.cue)).slice(0, LIBRARY_IN_BRIEF);
-  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library });
+  const surface = root ? recentSurfaceEdits(root) : [];
+  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library, surface });
   const chosen = reflectModel(env);
   let answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
   let via = "";
@@ -617,7 +635,18 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   }
   if (answer.status !== "answered") return { status: "failed", added: 0, detail: answer.detail };
   const result = storeReply(answer.reply, { dir, harness, library, now });
+  if (root && surface.length) recordSurfaceVerdicts(root, answer.reply, surface, now);
   return via ? { ...result, detail: result.detail ? `${via}; ${result.detail}` : via } : result;
+}
+
+// The evaluation log: verdicts the model judged against recent surface edits join the surface log,
+// so an edit accumulates hit/miss evidence from later sessions instead of faith (MemPro's log).
+function recordSurfaceVerdicts(root: string, reply: string, surface: SurfaceLogEntry[], now: () => number): void {
+  const { verdicts } = parseReflectReply(reply);
+  for (const v of verdicts) {
+    const edit = surface[v.index - 1];
+    if (edit) logSurfaceEdit(root, { t: now(), op: "verdict", path: edit.path, verdict: v.verdict, evidence: v.evidence.slice(0, 300) });
+  }
 }
 
 function storeReply(reply: string, { dir, harness, library, now }: { dir: string; harness: string; library: Lesson[]; now: () => number }): ReflectOutcome {
@@ -663,7 +692,7 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
   env?: NodeJS.ProcessEnv; log?: Log; now?: () => number; limit?: number; run?: ExecFn | null;
 } = {}): Promise<{ reflected: number; stored: number; failed: number }> {
   const sd = stateDir(env);
-  const due: { project: string; session: Json; markerFile: string }[] = [];
+  const due: { project: string; root: string; session: Json; markerFile: string }[] = [];
   for (const project of listProjects(env)) {
     if (typeof project?.project !== "string" || !project.project) continue;
     const markerFile = join(sd, project.project, "harness-lessons", "reflected.json");
@@ -674,7 +703,7 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
       if (!at || now() - at > END_WINDOW_MS) continue;
       if (!safeId(session.sessionId) || !session.cwd) continue;
       if (!needsReflection(markers, session.id, at)) continue;
-      due.push({ project: project.project, session, markerFile });
+      due.push({ project: project.project, root: typeof project.root === "string" ? project.root : "", session, markerFile });
     }
   }
   due.sort((a, b) => (Number(a.session.seenAt) || 0) - (Number(b.session.seenAt) || 0));
@@ -688,7 +717,7 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
     const result = await reflectSession({
       project: item.project, harness: item.session.harness, nativeId: item.session.sessionId, cwd: item.session.cwd,
       outcome: cleanName(item.session.activity || item.session.name || ""), stateDir: sd, env, now, run,
-      bus: buses.get(item.project) ?? null, address: item.session.id,
+      bus: buses.get(item.project) ?? null, address: item.session.id, root: item.root,
     });
     // A busy marker file only means this session may be reflected again next sweep; the lessons stay stored.
     try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed"); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }

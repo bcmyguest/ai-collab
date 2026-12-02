@@ -2,7 +2,7 @@
 import { BUILDER_HARNESSES, startBuilder } from "../builder.ts";
 import { agentDirectory, sessionDirectory, setIdentity, listSessions, readOwned } from "../sessions/registry.ts";
 import { PAD_SECTION_MAX, padView, readPad, updatePad } from "../pad.ts";
-import { ensureSurface, listSurface, memoryAdd, memoryEdit, readSurfaceFile, writeSurfaceFile } from "../harness-surface.ts";
+import { ensureSurface, listSurface, listSurfaceHistory, memoryAdd, memoryEdit, readSurfaceFile, readSurfaceLog, restoreSurfaceFile, writeSurfaceFile } from "../harness-surface.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
@@ -337,13 +337,14 @@ export const OPS: Op[] = [
   },
   {
     name: "harness_surface",
-    description: "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .ai-collab/memory/ OKF concepts (one fact per file, frontmatter type required), .ai-collab/tool-guidance.md, .agents/skills/<name>/SKILL.md, .ai-collab/scripts/<name>.mjs. action=list|ensure|read|write|memory_add|memory_edit; memory_add files one fact in a call (name, text; optional type, title, description), memory_edit changes an existing one. Edits apply on the next turn.",
+    description: "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .ai-collab/memory/ OKF concepts (one fact per file, frontmatter type required), .ai-collab/tool-guidance.md, .agents/skills/<name>/SKILL.md, .ai-collab/scripts/<name>.mjs. action=list|ensure|read|write|memory_add|memory_edit|history|restore|log; memory_add files one fact in a call (name, text; optional type, title, description), memory_edit changes an existing one. Every write is archived: history lists a file's previous versions, restore puts one back, log shows the edit and verdict log (judge your edits: a write you later find wrong is one restore away). Edits apply on the next turn.",
     inputSchema: {
       type: "object", required: ["session", "action"], additionalProperties: false,
       properties: {
         session: IDENTITY,
-        action: { type: "string", enum: ["list", "ensure", "read", "write", "memory_add", "memory_edit"] },
-        path: { type: "string", minLength: 1, maxLength: 200, description: "Surface path for read/write, e.g. AGENTS.local.md, memory/db-choice.md or skills/foo/SKILL.md" },
+        action: { type: "string", enum: ["list", "ensure", "read", "write", "memory_add", "memory_edit", "history", "restore", "log"] },
+        path: { type: "string", minLength: 1, maxLength: 200, description: "Surface path for read/write/history/restore, e.g. AGENTS.local.md, memory/db-choice.md or skills/foo/SKILL.md" },
+        id: { type: "string", minLength: 1, maxLength: 64, description: "history id to put back (restore), from action=history" },
         content: { type: "string", maxLength: 12000, description: "File body for write" },
         name: { type: "string", minLength: 1, maxLength: 64, description: "memory_add: concept file name (lowercase, hyphens)" },
         text: { type: "string", maxLength: 8000, description: "memory_add: the fact itself" },
@@ -358,6 +359,7 @@ export const OPS: Op[] = [
       const root = cfg.root || "";
       if (!root) throw new Error("this session has no project root: the surface lives in the project folder");
       const action = String(args.action);
+      const by = cfg.peer || "agent";
       if (action === "list") return listSurface(root);
       if (action === "ensure") { ensureSurface(root); return listSurface(root); }
       if (action === "read") {
@@ -366,7 +368,7 @@ export const OPS: Op[] = [
         return result;
       }
       if (action === "write") {
-        const result = writeSurfaceFile(root, String(args.path ?? ""), String(args.content ?? ""));
+        const result = writeSurfaceFile(root, String(args.path ?? ""), String(args.content ?? ""), { by });
         if ("error" in result) throw new Error(result.error);
         return { ...result, note: "takes effect on the next turn" };
       }
@@ -376,6 +378,7 @@ export const OPS: Op[] = [
           type: args.type ? String(args.type) : undefined,
           title: args.title ? String(args.title) : undefined,
           description: args.description ? String(args.description) : undefined,
+          by,
         });
         if ("error" in result) throw new Error(result.error);
         return { ...result, note: "takes effect on the next turn" };
@@ -387,10 +390,22 @@ export const OPS: Op[] = [
           type: args.type ? String(args.type) : undefined,
           title: args.title ? String(args.title) : undefined,
           description: args.description ? String(args.description) : undefined,
+          by,
         });
         if ("error" in result) throw new Error(result.error);
         return { ...result, note: "takes effect on the next turn" };
       }
+      if (action === "history") {
+        const result = listSurfaceHistory(root, String(args.path ?? ""));
+        if ("error" in result) throw new Error(result.error);
+        return result;
+      }
+      if (action === "restore") {
+        const result = restoreSurfaceFile(root, String(args.path ?? ""), String(args.id ?? ""));
+        if ("error" in result) throw new Error(result.error);
+        return { ...result, note: "takes effect on the next turn" };
+      }
+      if (action === "log") return { entries: readSurfaceLog(root, 50) };
       throw new Error(`unknown harness_surface action ${action}`);
     },
   },

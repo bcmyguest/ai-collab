@@ -7,7 +7,7 @@
  * tool-guidance edits take effect on the next UserPromptSubmit (and on the next start).
  * Regenerating notes never invents content beyond stubs.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./store.ts";
 
@@ -29,6 +29,99 @@ const STUBS = {
   "skills/README.md": "<!-- c6: skills as skills/<name>/SKILL.md with YAML name + description. -->\n",
   "scripts/README.md": "<!-- c7: deterministic helpers as scripts/<name>.mjs; run with node. -->\n",
 } as const satisfies Record<string, string>;
+
+// The surface is project knowledge: commit it. Runtime artifacts stay local, in these defaults.
+// surface-log.jsonl is ignored because the reflector appends to it on the deployed host: a tracked,
+// always-dirty file would make auto-deploy skip its pull.
+const GITIGNORE_DEFAULT = "# ai-collab surface defaults: runtime history and the edit log stay local; the rest is project knowledge — commit it.\n.history/\nsurface-log.jsonl\n";
+
+/**
+ * The surface edit log (MemPro's evaluation log, docs/harness-improvement.md): one JSON line per
+ * edit or verdict, appended on every write. Edits record op/path/by/note; reflector verdicts record
+ * op="verdict" with the path, verdict and evidence, so an edit accumulates hit/miss evidence.
+ */
+export const SURFACE_LOG = "surface-log.jsonl";
+export type SurfaceLogEntry = { t: number; op: string; path: string; by?: string; note?: string; verdict?: string; evidence?: string };
+/** Log ops that record an edit (as opposed to a verdict about one). */
+export const SURFACE_EDIT_OPS = new Set(["write", "memory_add", "memory_edit", "restore"]);
+/** Previous bodies kept per surface file under .history/. */
+const HISTORY_KEEP = 20;
+
+/** Appends one line to the surface edit log; a failed append never fails the edit it records. */
+export function logSurfaceEdit(root: string, entry: SurfaceLogEntry): void {
+  if (!root) return;
+  try {
+    mkdirSync(join(root, ".ai-collab"), { recursive: true, mode: 0o700 });
+    appendFileSync(join(root, ".ai-collab", SURFACE_LOG), `${JSON.stringify(entry)}\n`);
+  } catch { /* the log is evidence when it can be */ }
+}
+
+/** The last `limit` log entries, oldest first; unreadable lines are skipped. */
+export function readSurfaceLog(root: string, limit = 50): SurfaceLogEntry[] {
+  let text = "";
+  try { text = readFileSync(join(root, ".ai-collab", SURFACE_LOG), "utf8"); } catch { return []; }
+  const entries = text
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => { try { return JSON.parse(line) as SurfaceLogEntry; } catch { return null; } })
+    .filter((e): e is SurfaceLogEntry => e !== null && Number.isSafeInteger(e.t) && typeof e.op === "string");
+  return entries.slice(-limit);
+}
+
+/** The last `limit` edit entries (verdicts excluded), oldest first: what the reflector asks to judge. */
+export function recentSurfaceEdits(root: string, limit = 5): SurfaceLogEntry[] {
+  return readSurfaceLog(root, 500).filter((e) => SURFACE_EDIT_OPS.has(e.op)).slice(-limit);
+}
+
+function historyDir(root: string, rel: string): string {
+  return join(root, ".ai-collab", ".history", rel.replace(/\//g, "__"));
+}
+
+// Keeps the previous body under .history/<path>/<epoch-ms>-<nnn>.<ext>; the fixed-width counter keeps
+// names lexicographically ordered by time even within one millisecond. Newest HISTORY_KEEP kept.
+// A body that is only the stub comment is not worth keeping.
+function archiveSurfaceFile(root: string, rel: string): string | null {
+  let body: string;
+  try { body = readFileSync(surfacePath(root, rel), "utf8"); } catch { return null; }
+  if (!hasContent(body)) return null;
+  const dir = historyDir(root, rel);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const ext = /\.[a-z0-9]+$/i.exec(rel)?.[0] ?? "";
+  let name = `${Date.now()}-000${ext}`;
+  for (let n = 1; existsSync(join(dir, name)); n++) name = `${Date.now()}-${String(n).padStart(3, "0")}${ext}`;
+  writeFileSync(join(dir, name), body);
+  try {
+    const all = readdirSync(dir).sort();
+    for (const stale of all.slice(0, Math.max(0, all.length - HISTORY_KEEP))) rmSync(join(dir, stale), { force: true });
+  } catch { /* pruning is best effort */ }
+  return name;
+}
+
+/** Archived versions of one surface file, newest first: [{id, bytes}]. */
+export function listSurfaceHistory(root: string, rel: string): { path: string; versions: Array<{ id: string; bytes: number }> } | { error: string } {
+  const path = normalizeSurfacePath(rel);
+  if (!path) return { error: `"${rel}" is not on the harness surface` };
+  let names: string[];
+  try { names = readdirSync(historyDir(root, path)); } catch { names = []; }
+  const versions = names
+    .filter((name) => /^\d+-\d{3}(\.[a-z0-9]+)?$/.test(name))
+    .sort()
+    .reverse()
+    .map((id) => ({ id, bytes: (() => { try { return statSync(join(historyDir(root, path), id)).size; } catch { return 0; } })() }));
+  return { path, versions };
+}
+
+/** Puts one archived version back: the current body is archived first, and the log records the restore. */
+export function restoreSurfaceFile(root: string, rel: string, id: string): { path: string; bytes: number; from: string } | { error: string } {
+  const path = normalizeSurfacePath(rel);
+  if (!path) return { error: `"${rel}" is not on the harness surface` };
+  if (!/^\d+-\d{3}(\.[a-z0-9]+)?$/.test(String(id ?? ""))) return { error: `unknown history id "${id}"` };
+  let content: string;
+  try { content = readFileSync(join(historyDir(root, path), id), "utf8"); } catch { return { error: `no archived version "${id}" of ${path}` }; }
+  const written = writeSurfaceFile(root, path, content, { op: "restore", note: `restored from ${id}` });
+  if ("error" in written) return written;
+  return { path, bytes: written.bytes, from: id };
+}
 
 /** Absolute path of one surface file: skills live under `.agents/`, the rest under `.ai-collab/`. */
 export function surfacePath(root: string, rel: string): string {
@@ -56,12 +149,14 @@ export function hasContent(text: string): boolean {
   return Boolean(body.trim()) && !isCommentOnly(body);
 }
 
-/** Creates the surface directories and stub files when missing; never overwrites existing files. */
+/** Creates the surface directories, stub files and the default .gitignore when missing; never overwrites. */
 export function ensureSurface(root: string): string {
   if (!root) throw new Error("harness-surface needs a project root");
   mkdirSync(join(root, ".ai-collab", "memory"), { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".ai-collab", "scripts"), { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agents", "skills"), { recursive: true, mode: 0o700 });
+  const gitignore = join(root, ".ai-collab", ".gitignore");
+  if (!existsSync(gitignore)) writeFileSync(gitignore, GITIGNORE_DEFAULT);
   for (const [rel, body] of Object.entries(STUBS)) {
     const file = surfacePath(root, rel);
     if (!existsSync(file)) writeFileAtomic(file, body);
@@ -155,8 +250,12 @@ export function readSurfaceFile(root: string, rel: string): { path: string; cont
   return { path, content: readFile(root, path) };
 }
 
-/** Writes one surface file (creates parents). Caps length; memory concepts must carry OKF frontmatter. */
-export function writeSurfaceFile(root: string, rel: string, content: string): { path: string; bytes: number } | { error: string } {
+/**
+ * Writes one surface file (creates parents). Caps length; memory concepts must carry OKF frontmatter.
+ * The previous body is archived under .history/ and the edit appended to the surface log, so any
+ * write is comparable and restorable (opts.op names the operation for callers like restore).
+ */
+export function writeSurfaceFile(root: string, rel: string, content: string, opts: { by?: string; note?: string; op?: string } = {}): { path: string; bytes: number } | { error: string } {
   const path = normalizeSurfacePath(rel);
   if (!path) return { error: `"${rel}" is not on the harness surface` };
   if (typeof content !== "string") return { error: "content must be a string" };
@@ -164,10 +263,13 @@ export function writeSurfaceFile(root: string, rel: string, content: string): { 
   if (conceptError) return { error: conceptError };
   if (content.length > FILE_MAX_CHARS) return { error: `content exceeds ${FILE_MAX_CHARS} characters` };
   ensureSurface(root);
+  archiveSurfaceFile(root, path);
   const file = surfacePath(root, path);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileAtomic(file, content.endsWith("\n") ? content : `${content}\n`);
-  return { path, bytes: Buffer.byteLength(content.endsWith("\n") ? content : `${content}\n`) };
+  const body = content.endsWith("\n") ? content : `${content}\n`;
+  writeFileAtomic(file, body);
+  logSurfaceEdit(root, { t: Date.now(), op: opts.op || "write", path, ...(opts.by ? { by: opts.by } : {}), ...(opts.note ? { note: opts.note } : {}) });
+  return { path, bytes: Buffer.byteLength(body) };
 }
 
 function yamlQuote(value: string): string {
@@ -209,8 +311,8 @@ function indexFact(root: string, name: string, title: string, description: strin
  * Files one memory fact as an OKF concept (`.ai-collab/memory/<name>.md`) and adds its index line,
  * so an agent can record a fact without hand-writing frontmatter. Fails when the concept exists.
  */
-export function memoryAdd(root: string, { name, text, type = "Note", title = "", description = "" }: {
-  name: string; text: string; type?: string; title?: string; description?: string;
+export function memoryAdd(root: string, { name, text, type = "Note", title = "", description = "", by = "" }: {
+  name: string; text: string; type?: string; title?: string; description?: string; by?: string;
 }): { path: string; bytes: number; index: "updated" | "unchanged" } | { error: string } {
   if (!root) return { error: "harness-surface needs a project root" };
   if (!NAME_RE.test(String(name ?? ""))) return { error: "name must be lowercase letters, digits, hyphens or underscores" };
@@ -225,6 +327,7 @@ export function memoryAdd(root: string, { name, text, type = "Note", title = "",
   const desc = (description || firstLine).slice(0, 160);
   const content = conceptFile({ type: (type || "Note").trim(), title: factTitle, description: desc, body });
   writeFileAtomic(file, content);
+  logSurfaceEdit(root, { t: Date.now(), op: "memory_add", path, ...(by ? { by } : {}), note: factTitle });
   return { path, bytes: Buffer.byteLength(content), index: indexFact(root, name, factTitle, desc) ? "updated" : "unchanged" };
 }
 
@@ -232,8 +335,8 @@ export function memoryAdd(root: string, { name, text, type = "Note", title = "",
  * Edits an existing memory concept in place: new body and/or frontmatter fields (omitted fields keep
  * their value) and refreshes its index line. Fails when the concept does not exist — use memory_add.
  */
-export function memoryEdit(root: string, { name, text, type, title, description }: {
-  name: string; text?: string; type?: string; title?: string; description?: string;
+export function memoryEdit(root: string, { name, text, type, title, description, by = "" }: {
+  name: string; text?: string; type?: string; title?: string; description?: string; by?: string;
 }): { path: string; bytes: number; index: "updated" | "unchanged" } | { error: string } {
   if (!root) return { error: "harness-surface needs a project root" };
   if (!NAME_RE.test(String(name ?? ""))) return { error: "name must be lowercase letters, digits, hyphens or underscores" };
@@ -246,7 +349,9 @@ export function memoryEdit(root: string, { name, text, type, title, description 
   const nextTitle = (title || frontField(current, "title") || name.replace(/[-_]/g, " ")).trim();
   const nextDesc = (description !== undefined ? String(description) : frontField(current, "description")).trim().slice(0, 160);
   const content = conceptFile({ type: nextType, title: nextTitle, description: nextDesc, body });
+  archiveSurfaceFile(root, path);
   writeFileAtomic(surfacePath(root, path), content);
+  logSurfaceEdit(root, { t: Date.now(), op: "memory_edit", path, ...(by ? { by } : {}), note: nextTitle });
   return { path, bytes: Buffer.byteLength(content), index: upsertIndexLine(root, name, nextTitle, nextDesc) ? "updated" : "unchanged" };
 }
 
