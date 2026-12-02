@@ -195,3 +195,12 @@ test("a round-2 win re-proposes with the evidence, then the remaining instances 
   assert.equal(proposals.length, 2);
   assert.match(proposals[1], /the candidate never names the failed log/);
 });
+
+test("a motivating loss after the cap skips the remaining instances", async (t) => {
+  const root = tempRoot(t);
+  const { run, prompts } = fakeModel({ winner: "reference" });
+  const result = await probeLesson({ ...args, root, tasks: ["CI flipped red on one job", "a second instance"], env: on, run });
+  assert.equal(result.adopted, false);
+  assert.deepEqual(result.instances.map((i) => i.task), ["CI flipped red on one job"]);
+  assert.ok(!prompts.some((p) => p.includes("a second instance")), "no turn probes the second instance");
+});

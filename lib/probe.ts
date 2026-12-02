@@ -181,7 +181,8 @@ export async function probeLesson({ project, root, harness, file, cue, lesson, t
     drafted = await propose(first.evidence);
   }
   const instances: ProbeInstance[] = [first];
-  for (const task of rest) instances.push(await probeInstance(task, drafted.content));
+  // A motivating loss already fails the Pareto rule, so the remaining instances would only spend turns.
+  if (first.winner !== "reference") for (const task of rest) instances.push(await probeInstance(task, drafted.content));
   const wins = instances.filter((i) => i.winner === "candidate").length;
   const losses = instances.filter((i) => i.winner === "reference").length;
   const adopted = wins >= 1 && losses === 0;
