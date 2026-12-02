@@ -130,9 +130,10 @@ export const USAGE = `usage: ai-collab <command>
   reflect [run [--limit N] | show [harness]]
                               reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
                               run does one sweep now (the runner does it on a schedule), show prints what is stored
-  probe <harness> --file F --cue C --lesson L --task T [--task T...]
-                              phase 4: propose a surface edit from a lesson, probe each task under current and
-                              candidate guidance, adopt only Pareto-clean wins (off by default; probe --help)
+  probe <harness> --file F (--cue C --lesson L | --from-lesson "text or key") [--task T...]
+                              phase 4: propose a surface edit from a lesson, debug it against the motivating
+                              instance, probe the remaining instances, adopt only Pareto-clean wins
+                              (off by default; probe --help)
   sandbox-hosts list|add|remove [host[:port]...]
                               personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
                               merged into policy on create/reuse/deploy without overwriting that file
