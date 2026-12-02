@@ -4,7 +4,7 @@
 // and the destination line that says where the message will go before it is sent.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { ArrowUp, AtSign, X, Zap } from "lucide-react";
+import { ArrowUp, AtSign, Check, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -202,11 +202,12 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
     </div>}
     {commandPicking && values.length > 0 && <div role="listbox" aria-label={"Values for /" + argMatch.command.name}
       className="absolute inset-x-3 bottom-full mb-1 max-h-64 overflow-y-auto rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg">
-      {values.map((option, i) => <button type="button" role="option" aria-selected={i === commandChosen} key={option.value}
+      {values.map((option, i) => <button type="button" role="option" aria-selected={i === commandChosen} aria-current={option.current || undefined} key={option.value}
         title={argMatch.command.reason} onMouseDown={event => event.preventDefault()} onClick={() => insertValue(option)}
         className={cn("flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm", i === commandChosen && "bg-accent text-accent-foreground")}>
         <span className="flex min-w-0 flex-1 flex-col"><span className="font-mono text-xs">{option.value}</span>
           {option.summary && <span className="truncate text-xs text-muted-foreground">{option.summary}</span>}</span>
+        {option.current && <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><Check aria-hidden className="size-4"/>now</span>}
       </button>)}
     </div>}
     {commandPicking && !values.length && <div role="listbox" aria-label="Session commands"
@@ -280,7 +281,7 @@ export function Composer({ conversation, agents, harnesses, teams = [], startabl
                   </TooltipTrigger>
                   <TooltipContent side="top">Mention an agent</TooltipContent>
                 </Tooltip>
-                {harness && routing.session && <ComposerActions harness={harness} data={argData} disabled={busy} run={runAction}/>}
+                {harness && routing.session && <ComposerActions harness={harness} data={argData} target={routing.target} disabled={busy} run={runAction}/>}
               </div>
               <div className="flex items-center gap-1">
                 {urgentable && !command && <Tooltip>

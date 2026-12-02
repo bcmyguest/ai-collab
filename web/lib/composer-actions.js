@@ -30,7 +30,11 @@ export function composerActions(harness, data = {}) {
     if (!known.args) return { ...entry, command: "/" + known.name };
     if (known.name === "afk") return { ...entry, values: AFK_VALUES.map(value => ({ ...value, command: "/afk " + value.value })) };
     // /mode lists what the approval card's mode menu lists: the runner modes the harness and the session's place allow.
-    if (known.name === "mode") return { ...entry, values: cardModes(harness, data.mode).map(mode => ({ ...mode, command: modeCommand(mode.value) })) };
+    // The entry carries the session's live mode so the menu can show it; the matching value is tagged current.
+    if (known.name === "mode") {
+      const current = data.mode?.current || "";
+      return { ...entry, ...(current ? { current } : {}), values: cardModes(harness, data.mode).map(mode => ({ ...mode, command: modeCommand(mode.value), ...(mode.value === current ? { current: true } : {}) })) };
+    }
     return { ...entry, values: valuesAfter(harness, "/" + known.name + " ", known.args.split(" ").length, data) };
   });
 }

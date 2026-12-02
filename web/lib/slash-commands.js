@@ -131,11 +131,16 @@ function permissionValues(harness) {
     ...aliases.map(([value, mode]) => ({ value, summary: "Claude's name for " + mode }))];
 }
 
+// Tags the option equal to the session's live mode, so a picker can mark the current level; no tag when the mode is unknown.
+function markCurrent(options, current) {
+  return current ? options.map(option => (option.value === current ? { ...option, current: true } : option)) : options;
+}
+
 // The values for argument index of a command: teams [{name, description?}] and models [id] come from the composer's data.
-function argValues(name, index, harness, { teams = [], models = [] }) {
+function argValues(name, index, harness, { teams = [], models = [], mode = {} } = {}) {
   switch (name + ":" + index) {
-    case "permission:0": return permissionValues(harness);
-    case "mode:0": return modeValues(harness);
+    case "permission:0": return markCurrent(permissionValues(harness), mode.current);
+    case "mode:0": return markCurrent(modeValues(harness), mode.current);
     case "team-permission:0": return teams.map(team => ({ value: team.name, summary: team.description || "" }));
     case "team-permission:1": return claudeValues();
     case "model:0": return models.map(value => ({ value, summary: "" }));
