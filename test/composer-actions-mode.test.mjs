@@ -18,3 +18,11 @@ test("Actions /mode matches the card's menu for the session's mode and place", (
   assert.deepEqual(modeOf("claude", { mode: { current: "full-access", place: "openshell" } }).values.map((v) => v.value), ["full-access"]);
   assert.equal(modeOf("cursor").values, undefined, "Cursor's /mode is unsupported");
 });
+
+test("Actions /mode carries the session's current mode and marks its item", () => {
+  const entry = modeOf("claude", { mode: { current: "auto", place: "folder" } });
+  assert.equal(entry.current, "auto");
+  assert.deepEqual(entry.values.map((v) => Boolean(v.current)), [false, false, true]);
+  assert.equal(modeOf("claude").current, undefined, "no mode known: nothing to show");
+  assert.ok(!modeOf("claude").values.some((v) => v.current));
+});

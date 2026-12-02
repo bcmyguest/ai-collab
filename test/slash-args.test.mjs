@@ -53,6 +53,14 @@ test("/mode offers the runner modes the harness accepts, and Claude's own names 
   assert.deepEqual(values(matchArgs("opencode", "/mode ")), ["supervised", "accept-edits", "full-access"]);
 });
 
+test("the mode suggestions mark the session's live mode as current", () => {
+  const mode = matchArgs("claude", "/mode ", { mode: { current: "accept-edits" } });
+  assert.deepEqual(mode.options.filter(o => o.current).map(o => o.value), ["accept-edits"], "the exact mode, not Claude's alias");
+  assert.equal(matchArgs("claude", "/permission ", { mode: { current: "auto" } }).options.find(o => o.current).value, "auto");
+  assert.ok(!matchArgs("claude", "/mode ").options.some(o => o.current), "no mode data, nothing marked");
+  assert.ok(!matchArgs("claude", "/mode ", { mode: {} }).options.some(o => o.current), "unknown current, nothing marked");
+});
+
 test("/team-permission offers the given teams, then the Claude values", () => {
   const teams = [{ name: "light-team", description: "Two reviewers" }, { name: "heavy" }];
   for (const harness of ["claude", "cursor"]) {

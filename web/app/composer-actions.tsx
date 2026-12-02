@@ -1,6 +1,6 @@
 "use client";
 // The composer's Actions button: the session's slash commands in a menu (a sheet on phones), argument values as items.
-import { ChevronRight, SquareSlash } from "lucide-react";
+import { Check, ChevronRight, SquareSlash } from "lucide-react";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@ui-sdk/react/menu";
 import { composerActions } from "@/lib/composer-actions";
 import { cn } from "@/lib/utils";
@@ -9,8 +9,8 @@ const TRIGGER = "inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 r
 const MENU = "z-50 max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl bg-popover p-1 text-sm text-popover-foreground shadow-raised outline-none";
 const ITEM = "flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-highlighted:bg-accent";
 
-type Value = { value: string; summary: string; command?: string; values?: Value[] };
-type Entry = { name: string; summary: string; args?: string; status: string; reason: string; command?: string; values?: Value[] };
+type Value = { value: string; summary: string; command?: string; values?: Value[]; current?: boolean };
+type Entry = { name: string; summary: string; args?: string; status: string; reason: string; command?: string; values?: Value[]; current?: string };
 type Data = { teams?: { name: string; description?: string }[]; models?: string[] };
 
 // Name and summary of an entry or value; the summary wraps so a 360-pixel sheet never scrolls sideways.
@@ -28,19 +28,24 @@ function Status({ status }: { status: string }) {
 }
 
 // One level of argument values: an item that runs its command, or a submenu for the next argument.
+// When one value is tagged current (the /mode submenu), a check column marks it and picking it is a no-op, as on the card's menu.
 function Values({ values, run, empty }: { values: Value[]; run: (text: string) => void; empty: string }) {
   if (!values.length) return <MenuItem className={ITEM} disabled><Label name={empty} mono={false}/></MenuItem>;
+  const marks = values.some(value => value.current);
   return <>{values.map(value => value.values
     ? <MenuSub key={value.value}>
       <MenuSubTrigger className={ITEM}><Label name={value.value} summary={value.summary}/><ChevronRight aria-hidden className="size-4 shrink-0"/></MenuSubTrigger>
       <MenuSubContent className={MENU}><Values values={value.values} run={run} empty="No values"/></MenuSubContent>
     </MenuSub>
-    : <MenuItem key={value.value} className={ITEM} onSelect={() => run(value.command as string)}><Label name={value.value} summary={value.summary}/></MenuItem>)}</>;
+    : <MenuItem key={value.value} className={ITEM} disabled={value.current || undefined} aria-current={value.current || undefined} onSelect={() => run(value.command as string)}>
+      {marks && <Check aria-hidden className={cn("size-4 shrink-0", !value.current && "invisible")}/>}
+      <Label name={value.value} summary={value.summary}/>
+    </MenuItem>)}</>;
 }
 
-/** The Actions menu for a session: run picks a command's full text. */
-export function ComposerActions({ harness, data, disabled, run }: {
-  harness: string; data: Data; disabled?: boolean; run: (text: string) => void;
+/** The Actions menu for a session: run picks a command's full text. target names the session, so a current-mode badge says whose mode it is. */
+export function ComposerActions({ harness, data, target, disabled, run }: {
+  harness: string; data: Data; target?: string; disabled?: boolean; run: (text: string) => void;
 }) {
   const entries: Entry[] = composerActions(harness, data);
   const usable = entries.filter(entry => entry.status !== "unsupported");
@@ -54,7 +59,10 @@ export function ComposerActions({ harness, data, disabled, run }: {
         <MenuGroupLabel className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Commands for this session</MenuGroupLabel>
         {usable.map(entry => entry.values
           ? <MenuSub key={entry.name}>
-            <MenuSubTrigger className={ITEM}><Label name={"/" + entry.name} summary={entry.summary}/><Status status={entry.status}/><ChevronRight aria-hidden className="size-4 shrink-0"/></MenuSubTrigger>
+            <MenuSubTrigger className={ITEM}><Label name={"/" + entry.name} summary={entry.summary}/>
+              {entry.current && <span className="shrink-0 rounded-md bg-muted px-1.5 font-mono text-xs text-muted-foreground"
+                title={"Current mode for " + (target || "this session")}>{entry.current}</span>}
+              <Status status={entry.status}/><ChevronRight aria-hidden className="size-4 shrink-0"/></MenuSubTrigger>
             <MenuSubContent className={MENU}>
               <MenuGroupLabel className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{"/" + entry.name + " " + entry.args}</MenuGroupLabel>
               <Values values={entry.values} run={run} empty={entry.name === "team-permission" ? "No team.dot teams in this project" : "No values listed"}/>
