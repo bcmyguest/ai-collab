@@ -33,6 +33,8 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 | R4.1 | Relation to [kcd-skills autopilot](https://github.com/kentcdodds/kcd-skills/tree/main/skills/autopilot) (MIT) | Rebuild: write our own core, borrowing its rungs and ship-pr design and reusing what bcmyguest projects already have. |
 
 | R4.2 | Primitives | Lift kcd's catalog as `.harness/primitives.yaml` (entries: `name`, `summary`, `roots`, `adrs`), linked from `AGENTS.md`; agents read it before adding code and update `adrs` in the same PR. Risk stays in a separate `.harness/risk.yaml`. |
+| R5.1 | Language | Contract first: the core is defined by its `.harness/` file formats, command names, exit codes and JSON in and out (as kcd's `ship-pr --input`), so any language can implement it. The reference implementation runs with `npx` for now. |
+| R5.2 | Location | A folder in this repo now (`harness-core/`), split into its own repo once steps 1-4 work here. |
 
 ## Model: kcd-skills autopilot
 
