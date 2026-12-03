@@ -7,4 +7,4 @@ Stage guidance, read at the moment it applies, by git hooks, `.github/pull_reque
 - `stages/pr.md`: when opening or landing a PR
 - `stages/review.md`: while reviewing CI, and after a merge
 
-Nothing here depends on ai-collab: plain markdown that any agent, hook or reviewer can read.
+The format is plain markdown that any agent, hook or reviewer can read; these files name this repo's own tools.
