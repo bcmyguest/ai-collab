@@ -20,7 +20,7 @@ Status: design, decisions in progress (operator, 2026-12-03). Sources: [microsof
 | C1 | Who decides | The model edits its own context; no automatic trim. On or off per model, and a spawning agent sets it for its child. |
 | C2 | Seam | Context hooks first (OpenCode 2, Pi). Add FreeHand as an ai-collab harness to run Claude and Codex models. |
 | C3 | Meter | Every agent gets FreeHand's per-turn line through the ai-collab hook. |
-| C4 | Home | Extend smarter-compact; ai-collab depends on it. |
+| C4 | Home | Revised 2026-12-03: harness-core owns it (runtime context beside ship-time stages, one portable core per ADR 0001). smarter-compact is a source to lift from (session store, search tools, OpenCode/Pi `context` hook port), not a dependency. |
 
 ## Open
 
