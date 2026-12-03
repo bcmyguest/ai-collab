@@ -23,9 +23,13 @@
  * run_code recipe, and otherwise prints {}. Cursor beforeShellExecution and beforeReadFile use it so a
  * non-matching command is not turned into an approval prompt. A human shell never runs this hook.
  * On Claude's Agent/Task tool it adds the spawn_agent hint once per session (lib/family.ts SUBAGENT_TOOL_HINT) and never blocks.
+ * Its read gate also shows the Harness² stage file (harness-core/) when a Bash call is about to git commit, git push or land,
+ * or when the request_pr tool is called (docs/harness2-v2.md step 1b).
  * Cursor events also feed the run's OTLP trace (lib/cursor-trace.ts); its export waits at most 1.5 s after the output.
  * Every message handed to the agent gets a read receipt, published in the background like activity.
  */
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { loadConfig, ownEnv, sessionLabel } from "../lib/config.ts";
 import { claimInbox, publishStatus, sendMessage } from "../lib/messaging.ts";
@@ -40,10 +44,10 @@ import { decideStop, markStopRunning, noteHeld, takeHeld } from "../lib/stop.ts"
 import { closeQuestion, openQuestions } from "../lib/questions.ts";
 import { REQUIRE_RUN_CODE_ENV } from "../lib/code-mode.ts";
 import { readsThroughRunCode } from "../lib/code-run.ts";
-import { storeReadDenial } from "../lib/store-read.ts";
+import { hookReadCall, storeReadDenial } from "../lib/store-read.ts";
 import { recordSession, sessionName, standsDown, readOwned } from "../lib/sessions/registry.ts";
 import { padText, readPad } from "../lib/pad.ts";
-import { CLAUDE_SUBAGENT_TOOLS, MANAGED_ENV, MANAGED_START_REFUSED, managedDenial, managedStartAllowed } from "../lib/subagent-guard.ts";
+import { CLAUDE_SUBAGENT_TOOLS, MANAGED_ENV, MANAGED_START_REFUSED, managedDenial, managedStartAllowed, subagentDenial } from "../lib/subagent-guard.ts";
 import { harnessProcess, isRunning, processStart } from "../lib/process.ts";
 import { CLAIM_SETTLE_MS, STOP_GRACE_MS, WAITER_MAX_S, runWaiter, takeWaiterSlot } from "../lib/waiter.ts";
 import { ON_DEMAND_LOADS, contextUsage, dropOnDemandFiles, readContext, recordInstructions, reportContext } from "../lib/usage.ts";
@@ -113,6 +117,35 @@ function stampContext(cfg, events) {
     if (event.compaction?.phase === "started") return { ...event, compaction: compactionFields({ ...event.compaction, tokensBefore, filesDropped }) };
     return event;
   });
+}
+
+// The stage a pre-call event is about to enter: a shell command (commit, push, land) or the request_pr tool.
+// Loaded lazily: an app copy without harness-core/ (an older sandbox upload) skips stage hints instead of failing every hook.
+const harnessCore = () => import("../harness-core/stage.mjs");
+
+function callStage(key, msg, stageForCommand) {
+  const call = hookReadCall(key, msg);
+  if (!call) return null;
+  if (/(^|_)request_pr$/.test(call.name)) return "pr";
+  const command = call.input && typeof call.input === "object" ? call.input.command : undefined;
+  return stageForCommand(typeof command === "string" ? command : "");
+}
+
+// The first call per session and stage is denied with the stage text; the marker file makes every later one pass.
+async function stageDenial(host, key, msg, cwd, session) {
+  const { resolveStage, stageForCommand } = await harnessCore();
+  const stage = session ? callStage(key, msg, stageForCommand) : null;
+  const found = stage ? resolveStage(stage, { cwd, env: process.env }) : null;
+  if (!found) return null;
+  const dir = path.join(os.tmpdir(), "harness-stage-seen");
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    fs.writeFileSync(path.join(dir, `${host}-${session}-${stage}`), "", { flag: "wx" });
+  } catch {
+    return null;
+  }
+  const reason = `[harness] ${stage} stage, shown once per session: read it, then run the same command again (${found.path}):\n${found.text.slice(0, 2000)}`;
+  return subagentDenial(host, reason);
 }
 
 // An ai-collab wait tool, by its MCP name (mcp__ai-collab__wait_for_answer, mcp__plugin_ai-collab_ai-collab__…) or bare name.
@@ -288,6 +321,29 @@ async function main() {
     const cfg = loadConfig(env, { cwd, host, session });
     const hint = cfg.enabled && !standsDown(cfg, { label: session }) ? await subagentToolHint(cfg).catch(() => "") : "";
     return emit(hookOutput(host, "PreToolUse", hint));
+  }
+  // Harness² stage hint on Codex, Cursor, OpenCode and Pi (step 1d): a deny with a reason is the only pre-call output
+  // verified on all of them, so the first commit, push or land per session and stage is refused with the stage text.
+  if ((argv.includes("--read-gate") || host === "codex") && host !== "claude" && (key === "pretooluse" || key === "beforeshellexecution")) {
+    try {
+      const denied = await stageDenial(host, key, msg, cwd, session);
+      if (denied) return emit(denied);
+    } catch {
+      // Stage disclosure never blocks the tool call beyond its one denial; fall through unchanged.
+    }
+  }
+  // Harness² ship-time disclosure (docs/harness2-v2.md step 1b): an agent about to commit, push or land
+  // gets the stage file for that moment, resolved by the portable core (harness-core/, docs/adr/0001).
+  if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse"
+      && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_ai-collab_ai-collab__request_pr")) {
+    try {
+      const { resolveStage, stageForCommand } = await harnessCore();
+      const stage = msg.tool_name === "Bash" ? stageForCommand(msg.tool_input?.command) : "pr";
+      const found = stage ? resolveStage(stage, { cwd, env: process.env }) : null;
+      if (found) return emit(hookOutput(host, "PreToolUse", `[harness] ${stage} stage (${found.path}):\n${found.text.slice(0, 2000)}`));
+    } catch {
+      // Stage disclosure never blocks the tool call; fall through unchanged.
+    }
   }
   if (argv.includes("--read-gate")) return emit({});
   // Backstop for a shell start the command check misses (bash -c, npx): a managed env without a ticket stops the harness.

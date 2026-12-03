@@ -19,6 +19,7 @@
     "deploy",
     "tools/smoke-ui.mjs",
     "tools/screen-state.mjs",
+    "harness-core",
     "hooks",
     "lib",
     "runner",

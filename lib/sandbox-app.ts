@@ -8,7 +8,7 @@ import { piMcpJson, piMcpServer } from "./pi.ts";
 import { HOME_IN, hostTokenFile, NTFY_TOKEN_IN, TOOLS, uploadFile, uploadSecret, uploadTree, WORK } from "./sandbox.ts";
 
 /** The app parts a sandbox needs to run the ai-collab CLI and MCP servers under TOOLS/ai-collab. */
-export const APP_PARTS = ["package.json", "scripts", "lib", "web/lib"];
+export const APP_PARTS = ["package.json", "scripts", "lib", "web/lib", "harness-core"];
 /** The node every sandbox gets from the common toolchain (lib/sandbox-tools.ts). */
 export const NODE_IN = `${TOOLS}/node/bin/node`;
 /** The bus MCP server script inside a sandbox. */

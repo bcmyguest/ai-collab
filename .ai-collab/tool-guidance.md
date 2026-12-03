@@ -1,5 +1,1 @@
 - harness_surface: memory_add files a new fact, memory_edit changes one; never hand-write OKF frontmatter, and the index keeps itself current. Edits apply next turn.
-- land: write --title and --description yourself instead of settling for the commit log; --proof is real command output; never push main.
-- gh pr checks <n>: wait for every run to finish before merging (node .ai-collab/scripts/ci-wait.mjs <n>); on a single failed run read gh run view --job <id> --log-failed first — a sibling run of the same commit passing means a flake, find its cause before merging or dismissing.
-- Surface goldens: after any tool description or CLI usage change run UPDATE_SURFACE_GOLDEN=1 node --test test/surfaces-golden.test.mjs test/surfaces-cli-golden.test.mjs.
-- Auto-deploy: after a merge, ~/.local/state/ai-collab/deploy-last.json gains the new sha on the next 5-minute tick; grep it before live-verifying new behavior.

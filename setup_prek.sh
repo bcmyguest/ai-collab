@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install prek git hooks (hygiene on pre-commit, Conventional Commits on commit-msg).
+# Install prek git hooks (hygiene on pre-commit, Conventional Commits on commit-msg, gates on pre-push).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -17,7 +17,7 @@ echo "prek: $(prek --version)"
 
 npm ci
 scripts/install-git-hooks.sh
-prek install --prepare-hooks --hook-type pre-commit --hook-type commit-msg -f
+prek install --prepare-hooks --hook-type pre-commit --hook-type commit-msg --hook-type pre-push -f
 
 if prek run --all-files; then
   echo "prek checks passed."
