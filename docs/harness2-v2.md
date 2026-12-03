@@ -1,0 +1,79 @@
+# Harness² v2: ship-time disclosure, recorded verify, risk-gated review
+
+Status: design, decisions in progress (operator, 2026-12-02). v1 is [Harness improvement](harness-improvement.md):
+reflector, lesson library, start injection, probes. Its "v2 probes" item names the probe work in that file, not this plan.
+
+## Goal
+
+Load each piece of guidance at the moment it applies, prove each change with recorded checks, and let a
+risk call decide what merges. Scripts do every step a script can do; a model handles only judgment.
+
+Reuse targets, in priority order: (a) this repo, to the operator's satisfaction; (b) other projects that run
+ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
+
+## Decisions
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Base building block | Revised at R3.1: a portable core plus a thin ai-collab layer (first answer was ai-collab-first). |
+| R3.1 | Coupling | Core scripts need only git, gh and prek: risk floor, recorded verify, CI watcher. They read a neutral `.harness/` folder (`risk.yaml`, `stages/*.md`, the PR template). The ai-collab layer only calls the core (tool hook, land, reviewer spawn, lessons). The core starts in its own folder here and moves to a standalone repo once it works. |
+| Q2 | Ship-time trigger | All three: git hooks through prek, a PR template, and an ai-collab tool hook on `git commit` and `land`. Scripts handle CI ticks, check failures and CI watching. |
+| Q3 | Proof | Recorded verify: one command runs the declared checks and records output and HEAD sha; a PR check fails when the sha differs from the branch head. |
+| Q4 | Review | A gating reviewer on a different model. Review sets risk; risk decides what merges. |
+| Q5 | Lessons | One shared library with harness tags, replacing per-harness libraries. |
+| R2.1 | Risk source | A script sets a floor from facts (paths, diff size, checks); the reviewer may raise it, never lower it, and cites why. |
+| R2.2 | Merge threshold | Low and medium auto-merge; high waits for the operator. |
+| R2.3 | Reviewer model | Per project. This repo: Halogen or Opus, whichever differs from the author. |
+| R2.4 | CI | A script waits for every run, classifies failures (flake when a sibling run of the same commit passed), reruns a flake once, and wakes the author only on a real failure, with the failing log excerpt. |
+| R2.5 | Declaring checks | prek config with stages (commit, push, manual verify); stage guidance in `.harness/stages/<stage>.md`. |
+
+| R3.2 | Verdict record | The reviewer posts a PR comment and a `harness/review` commit status carrying the risk; branch protection requires the status, so a manual merge is gated too. |
+| R3.3 | Order | One PR per step, Halogen drafts and Opus reviews: 1 ship-time stages, 2 recorded verify, 3 CI watcher, 4 risk script and gating reviewer, 5 shared lesson library. |
+
+## Steps
+
+1. **Ship-time stages.** `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
+   hold stage guidance; the land, CI-wait and golden lines leave `.ai-collab/tool-guidance.md`, so they stop
+   riding on every prompt; a PR template; the ai-collab tool hook prints the stage file when an agent runs
+   `git commit`, `git push` or land.
+2. **Recorded verify.** `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
+   PR body; a CI job fails when the recorded sha differs from the head.
+3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
+4. **Risk and review.** A script computes the floor from `.harness/risk.yaml`; a reviewer on another model
+   raises it if warranted and posts `harness/review`; low and medium auto-merge.
+5. **Shared lessons.** One library with harness tags; the per-harness libraries migrate into it.
+
+## Flow
+
+```mermaid
+flowchart LR
+  commit[git commit] -->|prek commit stage + commit.md| push[git push]
+  push -->|prek push stage| verify[ai-collab verify]
+  verify -->|output + HEAD sha| pr[PR from template]
+  pr --> risk[risk script floor]
+  risk --> review[gating reviewer, other model]
+  review -->|risk ≥ floor| gate{risk}
+  pr --> ci[CI watcher script]
+  ci -->|flake: rerun once| ci
+  ci -->|real failure: wake author| author[author agent]
+  gate -->|low/medium + CI green + sha matches| merge[auto-merge]
+  gate -->|high| operator[operator]
+```
+
+## Inputs
+
+- v1 map: runner report, 2026-12-02 (load timing, enforced vs advised checks, portability). Gaps it found:
+  ship-time guidance rides on every prompt (`scripts/ai-collab-hook.mjs:99`, `.ai-collab/tool-guidance.md`);
+  `land --proof` pastes text unchecked (`lib/land.ts:167`); lessons split per harness (`lib/lessons.ts:90`).
+- Inventory: runner report, 2026-12-02. `setup_prek.sh:20` installs only the pre-commit and commit-msg hooks,
+  so a fresh clone never runs the pre-push hooks `tla-tie` and `oncebitten-gate-system`; this checkout has a
+  pre-push hook installed by hand. `mergePr` (`lib/land.ts:219-228`) is the one path every merge takes: the risk
+  gate belongs between the checks test and `gh pr merge`, bound to the head sha. `land request` requires no
+  proof (`lib/land-cli.ts:89-105`).
+- Talk transcript (https://www.youtube.com/watch?v=Zo4hSRXD1Ww): pending.
+
+## Open
+
+- The risk rules: paths and facts per level.
+- PR template contents and where the reviewer's verdict is posted.
+- Rollout order and what ships first.
