@@ -30,12 +30,47 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 | R3.2 | Verdict record | The reviewer posts a PR comment and a `harness/review` commit status carrying the risk; branch protection requires the status, so a manual merge is gated too. |
 | R3.3 | Order | One PR per step, Halogen drafts and Opus reviews: 1 ship-time stages, 2 recorded verify, 3 CI watcher, 4 risk script and gating reviewer, 5 shared lesson library. |
 
+| R4.1 | Relation to [kcd-skills autopilot](https://github.com/kentcdodds/kcd-skills/tree/main/skills/autopilot) (MIT) | Rebuild: write our own core, borrowing its rungs and ship-pr design and reusing what bcmyguest projects already have. |
+
+## Model: kcd-skills autopilot
+
+Operator source (2026-12-02), read at commit `21b8959`. Its rungs map onto these decisions:
+
+| v2 | autopilot |
+|---|---|
+| Primitives | Rung 3: primitives catalog linked from `AGENTS.md`; each entry lists code roots and the ADRs that shape it |
+| Ship-time disclosure | Rung 1: small `AGENTS.md` map; rung 5: PR template (Intent, Why, Door, Cleanup, Testing, System recap); hooks run fast checks |
+| Recorded verify | One verify command, local == CI; agents claim only what they ran; `health --sha` |
+| CI watcher | `scripts/ship-pr.mjs` ticks one PR; exits 0 done/parked, 10 needs agent, 20 waiting, 30 needs state |
+| Risk gate | low = CI green; medium = + AI reviewer + local proof; high = + human; "Always human" defines high |
+| Lessons | KI: friction filed after every PR with a priority; agents fix highest first |
+
+It adds an audit → interview → plan → one-setup-PR flow with scored rungs that v2 lacks.
+
+## Reuse from bcmyguest projects
+
+Survey, 2026-12-02 (read only; files read, not run).
+
+| v2 piece | Lift from | Gap |
+|---|---|---|
+| Gate on push and PR | oncebitten `gate pre-push`, `gate pr`, proof hashes (`oncebitten:docs/gate.md`, `src/proof.rs`) | Rules are repo-specific |
+| CI watcher | `.ai-collab/scripts/ci-wait.mjs` (exit 0/1/2) + `personal-skills:skills/babysit-pr` rerun bucket | No tick loop, no rerun, no "needs agent" exit |
+| Hooks | `.pre-commit-config.yaml`, `personal-skills:skills/pre-commit-setup`, template-* repos | `setup_prek.sh` skips pre-push |
+| PR description | `skills/land/SKILL.md`, `personal-skills:skills/land-change` | No PR template file in any repo |
+| Path-based gating | `spec/tla/MAP.json`, `tools/tla-tie.mjs`, `dangerfile.ts` | Maps to specs, not risk tiers |
+| Reviewer | `personal-skills:skills/audit-agent-diff`, `independent-review`, wteam reviewer roles | No risk output, no commit status |
+| Lessons | `lib/lessons.ts`, OKF memory | Coupled to the ai-collab state dir |
+| Release | template-* `cliff.toml`, `release.yml` | none |
+
+No counterpart: primitives catalog, ADR directory with "Revisit if", a self-verification control CLI,
+risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, triage labels, cleanup automations.
+
 ## Steps
 
-1. **Ship-time stages.** `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
-   hold stage guidance; the land, CI-wait and golden lines leave `.ai-collab/tool-guidance.md`, so they stop
-   riding on every prompt; a PR template; the ai-collab tool hook prints the stage file when an agent runs
-   `git commit`, `git push` or land.
+1. **Ship-time stages.** 1a: `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
+   hold stage guidance; the land, CI-wait, golden and deploy lines leave `.ai-collab/tool-guidance.md`, so they
+   stop riding on every prompt; `.github/pull_request_template.md`. 1b: the ai-collab tool hook prints the stage
+   file when an agent runs `git commit`, `git push` or land.
 2. **Recorded verify.** `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
    PR body; a CI job fails when the recorded sha differs from the head.
 3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
