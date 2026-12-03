@@ -32,6 +32,8 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 
 | R4.1 | Relation to [kcd-skills autopilot](https://github.com/kentcdodds/kcd-skills/tree/main/skills/autopilot) (MIT) | Rebuild: write our own core, borrowing its rungs and ship-pr design and reusing what bcmyguest projects already have. |
 
+| R4.2 | Primitives | Lift kcd's catalog as `.harness/primitives.yaml` (entries: `name`, `summary`, `roots`, `adrs`), linked from `AGENTS.md`; agents read it before adding code and update `adrs` in the same PR. Risk stays in a separate `.harness/risk.yaml`. |
+
 ## Model: kcd-skills autopilot
 
 Operator source (2026-12-02), read at commit `21b8959`. Its rungs map onto these decisions:
@@ -70,7 +72,10 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
 1. **Ship-time stages.** 1a: `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
    hold stage guidance; the land, CI-wait, golden and deploy lines leave `.ai-collab/tool-guidance.md`, so they
    stop riding on every prompt; `.github/pull_request_template.md`. 1b: the ai-collab tool hook prints the stage
-   file when an agent runs `git commit`, `git push` or land.
+   file when an agent runs `git commit`, `git push` or land. 1c: `AGENTS.md` becomes kcd's map: one paragraph on
+   what the project is, the single verify command, then one link per task (contributing, primitives catalog,
+   decisions, shipping a PR, filing friction). The child-agent rules move to the stage file or doc that owns each;
+   `.harness/primitives.yaml` and `docs/adr/` start with this repo's entries.
 2. **Recorded verify.** `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
    PR body; a CI job fails when the recorded sha differs from the head.
 3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
