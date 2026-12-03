@@ -21,7 +21,12 @@ Status: design, decisions in progress (operator, 2026-12-03). Sources: [microsof
 | C2 | Seam | Context hooks first (OpenCode 2, Pi). Add FreeHand as an ai-collab harness to run Claude and Codex models. |
 | C3 | Meter | Every agent gets FreeHand's per-turn line through the ai-collab hook. |
 | C4 | Home | Revised 2026-12-03: harness-core owns it (runtime context beside ship-time stages, one portable core per ADR 0001). smarter-compact is a source to lift from (session store, search tools, OpenCode/Pi `context` hook port), not a dependency. |
+| D1 | Switch | A flag on each model in ai-collab config, flipped from a UI action; default on for frontier models, off for others. |
+| D2 | FreeHand billing | Through a gateway. Codex models use FreeHand's ChatGPT sign-in (counts toward the ChatGPT plan, `docs/usage.md:6`). Claude goes through a Messages-API gateway; whether that gateway may sit on the Claude Agent SDK and subscription credentials is open until Anthropic's terms are checked. No paid API key without a budget approval. |
+| D3 | At the limit | Fail the turn: the API error returns and the model must cut its context. No pad restart, no automatic trim. |
+| D4 | Spawn | A parent may set the child's context mode and narrow its permissions (tools, egress), never widen them. The meter stays on for every child. |
 
 ## Open
 
-- D1–D4, asked 2026-12-03: where the per-model switch lives, FreeHand's API billing, the safety net at the context limit, the spawn parameter.
+- D2: may a gateway use Claude subscription credentials through the Agent SDK? Check Anthropic's terms before building it.
+- Build order inside harness-core: meter, transcript file + adopt-on-edit in the OpenCode/Pi context hook, model config flag + UI toggle, spawn_agent fields, FreeHand harness.
