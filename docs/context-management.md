@@ -24,12 +24,11 @@ Status: design, decisions in progress (operator, 2026-12-03). Sources: [microsof
 | D1 | Switch | A flag on each model in ai-collab config, flipped from a UI action; default on for frontier models, off for others. |
 | D2 | FreeHand billing | Through a gateway. Codex models use FreeHand's ChatGPT sign-in (counts toward the ChatGPT plan, `docs/usage.md:6`). Claude goes through a Messages-API gateway; whether that gateway may sit on the Claude Agent SDK and subscription credentials is open until Anthropic's terms are checked. No paid API key without a budget approval. |
 | D3 | At the limit | Fail the turn: the API error returns and the model must cut its context. No pad restart, no automatic trim. |
+| D5 | Codex harness | Operator, 2026-12-03: drop it once a gateway runs Codex models through Pi (`openai-codex` provider) or FreeHand (ChatGPT sign-in); Halogen does the removal when time allows. Check first that those reach the Codex CLI's models. |
 | D4 | Spawn | A parent may set the child's context mode and narrow its permissions (tools, egress), never widen them. The meter stays on for every child. |
 
 ## Open
 
 - Operator, 2026-12-03: every piece must work on all supported harnesses (Claude, Codex, Cursor, OpenCode, Pi).
-- Drop the Codex harness and reach Codex models through a gateway in Pi or FreeHand (Pi `openai-codex` provider, FreeHand ChatGPT sign-in)? Unchecked: whether those reach the same models as the Codex CLI.
-
 - D2: may a gateway use Claude subscription credentials through the Agent SDK? Check Anthropic's terms before building it.
 - Build order inside harness-core: meter, transcript file + adopt-on-edit in the OpenCode/Pi context hook, model config flag + UI toggle, spawn_agent fields, FreeHand harness.
