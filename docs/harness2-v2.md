@@ -32,6 +32,7 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 | R4.2 | Primitives | Lift kcd's catalog as `.harness/primitives.yaml` (entries: `name`, `summary`, `roots`, `adrs`), linked from `AGENTS.md`; agents read it before adding code and update `adrs` in the same PR. Risk stays in a separate `.harness/risk.yaml`. |
 | R5.1 | Language | Contract first: the core is defined by its `.harness/` file formats, command names, exit codes and JSON in and out (as kcd's `ship-pr --input`), so any language can implement it. The reference implementation runs with `npx` for now. |
 | R5.2 | Location | A folder in this repo now (`harness-core/`), split into its own repo once steps 1-4 work here. |
+| R3.1a | Forge (amends R3.1) | The Azure DevOps adapter (REST, step 2) amends R3.1: "git, gh and prek" becomes "git, prek and gh, or Azure DevOps REST". Pending the operator's confirmation. |
 | E1 | Stage hint on every harness | Deny once per stage on Codex, Cursor, OpenCode and Pi; Claude keeps pre-call context. |
 
 ## Model: kcd-skills autopilot
@@ -80,7 +81,10 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
    move to the stage file or doc that owns each; `.harness/primitives.yaml` and `docs/adr/` start with
    this repo's entries.
 2. **Recorded verify.** `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
-   PR body; a CI job fails when the recorded sha differs from the head.
+   PR body; a CI job fails when the recorded sha differs from the head. Built 2026-12-03: `harness-core/verify.mjs`
+   and `forge.mjs` (GitHub through gh, Azure DevOps through REST); `.github/workflows/verify-check.yml`; the
+   PR template's verify block. No hook declares `stages: [manual]` yet, so the stage runs only the hooks
+   that have no stage restriction.
 3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
 4. **Risk and review.** A script computes the floor from `.harness/risk.yaml`; a reviewer on another model
    raises it if warranted and posts `harness/review`; low and medium auto-merge.

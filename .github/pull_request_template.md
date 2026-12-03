@@ -17,6 +17,13 @@
 
 ```
 
+<!-- harness:verify sha=<40-hex HEAD sha> exit=<exit code> -->
+`prek run --stage manual --all-files`
+```text
+<output tail>
+```
+<!-- /harness:verify -->
+
 <!-- Risk: low, medium or high, with the reason for the call; a reviewer may raise it, never lower it. -->
 ## Risk
 
