@@ -1,0 +1,106 @@
+# Primitives catalog (Harness² v2, decision R4.2; see docs/harness2-v2.md).
+# Read this before adding code. If the building block you need is here, reuse it
+# instead of duplicating it, and read its adrs first: they say why the shape is
+# what it is. A PR that adds or reshapes a primitive, or writes or supersedes an
+# ADR under docs/adr/, updates the adrs lists here in the same PR.
+# Each root is a path glob relative to the repo root and must match at least one file.
+
+- name: bus
+  summary: The local message bus, the ntfy-subset HTTP API served from this machine's Postgres, same topics, JSON-line protocol and Bearer token.
+  roots: [lib/bus.ts, lib/bus-postgres.ts, lib/messaging.ts, scripts/ai-collab-bus.mjs]
+  adrs: []
+
+- name: runner
+  summary: The ai-collab-runner service, one durable session workflow per owned session; control calls and bus input become durable messages.
+  roots: [runner/**]
+  adrs: []
+
+- name: sessions-registry
+  summary: Session registry, owned records and display names, what hooks, the runner and the UI read and write.
+  roots: [lib/sessions/**]
+  adrs: []
+
+- name: spawn
+  summary: spawn_agent, a session starts a child agent of any harness through the runner and gets its address at once.
+  roots: [lib/spawn.ts, lib/spawn-cli.ts]
+  adrs: []
+
+- name: land
+  summary: Landing through GitHub PRs, list and merge green PRs, and deploy origin/main to the host checkout.
+  roots: [lib/land.ts, lib/land-cli.ts, lib/land-member.ts, tools/land.mjs]
+  adrs: []
+
+- name: sandbox
+  summary: OpenShell sandboxes, CLI calls, the sandbox cap, and the staged upload that builders and scheduled runs share.
+  roots: [lib/sandbox.ts, lib/sandbox-*.ts]
+  adrs: []
+
+- name: harness-surface
+  summary: Editable Harness² surfaces at standard project paths, AGENTS.local.md, .ai-collab memory, tool guidance and scripts, and .agents/skills.
+  roots: [lib/harness-surface.ts, lib/harness-surface-cli.ts, .ai-collab/**, .agents/skills/**, skills/**]
+  adrs: []
+
+- name: lessons
+  summary: Harness lesson library plus the session-end reflector, a cheap model turns a finished transcript into lessons, each citing its observation.
+  roots: [lib/lessons.ts, lib/reflect.ts]
+  adrs: []
+
+- name: probe
+  summary: Contrastive Propose-Probe-Compose, a propose turn drafts a candidate surface file, task instances run under current and candidate guidance, a judge picks a winner.
+  roots: [lib/probe.ts]
+  adrs: []
+
+- name: hooks
+  summary: The agent hook and MCP server, they publish, poll and stream topics over the bus's HTTP API.
+  roots: [scripts/ai-collab-hook.mjs, scripts/ai-collab-mcp.mjs, scripts/ai-collab-mcp-tools.mjs, hooks/*.json, lib/surfaces/**]
+  adrs: []
+
+- name: web-ui
+  summary: ai-collab-ui, Next.js in web/ with its server in web/server/, on 127.0.0.1:8795, reached from the phone over Tailscale.
+  roots: [web/**]
+  adrs: []
+
+- name: tasks
+  summary: Project task list outside git, one JSON file per project under the state dir, shared by every checkout.
+  roots: [lib/tasks.ts, lib/task-cli.ts, lib/task-order.ts]
+  adrs: []
+
+- name: teams-patterns
+  summary: A pattern is a graph of roles and handoffs in DOT stored as team.dot; a team is a legacy pattern, one role per member, no handoffs.
+  roots: [lib/catalog/**, lib/team-templates/**, lib/pattern-*.ts]
+  adrs: []
+
+- name: builder
+  summary: A builder is one agent that implements one task on its own branch, each new builder inside its own OpenShell sandbox.
+  roots: [lib/builder/**, lib/builder.ts]
+  adrs: []
+
+- name: threads
+  summary: Threads on the Postgres bus store, the schema, the store the /threads routes call, and the sync that gives every unassigned session a thread.
+  roots: [lib/threads.ts, lib/thread-*.ts]
+  adrs: []
+
+- name: code-mode
+  summary: Native code mode for sessions ai-collab starts, the model writes one program that calls many tools, and only its result returns.
+  roots: [lib/code-mode.ts, scripts/ai-collab-code-mcp.mjs]
+  adrs: []
+
+- name: specs
+  summary: spec/tla/MAP.json names code files and their TLA+ spec with switches; Danger and a pre-push hook tie code to specs.
+  roots: [spec/tla/**, tools/tla-tie.mjs, tools/tlc.mjs, dangerfile.ts]
+  adrs: []
+
+- name: mission
+  summary: The PM mission file, MISSION.md at the project root, in git, owned and edited by the PM, and read at every tick.
+  roots: [lib/mission.ts, lib/mission-cli.ts, lib/pm-review.ts]
+  adrs: []
+
+- name: docs-site
+  summary: The docs site builds from docs/*.md with Astro and Starlight in site/ and deploys to GitHub Pages on a push to main.
+  roots: [site/**]
+  adrs: []
+
+- name: harness
+  summary: The ship-time harness, guidance loaded at the moment it applies, recorded verify, and a risk call that decides what merges.
+  roots: [.harness/**, docs/harness2-v2.md]
+  adrs: [docs/adr/0001-harness2-v2-portable-core.md, docs/adr/0002-separate-risk-map.md]

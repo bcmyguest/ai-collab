@@ -5,3 +5,4 @@
 - Put real command output in `--proof`: the commands you ran and their result lines. Evidence, not prose.
 - Fill every section of `.github/pull_request_template.md`; its Testing section carries the same output as the proof.
 - Hand the operator one command per line, no prose on that line: `cd ~/ai-collab && git merge --ff-only <branch> && git push origin main`.
+- End each run with a report: the branch, the commits, and the pass and fail counts of the tests you ran.

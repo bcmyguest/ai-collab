@@ -1,25 +1,26 @@
-# Agent skills
+# ai-collab agent index
 
-Load `antislop` on every session. It is a filter.
+AI Collab connects Claude Code, Codex, Cursor, OpenCode 2 and pi sessions to a phone UI over a private, local message bus: agents post progress and questions, you answer, approve permission prompts, start new sessions and see every tool call as it happens. It gives the operator one place to run, watch and steer a team of coding agents from a phone. Nothing leaves the machine except your Tailscale traffic.
 
-- `antislop-ui` when the change is visible UI.
-- `antislop-layoutmobile` when layout must reflow across phone and desktop.
-- `antislop-human` when the work is accessibility or focus.
-- `antislop-code` when cleaning comments.
-- `ui-sdk` for web UI component work. Read `node_modules/@ui-sdk/react/docs/llms.txt` for the installed version's API, then the relevant component docs.
+Verify: `prek run --all-files` is the closest single local gate; CI (`.github/workflows/tests.yml`) also runs `npm run tlc`, lint, typecheck, the full `npm test` and `npm run build` (see [docs/development.md](docs/development.md)).
 
-# Local notes
+This file is a map. Open the page that owns the task:
+
+- Setup and testing: [docs/development.md](docs/development.md)
+- Primitives catalog, read before adding or changing a building block; reuse what exists, read its adrs first: [.harness/primitives.yaml](.harness/primitives.yaml)
+- Decisions: [docs/adr/](docs/adr/)
+- Commit / push / PR / review: [.harness/stages/](.harness/stages/) (`commit.md`, `push.md`, `pr.md`, `review.md`)
+- UI work: the `antislop-ui`, `antislop-layoutmobile`, `antislop-human` and `ui-sdk` skills; for ui-sdk read `node_modules/@ui-sdk/react/docs/llms.txt` first
+- Child agents: [docs/threads.md#one-branch-per-thread](docs/threads.md#one-branch-per-thread)
+- Specs: [docs/verification.md#tying-code-to-specs](docs/verification.md#tying-code-to-specs)
+
+Hard rules. The oncebitten rules in `.oncebitten/rules/` enforce these for every agent in this repo:
+
+- Never restart, stop or kill `ai-collab-bus`, `ai-collab-ui` or `ai-collab-runner`: it ends every running agent's turn; ask your parent or the operator (`no-service-restart`)
+- Never push `main`; push your own branch, rebased onto `origin/main` (`no-push-main`)
+- Back up a live config file under `~/.config/ai-collab/` to `<file>.bak-<unix time>` and report the file, the change and the backup path to your parent and the operator first (`live-config-backup`)
+- Add new test files freely; change an existing test or golden only through a patch under `$CLAUDE_JOB_DIR/tmp/` (else `/tmp/dbg/tmp/`) that says why the old assertion is wrong, and report its path (`existing-test-patch`)
+
+Load `antislop` on every session; add `antislop-code` when cleaning comments.
 
 If `AGENTS.local.md` exists at the repo root, read it and follow it. It holds this machine's private notes and is not committed.
-
-# Child agents
-
-A session started with `spawn_agent` follows these rules. The oncebitten rules in `.oncebitten/rules/` enforce the first four for every agent in this repo.
-
-- Never restart, stop or kill `ai-collab-bus`, `ai-collab-ui` or `ai-collab-runner`: it ends every running agent's turn. Ask your parent or the operator; auto-deploy restarts after a land once no turn is in flight (`no-service-restart`).
-- Never push `main`. Push your branch, rebased onto `origin/main` (`no-push-main`).
-- You may change the live config under `~/.config/ai-collab/`: first copy the file to `<file>.bak-<unix time>`, then report the file, the change and the backup path to your parent and the operator (`live-config-backup`).
-- Add new test files freely. To change an existing test or golden, write a patch under `$CLAUDE_JOB_DIR/tmp/` (else `/tmp/dbg/tmp/`), say why the old assertion is wrong, and report its path (`existing-test-patch`).
-- Work in a worktree (`spawn_agent` with `worktree: true`). The child's branch starts from the parent's branch, and the runner merges each successful run back into it; see [One branch per thread](docs/threads.md#one-branch-per-thread). Commit before your run ends, or the merge waits.
-- A change to a file listed in `spec/tla/MAP.json` keeps its spec matching the code, and a concurrency `fix:` there adds a spec switch that reproduces the bug in TLC. Danger warns on the PR and on pre-push when either looks missing ([Tying code to specs](docs/verification.md#tying-code-to-specs)).
-- End each run with a report: the branch, the commits, and the pass and fail counts of the tests you ran.
