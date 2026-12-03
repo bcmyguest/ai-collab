@@ -1,29 +1,98 @@
 // The common tools every OpenShell agent sandbox gets: the image has no git or node, so the host's are uploaded to TOOLS.
+// Extra tools the operator approved sit beside the file's own list in ~/.config/ai-collab/sandbox-tools.json (docs/sandbox-proposals.md).
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { sharedLibs, toolSources } from "./builder/stage.ts";
+import { configDir } from "./config.ts";
+import { readJson, writeFileAtomic } from "./store.ts";
+import { findExecutable } from "./sessions/scope.ts";
 import { execArgv, runTool, TOOLS, uploadFile, uploadTree } from "./sandbox.ts";
 
 /** What every agent sandbox has under TOOLS/bin, builders included (test/sandbox-contract.test.mjs). */
 export const COMMON_TOOLS = ["git", "npm", "npx", "oncebitten"] as const;
+
+export const SANDBOX_TOOLS_FILE = "sandbox-tools.json";
+// One safe PATH binary name: no slash, no leading dot or dash, so a config entry cannot name a path or a flag.
+export const TOOL_NAME = /^[a-z0-9][a-z0-9._+-]{0,63}$/;
 /** The env a process in the sandbox needs to find the uploaded tools. */
 export const TOOL_ENV = {
   PATH: `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, GIT_EXEC_PATH: `${TOOLS}/git-core`, LD_LIBRARY_PATH: `${TOOLS}/lib`,
 };
 const TOOLCHAIN_MARK = `${TOOLS}/.toolchain`;
 
-/** Stages the host's git, git-core, oncebitten, node and npm under dir, plus their non-glibc libraries; `key` changes when any of them does. */
+/** Path of the approved extra-tools file under the config directory. */
+export function sandboxToolsPath(env: NodeJS.ProcessEnv = process.env): string {
+  return join(configDir(env), SANDBOX_TOOLS_FILE);
+}
+
+/** Tool names from sandbox-tools.json; missing or invalid file → []. Never creates the file. */
+export function readSandboxTools(env: NodeJS.ProcessEnv = process.env): string[] {
+  const value = readJson(sandboxToolsPath(env));
+  const list = Array.isArray(value) ? value
+    : value && typeof value === "object" && Array.isArray((value as { tools?: unknown }).tools)
+      ? (value as { tools: unknown[] }).tools
+      : [];
+  const seen = new Set<string>();
+  for (const entry of list) if (typeof entry === "string" && TOOL_NAME.test(entry)) seen.add(entry);
+  return [...seen].sort();
+}
+
+/** Writes `{ "tools": [...] }` atomically; creates the config directory when needed. */
+export function writeSandboxTools(names: string[], env: NodeJS.ProcessEnv = process.env): void {
+  const tools = [...new Set(names.filter((n) => TOOL_NAME.test(n)))].sort();
+  writeFileAtomic(sandboxToolsPath(env), `${JSON.stringify({ tools }, null, 2)}\n`);
+}
+
+/** The host binary a tool name resolves to on PATH, or "" when nothing executable answers it. */
+export function resolveToolOnPath(name: string, env: NodeJS.ProcessEnv = process.env): string {
+  return TOOL_NAME.test(name) ? findExecutable(name, env.PATH || "") : "";
+}
+
+/** Adds tool names; every name must resolve on the host PATH or nothing is written. */
+export function addSandboxTools(names: string[], env: NodeJS.ProcessEnv = process.env): { tools: string[]; added: string[] } | { error: string } {
+  const parsed: string[] = [];
+  for (const name of names) {
+    if (!TOOL_NAME.test(name)) return { error: `"${name}" is not a tool name (lowercase letters, digits, . _ + -)` };
+    if ((COMMON_TOOLS as readonly string[]).includes(name)) return { error: `${name} is in every sandbox already; it does not belong in ${SANDBOX_TOOLS_FILE}` };
+    if (!resolveToolOnPath(name, env)) return { error: `${name} is not an executable on the host PATH` };
+    parsed.push(name);
+  }
+  const before = new Set(readSandboxTools(env));
+  const tools = [...new Set([...before, ...parsed])].sort();
+  writeSandboxTools(tools, env);
+  return { tools, added: tools.filter((n) => !before.has(n)) };
+}
+
+/** Removes tool names; unknown names are simply not removed. */
+export function removeSandboxTools(names: string[], env: NodeJS.ProcessEnv = process.env): { tools: string[]; removed: string[] } | { error: string } {
+  for (const name of names) if (!TOOL_NAME.test(name)) return { error: `"${name}" is not a tool name (lowercase letters, digits, . _ + -)` };
+  const drop = new Set(names);
+  const current = readSandboxTools(env);
+  const tools = current.filter((n) => !drop.has(n));
+  writeSandboxTools(tools, env);
+  return { tools, removed: current.filter((n) => drop.has(n)) };
+}
+
+/** The approved extra tools with their host binaries; a name that no longer resolves maps to "". */
+export function extraToolSources(env: NodeJS.ProcessEnv = process.env): Array<[string, string]> {
+  return readSandboxTools(env).map((name): [string, string] => [name, resolveToolOnPath(name, env)]);
+}
+
+/** Stages the host's git, git-core, oncebitten, node and npm, plus the approved extras, under dir with their non-glibc libraries; `key` changes when any of them does. */
 export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv, log?: (line: string) => void) {
   const src = toolSources({ root: "", harness: "" }, env);
+  const extras = extraToolSources(env);
   const tools = join(dir, "tools");
   mkdirSync(join(tools, "bin"), { recursive: true });
-  for (const [bin, from] of [["git", src.git], ["oncebitten", src.oncebitten]] as const) {
+  const copies: Array<[string, string]> = [["git", src.git], ["oncebitten", src.oncebitten], ...extras];
+  for (const [bin, from] of copies) {
     if (from) { copyFileSync(from, join(tools, "bin", bin)); chmodSync(join(tools, "bin", bin), 0o755); }
     else if (log) log(`no ${bin} found on the host; the sandbox has none`);
   }
-  const libs = [...new Set((await Promise.all([src.git, src.node].filter(Boolean).map((bin) => sharedLibs(bin, env)))).flat())];
+  const binaries = [src.git, src.node, ...extras.map(([, from]) => from)].filter(Boolean);
+  const libs = [...new Set((await Promise.all(binaries.map((bin) => sharedLibs(bin, env)))).flat())];
   // The image lacks some of their libraries (libatomic.so.1, measured 2026-11-22); glibc itself stays the image's.
   if (libs.length) mkdirSync(join(tools, "lib"), { recursive: true });
   // Named by the soname ldd printed, not the real file's name, or the loader misses it.
@@ -32,7 +101,8 @@ export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv, log?: 
     symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npm-cli.js`, join(tools, "bin", "npm"));
     symlinkSync(`${TOOLS}/node/lib/node_modules/npm/bin/npx-cli.js`, join(tools, "bin", "npx"));
   }
-  const key = createHash("sha256").update([src.git, src.gitCore, src.oncebitten, src.node, src.npm].join("\n")).digest("hex").slice(0, 16);
+  const extrasKey = extras.map(([name, from]) => `${name}=${from}`).sort().join("\n");
+  const key = createHash("sha256").update([src.git, src.gitCore, src.oncebitten, src.node, src.npm, extrasKey].join("\n")).digest("hex").slice(0, 16);
   writeFileSync(join(tools, basename(TOOLCHAIN_MARK)), `${key}\n`);
   return { tools, gitCore: src.gitCore, node: src.node, npm: src.npm, libs, key };
 }

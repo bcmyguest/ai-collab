@@ -32,6 +32,7 @@ import { prune } from "./prune.ts";
 import { reflectCli } from "./reflect.ts";
 import { probeCli } from "./probe.ts";
 import { sandboxHostsCli } from "./sandbox-hosts-cli.ts";
+import { sandboxCli } from "./sandbox-cli.ts";
 import { harnessSurfaceCli } from "./harness-surface-cli.ts";
 import { STATUSES } from "./tasks.ts";
 import { postToChannel } from "./surfaces/channel-post.ts";
@@ -137,6 +138,10 @@ export const USAGE = `usage: ai-collab <command>
   sandbox-hosts list|add|remove [host[:port]...]
                               personal web hosts for OpenShell sandboxes (~/.config/ai-collab/sandbox-hosts.json);
                               merged into policy on create/reuse/deploy without overwriting that file
+  sandbox propose|pending|approve|deny|status [...]
+                              agent-proposed sandbox changes (hosts and copied tools) on a phone card; the operator
+                              approves here or in the UI, and the change applies to every live sandbox
+                              (sandbox propose --help; docs/sandbox-proposals.md)
   harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log [args]
                               project's Harness² surface (AGENTS.local.md, .ai-collab/memory, tool guidance,
                               .agents/skills, scripts); every write is archived and logged, history/restore
@@ -500,6 +505,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "probe") return probeCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "sandbox-hosts") return sandboxHostsCli(rest, { env, out, err });
+  if (cmd === "sandbox") return await sandboxCli(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "harness-surface") return harnessSurfaceCli(rest, { env, cfg: configOf(env), out, err, readStdin: io.readStdin || readStdinDefault });
 
   const cfg: Json = loadConfig(env);

@@ -1815,10 +1815,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     timer.abort();
     for (const id of sessionIds) claims.drop(id);
     // A deploy restarts this process. Sandboxes kept from the previous run get the policy this build writes, idle or not.
-    const projectNames = [...configs.values()].map((cfg: Json) => cfg.project);
-    for (const adapter of adapters.values()) {
-      await adapter.reapplyPolicy?.(projectNames).catch((error: Json) => log(`${adapter.harness}: policy refresh failed: ${error.message}`));
-    }
+    await reapplyPolicies();
     for (const cfg of configs.values()) {
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
@@ -1830,6 +1827,27 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const recovered = [];
     for (const id of ids) if (await isSession(id)) recovered.push(id);
     return recovered;
+  }
+
+  /**
+   * Replaces the policy on each harness's project sandboxes that exist now, so a config change (an approved
+   * sandbox proposal, docs/sandbox-proposals.md) reaches idle sandboxes without a runner restart. boot runs it
+   * after a deploy; the control route POST /v1/sandbox/reapply-policies runs it on an approval.
+   */
+  async function reapplyPolicies() {
+    const projectNames = [...configs.values()].map((cfg: Json) => cfg.project);
+    const refreshed: string[] = [];
+    const failed: Array<{ harness: string; why: string }> = [];
+    for (const adapter of adapters.values()) {
+      try {
+        await adapter.reapplyPolicy?.(projectNames);
+        refreshed.push(adapter.harness);
+      } catch (error: Json) {
+        failed.push({ harness: adapter.harness, why: error.message });
+      }
+    }
+    for (const f of failed) log(`${f.harness}: policy refresh failed: ${f.why}`);
+    return { refreshed, failed };
   }
 
   /** Runs a schedule's tick now; fails 404 for an unknown schedule and 429 within MANUAL_RUN_GAP_MS of the last one. */
@@ -2012,7 +2030,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, continueBuilder, startPattern, advancePattern, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries,
+    start, continueBuilder, startPattern, advancePattern, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),
