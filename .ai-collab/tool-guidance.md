@@ -1,2 +1,1 @@
 - harness_surface: memory_add files a new fact, memory_edit changes one; never hand-write OKF frontmatter, and the index keeps itself current. Edits apply next turn.
-- Ship-time guidance: read .harness/stages/<stage>.md before you commit, push, open a PR or review.

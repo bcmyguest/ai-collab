@@ -23,6 +23,8 @@
  * run_code recipe, and otherwise prints {}. Cursor beforeShellExecution and beforeReadFile use it so a
  * non-matching command is not turned into an approval prompt. A human shell never runs this hook.
  * On Claude's Agent/Task tool it adds the spawn_agent hint once per session (lib/family.ts SUBAGENT_TOOL_HINT) and never blocks.
+ * Its read gate also shows the Harness² stage file (harness-core/) when a Bash call is about to git commit, git push or land,
+ * or when the request_pr tool is called (docs/harness2-v2.md step 1b).
  * Cursor events also feed the run's OTLP trace (lib/cursor-trace.ts); its export waits at most 1.5 s after the output.
  * Every message handed to the agent gets a read receipt, published in the background like activity.
  */
@@ -55,6 +57,7 @@ import { closeTerminalCards, decideApproval, decideQuestion } from "../lib/appro
 import { classifyLimit } from "../lib/limits.ts";
 import { alertLimit } from "../lib/limit-alert.ts";
 import { hookTrace } from "../lib/cursor-trace.ts";
+import { resolveStage, stageForCommand } from "../harness-core/stage.mjs";
 
 const HOSTS = new Set(["claude", "codex", "cursor", "opencode", "pi"]);
 const EVENTS = new Map([
@@ -288,6 +291,19 @@ async function main() {
     const cfg = loadConfig(env, { cwd, host, session });
     const hint = cfg.enabled && !standsDown(cfg, { label: session }) ? await subagentToolHint(cfg).catch(() => "") : "";
     return emit(hookOutput(host, "PreToolUse", hint));
+  }
+  // Harness² ship-time disclosure (docs/harness2-v2.md step 1b): an agent about to commit, push or land
+  // gets the stage file for that moment, resolved by the portable core (harness-core/, docs/adr/0001).
+  // Codex, Cursor and OpenCode registrations follow later.
+  if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse"
+      && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_ai-collab_ai-collab__request_pr")) {
+    try {
+      const stage = msg.tool_name === "Bash" ? stageForCommand(msg.tool_input?.command) : "pr";
+      const found = stage ? resolveStage(stage, { cwd, env: process.env }) : null;
+      if (found) return emit(hookOutput(host, "PreToolUse", `[harness] ${stage} stage (${found.path}):\n${found.text.slice(0, 2000)}`));
+    } catch {
+      // Stage disclosure never blocks the tool call; fall through unchanged.
+    }
   }
   if (argv.includes("--read-gate")) return emit({});
   // Backstop for a shell start the command check misses (bash -c, npx): a managed env without a ticket stops the harness.
