@@ -59,7 +59,6 @@ import { closeTerminalCards, decideApproval, decideQuestion } from "../lib/appro
 import { classifyLimit } from "../lib/limits.ts";
 import { alertLimit } from "../lib/limit-alert.ts";
 import { hookTrace } from "../lib/cursor-trace.ts";
-import { resolveStage, stageForCommand } from "../harness-core/stage.mjs";
 
 const HOSTS = new Set(["claude", "codex", "cursor", "opencode", "pi"]);
 const EVENTS = new Map([
@@ -121,7 +120,10 @@ function stampContext(cfg, events) {
 }
 
 // The stage a pre-call event is about to enter: a shell command (commit, push, land) or the request_pr tool.
-function callStage(key, msg) {
+// Loaded lazily: an app copy without harness-core/ (an older sandbox upload) skips stage hints instead of failing every hook.
+const harnessCore = () => import("../harness-core/stage.mjs");
+
+function callStage(key, msg, stageForCommand) {
   const call = hookReadCall(key, msg);
   if (!call) return null;
   if (/(^|_)request_pr$/.test(call.name)) return "pr";
@@ -130,8 +132,9 @@ function callStage(key, msg) {
 }
 
 // The first call per session and stage is denied with the stage text; the marker file makes every later one pass.
-function stageDenial(host, key, msg, cwd, session) {
-  const stage = session ? callStage(key, msg) : null;
+async function stageDenial(host, key, msg, cwd, session) {
+  const { resolveStage, stageForCommand } = await harnessCore();
+  const stage = session ? callStage(key, msg, stageForCommand) : null;
   const found = stage ? resolveStage(stage, { cwd, env: process.env }) : null;
   if (!found) return null;
   const dir = path.join(os.tmpdir(), "harness-stage-seen");
@@ -323,7 +326,7 @@ async function main() {
   // verified on all of them, so the first commit, push or land per session and stage is refused with the stage text.
   if ((argv.includes("--read-gate") || host === "codex") && host !== "claude" && (key === "pretooluse" || key === "beforeshellexecution")) {
     try {
-      const denied = stageDenial(host, key, msg, cwd, session);
+      const denied = await stageDenial(host, key, msg, cwd, session);
       if (denied) return emit(denied);
     } catch {
       // Stage disclosure never blocks the tool call beyond its one denial; fall through unchanged.
@@ -334,6 +337,7 @@ async function main() {
   if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse"
       && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_ai-collab_ai-collab__request_pr")) {
     try {
+      const { resolveStage, stageForCommand } = await harnessCore();
       const stage = msg.tool_name === "Bash" ? stageForCommand(msg.tool_input?.command) : "pr";
       const found = stage ? resolveStage(stage, { cwd, env: process.env }) : null;
       if (found) return emit(hookOutput(host, "PreToolUse", `[harness] ${stage} stage (${found.path}):\n${found.text.slice(0, 2000)}`));
