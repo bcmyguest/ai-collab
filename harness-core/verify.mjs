@@ -1,9 +1,4 @@
-/**
- * Harness² v2 recorded verify (docs/harness2-v2.md step 2, docs/adr/0001).
- * `harness verify` runs the prek manual stage and records the HEAD sha and exit in the PR body;
- * `harness verify --check` fails unless that record matches the PR head and exit 0.
- * Plain node ESM; the forge and the command runner are injected, so tests need no network.
- */
+// Recorded verify (docs/harness2-v2.md step 2): records the prek manual-stage result in the PR body, checks it in CI.
 import { createForge, originUrl, runCommand } from "./forge.mjs";
 
 export const VERIFY_COMMAND = "prek run --stage manual --all-files";
@@ -45,10 +40,7 @@ export function fitTail(lines, budget) {
   return kept.join("\n").slice(-budget);
 }
 
-/**
- * The body with the block for this run, trimmed so the body stays within limit characters.
- * Each pass shrinks the tail by the overshoot, so the loop ends.
- */
+/** The body with this run's block, its tail trimmed to fit limit characters. */
 export function recordBlock({ body, sha, exit, command = VERIFY_COMMAND, output, limit = Infinity }) {
   const lines = tailLines(output);
   const render = (tail) => renderBlock({ sha, exit, command, tail });
@@ -179,11 +171,7 @@ async function checkRun(opts, io) {
   return verdict.code;
 }
 
-/**
- * Runs `harness verify` (or `--check`) with argv after the subcommand; returns the exit code.
- * io: {cwd, env, stdout, stderr, run, fetch, forge}. forge: undefined resolves from origin.
- * Exit 2 covers a check that could not run, and a verify whose prek ran but the PR could not be written.
- */
+/** Runs `harness verify` or `--check` and returns the exit code; forge undefined resolves from origin. */
 export async function verifyCommand(argv, io) {
   const full = {
     cwd: io.cwd,

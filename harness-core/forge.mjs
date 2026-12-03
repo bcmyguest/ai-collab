@@ -1,8 +1,4 @@
-/**
- * Harness² v2 forge adapters (docs/harness2-v2.md step 2): GitHub through gh, Azure DevOps through REST.
- * Each forge exposes find({pr, branch}) -> {number, body, head} | null and write({number, body}).
- * Plain node ESM; spawn and fetch are injected so tests run without network or gh.
- */
+// Forge adapters for harness verify: GitHub through gh, Azure DevOps through REST (docs/harness2-v2.md step 2).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -111,11 +107,7 @@ export function githubForge({ cwd, run = runCommand }) {
   };
 }
 
-/**
- * The Azure DevOps REST adapter. Lists active PRs by source branch, reads one PR by id for its full
- * description (the list truncates it), and patches the description. Docs: learn.microsoft.com,
- * "Pull Requests - Get Pull Requests", "Get Pull Request" and "Update" (api-version 7.1).
- */
+// REST adapter; the list truncates descriptions, so the chosen PR is read by id (learn.microsoft.com, Pull Requests, api-version 7.1).
 export function azureForge({ org, project, repo, host, env, run = runCommand, cwd, fetch: send = fetch }) {
   const root = `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repo)}`;
   let auth;
