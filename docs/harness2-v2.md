@@ -32,6 +32,7 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 | R4.2 | Primitives | Lift kcd's catalog as `.harness/primitives.yaml` (entries: `name`, `summary`, `roots`, `adrs`), linked from `AGENTS.md`; agents read it before adding code and update `adrs` in the same PR. Risk stays in a separate `.harness/risk.yaml`. |
 | R5.1 | Language | Contract first: the core is defined by its `.harness/` file formats, command names, exit codes and JSON in and out (as kcd's `ship-pr --input`), so any language can implement it. The reference implementation runs with `npx` for now. |
 | R5.2 | Location | A folder in this repo now (`harness-core/`), split into its own repo once steps 1-4 work here. |
+| E1 | Stage hint on every harness | Deny once per stage on Codex, Cursor, OpenCode and Pi; Claude keeps pre-call context. |
 
 ## Model: kcd-skills autopilot
 
@@ -71,7 +72,9 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
 1. **Ship-time stages.** 1a (Built 2026-12-03): `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
    hold stage guidance; the land, CI-wait, golden and deploy lines leave `.ai-collab/tool-guidance.md`, so they
    stop riding on every prompt; `.github/pull_request_template.md`. 1b (Built 2026-12-03): the ai-collab tool hook prints the stage
-   file when an agent runs `git commit`, `git push` or land; Codex, Cursor and OpenCode hooks follow later. 1c (Built 2026-12-03): `AGENTS.md` becomes
+   file when an agent runs `git commit`, `git push` or land. 1d (Built 2026-12-03, E1): Codex, Cursor, OpenCode and Pi get the same stage text as a
+   denial of the first commit, push or land per session and stage (the only pre-call output verified on all four); the
+   agent re-runs the command and later calls pass. Every supported harness must get each v2 piece. 1c (Built 2026-12-03): `AGENTS.md` becomes
    kcd's map: one paragraph on what the project is, the single verify command, then one link per task
    (contributing, primitives catalog, decisions, shipping a PR, filing friction). The child-agent rules
    move to the stage file or doc that owns each; `.harness/primitives.yaml` and `docs/adr/` start with

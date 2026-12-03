@@ -28,5 +28,8 @@ Status: design, decisions in progress (operator, 2026-12-03). Sources: [microsof
 
 ## Open
 
+- Operator, 2026-12-03: every piece must work on all supported harnesses (Claude, Codex, Cursor, OpenCode, Pi).
+- Drop the Codex harness and reach Codex models through a gateway in Pi or FreeHand (Pi `openai-codex` provider, FreeHand ChatGPT sign-in)? Unchecked: whether those reach the same models as the Codex CLI.
+
 - D2: may a gateway use Claude subscription credentials through the Agent SDK? Check Anthropic's terms before building it.
 - Build order inside harness-core: meter, transcript file + adopt-on-edit in the OpenCode/Pi context hook, model config flag + UI toggle, spawn_agent fields, FreeHand harness.

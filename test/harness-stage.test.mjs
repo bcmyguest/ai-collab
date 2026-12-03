@@ -136,3 +136,41 @@ test("the read-gate hook shows the stage file at ship time and nothing else", as
   assert.deepEqual(await gate({ tool_name: "Bash", tool_input: { command: "ls" } }), {}, "ls gets no stage text");
   assert.deepEqual(await gate({ tool_name: "Bash", tool_input: { command: "git log --oneline" } }), {}, "git log gets no stage text");
 });
+
+test("Codex, Cursor, OpenCode and Pi get the stage once, as a denial, then the call passes", async (t) => {
+  const fake = await startFakeNtfy();
+  t.after(() => fake.close());
+  const repo = tempDir(t, "h2-deny-");
+  mkdirSync(path.join(repo, ".git"));
+  mkdirSync(path.join(repo, ".harness", "stages"), { recursive: true });
+  writeFileSync(path.join(repo, ".harness", "stages", "push.md"), "REBASE FIRST\n");
+  writeFileSync(path.join(repo, ".harness", "stages", "pr.md"), "FILL THE TEMPLATE\n");
+  const env = (peer) => peerEnv(fake, {
+    peer,
+    HARNESS_CONFIG_DIR: tempDir(t, "h2-deny-user-"),
+    TMPDIR: tempDir(t, "h2-deny-tmp-"),
+    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
+  });
+  const reasonOf = (out) => out.hookSpecificOutput?.permissionDecisionReason || out.agent_message || "";
+  const cases = [
+    { host: "codex", args: ["--activity", "--host", "codex"], input: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git push" } } },
+    { host: "cursor", args: ["--read-gate", "--host", "cursor"], input: { hook_event_name: "beforeShellExecution", command: "git push" } },
+    { host: "opencode", args: ["--read-gate", "--host", "opencode"], input: { hook_event_name: "PreToolUse", tool_name: "bash", tool_input: { command: "git push" } } },
+    { host: "pi", args: ["--read-gate", "--host", "pi"], input: { hook_event_name: "PreToolUse", tool_name: "bash", tool_input: { command: "git push" } } },
+  ];
+  for (const { host, args, input } of cases) {
+    const e = env(host);
+    const call = (extra) => runHook(args, { session_id: ID, cwd: repo, ...input, ...extra }, e);
+    const first = await call({});
+    assert.match(reasonOf(first), /\[harness\] push stage, shown once per session/, host);
+    assert.match(reasonOf(first), /REBASE FIRST/, host);
+    if (host === "cursor") assert.equal(first.permission, "deny");
+    else assert.equal(first.hookSpecificOutput.permissionDecision, "deny", host);
+    assert.equal(reasonOf(await call({})), "", `${host}: the second push passes`);
+  }
+  const opencode = env("opencode");
+  const pr = await runHook(["--read-gate", "--host", "opencode"], { session_id: ID, cwd: repo, hook_event_name: "PreToolUse", tool_name: "ai-collab_request_pr", tool_input: {} }, opencode);
+  assert.match(reasonOf(pr), /FILL THE TEMPLATE/, "an MCP request_pr under any prefix maps to the pr stage");
+  const ls = await runHook(["--read-gate", "--host", "pi"], { session_id: ID, cwd: repo, hook_event_name: "PreToolUse", tool_name: "bash", tool_input: { command: "ls" } }, env("pi"));
+  assert.equal(reasonOf(ls), "", "ls is never denied");
+});
