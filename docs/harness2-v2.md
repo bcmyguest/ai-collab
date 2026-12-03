@@ -26,12 +26,9 @@ ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
 | R2.3 | Reviewer model | Per project. This repo: Halogen or Opus, whichever differs from the author. |
 | R2.4 | CI | A script waits for every run, classifies failures (flake when a sibling run of the same commit passed), reruns a flake once, and wakes the author only on a real failure, with the failing log excerpt. |
 | R2.5 | Declaring checks | prek config with stages (commit, push, manual verify); stage guidance in `.harness/stages/<stage>.md`. |
-
 | R3.2 | Verdict record | The reviewer posts a PR comment and a `harness/review` commit status carrying the risk; branch protection requires the status, so a manual merge is gated too. |
 | R3.3 | Order | One PR per step, Halogen drafts and Opus reviews: 1 ship-time stages, 2 recorded verify, 3 CI watcher, 4 risk script and gating reviewer, 5 shared lesson library. |
-
 | R4.1 | Relation to [kcd-skills autopilot](https://github.com/kentcdodds/kcd-skills/tree/main/skills/autopilot) (MIT) | Rebuild: write our own core, borrowing its rungs and ship-pr design and reusing what bcmyguest projects already have. |
-
 | R4.2 | Primitives | Lift kcd's catalog as `.harness/primitives.yaml` (entries: `name`, `summary`, `roots`, `adrs`), linked from `AGENTS.md`; agents read it before adding code and update `adrs` in the same PR. Risk stays in a separate `.harness/risk.yaml`. |
 | R5.1 | Language | Contract first: the core is defined by its `.harness/` file formats, command names, exit codes and JSON in and out (as kcd's `ship-pr --input`), so any language can implement it. The reference implementation runs with `npx` for now. |
 | R5.2 | Location | A folder in this repo now (`harness-core/`), split into its own repo once steps 1-4 work here. |
