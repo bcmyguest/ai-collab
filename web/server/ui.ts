@@ -39,6 +39,7 @@ import { cleanName } from "../../lib/sessions/registry.ts";
 import { REF_NAME_MAX, gitRunner, listBranches, listWorktrees, parseWorktreeList, pickedWorktree, prHead, refInputError, untrackedDiff } from "../../lib/sessions/git-refs.ts";
 import { listModels } from "../../lib/models.ts";
 import { LIMIT_TOOL, chooseLimit, limitEndMessage, skipLimit } from "../../lib/limit-alert.ts";
+import { SANDBOX_CHANGE_TOOL, announceChangeDecision, applySandboxChange, denySandboxChange } from "../../lib/sandbox-proposal.ts";
 import { limitEndNotice } from "../../lib/start-limit.ts";
 import { closedProjectNames, readProjectsFile, removeProject, setProjectClosed } from "../../lib/catalog/projects.ts";
 import { createTeam } from "../../lib/catalog/roster.ts";
@@ -1202,6 +1203,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       answer = decision;
     }
     if (approval.tool === LIMIT_TOOL) return answerLimit(project, approval, answer);
+    if (approval.tool === SANDBOX_CHANGE_TOOL) return answerSandboxChange(project, id, decision, by);
     await publishDecision(project, id, `reply ${id} ${answer}`, by, value => replyDecision(approval, value));
     return { sent: true, status: approval.questions ? "Answer sent" : decision === "allow" ? "Allow sent" : decision === "always" ? "Allow for this session sent" : "Deny sent" };
   }
@@ -1246,6 +1248,34 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       await close("cancelled", { why });
       return { status: "Refused", why };
     }
+  }
+
+  // A sandbox change card (lib/sandbox-proposal.ts): the tap applies on this host, like the limit card's pick and the
+  // run-in-terminal click. Nothing here reads a bus reply: a forged `reply <id> allow` leaves the proposal pending.
+  // The O_EXCL claim in applySandboxChange / denySandboxChange makes a proposal apply exactly once per machine.
+  async function answerSandboxChange(project: Json, id: string, decision: Json, by: string | undefined) {
+    if (hosted) reject(403, "Sandbox changes apply on the host machine");
+    if (!["allow", "deny"].includes(decision as string)) reject(400, "Decision must be allow or deny");
+    const raw = project.hub.events(project.topic)
+      .map((event: Json) => parseEnvelope(event.message))
+      .find((e: Json) => e?.kind === "approval" && e.tool === SANDBOX_CHANGE_TOOL && e.id === id);
+    if (!raw) reject(404, "Unknown sandbox change");
+    const where = { stateDir: project.cfg.stateDir, project: project.cfg.project, id, by: by || "operator" };
+    const session = typeof raw.session === "string" ? raw.session : undefined;
+    if (decision === "deny") {
+      const denied = denySandboxChange({ ...where, why: "denied from the phone UI" });
+      if (denied.status !== "denied") reject(409, "This request has closed");
+      await announceChangeDecision(project.operator, { id, session, reason: "denied", detail: `denied by ${by || "operator"}`, system: true, onPublished: project.hub.record });
+      return { sent: true, status: "Deny sent" };
+    }
+    const applied = await applySandboxChange({ ...where, change: raw.change, env });
+    if (applied.status === "already") reject(409, "This request has closed");
+    if (applied.status === "failed") {
+      await announceChangeDecision(project.operator, { id, session, reason: "cancelled", detail: applied.why, system: true, onPublished: project.hub.record });
+      return { status: "Refused", why: applied.why };
+    }
+    await announceChangeDecision(project.operator, { id, session, reason: "allowed", detail: applied.detail, system: true, onPublished: project.hub.record });
+    return { status: "Applied", detail: applied.detail };
   }
 
   // A limit card's pick: "Wait for reset" acknowledges; a replacement starts a session (lib/limit-alert.ts chooseLimit). No bus reply: no hook waits.

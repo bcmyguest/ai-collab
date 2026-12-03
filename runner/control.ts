@@ -36,6 +36,8 @@ export interface ControlRunner {
   setModel(target: string, model: unknown): Awaitable<Json>;
   setMode(target: string, mode: unknown): Awaitable<Json>;
   respond(target: string, id: string, answer: { decision: unknown; answers?: unknown; scope?: "session" }): Awaitable<Json>;
+  /** Replaces the policy on every harness's project sandboxes that exist now (docs/sandbox-proposals.md). */
+  reapplyPolicies(): Awaitable<Json>;
 }
 type HttpError = Error & { status?: unknown };
 
@@ -103,6 +105,8 @@ export async function route(runner: ControlRunner, method: string | undefined, u
     return [200, await runner.deliveries()];
   }
   if (area === "builder-continuations" && !a && method === "POST") return [201, await runner.continueBuilder(input)];
+  // A host-side sandbox-change approval asks every harness adapter to re-put its policy on the sandboxes that exist.
+  if (area === "sandbox" && a === "reapply-policies" && !b && method === "POST") return [200, await runner.reapplyPolicies()];
   if (area !== "sessions") fail(404, "Not found");
   if (!a) {
     if (method === "GET") return [200, { sessions: runner.list() }];
