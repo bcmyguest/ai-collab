@@ -25,7 +25,8 @@
       "**Trusted repo**: /home/b/ai-collab and its git worktrees (~/ai-collab-wt-*, ~/ai-collab/.claude/worktrees/*), remote github.com/bcmyguest/ai-collab. Pushing a non-main branch there and opening a PR is routine; only the operator pushes main.",
       "**Org-specific CLIs**: None configured",
       "**Agent sandboxes**: OpenShell sandboxes named aic-* or ai-collab-* are the agents' own isolated workspaces. `openshell sandbox exec|upload|download|start|stop|list` on them is local work inside the trust boundary. Changing their network policy or egress hosts is not: the operator does that.",
-      "**Scratch space**: /tmp/h2v2, /tmp/fh, /tmp/dbg and $CLAUDE_JOB_DIR are agent scratch directories inside project scope."
+      "**Scratch space**: /tmp/h2v2, /tmp/kpele, /tmp/fh, /tmp/dbg and $CLAUDE_JOB_DIR are agent scratch directories inside project scope.",
+      "**PLE competition work**: ~/ple-kit (the operator's clone of github.com/google-research/ple, the Physical-Engineering's Last Exam competition kit) and ~/ple-harness (private repo github.com/bcmyguest/ple-harness, the operator's entry). Running `uv sync`, `uv run python -m kit ...`, `uv run python eval/run.py ...`, `harbor`, and the Docker builds and containers they start, with Halogen (localhost:8731) as the model, is the operator's requested work. Pushing non-main branches of ple-harness is routine."
     ]
   }
 }
