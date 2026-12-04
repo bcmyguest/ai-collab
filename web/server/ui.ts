@@ -19,7 +19,7 @@ import { MESSAGE_MAX_BYTES, latestStatuses, changeQueuedMessage, queuedMessage, 
 import { ATTACHMENT_MAX_BYTES, imageAttachment } from "../../lib/attachment.ts";
 import { IMAGE_FILE, TEXT_FILE, attachmentOf, ensureAttachment, cachedAttachment, readAttachmentFile } from "../../lib/attachment-cache.ts";
 import { publish, type Cfg } from "../../lib/messaging.ts";
-import { parseQuestionText } from "../../lib/questions.ts";
+import { openQuestions, parseQuestionText } from "../../lib/questions.ts";
 import { approvalEnd, readReply } from "../../lib/operator.ts";
 import { PR_TOOL } from "../../lib/pr-card.ts";
 import { disposeSession, listSessions, sessionPlace, worktreeGone } from "../../lib/sessions/registry.ts";
@@ -888,8 +888,15 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const online = new Set(list.filter((agent: Json) => agent.online).map((agent: Json) => agent.id));
     const liveMode = projectModeReader(project);
     let posts: Map<string, number> | undefined;
+    // An ask_question the asker still lists as open (lib/questions.ts) waits on the phone alone, whatever the asker posts meanwhile.
+    const stillAsked = (item: Json, id: string) => {
+      const [peer, session] = String(item.from).split("#");
+      if (!session || ownedRecord(project.cfg, item.from)?.status === "ended") return false;
+      return openQuestions({ stateDir: project.cfg.stateDir, project: project.cfg.project, peer, session } as Cfg).some(q => q.id === id);
+    };
     // The sender posted after this prompt: it moved on, so the prompt was answered elsewhere (its terminal).
-    const movedOn = (item: Json) => ((posts ??= latestPosts(project)).get(item.from) ?? 0) > item.time;
+    const movedOn = (item: Json) => ((posts ??= latestPosts(project)).get(item.from) ?? 0) > item.time
+      && !stillAsked(item, item.question ?? item.approval?.id);
     const out = new Map();
     const add = (sender: string, item: Json) => { if (!out.has(sender)) out.set(sender, []); out.get(sender).push(item); };
     for (const item of entries(project.hub.events, project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
