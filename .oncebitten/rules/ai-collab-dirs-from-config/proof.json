@@ -1,0 +1,9 @@
+{
+  "rule": "ai-collab-dirs-from-config",
+  "dir_sha256": "2f0ee9b80cefdaae928aaa07768aa9ed1349ce22ab0eda09ed412b7c8003ddd3",
+  "checker_version": "0.5.0",
+  "checker_sha256": "0d819e9cca850e0467c7b8668cc54b86bbd3bb0d17ba64a38bf97b0726005e4c",
+  "backend": "openshell",
+  "timestamp": 1796414148,
+  "result": "proven"
+}

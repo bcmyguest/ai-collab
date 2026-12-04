@@ -1,0 +1,6 @@
+id = "ai-collab-dirs-from-config"
+description = "Resolve ai-collab's host config and state directories with configDir(env) and stateDir(env) from lib/config.ts."
+mode = "block"
+status = "active"
+engine = "ast-grep"
+language = "typescript"

@@ -1,0 +1,52 @@
+id: ai-collab-dirs-from-config
+language: typescript
+severity: error
+message: Resolve ai-collab's config and state directories with configDir(env) and stateDir(env) from lib/config.ts; never rebuild them from XDG_CONFIG_HOME, XDG_STATE_HOME, AI_COLLAB_STATE_DIR or HOME.
+files:
+  - lib/**/*.ts
+  - runner/**/*.ts
+  - web/server/**/*.ts
+  - scripts/**/*.mjs
+  - "**/fixtures/*.ts"
+  - "**/corpus/*.ts"
+ignores:
+  # the resolvers themselves
+  - lib/config.ts
+  # paths laid out inside a sandbox or staged home
+  - lib/builder/stage.ts
+  - lib/sandbox-app.ts
+  - runner/adapters/*sandbox*.ts
+  - runner/sandbox-run.mjs
+  - runner/adapters/cursor.mjs
+  - scripts/demo/**
+rule:
+  any:
+    # join(<base>, ".config", "ai-collab", ...) and join(<base>, ".local", "state", "ai-collab", ...)
+    - pattern: join($$$, ".config", "ai-collab", $$$)
+    - pattern: path.join($$$, ".config", "ai-collab", $$$)
+    - pattern: join($$$, ".local", "state", "ai-collab", $$$)
+    - pattern: path.join($$$, ".local", "state", "ai-collab", $$$)
+    # join(<base>, ".config/ai-collab/...") and the state twin
+    - all:
+        - kind: string_fragment
+        - regex: ^\.(config|local/state)/ai-collab(/|$)
+        - inside:
+            kind: call_expression
+            stopBy: end
+            has:
+              field: function
+              regex: ^(path\.)?join$
+    # join(configHome, "ai-collab", ...) where the base is a rebuilt XDG home
+    - all:
+        - pattern: $FN($BASE, "ai-collab", $$$)
+        - has:
+            field: function
+            regex: ^(path\.)?join$
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              regex: ^(config|state)(Home|Dir|Base)$
+    # direct reads of the env vars
+    - pattern: $E.XDG_CONFIG_HOME || $$$
+      regex: never
