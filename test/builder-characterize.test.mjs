@@ -24,7 +24,7 @@ const PINNED = {
   cursorHooks: "f7921b4c343ff7e958d4c2c6603f51009999303fbacc6e4a44ddacaa6aaac812",
   claudeHooks: "0803da8b7cd4b0fd42803628795691bbef180d4fcb67f0b78e5b455a548a92a6",
   briefNotes: "d4f8b41dcd61a596ce2c756685620a9cde66afa9ef8ba0ac607061a25f07c7e6",
-  paths: "44e248a3f366fec676024df55aa11a014338dfa5141a2d9089385307e049b606",
+  paths: "ecee4e4a468b66e8faeefa425eeb55ac3a4dfd78ee8f1e337040280814942264",
 };
 
 const HARNESSES = ["cursor", "codex", "claude", "opencode"];

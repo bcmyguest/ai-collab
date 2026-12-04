@@ -43,7 +43,7 @@ test("builderPaths resolves unit, sandbox, worktree and state paths from env", (
   assert.deepEqual(paths, {
     unit: "builder-smoke-task",
     sandbox: builderSandbox("smoke-task"),
-    worktree: path.join(dir, "ai-collab-wt-smoke-task"),
+    worktree: path.join(dir, "state", "worktrees", "ai-collab-wt-smoke-task"),
     dir: state, state: path.join(state, "state.json"), brief: path.join(state, "brief.md"),
     policy: path.join(state, "policy.yaml"), stage: path.join(state, "stage"), back: path.join(state, "back"), out: path.join(state, "out"),
   });
