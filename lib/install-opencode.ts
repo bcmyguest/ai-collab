@@ -58,6 +58,22 @@ export function mergeMcp(config: OpenCodeConfig, entry: unknown, name: string = 
   return out;
 }
 
+// Names an install from before the rename wrote; installing drops them so OpenCode does not run both servers.
+const LEGACY_MCP_NAMES = ["ai-collab", "ai-collab-code"];
+const LEGACY_PLUGIN_FILE = "ai-collab.js";
+const LEGACY_SHIM_MARK = "// ai-collab-managed";
+
+/** Config without the MCP entries an ai-collab install wrote, under mcp.servers or flat. */
+export function dropLegacyMcp(config: OpenCodeConfig) {
+  if (!config.mcp || typeof config.mcp !== "object" || Array.isArray(config.mcp)) return config;
+  const mcp = { ...config.mcp };
+  if (mcp.servers && typeof mcp.servers === "object") {
+    mcp.servers = Object.fromEntries(Object.entries(mcp.servers).filter(([name]) => !LEGACY_MCP_NAMES.includes(name)));
+  }
+  for (const name of LEGACY_MCP_NAMES) delete mcp[name];
+  return { ...config, mcp };
+}
+
 /** Config with a skills path added once; OpenCode's "skills" key lists extra folders to discover skills from. */
 export function mergeSkills(config: OpenCodeConfig, dir: string) {
   const add = (list: unknown[]): unknown[] => [...list.filter((s) => s !== dir), dir];
@@ -90,8 +106,10 @@ export function installOpenCode({ home = os.homedir(), env = {}, importMetaUrl, 
   }
   try {
     writeAtomic(plugin, pluginShim(src));
+    const legacy = path.join(dir, "plugins", LEGACY_PLUGIN_FILE);
+    if (fs.existsSync(legacy) && fs.readFileSync(legacy, "utf8").startsWith(LEGACY_SHIM_MARK)) fs.rmSync(legacy);
     // Both servers: temmo, and temmo-code (run_code, docs/code-mode.md).
-    const servers = mergeMcp(mergeMcp(current, mcpEntry(src)), mcpEntry(src, "temmo-code-mcp.mjs"), CODE_MCP_NAME);
+    const servers = mergeMcp(mergeMcp(dropLegacyMcp(current), mcpEntry(src)), mcpEntry(src, "temmo-code-mcp.mjs"), CODE_MCP_NAME);
     writeAtomic(config, JSON.stringify(mergeSkills(servers, path.join(src, "skills")), null, 2) + "\n");
   } catch (err) {
     return { ok: false, plugin, config, message: (err as Error).message };

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test, after } from "node:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { setup } from "../lib/setup.ts";
+import { ensureCodexMcpServers, setup } from "../lib/setup.ts";
+import { installOpenCode } from "../lib/install-opencode.ts";
+import { installCursorPlugin } from "../lib/install-cursor.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function harness(bins, { turns = [] } = {}) {
@@ -119,4 +121,61 @@ test("setup keeps the old units while runner turns are in flight, and --force sw
   await setup(["--no-ui", "--agent", "opencode", "--force"], h.opts);
   assert.ok(existsSync(path.join(units(h.home), "temmo-runner.service")));
   assert.ok(h.calls.includes("systemctl --user disable --now ai-collab-runner"));
+});
+
+test("setup uninstalls the old ai-collab Claude plugin and marketplace when Claude still records them", async () => {
+  const h = harness(["systemctl", "claude"]);
+  oldInstall(h.home);
+  mkdirSync(path.join(h.home, ".claude", "plugins"), { recursive: true });
+  writeFileSync(path.join(h.home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ plugins: { "ai-collab@ai-collab": [{}] } }));
+  await setup(["--no-ui", "--agent", "claude"], h.opts);
+  const install = h.calls.indexOf("claude plugin install temmo@temmo");
+  assert.ok(install >= 0);
+  assert.ok(h.calls.indexOf("claude plugin uninstall ai-collab@ai-collab") > install, "the old plugin goes after the new one is in");
+  assert.ok(h.calls.includes("claude plugin marketplace remove ai-collab"));
+  assert.match(h.text(), /claude: installed; removed the old ai-collab plugin/);
+
+  const clean = harness(["systemctl", "claude"]);
+  await setup(["--no-ui", "--agent", "claude"], clean.opts);
+  assert.ok(!clean.calls.some((c) => c.includes("ai-collab")), "a fresh install removes nothing");
+});
+
+test("the Codex config fragment an ai-collab install wrote is replaced by the temmo one", () => {
+  const dir = tempDir({ after }, "temmo-codex-");
+  const file = path.join(dir, "config.toml");
+  writeFileSync(file, [
+    'model = "x"', "",
+    "# BEGIN AI-COLLAB MANAGED CODEX CONFIG FRAGMENT", "[mcp_servers.ai-collab]", 'command = "node"', "# END AI-COLLAB MANAGED CODEX CONFIG FRAGMENT", "",
+    "[other]", "a = 1", "",
+  ].join("\n"));
+  assert.equal(ensureCodexMcpServers(file, "/p"), "updated");
+  const text = readFileSync(file, "utf8");
+  assert.doesNotMatch(text, /ai-collab/);
+  assert.match(text, /\[mcp_servers\.temmo\]/);
+  assert.match(text, /model = "x"/);
+  assert.match(text, /\[other\]\na = 1/);
+  assert.equal(ensureCodexMcpServers(file, "/p"), "kept");
+});
+
+test("OpenCode and Cursor installs drop what an ai-collab install left", () => {
+  const home = tempDir({ after }, "temmo-plugins-");
+  const oc = path.join(home, ".config", "opencode");
+  mkdirSync(path.join(oc, "plugins"), { recursive: true });
+  writeFileSync(path.join(oc, "plugins", "ai-collab.js"), "// ai-collab-managed: old shim\n");
+  writeFileSync(path.join(oc, "opencode.json"), JSON.stringify({ mcp: { servers: { "ai-collab": { type: "local" }, "ai-collab-code": { type: "local" }, mine: { type: "local" } } } }));
+  const src = path.resolve(".");
+  assert.equal(installOpenCode({ home, src }).ok, true);
+  assert.ok(!existsSync(path.join(oc, "plugins", "ai-collab.js")));
+  assert.ok(existsSync(path.join(oc, "plugins", "temmo.js")));
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path.join(oc, "opencode.json"), "utf8")).mcp.servers).sort(), ["mine", "temmo", "temmo-code"]);
+
+  const local = path.join(home, ".cursor", "plugins", "local");
+  mkdirSync(path.join(local, "ai-collab"), { recursive: true });
+  writeFileSync(path.join(home, ".cursor", "hooks.json"), JSON.stringify({ version: 1, hooks: { stop: [{ command: `${local}/ai-collab/scripts/ai-collab-hook --host cursor` }, { command: "mine" }] } }));
+  assert.equal(installCursorPlugin({ home, importMetaUrl: import.meta.url, copy: true }).ok, true);
+  assert.ok(!existsSync(path.join(local, "ai-collab")));
+  assert.ok(existsSync(path.join(local, "temmo")));
+  const stop = JSON.parse(readFileSync(path.join(home, ".cursor", "hooks.json"), "utf8")).hooks.stop.map((h) => h.command);
+  assert.ok(stop.includes("mine"));
+  assert.ok(!stop.some((c) => c.includes("ai-collab")), "old hook entries are replaced");
 });
