@@ -62,6 +62,7 @@ export function withExtras(checked: Pattern, team: DotTeam): Pattern {
       ...(node.skill ? { skill: node.skill } : {}),
       ...(node.fallback ? { fallback: node.fallback } : {}),
       ...(typeof node.codeMode === "boolean" ? { codeMode: node.codeMode } : {}),
+      ...(node.pattern ? { pattern: node.pattern } : {}),
     };
   });
   const handoffs: Handoff[] = checked.handoffs.map((handoff, index) => (team.edges[index].kind === "pair" ? handoff : { ...handoff, kind: team.edges[index].kind }));
@@ -83,6 +84,7 @@ export function teamFromPattern(pattern: Pattern): DotTeamInput {
       prompt: role.responsibility,
       ...(role.fallback ? { fallback: role.fallback } : {}),
       ...(typeof role.codeMode === "boolean" ? { codeMode: role.codeMode } : {}),
+      ...(role.pattern ? { pattern: role.pattern } : {}),
     })),
     edges: pattern.handoffs.map((handoff) => ({
       from: handoff.from, to: handoff.to, on: handoff.on, kind: handoff.kind ?? "pair", required: handoff.required,

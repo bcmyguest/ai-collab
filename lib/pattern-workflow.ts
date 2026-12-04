@@ -36,14 +36,14 @@ export function runIdOfPatternWorkflow(workflowId: string | null | undefined): s
 }
 
 /** The run launchPatternRun writes. project stays on the workflow input so recovery can find the run file. */
-export function seedPatternRun({ name, task, definition }: { name: string; task: string; definition: { roles: Role[] } & Record<string, unknown> }, runId: string, now: number | (() => number) = Date.now) {
+export function seedPatternRun({ name, task, definition, parent }: { name: string; task: string; definition: { roles: Role[] } & Record<string, unknown>; parent?: Json }, runId: string, now: number | (() => number) = Date.now) {
   const entry = definition.roles[0];
   const count = entry.count ?? 1;
   return {
     id: runId, openshell: true, runner: true, pattern: name, definition, task, status: "running", active: entry.id,
     live: Array.from({ length: count }, (_, index) => ({ role: entry.id, index })),
     sessions: {}, instances: {}, arrivals: {}, visits: { [entry.id]: Array.from({ length: count }, () => 1) },
-    handoffs: [], notes: [], startedAt: typeof now === "function" ? now() : now,
+    handoffs: [], notes: [], startedAt: typeof now === "function" ? now() : now, ...(parent ? { parent } : {}),
   };
 }
 

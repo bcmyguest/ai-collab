@@ -74,8 +74,8 @@ test("a team.dot symlink to a file outside the repo is not listed and its text i
 
 test("the shipped templates list fix-and-review with its DOT text", () => {
   const templates = teamTemplates();
-  assert.deepEqual(templates.map((item) => item.name), ["fix-and-review", "product", "review"]);
-  assert.match(templates[0].text, /digraph "fix-and-review"/);
+  assert.deepEqual(templates.map((item) => item.name), ["blitz", "factory", "feature", "fix-and-review", "product", "release", "review"]);
+  assert.match(templates.find((item) => item.name === "fix-and-review").text, /digraph "fix-and-review"/);
 });
 
 test("renameTeam rewrites the digraph name and keeps the rest of the text", () => {

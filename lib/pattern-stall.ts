@@ -39,7 +39,8 @@ export function staleRoles(run: Json, owned: Map<string, Json>, { now, offlineMs
   const out: Stale[] = [];
   for (const { role, index } of run.live ?? []) {
     const address = addressOf(run, role, index);
-    if (!address) continue;
+    // A call role waits on its child run, whose own roles the reaper checks.
+    if (!address || address.startsWith("run:")) continue;
     const record = owned.get(address);
     const entered = enteredAt(run, role, index);
     if (!record || record.status === "ended") {
