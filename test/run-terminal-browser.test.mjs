@@ -55,7 +55,7 @@ test("a decided run sits behind the summary line as one row; expanded, it stays 
   await cards.getByText("Script · 41 lines").waitFor();
   const box = await cards.boundingBox();
   assert.ok(box && box.height <= HEIGHT * 0.35 + 1, `run cards take ${box?.height}px of ${HEIGHT}`);
-  assert.ok(await cards.evaluate(node => node.scrollHeight > node.clientHeight), "the cards scroll inside their own box");
+  assert.ok(await cards.evaluate(node => node.scrollHeight <= node.clientHeight + 1), "the expanded card fits the strip whole, with no scrolling inside it");
   await cards.evaluate(node => { node.scrollTop = node.scrollHeight; });
   const chat = await page.locator("[role=log]").first().boundingBox();
   assert.ok(chat && chat.y >= box.y + box.height && chat.height >= 150, `the chat below the cards is ${chat?.height}px tall`);
