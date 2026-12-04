@@ -48,6 +48,6 @@ test("setup installs the codex plugin and declares its MCP servers in the home's
   assert.equal(code, 0);
   assert.ok(calls.includes("codex plugin add ai-collab@ai-collab"));
   const text = readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
-  const share = path.join(home, ".local", "share", "ai-collab", "codex-plugin");
+  const share = path.join(home, ".local", "share", "temmo", "codex-plugin");
   assert.ok(text.includes(path.join(share, "scripts", "ai-collab-mcp.mjs")), "servers point at the marketplace copy");
 });

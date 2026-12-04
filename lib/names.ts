@@ -23,6 +23,21 @@ export const legacyServiceName = (role: ServiceRole): string => `${LEGACY_NAME}-
 // Bus topics keep the old prefix: they key stored history, and sessions started before the rename publish there.
 export const TOPIC_PREFIX = "ai-collab-";
 
+/** The systemd user unit dir: $XDG_CONFIG_HOME/systemd/user. */
+export function unitsDir(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(xdgBase("config", env), "systemd", "user");
+}
+
+/** The installed name of each service, in role order: temmo-<role>, or ai-collab-<role> while only that unit exists. */
+export function installedServices(env: NodeJS.ProcessEnv = process.env, roles: readonly ServiceRole[] = SERVICE_ROLES): string[] {
+  const dir = unitsDir(env);
+  return roles.map((role) => {
+    const next = serviceName(role);
+    const old = legacyServiceName(role);
+    return !existsSync(path.join(dir, `${next}.service`)) && existsSync(path.join(dir, `${old}.service`)) ? old : next;
+  });
+}
+
 /** Whether an env key is one of ours, new or old name (child envs strip or pass both). */
 export function isOwnEnvKey(key: string): boolean {
   return key.startsWith(ENV_PREFIX) || key.startsWith(LEGACY_ENV_PREFIX);
