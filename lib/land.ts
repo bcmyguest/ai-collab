@@ -5,13 +5,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { stateDir } from "./config.ts";
+import { SERVICE_ROLES, serviceName } from "./names.ts";
 import { findExecutable } from "./sessions/scope.ts";
 import { writeJson } from "./store.ts";
 import { reviewPacket, TITLE_MAX } from "./tasks.ts";
 import type { RunResult } from "./deploy-tree.ts";
 
 export const PR_FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,statusCheckRollup";
-export const SERVICES = ["temmo-bus", "temmo-ui", "temmo-runner"];
+export const SERVICES = SERVICE_ROLES.map(serviceName);
 const SHA = /^[0-9a-f]{40}$/;
 const SHORT = 12;
 const AUTO_DEPLOY_EVERY_MS = 5 * 60_000;

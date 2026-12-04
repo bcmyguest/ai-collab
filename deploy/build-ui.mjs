@@ -1,9 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+
+// The UI unit: temmo-ui, or ai-collab-ui until setup has replaced it (lib/names.ts installedServices; this script
+// is copied alone into release trees, so it does not import lib/).
+function uiUnit() {
+  const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(process.env.HOME || homedir(), ".config"), "systemd", "user");
+  return !existsSync(path.join(dir, "temmo-ui.service")) && existsSync(path.join(dir, "ai-collab-ui.service")) ? "ai-collab-ui.service" : "temmo-ui.service";
+}
 const web = path.join(root, "web");
 const next = path.join(root, "node_modules", "next", "dist", "bin", "next");
 
@@ -43,7 +51,7 @@ try {
 }
 
 if (published && deployAndVerify) {
-  const restart = spawnSync("systemctl", ["--user", "restart", "temmo-ui.service"], {
+  const restart = spawnSync("systemctl", ["--user", "restart", uiUnit()], {
     stdio: "inherit",
   });
   if (restart.error) throw restart.error;
