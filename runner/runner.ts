@@ -655,7 +655,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       });
       log(`${address}: ${opened.created ? "opened" : "updated"} ${opened.url} from ${opened.branch}`);
       await answer("done", opened);
-      await sendMessage(cfg, "all", `PR ${opened.created ? "opened" : "updated"} for ${address} from ${opened.branch}: ${opened.url}`, { system: true }).catch(() => undefined);
+      await sendMessage(cfg, "all", `PR ${opened.created ? "opened" : "updated"} for ${address} from ${opened.branch}: ${opened.url}`)
+        .catch((error: Json) => log(`${address}: could not post the PR link: ${error.message}`));
     } catch (error: Json) {
       await answer("failed", { why: error?.message || String(error) });
     } finally {

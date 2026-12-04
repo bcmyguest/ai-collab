@@ -477,7 +477,7 @@ export const OPS: Op[] = [
         harness: { type: "string", pattern: "^(claude|codex|cursor|opencode)(:[a-zA-Z0-9][a-zA-Z0-9._:/\\[\\]-]{0,119})?$" },
         model: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9._:/\\[\\]-]{0,119}$" },
         brief: BODY,
-        worktree: { type: "boolean", default: false, description: "Run the child in a new git worktree instead of this folder." },
+        worktree: { type: "boolean", default: false, description: "Run the child on its own branch in a new git worktree; it opens its own PR with request_pr. Without it the child shares this thread's branch and its commits merge into it." },
         pad: { type: "boolean", default: true, description: "false starts the child without a session pad: no pad tool, no recap at its restart, wake or compaction." },
         padRestart: { type: "boolean", default: true, description: "false keeps the pad but skips the threshold restart: the child is never restarted with its recap when its context passes the token threshold." },
         session: IDENTITY,
