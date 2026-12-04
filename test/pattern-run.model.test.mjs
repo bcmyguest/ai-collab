@@ -185,7 +185,8 @@ async function crashPoint(r, wf, point) {
 /** The deps runner/runner.ts passes to runPatternWorkflow, with a fake start and notify and crash points. */
 function deps(r) {
   const { cfg } = r;
-  const env = {};
+  // A home of its own: env {} reads the host defaults.json, whose fallbacks turn a refused start into a failover.
+  const env = { HOME: r.dir };
   const start = async (_cfg, options) => {
     const { role, index } = instanceOfPrompt(options.prompt);
     if (r.failLaunch) {
