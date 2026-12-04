@@ -107,6 +107,22 @@ test("setup stops and disables the old units, installs temmo units with renamed 
   assert.ok(!h.calls.some((c) => c.startsWith("systemctl")), "a rerun touches no unit");
 });
 
+test("setup moves the dirs only after every old unit is stopped, and before the new units start", async () => {
+  const h = harness(["systemctl"]);
+  oldInstall(h.home);
+  const seen = [];
+  const run = h.opts.run;
+  h.opts.run = (cmd, args) => {
+    if (cmd === "systemctl" && /^(disable|enable)$/.test(args[1])) seen.push(`${args[1]} ${args[3]} moved=${lstatSync(path.join(h.home, ".local", "state", "ai-collab")).isSymbolicLink()}`);
+    return run(cmd, args);
+  };
+  assert.equal(await setup(["--no-ui", "--agent", "opencode"], h.opts), 0);
+  for (const role of ["bus", "ui", "runner"]) {
+    assert.ok(seen.includes(`disable ai-collab-${role} moved=false`), seen.join("\n"));
+    assert.ok(seen.includes(`enable temmo-${role} moved=true`), seen.join("\n"));
+  }
+});
+
 test("setup keeps the old units while runner turns are in flight, and --force swaps them anyway", async () => {
   const h = harness(["systemctl"], { turns: ["claude#abc"] });
   oldInstall(h.home);
@@ -114,9 +130,10 @@ test("setup keeps the old units while runner turns are in flight, and --force sw
   assert.ok(existsSync(path.join(units(h.home), "ai-collab-runner.service")));
   assert.ok(!existsSync(path.join(units(h.home), "temmo-runner.service")));
   assert.ok(!h.calls.some((c) => c.includes("disable")));
-  assert.match(h.text(), /rename: 1 runner turn\(s\) in flight \(claude#abc\); the old units stay until a rerun when idle, or --force/);
-  // The dirs move regardless: the old paths stay valid through the links.
-  assert.ok(lstatSync(path.join(h.home, ".config", "ai-collab")).isSymbolicLink());
+  assert.match(h.text(), /rename: 1 runner turn\(s\) in flight \(claude#abc\); the old units and dirs stay until a rerun when idle, or --force/);
+  // The running services still write to the old dirs, so they stay put until the units can stop.
+  assert.ok(!lstatSync(path.join(h.home, ".config", "ai-collab")).isSymbolicLink());
+  assert.ok(!existsSync(path.join(h.home, ".config", "temmo")));
 
   await setup(["--no-ui", "--agent", "opencode", "--force"], h.opts);
   assert.ok(existsSync(path.join(units(h.home), "temmo-runner.service")));

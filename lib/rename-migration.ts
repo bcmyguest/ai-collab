@@ -52,9 +52,9 @@ export function renameUnitText(text: string): string {
 
 /**
  * Replaces each installed ai-collab-<role>.service (and its .service.d drop-ins) with temmo-<role>: writes the
- * new unit, stops and disables the old one, removes it, then enables and starts the new one.
+ * new unit, stops and disables the old one, removes it, runs beforeStart, then enables and starts the new one.
  */
-export function migrateUnits({ env, run }: { env: NodeJS.ProcessEnv; run: Run }): string[] {
+export function migrateUnits({ env, run, beforeStart = () => [] }: { env: NodeJS.ProcessEnv; run: Run; beforeStart?: () => string[] }): string[] {
   const dir = unitsDir(env);
   const notes: string[] = [];
   const moved: [string, string][] = [];
@@ -81,6 +81,8 @@ export function migrateUnits({ env, run }: { env: NodeJS.ProcessEnv; run: Run })
     fs.rmSync(oldDropIns, { recursive: true, force: true });
     moved.push([oldName, newName]);
   }
+  // Every old unit is stopped here, so nothing writes to the old dirs while beforeStart moves them.
+  notes.push(...beforeStart());
   if (!moved.length) return notes;
   run("systemctl", ["--user", "daemon-reload"]);
   for (const [oldName, name] of moved) {
