@@ -16,6 +16,9 @@ const EventType = Object.freeze({
 const CUSTOM_PREFIX = "ai-collab.";
 // oxlint-disable-next-line typescript/no-explicit-any -- wire events and envelopes are untrusted JSON checked field by field
 type Json = any;
+// parseWireEnvelope's memo: about 40 hub topics of 500 events each fit.
+const PARSED_MAX = 25_000;
+const parsed = new Map<string, Json>();
 const ENVELOPE_KINDS = new Set(["activity", "msg", "receipt", "approval", "approval-view", "approval-end", "question", "mode", "status", "alert", "fetch-origin", "fetch-origin-end"]);
 
 function object(value: unknown): value is Json {
@@ -229,8 +232,17 @@ export function readWireRecord(raw: unknown): Json {
   return object(value) && value.v === 1 ? value : parseEvent(value);
 }
 
-/** Read either wire format during the migration. */
+/**
+ * Read either wire format during the migration. A string's result is memoized: the UI server re-reads every event it
+ * holds on each snapshot. Callers treat the envelope as read-only.
+ */
 export function parseWireEnvelope(raw: unknown): Json {
-  const record = readWireRecord(raw);
-  return !record || record.v === 1 ? record : projectEvent(record);
+  if (typeof raw !== "string") return projectRecord(readWireRecord(raw));
+  if (parsed.has(raw)) return parsed.get(raw);
+  const envelope = projectRecord(readWireRecord(raw));
+  if (parsed.size >= PARSED_MAX) parsed.clear();
+  parsed.set(raw, envelope);
+  return envelope;
 }
+
+const projectRecord = (record: Json): Json => !record || record.v === 1 ? record : projectEvent(record);
