@@ -7,7 +7,7 @@ digraph "feature" {
   senior [agent="claude:claude-opus-5-5", prompt="You are the senior engineer taking over this task from the Haiku engineer. Read the branch, the git log and the review notes first, and continue the work rather than restart it. Record the escalation on the task. Fix it test first, land with LAND_FINISH and its proof, and send built with the task id and head SHA."];
   engineer -> reviewer [on="built", kind="pair", required=false];
   engineer -> senior [on="stuck", kind="pair", required=false];
-  reviewer -> engineer [on="changes", kind="pair", required=false, cap=1];
+  reviewer -> engineer [on="changes", kind="pair", required=false, cap=1, overflow="escalate"];
   reviewer -> senior [on="escalate", kind="pair", required=false];
   senior -> reviewer [on="built", kind="pair", required=false];
   reviewer -> done [on="approved", kind="pair", required=true];

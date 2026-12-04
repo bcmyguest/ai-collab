@@ -52,7 +52,7 @@ export function patternFromTeam(team: DotTeam) {
   };
 }
 
-/** Re-attaches the DOT-only fields validatePattern drops (count, skill, fallback, code_mode, kind, max_visits, landing); defaults stay out of the shape. */
+/** Re-attaches the DOT-only fields validatePattern drops (count, skill, fallback, code_mode, kind, overflow, max_visits, landing); defaults stay out of the shape. */
 export function withExtras(checked: Pattern, team: DotTeam): Pattern {
   const roles: Role[] = checked.roles.map((role, index) => {
     const node = team.nodes[index];
@@ -65,7 +65,10 @@ export function withExtras(checked: Pattern, team: DotTeam): Pattern {
       ...(node.pattern ? { pattern: node.pattern } : {}),
     };
   });
-  const handoffs: Handoff[] = checked.handoffs.map((handoff, index) => (team.edges[index].kind === "pair" ? handoff : { ...handoff, kind: team.edges[index].kind }));
+  const handoffs: Handoff[] = checked.handoffs.map((handoff, index) => {
+    const edge = team.edges[index];
+    return { ...handoff, ...(edge.kind === "pair" ? {} : { kind: edge.kind }), ...(edge.overflow ? { overflow: edge.overflow } : {}) };
+  });
   return { ...checked, roles, handoffs, ...(team.maxVisits ? { maxVisits: team.maxVisits } : {}), ...(team.permission ? { permission: team.permission } : {}), ...(team.landing ? { landing: team.landing } : {}) };
 }
 
@@ -89,6 +92,7 @@ export function teamFromPattern(pattern: Pattern): DotTeamInput {
     edges: pattern.handoffs.map((handoff) => ({
       from: handoff.from, to: handoff.to, on: handoff.on, kind: handoff.kind ?? "pair", required: handoff.required,
       ...(handoff.cap !== undefined ? { cap: handoff.cap } : {}),
+      ...(handoff.overflow ? { overflow: handoff.overflow } : {}),
     })),
   };
 }

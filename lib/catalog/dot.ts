@@ -20,7 +20,7 @@ export const CALL_EVENTS: readonly string[] = ["done", "failed"];
 const PATTERN_NAME = /^[a-z0-9-]{1,24}$/;
 // The harness a call node records; no session of it starts.
 export const CALL_HARNESS = "claude";
-const EDGE_ATTRS = ["on", "kind", "required", "cap"];
+const EDGE_ATTRS = ["on", "kind", "required", "cap", "overflow"];
 // wteam display or session attributes: read, ignored, and reported as warnings.
 const COSMETIC_ATTRS = ["shape", "label", "handoff_tokens", "continue"];
 const GRAPH_ATTRS = ["description", "max_visits", "permission", "landing"];
@@ -50,6 +50,8 @@ export type DotEdge = {
   kind: string;
   required: boolean;
   cap?: number;
+  /** The event this edge fires instead once its cap is reached. */
+  overflow?: string;
 };
 
 export type DotTeam = {
@@ -245,6 +247,11 @@ function edgeFrom(attrs: Attr[], line: number, warnings: DotWarning[]): Omit<Dot
     if (cap === null) throw new DotError(`cap must be a whole number 1-${DOT_CAP_MAX}; got "${value}"`, at);
     edge.cap = cap;
   }
+  if (seen.has("overflow")) {
+    const { value, line: at } = seen.get("overflow") ?? { value: "", line };
+    if (edge.cap === undefined) throw new DotError("overflow needs a cap", at);
+    edge.overflow = value.trim();
+  }
   return edge;
 }
 
@@ -360,6 +367,12 @@ export function parseDot(text: string): DotTeam {
       edges.push({ from, to, ...base });
     }
   }
+  for (const edge of edges) {
+    if (edge.overflow === undefined) continue;
+    const target = edges.find((other) => other.from === edge.from && other.on === edge.overflow);
+    if (!target || edge.overflow === edge.on) throw new DotError(`overflow "${edge.overflow}" is not an event from "${edge.from}"`, edgeStmts.find((stmt) => stmt.ids.includes(edge.from))?.line ?? 1);
+    if (target?.overflow) throw new DotError(`overflow "${edge.overflow}" from "${edge.from}" overflows again; chain one step only`, edgeStmts[0]?.line ?? 1);
+  }
 
   return { name: nameToken.value, description: graphAttrs.get("description")?.value ?? "", maxVisits, ...(permissionAttr ? { permission: permissionAttr.value } : {}), ...(landingAttr ? { landing: landingAttr.value } : {}), nodes, edges, warnings };
 }
@@ -386,6 +399,7 @@ export function serializeDot(team: DotTeamInput): string {
   for (const edge of team.edges) {
     const fields = [`on=${quote(edge.on)}`, `kind=${quote(edge.kind ?? "pair")}`, `required=${edge.required ? "true" : "false"}`];
     if (edge.cap !== undefined) fields.push(`cap=${edge.cap}`);
+    if (edge.overflow) fields.push(`overflow=${quote(edge.overflow)}`);
     lines.push(`  ${quote(edge.from)} -> ${quote(edge.to)} [${fields.join(", ")}];`);
   }
   lines.push("}");

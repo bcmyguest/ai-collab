@@ -21,6 +21,7 @@ export type Handoff = {
   on: string;
   required: boolean;
   cap?: number;
+  overflow?: string;
   kind?: string;
 };
 

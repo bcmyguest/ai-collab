@@ -71,8 +71,22 @@ test("feature: one round of changes, then a second rejection escalates to the Op
   assert.deepEqual(harness, { engineer: "claude-haiku-5-5", reviewer: "claude-opus-5-5", senior: "claude-opus-5-5" });
 });
 
-test("feature: a second changes is refused at the cap, so the reviewer must escalate", () => {
-  const log = compileTrace(def("feature"), ["built", "changes", "built", "changes"]);
+test("feature: a second changes overflows to escalate, so the senior takes over without the reviewer choosing it", () => {
+  const log = compileTrace(def("feature"), ["built", "changes", "built", "changes", "built", "approved"]);
+  assert.equal(log.status, "done");
+  assert.deepEqual(entered(log), ["engineer#0", "reviewer#0", "engineer#0", "reviewer#0", "senior#0", "reviewer#0", "done"]);
+});
+
+test("overflow: needs a cap and names another event from the same role; without overflow a cap still refuses", () => {
+  const graph = (attrs) => `digraph t { a [agent="claude"]; b [agent="claude"]; c [agent="claude"]; a -> b [on="go"]; b -> a [on="back", ${attrs}]; b -> c [on="up"]; c -> done [on="ok"]; b -> done [on="fin"]; }`;
+  assert.throws(() => parseDot(graph('overflow="up"')), /overflow needs a cap/);
+  assert.throws(() => parseDot(graph('cap=1, overflow="nope"')), /overflow "nope" is not an event from "b"/);
+  assert.throws(() => parseDot(graph('cap=1, overflow="back"')), /overflow "back" is not an event from "b"/);
+  assert.throws(() => parseDot(`digraph t { a [agent="claude"]; b [agent="claude"]; a -> b [on="go"]; b -> a [on="x", cap=1, overflow="y"]; b -> a [on="y", cap=1, overflow="x"]; b -> done [on="fin"]; }`), /chain one step only/);
+  assert.equal(parseDot(graph('cap=1, overflow="up"')).edges.find((edge) => edge.on === "back").overflow, "up");
+  const plain = def("feature");
+  delete plain.handoffs.find((handoff) => handoff.on === "changes").overflow;
+  const log = compileTrace(plain, ["built", "changes", "built", "changes"]);
   assert.equal(log.status, "refused");
   assert.match(log.reason, /cap of 1/);
 });
