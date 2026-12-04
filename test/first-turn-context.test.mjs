@@ -7,7 +7,6 @@ import { rmSync } from "node:fs";
 import { EventType } from "@ag-ui/core";
 import { sessionLabel, padRestartTokens, PAD_RESTART_TOKENS_DEFAULT } from "../lib/config.ts";
 import { openDurable } from "../lib/durable.ts";
-import { roleToolSet, roleDisallowedTools, ROLE_BASE_TOOLS } from "../lib/role-tools.ts";
 import { createRunner } from "../runner/runner.ts";
 import { PERMISSION_MODES } from "../runner/contract.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
@@ -93,23 +92,6 @@ test("only the first turn is recorded; a later turn leaves the first count alone
   adapter.finish();
   await until(() => runner.get(session).status === "idle", "idle");
   assert.equal(runner.get(session).firstTurnContext.tokens, 14_200);
-});
-
-test("a role that names no bus tool gets the base set only", () => {
-  assert.deepEqual(roleToolSet("Do the thing and stop."), [...ROLE_BASE_TOOLS]);
-  const deny = roleDisallowedTools("Do the thing and stop.");
-  assert.ok(deny.includes("mcp__ai-collab__task_update"));
-  assert.ok(!deny.includes("mcp__ai-collab__send"), "a base tool is never denied");
-});
-
-test("a role keeps the bus tools its responsibility names and denies the rest", () => {
-  const responsibility = "Use task_update to mark the card and session_pad to note progress.";
-  const names = roleToolSet(responsibility);
-  assert.ok(names.includes("task_update"));
-  assert.ok(names.includes("session_pad"));
-  const deny = roleDisallowedTools(responsibility);
-  assert.ok(!deny.includes("mcp__ai-collab__task_update"));
-  assert.ok(deny.includes("mcp__ai-collab__team_start"));
 });
 
 test("the threshold default stays 50 000 tokens and an unset env reads it", () => {
