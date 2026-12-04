@@ -23,7 +23,7 @@ Hard rules. The oncebitten rules in `.oncebitten/rules/` enforce these for every
 
 Working with the operator:
 
-- Fix small things without asking: review nits and follow-ups, cleanups, docs fixes, and queuing the obvious next piece of work. Report what you did. Ask only when a choice is costly to reverse, spends money, destroys data or another agent's work, or changes scope.
+- Fix small things without asking: review nits and follow-ups, cleanups, docs fixes, and queuing the obvious next piece of work. Report what you did. Everything else goes back to asking: anything costly to reverse, that spends money, destroys data or another agent's work, changes scope, or that you are unsure is small.
 - When the operator says to remember a rule or preference, add it to this file in a PR; keep `.ai-collab/memory/` for project facts.
 
 Load `antislop` on every session; add `antislop-code` when cleaning comments.
