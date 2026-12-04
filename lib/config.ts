@@ -202,15 +202,49 @@ function originIdentity(root: string): string {
   return value;
 }
 
+/** remote.origin.url from the repo's --local config file, as `git config --local --get` reports it; undefined leaves it to git. */
+export function originUrlFromFile(root: string): string | undefined {
+  const file = gitConfigFile(root);
+  if (!file) return "";
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  // Includes and quoted or escaped values need git's own parser.
+  if (/^\s*\[\s*include/im.test(text)) return undefined;
+  let inOrigin = false;
+  let url = "";
+  for (const line of text.split(/\r?\n/)) {
+    const header = /^\s*\[([^\]]*)\]\s*(.*)$/.exec(line);
+    if (header) {
+      if (header[2] && !/^[;#]/.test(header[2])) return undefined;
+      const name = /^\s*([A-Za-z0-9.-]+)(?:\s+"([^"\\]*)")?\s*$/.exec(header[1]);
+      if (!name) return undefined;
+      const section = name[1].toLowerCase();
+      inOrigin = name[2] === undefined ? section === "remote.origin" : section === "remote" && name[2] === "origin";
+      continue;
+    }
+    const entry = inOrigin ? /^\s*url\s*=(.*)$/i.exec(line) : null;
+    if (!entry) continue;
+    if (/["\\]/.test(entry[1])) return undefined;
+    url = entry[1].replace(/[;#].*$/, "").trim();
+  }
+  return url;
+}
+
 /** Repository identity shared by worktrees and checkouts with the same origin. */
 function readOriginIdentity(root: string): string {
-  let origin: string;
-  try {
-    origin = execFileSync("git", ["config", "--local", "--get", "remote.origin.url"], {
-      cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000,
-    }).trim();
-  } catch {
-    return "";
+  let origin = originUrlFromFile(root);
+  if (origin === undefined) {
+    try {
+      origin = execFileSync("git", ["config", "--local", "--get", "remote.origin.url"], {
+        cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000,
+      }).trim();
+    } catch {
+      return "";
+    }
   }
   if (!origin) return "";
   const scp = !origin.includes("://") && /^(?:[\w.-]+@)?([\w.-]+):(.+)$/.exec(origin);
