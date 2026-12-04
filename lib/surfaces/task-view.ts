@@ -1,5 +1,5 @@
 // Task fields as agents see them through the MCP and code surfaces.
-import { PROGRESS_MAX, clipProgress, openTasks, priorityOf } from "../tasks.ts";
+import { PROGRESS_MAX, clipProgress, openTasks, priorityOf, sortTasks } from "../tasks.ts";
 import type { SurfaceConfig, TaskView } from "./types.ts";
 
 export interface TaskUpdateArgs {
@@ -24,6 +24,35 @@ export function taskView(task: TaskView) {
     last: task.progress.at(-1) ?? null,
     ...(task.question ? { question: task.question } : {}),
     ...(task.review ? { review: task.review } : {}),
+  };
+}
+
+export const LIST_LIMIT = 30;
+export const ROW_NOTE = 160;
+
+const openQuestion = (task: TaskView): string | null => {
+  const question = task.question as { text?: string; answer?: unknown } | undefined;
+  return question && !question.answer ? String(question.text ?? "") : null;
+};
+
+export interface TaskListArgs { status?: string; query?: string; ids?: string[]; limit?: number; include_done?: boolean }
+
+/** A search over the store: compact rows, done tasks only when asked; ids returns those tasks in full. */
+export function listTasks(all: TaskView[], args: TaskListArgs) {
+  const ids = args.ids ?? [];
+  if (ids.length) return { tasks: all.filter((task) => ids.includes(task.id)).map(taskView) };
+  const words = (args.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (task: TaskView) => `${task.id} ${task.title} ${task.detail ?? ""}`.toLowerCase();
+  const hits = sortTasks(all).filter((task) => (args.status ? task.status === args.status : args.include_done || task.status !== "done"))
+    .filter((task) => words.every((word) => text(task).includes(word)));
+  const limit = args.limit ?? LIST_LIMIT;
+  return {
+    tasks: hits.slice(0, limit).map((task) => ({
+      id: task.id, title: task.title, priority: priorityOf(task), status: task.status, ...(task.owner ? { owner: task.owner } : {}),
+      ...(task.run ? { run: task.run } : {}), blockers: task.blockers, last: String(task.progress.at(-1)?.text ?? "").slice(0, ROW_NOTE) || null,
+      ...(openQuestion(task) ? { asks: openQuestion(task) } : {}), ...(task.review ? { review: true } : {}),
+    })),
+    total: hits.length,
   };
 }
 

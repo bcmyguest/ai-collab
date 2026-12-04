@@ -314,7 +314,7 @@ export function readProgram([cmd, sub, ...rest]: string[]): string | null {
     const status = rest.find((a) => STATUSES.includes(a));
     return call("task_list", status ? { status } : {});
   }
-  if (cmd === "task" && sub === "show") return `return (await ai.task_list({})).tasks.find((t) => t.id === ${JSON.stringify(rest[0] ?? "")});`;
+  if (cmd === "task" && sub === "show") return `return (await ai.task_list({ ids: [${JSON.stringify(rest[0] ?? "")}] })).tasks[0];`;
   if (cmd === "team" && sub === "status") return call("team_status", { name: rest[0] ?? "" });
   if (cmd === "pattern" && (sub === undefined || sub === "list")) return call("pattern_list");
   if (cmd === "pattern" && sub === "status") return call("pattern_status", { run: rest[0] ?? "" });
