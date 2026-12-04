@@ -247,19 +247,19 @@ UNVERIFIED:
 - Builder dirs in a settled phase (`finished`, `failed`, `stopped`) whose `state.json` is older than the cutoff, with the unit inactive, no live pid, and the task not open (any status except `done`; a missing task counts as closed). It deletes `back/` (clone), `stage/` (staged tree and `tools/`), `download-*` and `*.log` files over 1 MiB. It keeps `state.json`, `brief.md`, `policy.yaml`, the `workflow-*.db` journal, `out/` (ai-collab call records and oncebitten payloads) and smaller logs.
 - Before a clone is deleted, its uncommitted work is committed, and every branch, tag, the stash and HEAD are copied to `refs/ai-collab/archive/<builder-id>/{heads/*,tags/*,stash,HEAD}` in the project repo, then HEAD is verified. A clone with ignored files outside `node_modules` is kept. A clone whose archive has diverged is kept. A builder with unlanded commits and no clone is kept.
 - Linked worktrees of the project repo, except the main worktree, protected checkouts, and any worktree that contains another worktree. A worktree goes only when all hold:
-  - `git status --porcelain --untracked-files=all --ignored=matching` reports nothing, except one top-level `node_modules` symlink. Ignored paths keep it unless they are rebuildable output: `node_modules` or `.next*` at any depth, or a top-level `target/` when the worktree has a `Cargo.toml`. `git worktree remove` (without `--force`) deletes ignored content with the worktree.
+  - `git status --porcelain --untracked-files=all --ignored=matching` reports nothing, except one top-level `node_modules` symlink. Ignored paths keep it unless they are rebuildable output: `node_modules` or `.next*` at any depth, `web/next-env.d.ts` (Next.js generates it), or a top-level `target/` when the worktree has a `Cargo.toml`. `git worktree remove` (without `--force`) deletes ignored content with the worktree.
   - Commits its HEAD reflog holds that no ref reaches (HEAD itself excepted) are first archived: each independent tip goes to `refs/ai-collab/archive/wt-<name>-reflog/<sha>` and is verified.
   - It is not locked, and no live process has its cwd inside it.
   - No open builder task has it as `state.worktree`.
   - Every activity signal is older than the cutoff, or than the merged cutoff when the worktree is merged. Prune fetches `origin` first and reads its default branch (`origin/HEAD`, else `origin/main`). A worktree is merged when its HEAD is an ancestor of that branch, when `git cherry` marks every commit `-` (patch-equivalent, as after a rebase merge), or when `gh pr list --state merged` lists a PR whose head is that branch at that HEAD (squash merges; skipped when `gh` fails). Without an `origin` or after a failed fetch every worktree uses the full cutoff. The signals: HEAD commit, directory and file mtimes (the scan skips `node_modules` and `.next`, and keeps the worktree past 50,000 entries), index, HEAD reflog, and any session seen inside. A session record that is live (process running or a job running) and inside the worktree keeps it at once; an unreadable registry record keeps every worktree.
 - A detached HEAD goes to `refs/ai-collab/archive/wt-<name>` before removal. Removal locks the worktree, re-checks every rule, then runs `git worktree remove` without `--force`. A refused removal unlinks only the `node_modules` symlink, retries, and restores the link if the retry fails. Missing worktrees are pruned after kept ones are locked. Branches are never deleted.
 
-To run prune daily, add one entry to `~/.config/ai-collab/schedules.json` (the operator adds it; nothing enables it by default):
+To run prune hourly, so merged worktrees go within about an hour, add one entry to `~/.config/ai-collab/schedules.json` (the operator adds it; nothing enables it by default):
 
 ```json
 {
   "name": "prune",
-  "everyMinutes": 1440,
+  "everyMinutes": 60,
   "cwd": "/home/b/ai-collab",
   "command": ["ai-collab", "prune", "--older-than", "24h", "--merged-older-than", "1h", "--apply", "--json"],
   "timeoutSec": 1800

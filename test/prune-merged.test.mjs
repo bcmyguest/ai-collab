@@ -49,7 +49,7 @@ function scene(t, { origin = true } = {}) {
   git(repo, ["init", "-q", "-b", "main"]);
   commit(repo, "notes.md");
   mkdirSync(path.join(repo, ".git", "info"), { recursive: true });
-  appendFileSync(path.join(repo, ".git", "info", "exclude"), "target/\n.env\nnode_modules/\n.next*/\n");
+  appendFileSync(path.join(repo, ".git", "info", "exclude"), "target/\n.env\nnode_modules/\n.next*/\ndist/\nnext-env.d.ts\nAGENTS.local.md\n");
   if (origin) {
     git(home, ["init", "-q", "--bare", "-b", "main", "origin.git"]);
     git(repo, ["remote", "add", "origin", path.join(home, "origin.git")]);
@@ -98,7 +98,13 @@ test("isAllowedIgnored allows node_modules and .next* anywhere and target/ only 
   assert.equal(isAllowedIgnored("target/", { cargo: true }), true);
   assert.equal(isAllowedIgnored("crates/x/target/", { cargo: true }), false);
   assert.equal(isAllowedIgnored(".env", { cargo: true }), false);
-  assert.equal(isAllowedIgnored("web/next-env.d.ts"), false);
+  assert.equal(isAllowedIgnored("AGENTS.local.md"), false);
+});
+
+test("isAllowedIgnored allows web/next-env.d.ts at that exact path only", () => {
+  assert.equal(isAllowedIgnored("web/next-env.d.ts"), true);
+  assert.equal(isAllowedIgnored("next-env.d.ts"), false);
+  assert.equal(isAllowedIgnored("app/web/next-env.d.ts"), false);
 });
 
 test("worktreeDecision archives reflog tips and uses the merged cutoff only for merged worktrees", () => {
@@ -148,12 +154,19 @@ test("rebuildable ignored output goes with the worktree; other ignored files kee
   writeFileSync(path.join(web, "web", ".next-build", "page.js"), "x\n");
   const secret = addWorktree(s, "secret");
   writeFileSync(path.join(secret, ".env"), "TOKEN=1\n");
+  const gen = addWorktree(s, "gen");
+  mkdirSync(path.join(gen, "web"));
+  writeFileSync(path.join(gen, "web", "next-env.d.ts"), "/// <reference types=\"next\" />\n");
+  const local = addWorktree(s, "local");
+  writeFileSync(path.join(local, "AGENTS.local.md"), "private\n");
   const summary = await pruneRepo(soon(s, { now: Date.now() + 2 * DAY, apply: true }));
   const out = outcomes(summary);
   assert.equal(out.rs, "remove", JSON.stringify(summary.skipped));
   assert.equal(out.web, "remove");
   assert.equal(out.plain, "ignored outside allowlist: target/");
   assert.equal(out.secret, "ignored outside allowlist: .env");
+  assert.equal(out.gen, "remove");
+  assert.equal(out.local, "ignored outside allowlist: AGENTS.local.md");
   assert.ok(!existsSync(rs));
   assert.ok(!existsSync(web));
   assert.ok(existsSync(path.join(secret, ".env")));

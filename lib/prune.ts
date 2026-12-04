@@ -22,7 +22,7 @@ const MIN_MERGED_CUTOFF_MS = 30 * 60_000;
 const DEFAULT_MERGED_CUTOFF = "1h";
 const SCAN_MAX_ENTRIES = 50_000;
 const SCAN_SKIP = new Set([".git", "node_modules"]);
-const ALLOWED_IGNORED = [/(^|\/)node_modules(\/|$)/, /(^|\/)\.next[^/]*(\/|$)/];
+const ALLOWED_IGNORED = [/(^|\/)node_modules(\/|$)/, /(^|\/)\.next[^/]*(\/|$)/, /^web\/next-env\.d\.ts$/];
 const CARGO_TARGET = /^target(\/|$)/;
 const LOCK_REASON = "ai-collab prune";
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime age unit
@@ -173,7 +173,7 @@ export function newestFileMs(root: string, maxEntries: number = SCAN_MAX_ENTRIES
   return newest;
 }
 
-/** True when an ignored path is one a rebuild recreates: node_modules and .next* anywhere, and top-level target/ in a Cargo worktree. */
+/** True when an ignored path is one a rebuild recreates: node_modules and .next* anywhere, web/next-env.d.ts, and top-level target/ in a Cargo worktree. */
 export function isAllowedIgnored(file: string, { cargo = false }: { cargo?: boolean } = {}): boolean {
   return ALLOWED_IGNORED.some((pattern) => pattern.test(file)) || (cargo && CARGO_TARGET.test(file));
 }
