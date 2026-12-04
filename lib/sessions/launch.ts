@@ -7,6 +7,7 @@ import { claudePermissionSetting, listProjects, sessionLabel, startPlaceSetting 
 import { REQUIRE_RUN_CODE_ENV, resolveCodeMode } from "../code-mode.ts";
 import { SYSTEM_PROMPT_ENV } from "../machine-prompt.ts";
 import { recordedMode, WAKE_ENV } from "../mode.ts";
+import { isOwnEnvKey } from "../names.ts";
 import { isProjectPaused, PROJECT_PAUSED } from "../project-pause.ts";
 import { runnerSocket } from "../runner-request.ts";
 import { argv, childPath, claudePermissionError, claudePermissionFlag, CURSOR_BINARIES, cursorCommandFor, type Command, HARNESSES, type Harness, LAUNCH_BINARY, modelShape } from "../harness.ts";
@@ -83,7 +84,7 @@ export function resolveStartBinary(harness: string, cmd: Command | null, path = 
 
 /** The child's environment: no TEMMO_* settings, the usual install dirs on PATH, and marked as not the operator typing. */
 export function childEnv(env: NodeJS.ProcessEnv = process.env, execPath = process.execPath): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("TEMMO_")));
+  const out: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !isOwnEnvKey(key)));
   // The caller's PATH wins; the install dirs only fill in for a service started with a bare PATH.
   out.PATH = childPath(env, execPath);
   out[WAKE_ENV] = "1"; // the phone prompt is not the operator at a terminal, so it must not turn AFK off

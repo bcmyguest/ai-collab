@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 // MCP server "temmo-code": tools that run a JavaScript program in an OpenShell sandbox (lib/code-run.ts).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

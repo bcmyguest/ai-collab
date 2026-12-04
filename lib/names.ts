@@ -69,6 +69,9 @@ const XDG: Record<XdgKind, { var: string; rel: string[] }> = {
   data: { var: "XDG_DATA_HOME", rel: [".local", "share"] },
 };
 
+// Every process folds the old env names in as soon as it loads this module; config.ts and each entry script import it.
+applyEnvAliases(process.env);
+
 /** The XDG base for a kind: $XDG_<KIND>_HOME, else its default under HOME. */
 export function xdgBase(kind: XdgKind, env: NodeJS.ProcessEnv = process.env): string {
   const spec = XDG[kind];
@@ -91,3 +94,4 @@ export function appDir(kind: XdgKind, env: NodeJS.ProcessEnv = process.env): str
 export function renamedDirs(env: NodeJS.ProcessEnv = process.env): { kind: XdgKind; from: string; to: string }[] {
   return (Object.keys(XDG) as XdgKind[]).map((kind) => ({ kind, from: path.join(xdgBase(kind, env), LEGACY_NAME), to: path.join(xdgBase(kind, env), NAME) }));
 }
+
