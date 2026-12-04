@@ -1,0 +1,4 @@
+{
+  "$comment": "Per-repo factory config. mission: the product vision file the PM and CEO read (repo-relative). Models live on the factory, feature, blitz and release graph roles; a project pattern of the same name overrides one. docs/teams.md#factory",
+  "mission": "MISSION.md"
+}

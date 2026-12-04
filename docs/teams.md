@@ -183,15 +183,29 @@ The PM writes acceptance criteria into each task's detail before it moves to `de
 
 ### Merge policy
 
-Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. For each open `team/*` PR into `main`:
+Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. The sweep re-evaluates every open `team/*` PR into `main` from scratch on each tick, so each push is checked again:
 
-1. A task's progress must record `approved <head sha>`. A push moves the head, so a new push needs a new approval and a new operator answer.
-2. Every check on that head must pass (`gh pr checks`).
-3. The sweep classifies the changed files against `.ai-collab/factory/merge-policy.json` read from `origin/main`, never from the PR, so a PR cannot loosen its own gate. Guarded paths: the policy itself, `.github/` and other CI files, `.oncebitten/`, goldens, `runner/`, the bus, approval and security code, sandbox code, config defaults and `.harness/`. A test file that exists on `main` is guarded too; a new test file is not.
-4. A guarded PR gets a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, with Merge and Hold options, on the operator's phone. It merges only after Merge on that head.
+1. A task's progress must record `approved <head sha>`. A ready PR whose head has no approval (a push after review) goes back to draft.
+2. No review finding at or above `blockSeverity` may be open. The reviewer records `finding <severity> <id>: <text>`; only the finding's author clears it with `resolved <id>`, so the engineer cannot clear the gate.
+3. Every check on that head must pass (`gh pr checks`).
+4. The operator taps Merge or Hold on a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, when the PR changes a `never` path, a test that exists on `main`, a path outside a non-empty `only` list, more than `maxFiles` files or more than `maxLines` lines. A rename is checked on both paths. The answer binds to that head.
 5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
 
-The policy ships with `"mode": "shadow"`: the sweep logs `would merge` or `would ask` and neither merges nor asks. Change it to `"live"` in a PR (a guarded path, so it needs your tap). The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+The policy is a repo file, `.ai-collab/factory/merge-policy.json`, read from `origin/main`, never from the PR, so a PR cannot loosen its own gate; a PR that edits it needs a tap.
+
+| Key | Meaning | Shipped |
+|---|---|---|
+| `mode` | `disabled`, `shadow` (logs `would merge`, `would ask`, `would withdraw`; writes nothing) or `live` | `shadow` |
+| `blockSeverity` | lowest open finding severity that blocks: `low`, `medium`, `high`, `critical` | `medium` |
+| `maxFiles`, `maxLines` | blast-radius cap; over it needs a tap | 25, 800 |
+| `only` | globs every changed path must match to merge without a tap; empty means any | `[]` |
+| `never` | `{glob, reason}` paths that always need a tap | the policy, CI, `.oncebitten/`, goldens, `runner/`, the bus, approval and sandbox code, config defaults, `.harness/` |
+
+To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+
+### Factory config per repo
+
+`.ai-collab/factory/factory.json` names the repo's mission file, `{"mission": "MISSION.md"}` by default. The mission file holds the product vision only and names no agents, harnesses or models; the tick passes its path to the PM and CEO in the run task and skips with `skipped: no mission file` when it is missing. Models live on the graph roles above; a project pattern named `factory`, `feature`, `blitz` or `release` replaces the built-in for that repo.
 
 ### Release per merge
 
