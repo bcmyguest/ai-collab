@@ -6,7 +6,7 @@ import { broadcastTopic, inboxTopic } from "./config.ts";
 import { RESPOND_STATES, claimInbox, parseEnvelope, replyToOperator, sendMessage, type AttachmentInput, type Cfg, type InboxMessage, type Step } from "./messaging.ts";
 import { pollCached } from "./messaging.ts";
 import { readInbox, streamWaiter, waitUntil } from "./messaging.ts";
-import { cleanBody } from "./format.ts";
+import { VERIFIED_SOURCE, VERIFIED_TAG, cleanBody } from "./format.ts";
 import { sessionIdleState, type IdleState } from "./idle.ts";
 import { listSessions } from "./sessions/registry.ts";
 import { assertWaitSeconds } from "./operator.ts";
@@ -32,7 +32,8 @@ export function messageView(m: InboxMessage): MessageView {
   // ai-collab's own machinery reaches this inbox under the operator's address; nothing is expected back.
   if (m.system) return { ...m, body: cleanBody(m.body), answer_with: "no reply expected" };
   const respond = m.operatorThread ? "reply_to_operator or respond" : m.from === "ntfy" ? "send to all with reply_to" : "respond";
-  return { ...m, body: cleanBody(m.body), answer_with: `${respond} message_id=${m.id}` };
+  const source = m.verified === true ? { source: `${VERIFIED_TAG} ${VERIFIED_SOURCE}` } : {};
+  return { ...m, body: cleanBody(m.body), ...source, answer_with: `${respond} message_id=${m.id}` };
 }
 
 /** Blocks up to seconds for new messages to this session; returns {status:"messages"|"timeout", messages}. */

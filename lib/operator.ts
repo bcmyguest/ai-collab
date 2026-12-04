@@ -10,10 +10,11 @@ const REPLY = /^reply ([a-f0-9]{12}) ([\s\S]+)$/;
 const MAX_ANSWER_CHARS = 2000;
 const SINCE_DEFAULT = "12h";
 
-export type Envelope = { id: string; message: string };
+// verified: the bus stamped the event as posted with the operator token (lib/operator-token.ts).
+export type Envelope = { id: string; message: string; verified?: true };
 export type ChoiceQuestion = { question: string; multiSelect?: boolean; options: { label: string }[] };
 export type Labels = Record<string, string[]>;
-export type Reply = { id: string; answer: string; messageId: string; labels?: Labels };
+export type Reply = { id: string; answer: string; messageId: string; labels?: Labels; verified?: true };
 export type Match = { skipped: true; id: string } | ({ skipped: false } & Reply);
 export type OperatorConfig = Cfg;
 export type StreamFn = (cfg: OperatorConfig, topics: string[], opts: { since: string; signal?: AbortSignal; onOpen?: () => void }) => AsyncIterable<Envelope>;
@@ -79,7 +80,7 @@ export function readReply(event: Envelope): Match | null {
   if (skipped !== null) return { skipped: true, id: skipped };
   const reply = parsePhoneReply(event.message);
   if (!reply) return null;
-  return { skipped: false, id: reply.id, answer: reply.answer, messageId: event.id };
+  return { skipped: false, id: reply.id, answer: reply.answer, messageId: event.id, ...(event.verified === true ? { verified: true as const } : {}) };
 }
 
 /** The one reply parser: a skip of id, or a reply to id (a choice reply must name valid labels); null for anything else. */

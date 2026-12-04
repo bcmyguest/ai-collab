@@ -19,6 +19,7 @@ import type { AddressInfo } from "node:net";
 import { threadRoute, type ThreadStore } from "./thread-routes.ts";
 import { agentsRoute, type AgentDirectory } from "./agents-route.ts";
 import { threadChannelRoute, type ThreadChannelStore } from "./thread-channel-store.ts";
+import { isOperatorCredential } from "./operator-token.ts";
 
 export const DEFAULT_RETENTION_MS = 7 * 24 * 3_600_000;
 const MESSAGE_MAX_BYTES = 64 * 1024;
@@ -30,8 +31,9 @@ const FILE_TYPES: Record<string, string | undefined> = { ".png": "image/png", ".
 
 type Awaitable<T> = T | Promise<T>;
 export type BusAttachment = { name: string; type: string; size: number; url: string };
-export type BusEvent = { id: string; time: number; event: string; topic: string; message?: string; title?: string; attachment?: BusAttachment; threadId?: string; reset?: boolean };
-export type PublishInput = { topic: string; message: string; title?: string; attachment?: BusAttachment | null; threadId?: string };
+export type BusEvent = { id: string; time: number; event: string; topic: string; message?: string; title?: string; attachment?: BusAttachment; threadId?: string; reset?: boolean; verified?: true };
+// verified: the bus sets it when the publish carried the operator token; a client cannot claim it.
+export type PublishInput = { topic: string; message: string; title?: string; attachment?: BusAttachment | null; threadId?: string; verified?: boolean };
 export type Since = { kind: "all" } | { kind: "none" } | { kind: "time" | "id"; value: number };
 export type StoredFile = { data: Buffer; type: string; name: string; size: number };
 
@@ -118,7 +120,7 @@ export function openMemoryStore() {
   const store = {
     kind: "memory",
     files: state.files,
-    publish({ topic, message, title = "", attachment = null }: PublishInput): BusEvent {
+    publish({ topic, message, title = "", attachment = null, verified = false }: PublishInput): BusEvent {
       state.seq += 1;
       const ev: BusEvent = {
         id: String(state.seq),
@@ -128,6 +130,7 @@ export function openMemoryStore() {
         message,
         title,
         ...(attachment ? { attachment } : {}),
+        ...(verified ? { verified: true as const } : {}),
       };
       events.push(ev);
       for (const send of subscribers) send(ev);
@@ -198,14 +201,16 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer>
 
 /**
  * The bus server. `store` holds events and attachments; `token` (when set) is required as a Bearer token
- * on every request, the same trust boundary the ntfy token was. `hooks` is optional and test-only: onRequest
+ * on every request, the same trust boundary the ntfy token was. `operatorToken` is accepted wherever `token` is,
+ * and an event published with it is stamped `verified` (lib/operator-token.ts). `hooks` is optional and test-only: onRequest
  * (awaited first), fault(req) and onPoll(rec) may return {status, body, headers} to refuse a request, and
  * onPublish, onPoll, onSubscribe, onFileRead observe traffic. Production passes none and keeps no log.
  */
-export function createBusServer({ store, token = "", baseUrl = "", hooks = {}, directory = null }: { store: BusStore; token?: string; baseUrl?: string; hooks?: BusHooks; directory?: AgentDirectory | null }) {
+export function createBusServer({ store, token = "", operatorToken = "", baseUrl = "", hooks = {}, directory = null }: { store: BusStore; token?: string; operatorToken?: string; baseUrl?: string; hooks?: BusHooks; directory?: AgentDirectory | null }) {
   const server = http.createServer(async (req, res) => {
     await hooks.onRequest?.(req);
-    if (token && req.headers.authorization !== `Bearer ${token}`) {
+    const operator = isOperatorCredential(req.headers.authorization, operatorToken);
+    if (token && !operator && req.headers.authorization !== `Bearer ${token}`) {
       res.writeHead(401);
       return res.end("unauthorized");
     }
@@ -228,7 +233,7 @@ export function createBusServer({ store, token = "", baseUrl = "", hooks = {}, d
         res.writeHead(400);
         return res.end("missing topic or message");
       }
-      const ev = await store.publish({ topic: body.topic, message: body.message, title: body.title || "", ...(typeof body.thread_id === "string" ? { threadId: body.thread_id } : {}) });
+      const ev = await store.publish({ topic: body.topic, message: body.message, title: body.title || "", ...(typeof body.thread_id === "string" ? { threadId: body.thread_id } : {}), verified: operator });
       hooks.onPublish?.({ id: ev.id, topic: body.topic, message: body.message, title: body.title || "", auth: req.headers.authorization || "" });
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify(ev));
@@ -248,7 +253,7 @@ export function createBusServer({ store, token = "", baseUrl = "", hooks = {}, d
       const title = url.searchParams.get("title") || "";
       const threadId = url.searchParams.get("thread_id");
       const ev = await store.publish({
-        topic, message, title, ...(threadId ? { threadId } : {}),
+        topic, message, title, ...(threadId ? { threadId } : {}), verified: operator,
         attachment: { name, type: saved.type, size: saved.size, url: `${base()}/file/${saved.file}` },
       });
       hooks.onPublish?.({ id: ev.id, topic, message, title, auth: req.headers.authorization || "", attachment: { name, size: data.length } });
@@ -350,9 +355,9 @@ export function createBusServer({ store, token = "", baseUrl = "", hooks = {}, d
 }
 
 /** The production bundle: an opened store (Postgres in production) plus the server in front of it. */
-export function openBus({ store, token = "", baseUrl = "", directory = null }: { store?: BusStore | null; token?: string; baseUrl?: string; directory?: AgentDirectory | null }) {
+export function openBus({ store, token = "", operatorToken = "", baseUrl = "", directory = null }: { store?: BusStore | null; token?: string; operatorToken?: string; baseUrl?: string; directory?: AgentDirectory | null }) {
   if (!store) throw new Error("openBus: pass an opened store");
-  const bus = createBusServer({ store, token, baseUrl, directory });
+  const bus = createBusServer({ store, token, operatorToken, baseUrl, directory });
   return {
     ...bus,
     store,

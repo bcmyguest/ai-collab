@@ -15,6 +15,7 @@ import { buzzes, readAlertLevel, writeAlertLevel } from "../../lib/alerts.ts";
 import { MAX_BODY_CHARS, autoDefaults, loadConfig, loadProjects, activityTopic, startDefaultSetting, startPlaceSetting, broadcastTopic, configDir, stateDir, inboxTopic, receiptsTopic, statusTopic, threadTopic, SESSION_LABEL, isGithubLogin, isValidName } from "../../lib/config.ts";
 import { ACTIVITY_TYPES } from "../../lib/activity.ts";
 import { stripControl } from "../../lib/format.ts";
+import { withOperatorToken } from "../../lib/operator-token.ts";
 import { MESSAGE_MAX_BYTES, latestStatuses, changeQueuedMessage, queuedMessage, markUrgent, parseEnvelope, sendMessage } from "../../lib/messaging.ts";
 import { ATTACHMENT_MAX_BYTES, imageAttachment } from "../../lib/attachment.ts";
 import { IMAGE_FILE, TEXT_FILE, attachmentOf, ensureAttachment, cachedAttachment, readAttachmentFile } from "../../lib/attachment-cache.ts";
@@ -2599,14 +2600,15 @@ export function ui() {
       });
       return shared[INSTANCE];
     }
-    const listed = loadProjects(process.env, { host: "operator" });
+    // The UI posts with the operator token, so the bus stamps the operator's messages verified (lib/operator-token.ts).
+    const listed = withOperatorToken(loadProjects(process.env, { host: "operator" }));
     const projects: Json[] = listed.length ? listed
-      : [loadConfig(process.env, { cwd: process.env.AI_COLLAB_UI_WORKSPACE || process.cwd(), host: "operator" })];
+      : withOperatorToken([loadConfig(process.env, { cwd: process.env.AI_COLLAB_UI_WORKSPACE || process.cwd(), host: "operator" })]);
     // VAPID subject: the UI's HTTPS origin, or a mailto: placeholder without one.
     const push = createPush({ dir: join(projects[0].stateDir, "push"), subject: process.env.AI_COLLAB_UI_ORIGIN || "mailto:ai-collab@localhost.invalid" });
     const instance = createUi({ projects, allowedOrigin: process.env.AI_COLLAB_UI_ORIGIN, push, auth, runnerStarts: true });
     // Repos that auto-join after start-up appear within one refresh interval.
-    setInterval(() => instance.refresh(loadProjects(process.env, { host: "operator" })), REFRESH_MS).unref();
+    setInterval(() => instance.refresh(withOperatorToken(loadProjects(process.env, { host: "operator" }))), REFRESH_MS).unref();
     shared[INSTANCE] = instance;
     // Pushes direct messages into Codex, OpenCode and Claude sessions; it stands down while the runner delivers.
     // AI_COLLAB_DISPATCH=off turns it off.

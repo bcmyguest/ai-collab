@@ -39,7 +39,7 @@ Reruns skip finished steps. The bus keeps the ntfy wire subset, so an operator-r
 
 | Piece | What it is |
 |---|---|
-| Bus | `ai-collab-bus` (`scripts/ai-collab-bus.mjs`, `lib/bus.ts`): an HTTP server on `127.0.0.1:8794` behind one Bearer token, events and threads in Postgres schema `bus` (`lib/bus-postgres.ts`), 7-day retention |
+| Bus | `ai-collab-bus` (`scripts/ai-collab-bus.mjs`, `lib/bus.ts`): an HTTP server on `127.0.0.1:8794` behind a shared Bearer token, plus an operator token only the UI holds that marks its posts `[operator-verified]` ([security](docs/security.md#operator-verified-messages)); events and threads in Postgres schema `bus` (`lib/bus-postgres.ts`), 7-day retention |
 | Postgres | A loopback Docker container (`ai-collab postgres up`, `deploy/postgres/compose.yaml`) for the bus store and the DBOS workflow engine |
 | Hooks and MCP | `scripts/ai-collab-hook.mjs` and `scripts/ai-collab-mcp.mjs` publish, poll and stream topics over the bus's HTTP API (`lib/messaging.ts`) |
 | Runner | `ai-collab-runner` (`runner/main.mjs`): owns started sessions and delivers direct messages to idle ones, one durable workflow per message; workflows run on `runner.db` (SQLite, the default) or DBOS on Postgres (`"workflowEngine": "dbos"`) |

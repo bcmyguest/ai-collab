@@ -13,6 +13,7 @@ import { openPostgresBusStore } from "../lib/bus-postgres.ts";
 import { pgPasswordFile, pgReachable, pgUrl } from "../lib/postgres.ts";
 import { listOwned, listSessions } from "../lib/sessions/registry.ts";
 import { threadSessionsOf } from "../lib/threads.ts";
+import { ensureOperatorToken } from "../lib/operator-token.ts";
 
 function busToken(env) {
   if (env.AI_COLLAB_BUS_TOKEN !== undefined) return env.AI_COLLAB_BUS_TOKEN.trim();
@@ -67,6 +68,12 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     log("no token: set tokenFile in defaults.json, or AI_COLLAB_BUS_TOKEN / AI_COLLAB_BUS_TOKEN_FILE");
     return 1;
   }
+  // Only the UI server reads this file; an event it publishes is stamped verified (docs/security.md#operator-verified-messages).
+  let operatorToken;
+  try { operatorToken = ensureOperatorToken(env); } catch (error) {
+    log(`operator token: ${error.message}`);
+    return 1;
+  }
   const dataDir = env.AI_COLLAB_BUS_DATA || path.join(stateDir(env), "bus");
   const retentionMs = Number(env.AI_COLLAB_BUS_RETENTION_HOURS ? Number(env.AI_COLLAB_BUS_RETENTION_HOURS) * 3_600_000 : DEFAULT_RETENTION_MS);
   let kind;
@@ -93,7 +100,7 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     return 1;
   }
   if (store.threads) await backfillThreads(store.threads, env, log);
-  const bus = openBus({ token, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env) });
+  const bus = openBus({ token, operatorToken, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env) });
   const port = busPort(env);
   const url = await bus.listen(port, "127.0.0.1");
   const prune = async () => { try { const { events, files } = await bus.prune(); if (events || files) log(`pruned ${events} event(s), ${files} file(s)`); } catch (error) { log(`prune failed: ${error.message}`); } };
