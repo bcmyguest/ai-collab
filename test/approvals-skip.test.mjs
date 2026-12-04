@@ -79,7 +79,7 @@ test("an answered AskUserQuestion supplies the answer and bypasses the terminal 
   const input = { tool_name: "AskUserQuestion", tool_use_id: "tu-1", tool_input: { questions: QUESTIONS } };
   const pending = decideQuestion(cfg, { input });
   const { id } = await published(fake);
-  fake.inject(ALL, `reply ${id} ${JSON.stringify({ "Which framework?": "Vue" })}`);
+  fake.injectVerified(ALL, `reply ${id} ${JSON.stringify({ "Which framework?": "Vue" })}`);
   assert.deepEqual(await pending, {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",

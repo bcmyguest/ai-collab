@@ -50,11 +50,11 @@ test("approval stream: a reply names its card; a reply to another id, a blank or
   setMode(fake, "on");
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: bash });
   const asked = await published(fake, "approval");
-  fake.inject(ALL, `reply ${ID_B} allow`);
-  fake.inject(ALL, `reply ${asked.id}   `);
-  fake.inject(ALL, `reply ${asked.id} maybe`);
-  fake.inject(ALL, `reply ${asked.id.slice(0, 11)} allow`);
-  fake.inject(ALL, `reply ${asked.id} deny`);
+  fake.injectVerified(ALL, `reply ${ID_B} allow`);
+  fake.injectVerified(ALL, `reply ${asked.id}   `);
+  fake.injectVerified(ALL, `reply ${asked.id} maybe`);
+  fake.injectVerified(ALL, `reply ${asked.id.slice(0, 11)} allow`);
+  fake.injectVerified(ALL, `reply ${asked.id} deny`);
   assert.deepEqual(await pending, { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "The operator denied this from the AI Collab phone UI." } } });
   assert.equal(envelopes(fake, "approval-end")[0].reason, "denied");
 });
@@ -74,7 +74,7 @@ test("approval stream: a choice card answer returns the chosen labels in updated
   setMode(fake, "on");
   const pending = decideQuestion(cfg, { input: askInput });
   const asked = await published(fake, "approval");
-  fake.inject(ALL, `reply ${asked.id} {"Which framework?":"vue"}`);
+  fake.injectVerified(ALL, `reply ${asked.id} {"Which framework?":"vue"}`);
   assert.deepEqual(await pending, { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { questions: CHOICE, answers: { "Which framework?": "Vue" } } } });
   assert.equal(envelopes(fake, "approval-end")[0].reason, "answered");
 });
@@ -91,7 +91,7 @@ test("approval stream: a reconnect resumes from the last event id after the back
       throw new Error("outage");
     }
     while (!cardId) await delay(5);
-    yield { id: "6", message: `reply ${cardId} allow` };
+    yield { id: "6", message: `reply ${cardId} allow`, verified: true };
   };
   const send = async (c, topic, message) => {
     sent.push(message);

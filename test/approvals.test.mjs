@@ -36,8 +36,8 @@ async function publishedMatching(fake, kind, check) {
   throw new Error(`no ${kind} envelope matching the check published`);
 }
 
-async function setup(t, extra = {}) {
-  const fake = await startFakeNtfy();
+async function setup(t, extra = {}, { operatorToken = "" } = {}) {
+  const fake = await startFakeNtfy({ operatorToken });
   t.after(() => fake.close());
   const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
   return { fake, env, cfg: { ...loadConfig(env), session: SESSION } };
@@ -107,8 +107,8 @@ test("AFK on: the phone allows; the hook allows, sends a receipt, and closes the
   assert.equal(asked.topic, ALL);
   assert.deepEqual([asked.from, asked.session, asked.harness, asked.tool, asked.summary], ["claude", SESSION, "claude", "Bash", "npm test"]);
   assert.match(asked.title, /Approve Bash for claude#aabbccddeeff0011: npm test/);
-  fake.inject(ALL, `reply ${asked.id} maybe`);
-  const reply = fake.inject(ALL, `reply ${asked.id} allow`);
+  fake.injectVerified(ALL, `reply ${asked.id} maybe`);
+  const reply = fake.injectVerified(ALL, `reply ${asked.id} allow`);
   assert.deepEqual(await pending, { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } });
   assert.equal(envelopes(fake, "approval-end")[0].reason, "allowed");
   await delay(50);
@@ -119,7 +119,7 @@ test("Codex deny carries only behavior and message", async (t) => {
   const { fake, cfg } = await setup(t, { AI_COLLAB_PEER: "codex" });
   setMode(fake, "quiet");
   const pending = decideApproval(cfg, { host: "codex", key: "permissionrequest", input: { tool_name: "shell", tool_input: { command: "git push" } } });
-  fake.inject(ALL, `reply ${(await published(fake, "approval")).id} deny`);
+  fake.injectVerified(ALL, `reply ${(await published(fake, "approval")).id} deny`);
   assert.deepEqual(Object.keys((await pending).hookSpecificOutput.decision).sort(), ["behavior", "message"]);
   assert.equal(envelopes(fake, "approval-end")[0].reason, "denied");
 });
@@ -155,7 +155,7 @@ test("Claude AskUserQuestion: the phone's answers come back in updatedInput with
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input });
   const asked = await published(fake, "approval");
   assert.equal(asked.questions[0].options[0].preview, "<App/>");
-  fake.inject(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "Vue" })}`);
+  fake.injectVerified(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "Vue" })}`);
   const { decision } = (await pending).hookSpecificOutput;
   assert.deepEqual(decision, { behavior: "allow", updatedInput: { questions: QUESTIONS, answers: { "Which framework?": "Vue" } } });
   assert.equal(envelopes(fake, "approval-end")[0].reason, "answered");
@@ -173,13 +173,14 @@ test("the hook script maps PermissionRequest and Cursor permission events", asyn
 
   setMode(fake, "on");
   const running = runHook(["--host", "claude"], { hook_event_name: "PermissionRequest", session_id: "s-2", cwd: "/tmp", tool_name: "Write", tool_input: { file_path: "/tmp/x" } }, env);
-  fake.inject(ALL, `reply ${(await published(fake, "approval")).id} yes`);
+  fake.injectVerified(ALL, `reply ${(await published(fake, "approval")).id} yes`);
   assert.equal(JSON.parse((await running).out).hookSpecificOutput.decision.behavior, "allow");
 });
 
 test("the UI shows approval cards with their outcome and answers them through the phone reply", async (t) => {
-  const { fake, cfg } = await setup(t);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" })) });
+  // The UI posts with the operator token, so the bus stamps its replies verified; only those decide.
+  const { fake, cfg } = await setup(t, {}, { operatorToken: "operator-test-token" });
+  const ui = createUi({ cfg: { ...loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" })), operatorToken: "operator-test-token" } });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const base = "http://127.0.0.1:8795";

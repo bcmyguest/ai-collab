@@ -56,7 +56,7 @@ test("a saved mode goes on the card, and the phone's allow switches the session 
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: { ...BASH, permission_mode: "default" }, mode: AFK_ON, saved: () => "auto" });
   const asked = await published(fake);
   assert.equal(asked.switchTo, "auto");
-  fake.inject(ALL, `reply ${asked.id} allow`);
+  fake.injectVerified(ALL, `reply ${asked.id} allow`);
   assert.deepEqual((await pending).hookSpecificOutput.decision.updatedPermissions, [{ type: "setMode", mode: "auto", destination: "session" }]);
 });
 
@@ -72,6 +72,6 @@ test("a prompt with no saved mode posts a plain card", async (t) => {
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: { ...BASH, permission_mode: "default" }, mode: AFK_ON, saved: () => undefined });
   const asked = await published(fake);
   assert.equal(asked.switchTo, undefined);
-  fake.inject(ALL, `reply ${asked.id} allow`);
+  fake.injectVerified(ALL, `reply ${asked.id} allow`);
   assert.deepEqual((await pending).hookSpecificOutput.decision, { behavior: "allow" });
 });
