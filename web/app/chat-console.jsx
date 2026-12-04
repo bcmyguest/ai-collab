@@ -30,6 +30,7 @@ import { RunRequests } from "./run-requests";
 import { SurfaceContext } from "@/components/a2ui/surface";
 import { NotifyToggle } from "./notify";
 import { DecisionQueue } from "./decisions";
+import { ProgressFeed } from "./progress-feed";
 import { SessionList, SessionMenu, StateChip, SubagentList } from "./home";
 import { RunningCount } from "./subagent-runs";
 import { Shipped } from "./shipped";
@@ -266,12 +267,15 @@ export function Console({ account }) {
   const ended = level === "session" && Boolean(target) && ready && (!agent || Boolean(agent.gone));
   const patterns = level === "patterns";
   const inbox = level === "inbox";
+  const progressView = level === "progress";
+  // Home's own overview: the progress view and the inbox share its stream but not its cards.
+  const overview = home && !inbox && !progressView;
   const identity = agentName(agent);
   const sessionLabel = !agent?.generatedName ? agent?.name : "";
   // A picked project's own views read alike: the header's kicker names the project and its h1 the view. A session keeps
   // its own name; Home and the inbox are not inside a project.
   const projectView = level === "project" ? "Chat" : level === "tasks" ? "Tasks" : level === "patterns" ? "Teams" : level === "compactions" ? "History" : "";
-  const title = inbox ? "Decision inbox" : home ? "Home" : level === "session" ? identity || sessionLabel || short(selected.session) || "Sessions"
+  const title = inbox ? "Decision inbox" : progressView ? "Recent progress" : home ? "Home" : level === "session" ? identity || sessionLabel || short(selected.session) || "Sessions"
     : level === "thread" ? "Thread" : projectView || project;
   // A home or Sessions card opens its session, or one of its subagent runs.
   const openCard = (node, run = "") => navigate({ project: node.project, level: "session", harness: node.harness || peerOf(node.id), session: node.id, ...(run ? { tab: "subagents", run } : {}) });
@@ -464,14 +468,14 @@ export function Console({ account }) {
       <SheetContent side={wide ? "right" : "bottom"} className="max-h-dvh overflow-y-auto p-0 max-md:max-h-[85dvh]">
         <SheetTitle className="sr-only">Scheduled jobs</SheetTitle>
         <SheetDescription className="sr-only">Scheduled jobs of the runner, read-only</SheetDescription>
-        <div className="pt-4"><ScheduledJobs project={level === "home" || inbox ? "" : project} openRun={hash => { setSchedulesOpen(false); setNavOpen(false); location.hash = hash.slice(1); }}/></div>
+        <div className="pt-4"><ScheduledJobs project={home ? "" : project} openRun={hash => { setSchedulesOpen(false); setNavOpen(false); location.hash = hash.slice(1); }}/></div>
       </SheetContent>
     </Sheet>
     <Sheet open={lessonsOpen} onOpenChange={setLessonsOpen}>
       <SheetContent side={wide ? "right" : "bottom"} className="max-h-dvh overflow-y-auto p-0 max-md:max-h-[85dvh]">
         <div className="px-4 pt-4"><SheetTitle>Harness lessons</SheetTitle>
         <SheetDescription>Learned from ended sessions, read-only</SheetDescription></div>
-        <div className="pt-3"><HarnessLessons project={level === "home" || inbox ? "" : project}
+        <div className="pt-3"><HarnessLessons project={home ? "" : project}
           openTask={(owner, task) => { setLessonsOpen(false); navigate({ level: "tasks", project: owner, task }); }}/></div>
       </SheetContent>
     </Sheet>
@@ -590,24 +594,25 @@ export function Console({ account }) {
         {ready ? <PatternsPage data={data} project={project} selected={selected} navigate={navigate} call={patternCall} disabled={working} models={models}/>
           : <p className="py-16 text-center text-sm text-muted-foreground">Loading patterns…</p>}
       </div>}
-      {!patterns && !composing && (tasksView ? <TaskBoard key={project} {...boardProps} taskId={selected.task}/> : <ChatContainerRoot key={inbox ? "inbox" : home ? "home" : "conversation"} initial={home || compactions ? false : "instant"} contextRef={stick} className="relative min-h-0 flex-1" onTouchStart={pullStart} onTouchMove={pullMove} onTouchEnd={pullEnd} onTouchCancel={() => pullTo(0)}>
+      {!patterns && !composing && (tasksView ? <TaskBoard key={project} {...boardProps} taskId={selected.task}/> : <ChatContainerRoot key={inbox ? "inbox" : progressView ? "progress" : home ? "home" : "conversation"} initial={home || compactions ? false : "instant"} contextRef={stick} className="relative min-h-0 flex-1" onTouchStart={pullStart} onTouchMove={pullMove} onTouchEnd={pullEnd} onTouchCancel={() => pullTo(0)}>
         <ChatRuntimeProvider key={requested + ":" + (selected.subagent || "")} entries={thread} operator={data.operator}>
         <ChatContainerContent key={requested + ":" + (selected.subagent || "")} className="mx-auto w-full max-w-3xl gap-5 px-3 py-4">
           {!ready && (home || listing || compactions) && !loadError && <p className="py-16 text-center text-sm text-muted-foreground">Loading sessions…</p>}
           {ready && (home || listing) && <>
             {home && data.unavailable?.length > 0 && <p role="alert" className="text-xs text-destructive">Unavailable: {data.unavailable.join(", ")}</p>}
-            {home && !inbox && data.projects.filter(item => item.paused).map(item =>
+            {overview && data.projects.filter(item => item.paused).map(item =>
               <button key={item.id} type="button" className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm"
                 onClick={() => navigate({ project: item.id, level: "project" })}>
                 <span className="truncate">{item.id}</span><Badge variant="secondary">New work paused</Badge>
               </button>)}
-            {home && !inbox && <LandReviews landing={data.landing} disabled={working} onLand={() => action("land-reviews", { project: undefined }, "Landing reviews")}/>}
-            {home && !inbox && <Land/>}
-            {home && <DecisionQueue decisions={data.decisions} inbox={inbox} now={now} disabled={working} action={action} setMode={changeMode}
+            {overview && <LandReviews landing={data.landing} disabled={working} onLand={() => action("land-reviews", { project: undefined }, "Landing reviews")}/>}
+            {overview && <Land/>}
+            {home && !progressView && <DecisionQueue decisions={data.decisions} inbox={inbox} now={now} disabled={working} action={action} setMode={changeMode}
               seen={seenDecisions} markSeen={markDecisionSeen} openInbox={() => navigate({ level: "inbox" })}/>}
-            {home && !inbox && data.shipped?.length > 0 && <Shipped items={data.shipped}
+            {overview && data.shipped?.length > 0 && <Shipped items={data.shipped}
               open={item => navigate({ project: item.project, level: "tasks", task: item.id })}/>}
-            {!inbox && <SessionList sessions={data.sessions} now={now} open={openCard} raw={openRaw} disabled={working} showProject={home} compact={home}
+            {progressView && <ProgressFeed posts={data.progress || []} agents={data.sessions || []} now={now}/>}
+            {!inbox && !progressView && <SessionList sessions={data.sessions} now={now} open={openCard} raw={openRaw} disabled={working} showProject={home} compact={home}
               inactiveOpen={inactiveOpen} onInactiveToggle={rememberInactive}
               deadOpen={Boolean(views.get(memoryKey, {}).dead)} onDeadToggle={rememberDead}
               openAddress={(address, at) => navigate({ project: at, level: "session", harness: peerOf(address), session: address })}

@@ -120,6 +120,8 @@ const KEEPALIVE_MS = 25_000;
 const FINISHED_RUNS = 10;
 const PUSH_DELAY_MS = 25;
 const MAX_MESSAGES = 100;
+// Milestone posts the Recent progress view lists, newest first, across projects.
+const MAX_PROGRESS = 50;
 const SCHEDULE_NAME = /^[a-z0-9-]{1,40}$/;
 // Characters of the replied message sent with a reply; the browser shows the first 80.
 const QUOTE_MAX = 200;
@@ -942,6 +944,22 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return [...decisions.values()];
   }
 
+  // Agents' milestone posts on the project chat (send_to_all progress=true; older posts are to=all fyi notes), each with its
+  // thread, newest first: posts share whole-second stamps, so arrival order breaks ties.
+  function progressPosts(project: Json) {
+    const threads = project.threads?.list() || [];
+    return project.hub.events(project.topic).flatMap((event: Json) => {
+      const envelope = parseEnvelope(event.message);
+      if (envelope?.kind !== "msg" || envelope.to !== "all" || envelope.system === true || envelope.from === "operator") return [];
+      if (envelope.progress !== true && (envelope.priority !== "fyi" || envelope.replyTo)) return [];
+      const item = entry(event);
+      if (item?.kind !== "Message") return [];
+      const thread = threads.find((row: Json) => (row.sessions || []).includes(item.from));
+      return [{ id: item.id, time: item.time, from: item.from, body: item.body, project: project.cfg.project,
+        ...(thread ? { thread: { id: thread.id, title: thread.title } } : {}) }];
+    }).reverse();
+  }
+
   // Addresses of the project's sessions in list that wait on the operator (sessionState "waiting").
   function waitingIds(project: Json, list: Json) {
     const pending = pendingBySender(project, list);
@@ -1419,7 +1437,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return stdout;
   }
 
-  function snapshot({ project, harness, session, scope, thread, history: wantHistory }: { project: Json; harness: string; session: string; scope?: string; thread?: string; history?: boolean }) {
+  function snapshot({ project, harness, session, scope, thread, history: wantHistory, progress: wantProgress }: { project: Json; harness: string; session: string; scope?: string; thread?: string; history?: boolean; progress?: boolean }) {
     const last = lastMessages(project);
     const list = agents(project, last);
     // A session whose worktree was deleted has no card to answer on, so it does not count as waiting either.
@@ -1482,7 +1500,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       ...(scope === "home" ? {
         ...(!hosted ? { shipped: shown.flatMap(item => item.failed ? [] :
           shippedTasks(item.tasks, item.cfg.project, taskRoot(item))).sort((a, b) => b.at - a.at) } : {}),
-        unavailable: shown.filter(item => item.failed).map(item => item.cfg.project) } : {}),
+        unavailable: shown.filter(item => item.failed).map(item => item.cfg.project),
+        // Only the Recent progress view asks (progress=1), so Home's other views skip the scan.
+        ...(wantProgress ? { progress: shown.flatMap(item => item.failed ? [] : progressPosts(item))
+          .sort((a: Json, b: Json) => b.time - a.time).slice(0, MAX_PROGRESS) } : {}) } : {}),
       // Every scope carries every shown project's decisions, so the bell counts them anywhere.
       decisions: shown.flatMap(item => item.failed ? [] : projectDecisions(item, item === project ? runs : listRuns(item.cfg),
         item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agents(item, lastMessages(item)))),
@@ -1642,7 +1663,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     // thread=<id> makes the feed that thread's channel posts (docs/threads.md "Thread view").
     const thread = url.searchParams.get("thread") || "";
     if (thread && !THREAD_ID.test(thread)) reject(400, "Unknown thread");
-    return { project, harness: scope === "home" ? "" : harness, session: scope === "home" ? "" : session, activity: mode === "activity", scope, thread, history: url.searchParams.get("history") === "1" };
+    return { project, harness: scope === "home" ? "" : harness, session: scope === "home" ? "" : session, activity: mode === "activity", scope, thread, history: url.searchParams.get("history") === "1", progress: scope === "home" && url.searchParams.get("progress") === "1" };
   }
 
   // GET /api/land: the open PRs into main with their checks, and the last deploy result.

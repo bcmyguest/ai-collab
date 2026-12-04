@@ -245,9 +245,9 @@ function Group({ id, label, rows, children }: { id: GroupId | "sessions" | "inac
   </section>;
 }
 
-/** The project the sidebar shows: none on Home and in the inbox. */
+/** The project the sidebar shows: none on Home, in the inbox or in Recent progress. */
 export function sidebarProject(data: Data, selected: Selected) {
-  return selected.level === "home" || selected.level === "inbox" ? "" : selected.project || data.project || "";
+  return selected.level === "home" || selected.level === "inbox" || selected.level === "progress" ? "" : selected.project || data.project || "";
 }
 
 /** Opens the Decision inbox; marked current while the inbox is open. */
@@ -288,6 +288,7 @@ function AppMenu({ data, current, navigate, counts, decisions, pause, openSchedu
       <MenuItem className={ITEM} onSelect={() => navigate({ level: "inbox" })}>
         <span className="flex-1">Decision inbox</span>{decisions > 0 && <span className="text-xs font-medium text-primary">{decisions}</span>}
       </MenuItem>
+      <MenuItem className={ITEM} onSelect={() => navigate({ level: "progress" })}><span className="flex-1">Recent progress</span></MenuItem>
       {current && <MenuGroup>
         <MenuGroupLabel className={LABEL}>{current}</MenuGroupLabel>
         <MenuItem className={ITEM} onSelect={() => navigate({ project: current, level: "project" })}><span className="flex-1">Project chat</span></MenuItem>
@@ -351,7 +352,7 @@ function AppMenu({ data, current, navigate, counts, decisions, pause, openSchedu
 
 export function ThreadSidebar(props: SidebarProps) {
   const { data, selected, now, navigate, newThread, disabled, controls } = props;
-  const home = selected.level === "home" || selected.level === "inbox";
+  const home = selected.level === "home" || selected.level === "inbox" || selected.level === "progress";
   const current = sidebarProject(data, selected);
   const all = home ? [] : data.agents || [];
   const agents = all.filter(agent => !agent.gone);

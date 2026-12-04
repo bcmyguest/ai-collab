@@ -17,7 +17,8 @@ export function selection() {
 /** The /api/events query for a selection, and which view it shows. */
 export function streamOf(selected) {
   const stream = new URLSearchParams();
-  const home = selected.level === "home" || selected.level === "inbox";
+  // Home, the decision inbox and Recent progress read the cross-project home stream.
+  const home = selected.level === "home" || selected.level === "inbox" || selected.level === "progress";
   const session = selected.level === "session" && Boolean(selected.session);
   // The thread view streams its thread topic as the feed; the project's threads and agents ride along.
   const threadView = selected.level === "thread" && Boolean(selected.thread);
@@ -40,6 +41,7 @@ export function streamOf(selected) {
   else if (home) stream.set("view", "home");
   else if (listing || compactions) stream.set("view", "sessions");
   if (compactions) stream.set("history", "1");
+  if (selected.level === "progress") stream.set("progress", "1");
   return { home, watching, subagents, inline, raw, listing, tasks, compactions, threadView, requested: stream.toString() };
 }
 
