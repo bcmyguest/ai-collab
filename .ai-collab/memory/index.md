@@ -9,3 +9,4 @@ description: Durable project facts as OKF concepts, one verified fact per file.
 * [Poll invariants, never sleep](test-timing-policy.md) - Fixed sleeps and idle-machine budgets flake under parallel CI
 * [approval-end closes any card](approval-end-closes-any-card.md) - Any card an approval-end names is closed, any kind
 * [Regenerating surface goldens](surface-golden-regen.md) - UPDATE_SURFACE_GOLDEN=1 after tool/CLI text changes
+* [Disk fills from per-worktree cargo targets](disk-full-cargo-worktrees.md) - Why the root disk keeps filling from oncebitten worktree builds, and the fixes
