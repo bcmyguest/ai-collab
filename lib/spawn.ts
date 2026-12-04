@@ -84,6 +84,14 @@ export function spawnSelfNote(address: string): string {
   return `\n\n[ai-collab] Spawned agent: your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools.`;
 }
 
+/**
+ * The note that tells a runner-owned session its own address. The hook stands down for an owned session, so it never sends
+ * the identity line; a replacement session (a takeover, a pad restart's fresh conversation) learns its label only here.
+ */
+export function ownedSelfNote(address: string): string {
+  return `\n\n[ai-collab] Your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools. Any other session label in this prompt names another session, not you.`;
+}
+
 /** The direct message a child sends its parent when a run ends: the outcome and the reply's last REPORT_TEXT_MAX code units. */
 export function spawnReport(child: string, outcome: string, text: string): string {
   const trimmed = text.trim();
