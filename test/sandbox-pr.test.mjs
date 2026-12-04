@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { parseWireEnvelope } from "../lib/agui.ts";
 import { readOwned } from "../lib/sessions/registry.ts";
 import { execRun } from "../lib/land.ts";
+import { sendMessage } from "../lib/messaging.ts";
 import { PROTECTED_BRANCHES, SANDBOX_GIT_NOTE, pushSessionPr, requestSessionPr } from "../lib/sandbox-pr.ts";
 import { git, idle, lab, until } from "./helpers/sandbox-lab.mjs";
 
@@ -77,4 +78,34 @@ test("request_pr from a session the runner does not own falls back to the operat
   assert.match(result.why, /no live runner session/);
   assert.equal(host.calls.length, 0);
   assert.ok(fake.state.publishes.some((p) => parseWireEnvelope(p.message)?.kind === "pr-request"));
+});
+
+const spawnChild = (parent) => ({ project: "demo", harness: "claude", prompt: "commit one.txt", place: "folder", managed: true, parent, spawn: true, system: false });
+const said = (fake, text) => fake.state.publishes.some((p) => parseWireEnvelope(p.message)?.body?.includes(text));
+
+test("a spawned child closes once its PR is open and no message reaches it, and tells its parent", async (t) => {
+  const host = fakeHost();
+  const { fake, cfg, runner } = await lab(t, { watch: true, landRun: host.run, prIdleCloseMs: 300 });
+  const parent = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
+  const { session } = await runner.start(spawnChild(parent));
+  await idle(runner, session);
+  const result = await requestSessionPr({ ...cfg, peer: "claude", session: session.split("#")[1] }, "proof", { owned: true, seconds: 20 });
+  assert.equal(result.status, "done");
+  await until(() => runner.get(session).status === "ended", "the child closed");
+  await until(() => said(fake, `${session} closed: its PR ${PR_URL} is open`), "the parent told");
+});
+
+test("a direct message to a spawned child with an open PR keeps it open", async (t) => {
+  const host = fakeHost();
+  const { cfg, runner, prompts } = await lab(t, { watch: true, landRun: host.run, prIdleCloseMs: 4000 });
+  const parent = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
+  const { session } = await runner.start(spawnChild(parent));
+  await idle(runner, session);
+  const result = await requestSessionPr({ ...cfg, peer: "claude", session: session.split("#")[1] }, "proof", { owned: true, seconds: 20 });
+  assert.equal(result.status, "done");
+  await sendMessage({ ...cfg, peer: "operator", session: "" }, session, "hold on, one more change");
+  await until(() => prompts.some((p) => p.includes("hold on, one more change")), "the message reached the child");
+  // Past the close deadline: only the cancelled timer could have closed it.
+  await new Promise((resolve) => setTimeout(resolve, 4500));
+  assert.notEqual(runner.get(session).status, "ended");
 });

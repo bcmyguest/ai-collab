@@ -68,9 +68,15 @@ type RunnerOptions = {
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
   // git and gh on the host for request_pr's push and PR (lib/sandbox-pr.ts); tests inject a fake gh.
   landRun?: LandRun;
+  // How long a spawned child with an open PR waits for a message before the runner closes it.
+  prIdleCloseMs?: number;
 };
 
 export const START_TIMEOUT_MS = 60_000;
+/** A spawned child whose request_pr opened its PR closes after this long with no message to it (docs/approvals.md). */
+export const PR_IDLE_CLOSE_MS = 10 * 60_000;
+// While the child's turn still runs, the close checks again this often.
+const PR_CLOSE_RECHECK_MS = 60_000;
 export const START_GAP_MS = 10_000;
 export const CLOSE_WAIT_MS = 10_000;
 export const MANUAL_RUN_GAP_MS = 10_000;
@@ -192,7 +198,7 @@ export function isStreamIdleTimeout(error: Json): boolean {
 // The stall reaper's pass interval: a gone role fails over within about this long after its offline limit.
 const REAP_MS = 60_000;
 
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
@@ -657,11 +663,35 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       await answer("done", opened);
       await sendMessage(cfg, "all", `PR ${opened.created ? "opened" : "updated"} for ${address} from ${opened.branch}: ${opened.url}`)
         .catch((error: Json) => log(`${address}: could not post the PR link: ${error.message}`));
+      if (s.record.spawn) armPrClose(cfg, s, opened.url);
     } catch (error: Json) {
       await answer("failed", { why: error?.message || String(error) });
     } finally {
       s.openingPr = false;
     }
+  }
+
+  // A spawned child with its PR open has finished its task: unless a message reaches it within prIdleCloseMs, the runner
+  // closes it, which frees its sandbox and child slot; the branch and PR stay. A turn still running closes once idle.
+  function armPrClose(cfg: Json, s: Json, url: string) {
+    clearTimeout(s.prClose);
+    const address = s.record.address;
+    const fire = async () => {
+      s.prClose = undefined;
+      if (stopped || s.record.status === "ended" || s.closing) return;
+      if (s.record.status === "running") {
+        s.prClose = setTimeout(fire, Math.min(prIdleCloseMs, PR_CLOSE_RECHECK_MS));
+        s.prClose.unref?.();
+        return;
+      }
+      const minutes = Math.round(prIdleCloseMs / 60_000);
+      log(`${address}: closing; its PR ${url} is open and no message came in ${minutes} min`);
+      await close(address).catch((error: Json) => log(`${address}: PR idle close failed: ${error.message}`));
+      await sendMessage(cfg, s.record.parent, `${REPORT_PREFIX} ${address} closed: its PR ${url} is open and no message came in ${minutes} min`)
+        .catch((error: Json) => log(`${address}: could not tell its parent about the close: ${error.message}`));
+    };
+    s.prClose = setTimeout(fire, prIdleCloseMs);
+    s.prClose.unref?.();
   }
 
   // The folder a session runs in: the project root, a fresh worktree, or (OpenShell) a worktree the sandbox syncs.
@@ -2201,6 +2231,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // The operator's own words feed the pad's constraints; a peer's are untrusted and never copied (piece 4).
     if (!s.record.padOff && (from === "operator" || message.operatorBroadcast === true)) recordPadConstraints(s.cfg, s.record.address, "operator", message.body);
     const fyi = message.priority === "fyi";
+    // A direct or operator message to a child waiting on its PR keeps it open (armPrClose).
+    if (s.prClose && !fyi && (isDirect || from === "operator" || message.operatorBroadcast === true)) {
+      clearTimeout(s.prClose);
+      s.prClose = undefined;
+    }
     if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
       // A spawned child its parent is closing stays closed: a wake would rerun a finished task. An fyi wakes nothing;
       // it stays in the session's inbox.
@@ -2258,6 +2293,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     clearInterval(reapTimer);
     reapTimer = null;
     watchers.abort();
+    for (const s of sessions.values()) clearTimeout(s.prClose);
     await durable.close();
     for (const s of sessions.values()) {
       for (const timer of s.timers.values()) clearTimeout(timer);

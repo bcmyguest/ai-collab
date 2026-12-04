@@ -64,7 +64,7 @@ function sandboxedClaude(env, prompts) {
 }
 
 // A runner over the fake bus and fake openshell, for a repo on main (or on threadBranch when given).
-export async function lab(t, { threadBranch = "", watch = false, landRun } = {}) {
+export async function lab(t, { threadBranch = "", watch = false, landRun, prIdleCloseMs } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const home = tempDir(fileEnd, "temmo-sandbox-pr-");
@@ -92,7 +92,7 @@ export async function lab(t, { threadBranch = "", watch = false, landRun } = {})
   const prompts = [];
   const runner = createRunner({
     projects: [cfg], adapters: new Map([["codex", createFakeAdapter({ harness: "codex" })], ["claude", sandboxedClaude(env, prompts)]]),
-    durable: openDurable(":memory:"), env, startGapMs: 0, watch, startTimeoutMs: 15000, ...(landRun ? { landRun } : {}),
+    durable: openDurable(":memory:"), env, startGapMs: 0, watch, startTimeoutMs: 15000, ...(landRun ? { landRun } : {}), ...(prIdleCloseMs ? { prIdleCloseMs } : {}),
   });
   await runner.boot();
   t.after(() => runner.stop());
