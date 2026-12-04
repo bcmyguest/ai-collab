@@ -64,6 +64,8 @@ Cursor shell commands use the conversation identity exported by Cursor, so `temm
 
 ## Environment variables
 
+Each variable is read as `TEMMO_<name>` first, then as the pre-rename `AI_COLLAB_<name>` ([Rename from ai-collab](rename.md)).
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `TEMMO_PROJECT` | (required) | Project scope. 1-24 chars of `a-z 0-9` and single hyphens. Topics are scoped by it. |
