@@ -19,7 +19,7 @@ function countingGit(dir) {
   return { bin, calls: () => readFileSync(log, "utf8").split("\n").filter(Boolean).length };
 }
 
-test("listProjects asks git for a repo's origin once until its config changes", (t) => {
+test("listProjects reads a repo's origin from its config file without spawning git", (t) => {
   const dir = tempDir({ after }, "ai-collab-origin-");
   const config = path.join(dir, ".config", "ai-collab");
   mkdirSync(config, { recursive: true });
@@ -36,10 +36,10 @@ test("listProjects asks git for a repo's origin once until its config changes", 
   t.after(() => { process.env.PATH = savedPath; });
 
   for (let i = 0; i < 5; i++) assert.equal(listProjects(env).length, 1);
-  assert.equal(git.calls(), 1);
+  assert.equal(git.calls(), 0);
 
   execFileSync(realGit, ["-C", repo, "remote", "set-url", "origin", "https://github.com/acme/two.git"]);
   listProjects(env);
   listProjects(env);
-  assert.equal(git.calls(), 2);
+  assert.equal(git.calls(), 0);
 });
