@@ -21,6 +21,11 @@ Hard rules. The oncebitten rules in `.oncebitten/rules/` enforce these for every
 - Back up a live config file under `~/.config/ai-collab/` to `<file>.bak-<unix time>` and report the file, the change and the backup path to your parent and the operator first (`live-config-backup`)
 - Add new test files freely; change an existing test or golden only through a patch under `$CLAUDE_JOB_DIR/tmp/` (else `/tmp/dbg/tmp/`) that says why the old assertion is wrong, and report its path (`existing-test-patch`)
 
+Working with the operator:
+
+- Fix small things without asking: review nits and follow-ups, cleanups, docs fixes, and queuing the obvious next piece of work. Report what you did. Ask only when a choice is costly to reverse, spends money, destroys data or another agent's work, or changes scope.
+- When the operator says to remember a rule or preference, add it to this file in a PR; keep `.ai-collab/memory/` for project facts.
+
 Load `antislop` on every session; add `antislop-code` when cleaning comments.
 
 If `AGENTS.local.md` exists at the repo root, read it and follow it. It holds this machine's private notes and is not committed.
