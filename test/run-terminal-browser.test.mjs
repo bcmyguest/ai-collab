@@ -1,14 +1,19 @@
 // Run-in-terminal cards on a 390x844 phone: a decided card folds to a line, an open one leaves the chat in view, and Run shows "running" at once.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createRunRequest, runRoot } from "../lib/run-terminal.ts";
+import { productionDistDir } from "../lib/ui-build-output.ts";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const WEB = fileURLToPath(new URL("../web/", import.meta.url));
+// Without a production build phoneFixture fails in prepare() and leaves its fake bus open, so the run would hang.
+const built = existsSync(join(WEB, productionDistDir(WEB), "BUILD_ID"));
+const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 60_000 };
 const ENV = { AI_COLLAB_RUN_IN_TERMINAL: "1" };
 const HEIGHT = 844;
 
