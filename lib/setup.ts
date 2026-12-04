@@ -115,6 +115,9 @@ function installBus({ root, home, run, which, env, port }: { root: string; home:
 // Codex keys servers by name, so these coexist with the plugin's and the runner's -c declarations.
 const CODEX_FRAGMENT_BEGIN = "# BEGIN TEMMO MANAGED CODEX CONFIG FRAGMENT";
 const CODEX_FRAGMENT_END = "# END TEMMO MANAGED CODEX CONFIG FRAGMENT";
+// The fragment an install from before the rename wrote ([mcp_servers.ai-collab]); replaced by ours.
+const LEGACY_FRAGMENT_BEGIN = "# BEGIN AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
+const LEGACY_FRAGMENT_END = "# END AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
 
 function codexMcpFragment(pluginDir: string): string {
   const script = (name: string) => JSON.stringify(path.join(pluginDir, "scripts", `${name}-mcp.mjs`));
@@ -135,24 +138,52 @@ function codexMcpFragment(pluginDir: string): string {
 /** Write or refresh the managed mcp_servers fragment in a Codex config.toml; says what changed. */
 export function ensureCodexMcpServers(file: string, pluginDir: string): "added" | "updated" | "kept" {
   const fragment = codexMcpFragment(pluginDir);
-  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  let existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const oldBegin = existing.indexOf(LEGACY_FRAGMENT_BEGIN);
+  const oldEnd = existing.indexOf(LEGACY_FRAGMENT_END);
+  let dropped = false;
+  if (oldBegin >= 0 && oldEnd > oldBegin) {
+    existing = existing.slice(0, oldBegin) + existing.slice(oldEnd + LEGACY_FRAGMENT_END.length).replace(/^\n+/, "");
+    dropped = true;
+  }
   const begin = existing.indexOf(CODEX_FRAGMENT_BEGIN);
   const end = existing.indexOf(CODEX_FRAGMENT_END);
   let next: string;
   let action: "added" | "updated" | "kept";
   if (begin >= 0 && end > begin) {
     const stop = end + CODEX_FRAGMENT_END.length;
-    if (existing.slice(begin, stop) === fragment) return "kept";
+    if (existing.slice(begin, stop) === fragment && !dropped) return "kept";
     next = existing.slice(0, begin) + fragment + existing.slice(stop);
     action = "updated";
   } else {
     const sep = existing.trim() ? (existing.endsWith("\n") ? "\n" : "\n\n") : "";
     next = `${existing}${sep}${fragment}\n`;
-    action = "added";
+    action = dropped ? "updated" : "added";
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, next);
   return action;
+}
+
+// The Claude plugin and marketplace an install from before the rename added; both plugins would run every hook.
+const LEGACY_CLAUDE_PLUGIN = "ai-collab@ai-collab";
+const LEGACY_MARKETPLACE = "ai-collab";
+
+/** Whether a harness's plugin record still names the old ai-collab plugin or marketplace (a quoted key). */
+function legacyRecorded(...files: string[]): boolean {
+  return files.some((file) => { try { return fs.readFileSync(file, "utf8").includes(`"${LEGACY_MARKETPLACE}`); } catch { return false; } });
+}
+
+/** Uninstalls the old ai-collab Claude plugin and its marketplace when Claude still records them; says what it did. */
+function removeLegacyClaudePlugin({ home, env, run }: { home: string; env: NodeJS.ProcessEnv; run: Run }): string {
+  const plugins = path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "plugins");
+  if (!legacyRecorded(path.join(plugins, "installed_plugins.json"), path.join(plugins, "known_marketplaces.json"))) return "";
+  const failed: string[] = [];
+  for (const args of [["plugin", "uninstall", LEGACY_CLAUDE_PLUGIN], ["plugin", "marketplace", "remove", LEGACY_MARKETPLACE]]) {
+    const r = run("claude", args);
+    if (r.code !== 0 && !/not (found|installed)/i.test(r.stderr + r.stdout)) failed.push(`claude ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`);
+  }
+  return failed.length ? failed.join("; ") : "removed the old ai-collab plugin";
 }
 
 function installPlugin(peer: string, { root, home, env, run }: { root: string; home: string; env: NodeJS.ProcessEnv; run: Run }): string {
@@ -173,7 +204,7 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
       const r = run("claude", args);
       if (r.code !== 0) return `claude ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
-    return "";
+    return removeLegacyClaudePlugin({ home, env, run });
   }
   if (peer === "codex") {
     for (const args of [["plugin", "marketplace", "add", root], ["plugin", "add", "temmo@temmo"]]) {
@@ -181,6 +212,7 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
       if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return `codex ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
     let note = "restart Codex and trust the hooks in /hooks";
+    if (legacyRecorded(path.join(env.CODEX_HOME || path.join(home, ".codex"), "config.toml"))) note += "; remove the old ai-collab plugin in Codex's /plugins";
     try {
       const wrote = ensureCodexMcpServers(path.join(home, ".codex", "config.toml"), root);
       if (wrote !== "kept") note += `; mcp_servers ${wrote} in config.toml`;
