@@ -50,6 +50,8 @@ const NAME = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,39}$/;
 const MODEL = /^[a-zA-Z0-9._:/#+-]{1,120}$/;
 const REGISTRY_FILE = /^[a-z0-9-]+#[a-f0-9]{16}\.json$/;
 const OWNED_LABEL_FILE = /^[a-f0-9]{16}\.json$/;
+// Registry events that mark a session end: the runner's own, and the harness SessionEnd hook.
+const ENDED_EVENTS = new Set(["ended", "SessionEnd"]);
 const OWNED_STATUSES: readonly OwnedStatus[] = ["starting", "idle", "running", "ended"];
 
 const NAME_MAX = 80;
@@ -73,9 +75,13 @@ const RESUME: Record<string, (id: string, requireRunCode: boolean) => string> = 
 
 // Every OpenCode session shares the long-lived `opencode serve` pid, so a live pid alone says nothing about one session.
 // An owned record carries the runner's pid instead, and the runner wakes the session on its next message.
-function isOnline(session: Session, now = Date.now()): boolean {
+// A record that logged its end, or whose runner-owned record ended, stays offline while the pid lives on.
+// A native subagent records its parent's pid, so it is shared like an OpenCode one.
+function isOnline(session: Session, sharesParentPid: boolean, ownedEnded: boolean, now = Date.now()): boolean {
+  if (ENDED_EVENTS.has(session.event as string) || (session.event === "owned" && ownedEnded)) return false;
   if (!isRunning({ pid: session.pid as number, start: session.pidStart as string })) return false;
-  return session.harness !== "opencode" || session.event === "owned" || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
+  const shared = sharesParentPid || (session.harness === "opencode" && session.event !== "owned");
+  return !shared || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
 }
 
 function registry(cfg: Pick<SessionCfg, "stateDir" | "project">): string {
@@ -235,21 +241,26 @@ export function listSessions(cfg: Pick<SessionCfg, "stateDir" | "project" | "pee
     throw error;
   }
   const jobs = jobFiles(files);
-  return files.filter(file => REGISTRY_FILE.test(file)).flatMap(file => {
+  const records = files.filter(file => REGISTRY_FILE.test(file)).flatMap(file => {
     try {
       const session = JSON.parse(readFileSync(join(registry(cfg), file), "utf8")) as Session;
-      const [peer, label] = session.id.split("#");
-      if (file !== session.id + ".json" || sessionLabel(session.sessionId) !== label ||
-          (cfg.peers.length && !cfg.peers.includes(peer))) return [];
-      const running = runningJobs(registry(cfg), session.id, jobs.get(session.id) ?? []);
-      return [{
-        ...session, peer, session: label,
-        ...(running ? { runningJobs: running } : {}),
-        online: isOnline(session),
-      }];
+      return file === session.id + ".json" ? [session] : [];
     } catch {
       return [];
     }
+  });
+  const pids = new Map(records.map(session => [session.id, session.pid]));
+  return records.flatMap(session => {
+    const [peer, label] = session.id.split("#");
+    if (sessionLabel(session.sessionId) !== label || (cfg.peers.length && !cfg.peers.includes(peer))) return [];
+    const running = runningJobs(registry(cfg), session.id, jobs.get(session.id) ?? []);
+    const sharesParentPid = Boolean(session.parent && session.pid && pids.get(session.parent) === session.pid);
+    const ownedEnded = session.event === "owned" && readOwned(cfg as SessionCfg, label)?.status === "ended";
+    return [{
+      ...session, peer, session: label,
+      ...(running ? { runningJobs: running } : {}),
+      online: isOnline(session, sharesParentPid, ownedEnded),
+    }];
   });
 }
 
