@@ -1,4 +1,4 @@
-// Run-in-terminal cards on a 390x844 phone: a decided card folds to a line, an open one leaves the chat in view, and Run shows "running" at once.
+// Run-in-terminal cards on a 390x844 phone: decided cards fold into the summary line, an open one leaves the chat in view, and Run shows "running" at once.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +31,7 @@ async function open(t) {
 
 const lines = (count, text) => Array.from({ length: count }, (_, i) => `${text} ${i + 1} ${"x".repeat(60)}`).join("\n") + "\n";
 
-test("a decided run opens as one line; expanded, it stays bounded and the subagent pane keeps the chat in view", browserTest, async (t) => {
+test("a decided run sits behind the summary line as one row; expanded, it stays bounded and the subagent pane keeps the chat in view", browserTest, async (t) => {
   const { fixture, page, request } = await open(t);
   const { id } = request(lines(40, "docker run"));
   const dir = join(runRoot(fixture.stateDir, fixture.project), id);
@@ -41,8 +41,11 @@ test("a decided run opens as one line; expanded, it stays bounded and the subage
     finishedAt: Date.now(), durationMs: 101_000, stdoutTail: lines(60, "sha256:"), stderrTail: lines(30, "docker: error") }) + "\n");
   await page.goto(`${fixture.url}/#project=${fixture.project}&level=session&harness=claude&session=${encodeURIComponent(fixture.address)}&subagent=run-live`);
   const cards = page.locator("[data-run-requests]");
-  const row = cards.locator(`[data-run-decided="${id}"] > summary`);
-  await row.getByText("Exit 125 · 101 s · operator").waitFor({ timeout: 15_000 });
+  const summary = cards.locator("[data-run-summary] > button");
+  await summary.getByText("1 failed", { exact: true }).waitFor({ timeout: 15_000 });
+  await summary.click();
+  const row = cards.locator(`[data-run-decided="${id}"] > button`);
+  await row.getByText("Exit 125 · 101 s · operator").waitFor();
   await row.getByText("failed", { exact: true }).waitFor();
   const line = await row.boundingBox();
   assert.ok(line && line.height <= 48, `the decided row is ${line?.height}px tall`);
@@ -72,12 +75,14 @@ test("Run shows running at once and reverts when the server refuses", browserTes
     await route.fulfill({ status: 409, json: { error: "Run refused: in fixture" } }); }, { times: 1 });
   await run.click();
   await reached.promise;
-  await cards.locator("summary").getByText("running", { exact: true }).waitFor({ timeout: 1000 });
+  await cards.locator("[data-run-summary] > button").getByText("Running 1", { exact: true }).waitFor({ timeout: 1000 });
   held.resolve();
   await cards.getByText("waiting", { exact: true }).waitFor({ timeout: 5000 });
   await page.getByRole("status").filter({ hasText: "in fixture" }).waitFor({ timeout: 5000 });
   await run.click();
-  await cards.locator("summary").getByText("running", { exact: true }).waitFor({ timeout: 1000 });
-  await cards.locator("summary").getByText("Running · operator").waitFor({ timeout: 5000 });
+  const summary = cards.locator("[data-run-summary] > button");
+  await summary.getByText("Running 1", { exact: true }).waitFor({ timeout: 1000 });
+  await summary.click();
+  await cards.locator("[data-run-decided] > button").getByText("Running · operator").waitFor({ timeout: 5000 });
   if (process.env.AI_COLLAB_SHOT_DIR) await page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, "run-card-running-390x844.png") });
 });
