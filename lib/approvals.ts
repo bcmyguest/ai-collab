@@ -38,7 +38,8 @@ const SUMMARY_MAX = 300;
 const TOOL_MAX = 128;
 // "always": allow, and let the runner answer the same tool kind for the rest of an owned session (Cursor).
 const ALWAYS = /^always$/i;
-const ALLOW = /^(allow|approve|yes|y|ok)$/i;
+// "allow signed:<token>": a signed approval's reply (lib/approval-request.ts); the token is checked there, not here.
+const ALLOW = /^(allow|approve|yes|y|ok|allow\s+signed:\S+)$/i;
 const DENY = /^(deny|reject|no|n)$/i;
 const END_TIMEOUT_MS = 1500;
 const DENY_MESSAGE = "The operator denied this from the AI Collab phone UI.";

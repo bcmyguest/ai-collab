@@ -75,6 +75,47 @@
       }
     },
     {
+      "name": "request_approval",
+      "description": "When auto mode or a permission rule blocks a tool call the operator may approve, ask their phone to allow that exact call. Pass the blocked tool's name and its exact input object. On approved, retry the identical call at once: a PreToolUse hook verifies the operator's signed approval and allows that call once within 10 minutes. Any change to the input needs a new approval.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "tool",
+          "input",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The blocked tool's name, such as Edit or Bash."
+          },
+          "input": {
+            "type": "object",
+            "description": "The blocked call's exact input."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "One line for the operator: why the call is needed."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 300
+          },
+          "session": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$",
+            "description": "Session label from the ai-collab hook context."
+          }
+        }
+      }
+    },
+    {
       "name": "wait_for_operator",
       "description": "In AFK mode ON, ask the Stop hook to wait for the operator's next message after you end your turn (up to the configured AFK wait, 10 min by default). Call it, then end your turn. Without it (or ask_question), a Stop ends at once.",
       "inputSchema": {

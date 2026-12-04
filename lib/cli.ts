@@ -42,6 +42,7 @@ import { harnessProcess } from "./process.ts";
 import { threadListen, threadMessages } from "./thread-channels.ts";
 import { MESSAGES_MAX } from "./thread-channel-store.ts";
 import { runnerRequest, runnerSocket } from "./runner-request.ts";
+import { approvalCli } from "./approval-cli.ts";
 
 export const USAGE = `usage: ai-collab <command>
   setup [--agent claude,codex,cursor,opencode] [--port N] [--no-ui]
@@ -116,6 +117,10 @@ export const USAGE = `usage: ai-collab <command>
   mission add-rule "<text>"   add a rule to MISSION.md
   mission remove-rule <n>     delete rule n
   mission help                print every mission command; any command also takes --help
+  approval verify --token T --session S --tool X --input JSON [--request ID]
+                              check a signed approval against one exact call (approval --help); burns nothing
+  approval take --session S --tool X --input JSON
+                              the pre-call gate: allow once if a stored signed approval is bound to this call
   land request <branch>       push <branch> and open or reuse its PR into main; prints the PR URL
                               --proof <file> --title "<text>" --description <file> shape the PR (land --help)
   land finish <branch> [--proof F] [--title T] [--description F] [--landing pr|packet|branch] [--task ID]
@@ -485,6 +490,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   }
 
   if (cmd === "setup") return setup(rest, { env, out });
+  if (cmd === "approval") return approvalCli(rest, { env, out, err });
   if (cmd === "postgres") return postgresCommand(rest, { env });
   if (cmd === "afk") return afk(rest, { env, out, err, now: io.now, input: io.stdin || process.stdin });
   if (cmd === "sessions") return sessions(env, { out, err });

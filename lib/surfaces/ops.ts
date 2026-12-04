@@ -8,6 +8,7 @@ import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
 import { requestPr } from "../pr-card.ts";
+import { SIGNED_TOOL_MAX, SIGNED_WAIT_DEFAULT_S, SIGNED_WAIT_MAX_S, requestSignedApproval } from "../approval-request.ts";
 import { requestFetchOrigin, waitForFetchOrigin, FETCH_REF_DEFAULT } from "../fetch-origin.ts";
 import { HISTORY_DEFAULT, HISTORY_MAX, PRIORITIES, RESPOND_STATES, channelHistory, replyToOperator, sendMessage } from "../messaging.ts";
 import { storedMode } from "../mode.ts";
@@ -110,6 +111,22 @@ export const OPS: Op[] = [
       seconds: args.wait_seconds, signal, important: args.important === true,
       choices: args.options, multiSelect: args.multi_select === true, harness: host,
     })),
+  },
+  {
+    name: "request_approval",
+    description: "When auto mode or a permission rule blocks a tool call the operator may approve, ask their phone to allow that exact call. Pass the blocked tool's name and its exact input object. On approved, retry the identical call at once: a PreToolUse hook verifies the operator's signed approval and allows that call once within 10 minutes. Any change to the input needs a new approval.",
+    inputSchema: {
+      type: "object", required: ["tool", "input", "reason"], additionalProperties: false,
+      properties: {
+        tool: { type: "string", minLength: 1, maxLength: SIGNED_TOOL_MAX, description: "The blocked tool's name, such as Edit or Bash." },
+        input: { type: "object", description: "The blocked call's exact input." },
+        reason: { type: "string", maxLength: 200, description: "One line for the operator: why the call is needed." },
+        wait_seconds: { type: "integer", minimum: 1, maximum: SIGNED_WAIT_MAX_S, default: SIGNED_WAIT_DEFAULT_S }, session: IDENTITY,
+      },
+    },
+    surfaces: ["mcp"],
+    needsSession: true,
+    handler: (args, { cfg, signal }) => requestSignedApproval(cfg, passJs({ tool: args.tool, input: args.input, reason: args.reason, seconds: args.wait_seconds, signal })),
   },
   {
     name: "wait_for_operator",
