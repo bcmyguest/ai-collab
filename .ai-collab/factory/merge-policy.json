@@ -1,15 +1,24 @@
 {
-  "$comment": "The factory merge sweep reads this file from origin/main, never from the PR, so a PR cannot loosen its own gate. A PR touching any guarded path, or a test file that exists on main, waits for the operator's tap. mode shadow logs 'would merge' and merges nothing; set live to merge. docs/teams.md#merge-policy",
+  "$comment": "Read from origin/main by the factory merge sweep, never from the PR. Modes: disabled, shadow (log only), live. A PR that touches a never path, a test that exists on main, a path outside a non-empty only list, or more than maxFiles files or maxLines lines waits for the operator's tap. An open review finding at or above blockSeverity blocks the merge outright. docs/teams.md#merge-policy",
   "mode": "shadow",
-  "guards": [
-    { "pattern": "^\\.ai-collab/factory/", "reason": "the merge policy" },
-    { "pattern": "^\\.github/|^dangerfile\\.ts$|^\\.pre-commit-config\\.yaml$", "reason": "CI or workflows" },
-    { "pattern": "^\\.oncebitten/", "reason": "oncebitten rules" },
-    { "pattern": "^test/golden/", "reason": "goldens" },
-    { "pattern": "^runner/", "reason": "the runner" },
-    { "pattern": "^lib/(bus|bus-postgres|messaging)\\.ts$|^scripts/ai-collab-bus\\.mjs$", "reason": "the bus" },
-    { "pattern": "^lib/(approval|approvals|signed-approval|operator-token|agent-guard|subagent-guard|team-permission)|^lib/approval-", "reason": "security or approval code" },
-    { "pattern": "^lib/sandbox|^lib/builder/policy\\.ts$", "reason": "sandbox code" },
-    { "pattern": "^lib/config\\.ts$|^lib/code-read-policy\\.yaml$|^\\.harness/", "reason": "config defaults" }
+  "blockSeverity": "medium",
+  "maxFiles": 25,
+  "maxLines": 800,
+  "only": [],
+  "never": [
+    { "glob": ".ai-collab/factory/**", "reason": "the factory policy" },
+    { "glob": ".github/**", "reason": "CI or workflows" },
+    { "glob": "dangerfile.ts", "reason": "CI or workflows" },
+    { "glob": ".pre-commit-config.yaml", "reason": "CI or workflows" },
+    { "glob": ".oncebitten/**", "reason": "oncebitten rules" },
+    { "glob": "test/golden/**", "reason": "goldens" },
+    { "glob": "runner/**", "reason": "the runner" },
+    { "glob": "lib/{bus,bus-postgres,messaging}.ts", "reason": "the bus" },
+    { "glob": "scripts/ai-collab-bus.mjs", "reason": "the bus" },
+    { "glob": "lib/{approval,approvals,signed-approval,operator-token,agent-guard,subagent-guard,team-permission}*", "reason": "security or approval code" },
+    { "glob": "lib/sandbox*", "reason": "sandbox code" },
+    { "glob": "lib/builder/policy.ts", "reason": "sandbox code" },
+    { "glob": "lib/{config.ts,code-read-policy.yaml}", "reason": "config defaults" },
+    { "glob": ".harness/**", "reason": "config defaults" }
   ]
 }
