@@ -1,6 +1,6 @@
 # Temmo
 
-[![npm](https://img.shields.io/npm/v/temmo)](https://www.npmjs.com/package/temmo)
+[![npm](https://img.shields.io/npm/v/@temmo/cli)](https://www.npmjs.com/package/@temmo/cli)
 
 Your coding agents keep working while you're away from the keyboard. Temmo runs Claude Code, Codex, Cursor, OpenCode and [pi](docs/pi.md) on your own machine, and you steer them from your phone.
 
@@ -17,8 +17,8 @@ Your coding agents keep working while you're away from the keyboard. Temmo runs 
 You need Node 24+, Docker, and at least one agent CLI on `PATH`.
 
 ```sh
-npx temmo postgres up
-npx temmo setup
+npx @temmo/cli postgres up
+npx @temmo/cli setup
 ```
 
 Setup installs Temmo for each agent it finds, then prints the steps to open the app on your phone. Start an agent in any git repo and it shows up in the phone app. You can run setup again safely; it skips any step that has already finished.
