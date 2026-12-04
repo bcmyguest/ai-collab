@@ -1316,7 +1316,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   durable.register("session", sessionWorkflow);
 
   /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
-  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, ownBranch: ownBranchInput, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1332,11 +1332,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // parent's thread branch and merges back; a worktree: true child keeps its own branch from the default base and opens
     // its own PR with request_pr (docs/threads.md).
     const branchChild = spawned && (place === "worktree" || place === "openshell");
-    const ownBranch = spawned && named === "worktree";
+    const ownBranch = spawned && ownBranchInput === true;
     if (branchChild && !ownBranch && mergeInto === undefined && !pickBase && !pickBranch && !worktreePath) {
       const branch = await parentCheckoutBranch(project, parent);
       if (branch) [pickBase, mergeInto] = [branch, branch];
     }
+    if (ownBranch && mergeInto !== undefined) fail(400, "a child on its own branch has no merge target");
     if (mergeInto !== undefined && (!branchChild || typeof mergeInto !== "string" || !BRANCH_NAME.test(mergeInto))) fail(400, "mergeInto needs a spawned worktree or OpenShell child and a branch name");
     // An OpenShell session runs in a worktree too, so it may name one (a tag posted in a thread names the thread's).
     const pick = await startPick(project, branchChild || place === "openshell" ? "worktree" : place, { base: pickBase, branch: pickBranch, worktreePath });
