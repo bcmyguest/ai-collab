@@ -527,10 +527,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return s.resuming;
   }
 
-  // Resolves when runId ends.
+  // Resolves when runId ends. A close that found the record running with no run stops the wait: no run event will come.
   async function waitRun(s: Json, runId: string) {
     for (;;) {
       if (s.finished.has(runId)) return s.finished.get(runId);
+      if (s.closedWithoutRun && !s.record.run) return cutRun(s, runId, "closed with no run in flight");
       if (s.signal.aborted) throw s.signal.reason;
       await Promise.race([s.changed(), new Promise((_, reject) => s.signal.addEventListener("abort", () => reject(s.signal.reason), { once: true }))]);
     }
@@ -1922,6 +1923,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     await reconcileFailedBuilder(s.record);
     if (s.record.status === "ended") return { status: "ended" };
     if (s.record.status === "running") await s.live?.interrupt().catch(() => {});
+    // Running with no run (its run events were dropped, or a restart cut it before RUN_STARTED): no run will finish, so
+    // the turn's wait ends now instead of holding the close until CLOSE_WAIT_MS, forever on every retry.
+    if (s.record.status === "running" && !s.record.run) {
+      s.closedWithoutRun = true;
+      s.wake();
+    }
     // A wake closes itself after its run, so only the session workflow takes the close input.
     if (!s.woken) {
       s.closing = true;
@@ -1931,7 +1938,47 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     await Promise.race([durable.result(s.workflowId).catch(() => {}), delay(CLOSE_WAIT_MS, null, { signal: timer.signal }).catch(() => {})]);
     timer.abort();
     await reconcileFailedBuilder(s.record);
+    // The workflow already ended (or never recovered) and left the record open: nothing else will end it.
+    if (s.record.status !== "ended" && !(await workflowOpen(s.workflowId))) await endSession(s, "closed by the operator");
     return { status: s.record.status === "ended" ? "ended" : "closing" };
+  }
+
+  // A workflow that can still run: pending (running included) or queued; a missing, finished or cancelled one cannot.
+  const workflowOpen = async (id: Json) => Boolean(id) && ["PENDING", "ENQUEUED"].includes((await durable.status(id).catch(() => null))?.status);
+
+  /**
+   * After recovery: a record still running with no run has no turn to finish it (a restart cut the send before
+   * RUN_STARTED, or the run events were dropped). It goes idle while its workflow is pending, else it ends; without this
+   * the UI shows it working, close waits on it and the spawn stall alarm keeps paging its parent.
+   */
+  async function reconcileGhostRuns() {
+    for (const cfg of configs.values()) {
+      for (const stored of listOwned(cfg)) {
+        const s = sessions.get(String(stored.address));
+        const own = s && s.workflowId === stored.workflowId ? s : null;
+        const record: Json = own ? own.record : stored;
+        if (record.status !== "running" || record.run || record.builder) continue;
+        // A recovered turn that is resuming its harness or already sent holds a handle; its own run events settle it.
+        if (own && (own.live || own.resuming)) continue;
+        const reason = "runner restarted with no run in flight";
+        try {
+          const gone = !(await workflowOpen(record.workflowId));
+          if (own) await (gone ? endSession(own, reason) : cutRun(own, null, reason));
+          else {
+            const scfg = sessionCfg(record.project, record.harness, record.label);
+            writeOwned(scfg, { ...record, status: gone ? "ended" : "idle", run: null, ...(gone ? { approvals: [] } : {}) });
+            if (gone) {
+              await recordSession(scfg, { id: record.nativeId, cwd: record.cwd, harness: record.harness, event: "ended" })
+                .catch((error: Json) => log(`could not record ${record.address} ended: ${error.message}`));
+              await publishEnded(scfg, record.harness, reason).catch(() => {});
+            }
+          }
+          log(`${record.address}: running with no run after a restart; now ${gone ? "ended" : "idle"}`);
+        } catch (error: Json) {
+          log(`failed to reconcile ${record.address}: ${error.message}`);
+        }
+      }
+    }
   }
 
   /** Re-runs PENDING session workflows from the durable log (restart rules), then watches the bus. */
@@ -1964,6 +2011,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (const cfg of configs.values()) {
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
+    await reconcileGhostRuns();
     if (watch) for (const cfg of configs.values()) void watchProject(cfg);
     if (watch && pumpMs > 0) {
       pumpTimer = setInterval(() => pumpDeliveries().catch((error: Json) => log(`delivery pump failed: ${error.message}`)), pumpMs);
