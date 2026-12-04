@@ -1,5 +1,5 @@
 // The factory's merge sweep, run on the host with gh: merges approved low-risk team PRs on a green head, and asks the
-// operator on the task board before merging one the merge policy guards. Agents never merge.
+// operator on the task board before merging one the merge policy guards. Agents never merge. Shadow mode writes nothing: it logs what it would merge or ask.
 import { checkState, execRun, type LandRun } from "./land.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- gh JSON and task records
@@ -44,7 +44,7 @@ async function gh(run: LandRun, cwd: string, argv: string[]): Promise<string> {
   return String(result.stdout).trim();
 }
 
-export type SweepAction = { pr: number; task?: string; action: "merged" | "would merge" | "asked" | "held" | "waiting" | "skipped"; detail: string };
+export type SweepAction = { pr: number; task?: string; action: "merged" | "would merge" | "would ask" | "asked" | "held" | "waiting" | "skipped"; detail: string };
 
 /**
  * One pass over open team/* PRs into main. A PR merges when a task records "approved <its head sha>", every check on that
@@ -75,6 +75,7 @@ export async function mergeSweep({ cwd, tasks, run = execRun, by = "merge-sweep"
       const short = pr.headRefOid.slice(0, 12);
       const asked = String(task.question?.text ?? "").includes(short);
       const answer = asked ? task.question?.answer?.text : undefined;
+      if (!asked && policy.mode === "shadow") { out.push({ pr: pr.number, task: task.id, action: "would ask", detail: verdict.reasons.join(", ") }); continue; }
       if (!asked) {
         await tasks.update(task.id, { ask: { text: `Merge #${pr.number} (${short})? It touches ${verdict.reasons.join(", ")}.`, by, options: [MERGE_OPTION, HOLD_OPTION] } });
         out.push({ pr: pr.number, task: task.id, action: "asked", detail: verdict.reasons.join(", ") });

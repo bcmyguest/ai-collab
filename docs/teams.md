@@ -191,7 +191,7 @@ Agents never merge. A scheduled host tick, `node runner/factory-tick.mjs` (`lib/
 4. A guarded PR gets a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, with Merge and Hold options, on the operator's phone. It merges only after Merge on that head.
 5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
 
-The policy ships with `"mode": "shadow"`: the sweep logs `would merge` and merges nothing. Change it to `"live"` in a PR (a guarded path, so it needs your tap). The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+The policy ships with `"mode": "shadow"`: the sweep logs `would merge` or `would ask` and neither merges nor asks. Change it to `"live"` in a PR (a guarded path, so it needs your tap). The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
 
 ### Release per merge
 
