@@ -6,6 +6,7 @@
  * Usage: npm run demo [-- --out docs/demo.gif --keep]
  */
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { once } from "node:events";
@@ -21,29 +22,38 @@ const HOOK = join(ROOT, "scripts/ai-collab-hook.mjs");
 const HARNESS = join(ROOT, "scripts/demo/harness.mjs");
 const CALCULATOR = join(ROOT, "scripts/demo/calculator.html");
 const PROJECT = "calc-demo";
+// The sessions' reported working directory: a fixed path, so no temp or home path shows in a frame.
+const CWD = "/work/calc-demo";
 const FRAME_GAP_MS = 1000 / 20; // capture at most 20 frames per second
 const EASE_WAIT_MS = 850;
 const FAST = 3;
 const SPOT_ZOOM = 1;
 const SPOT_PAD = 6;
 const PING_MS = 4500;
+const RUN_MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 const { values: args } = parseArgs({ options: { out: { type: "string", default: join(ROOT, "docs/demo.gif") }, keep: { type: "boolean", default: false } } });
 
 const PLAYWRIGHT_CACHE = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), ".cache/ms-playwright");
 // Isolate this process before any ai-collab module reads the environment: a throwaway HOME, the in-process bus, no real project.
+// Keep the build directory choice before the AI_COLLAB_* scrub below; next() reads it when the UI starts.
+const NEXT_DIST = process.env.AI_COLLAB_NEXT_DIST || ".next";
 const work = mkdtempSync(join(tmpdir(), "calc-demo-"));
 const home = join(work, "home");
 mkdirSync(join(home, ".codex"), { recursive: true });
 for (const key of Object.keys(process.env)) if (key.startsWith("AI_COLLAB_") || key.startsWith("CODEX_") || key.startsWith("CLAUDE")) delete process.env[key];
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
+for (const [key, dir] of [["XDG_DATA_HOME", ".local/share"], ["XDG_CONFIG_HOME", ".config"], ["XDG_STATE_HOME", ".local/state"], ["XDG_CACHE_HOME", ".cache"]]) process.env[key] = join(home, dir);
+process.env.AI_COLLAB_NEXT_DIST = NEXT_DIST;
 
 const { chromium } = await import("playwright-core");
 const { startFakeNtfy } = await import(join(ROOT, "test/helpers/fake-ntfy.mjs"));
 const { loadConfig, sessionLabel } = await import(join(ROOT, "lib/config.ts"));
 const { claimInbox, replyToOperator, sendMessage } = await import(join(ROOT, "lib/messaging.ts"));
 const { createUi, installUi } = await import(join(ROOT, "web/server/ui.ts"));
+const { advanceRun, runStatus, startRun } = await import(join(ROOT, "lib/pattern-runs.ts"));
+const { taskStoreFile } = await import(join(ROOT, "lib/tasks.ts"));
 const { scenario } = await import("./scenario.mjs");
 const { encode, LAYOUT, VIEWPORT } = await import("./encode.mjs");
 
@@ -88,12 +98,12 @@ function banner({ payload, ms }) {
 // A long-lived fake harness process for one session; run() spawns the real hook under it, say() posts chat.
 function agent(env, host, sessionId) {
   const proc = spawn(process.execPath, [HARNESS, HOOK], { argv0: host, stdio: ["pipe", "pipe", "inherit"] });
-  const waiting = new Map();
+  const waiting = new Map(), received = [];
   let n = 0;
   createInterface({ input: proc.stdout }).on("line", (line) => { const r = JSON.parse(line); waiting.get(r.n)?.(r); waiting.delete(r.n); });
   const label = sessionLabel(sessionId);
   const cfg = loadConfig({ ...env, AI_COLLAB_PEER: host, AI_COLLAB_SESSION: label });
-  const request = (input, activityOnly) => ({ args: [...(activityOnly ? ["--activity"] : []), "--host", host], env: { ...env, AI_COLLAB_PEER: host }, input: { cwd: join(work, PROJECT), session_id: sessionId, ...input } });
+  const request = (input, activityOnly) => ({ args: [...(activityOnly ? ["--activity"] : []), "--host", host], env: { ...env, AI_COLLAB_PEER: host }, input: { cwd: CWD, session_id: sessionId, ...input } });
   return {
     id: host + "#" + label,
     run: (input, activityOnly = false) => new Promise((resolve) => {
@@ -101,13 +111,30 @@ function agent(env, host, sessionId) {
       proc.stdin.write(JSON.stringify({ n, ...request(input, activityOnly) }) + "\n");
     }),
     say: (body, opts) => sendMessage(cfg, "all", body, opts),
-    // Answers the operator's direct message containing match, as an agent's reply_to_operator call would.
-    reply: async (match, body, opts) => {
+    // Reads the operator's direct message containing match off the inbox, as the session's next hook would.
+    receive: async (match) => {
       const message = (await claimInbox(cfg)).find((m) => m.body.includes(match));
+      if (message) received.push(message);
+      return message;
+    },
+    // Answers that message (read now if receive() has not), as an agent's reply_to_operator call would.
+    reply: async (match, body, opts) => {
+      const message = received.find((m) => m.body.includes(match)) ?? (await claimInbox(cfg)).find((m) => m.body.includes(match));
       if (!message) throw new Error("no operator message matching " + match);
       return replyToOperator(cfg, message.id, body, opts);
     },
     close: () => proc.kill(),
+  };
+}
+
+// Pattern runs on the demo store: role starts are stubbed to addresses, and each clock read moves 60 s past the start gate.
+function patternRuns(cfg, env) {
+  let n = 0, t = Date.now() - 3_600_000;
+  const now = () => (t += 60_000);
+  const start = async (_cfg, options) => ({ status: "started", session: `${options.harness}#${(++n).toString(16).padStart(16, "0")}`, detail: "demo" });
+  return {
+    start: (name, task) => startRun(cfg, name, task, env, { start, models: RUN_MODELS, now }),
+    advance: (run, event, note) => { const live = runStatus(cfg, run.id); return advanceRun(cfg, run.id, event, { note, caller: live.sessions[live.active], env, start, now }); },
   };
 }
 
@@ -171,14 +198,14 @@ async function recorder(page, dir) {
       cameras.push({ t: Date.now(), rect: { x: clamp(x, VIEWPORT.width - w), y: clamp(y, VIEWPORT.height - h), w, h } });
       await wait(EASE_WAIT_MS);
     },
-    // Dims everything but the locators' elements; the ring follows them each animation frame as the page scrolls.
+    // Rings the locators' elements without dimming the page (a full-screen dim rewrites every GIF pixel twice); the ring follows them as the page scrolls.
     async spotlight(locators, { zoom = SPOT_ZOOM, ...rest } = {}) {
       await page.evaluate(() => document.querySelectorAll("[data-demo-spot]").forEach((el) => el.removeAttribute("data-demo-spot")));
       for (const l of locators) await l.evaluate((el) => el.setAttribute("data-demo-spot", "")).catch(() => {});
       await page.evaluate((pad) => {
         if (window.__demoSpot) return;
         const ring = Object.assign(document.createElement("div"), { id: "demo-spot" });
-        ring.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border-radius:14px;box-shadow:0 0 0 2px #a5b4fc,0 0 24px 4px #6366f199,0 0 0 9999px #000000a6;opacity:0;transition:opacity .3s";
+        ring.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border-radius:14px;box-shadow:0 0 0 2px #a5b4fc,0 0 24px 4px #6366f199;opacity:0;transition:opacity .3s";
         document.body.append(ring);
         window.__demoSpot = true;
         const tick = () => {
@@ -220,20 +247,22 @@ async function renderCards(browser, dir, captions) {
     <div style="font-weight:800;font-size:46px;letter-spacing:-.02em">${head}</div>
     <div style="font-size:22px;color:#c7d2fe;line-height:1.35">${sub}</div>
     <div style="margin-top:18px;font-size:15px;color:#94a3b8">${foot}</div></div>`;
-  const title = await shot(card("AI Collab", "your agents,<br>from your phone", "Claude Code · Codex · Cursor"), "title.png");
-  const end = await shot(card("AI Collab", "chat · activity · subagents<br>images · approvals", "self-hosted over a local message bus"), "end.png");
+  const title = await shot(card("AI Collab", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
+  const end = await shot(card("AI Collab", "chat · activity · patterns<br>tasks · decisions", "self-hosted over a local message bus"), "end.png");
   await page.close();
   return { title, end };
 }
 
-if (!existsSync(join(ROOT, "web", process.env.AI_COLLAB_NEXT_DIST || ".next", "BUILD_ID"))) { console.error("Build the UI first: npm run demo builds it"); process.exit(1); }
+if (!existsSync(join(ROOT, "web", NEXT_DIST, "BUILD_ID"))) { console.error("Build the UI first: npm run demo builds it"); process.exit(1); }
 const frameDir = join(work, "frames");
 mkdirSync(frameDir, { recursive: true });
 mkdirSync(join(work, PROJECT), { recursive: true });
-const fake = await startFakeNtfy();
-const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: join(home, ".codex"), AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: PROJECT, AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_STATE_DIR: join(work, "state"), AI_COLLAB_POLL_INTERVAL_MS: "0" };
+// The UI posts with an operator token, so the bus marks the Allow tap operator-verified and the hook accepts it.
+const operatorToken = "op_demo_" + randomBytes(12).toString("hex");
+const fake = await startFakeNtfy({ operatorToken });
+const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: join(home, ".codex"), XDG_DATA_HOME: process.env.XDG_DATA_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: PROJECT, AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_STATE_DIR: join(work, "state"), AI_COLLAB_POLL_INTERVAL_MS: "0" };
 Object.assign(process.env, env);
-const operator = loadConfig({ ...env, AI_COLLAB_PEER: "operator" });
+const operator = { ...loadConfig({ ...env, AI_COLLAB_PEER: "operator" }), operatorToken };
 const refuse = async () => { throw new Error("disabled in the demo"); };
 // The UI's real push payloads (web/server/push.ts notice) drawn as a phone notification banner instead of sent.
 const pings = { show: async () => {}, shown: [] };
@@ -250,10 +279,14 @@ try {
   await page.goto(server.url + "/#project=" + PROJECT);
   await page.getByLabel("Message", { exact: true }).waitFor();
   await page.waitForLoadState("networkidle").catch(() => {});
+  // Spinners repaint every frame and the GIF stores each changed pixel; a still spinner keeps the file small.
+  await page.addStyleTag({ content: ".animate-spin{animation:none!important}" });
   pings.show = (payload) => page.evaluate(banner, { payload, ms: PING_MS }).catch(() => {});
   const rec = await recorder(page, frameDir);
   rec.t0 = Date.now();
-  const { skipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings });
+  const writeTasks = (doc) => { const file = taskStoreFile(PROJECT, env); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(doc)); };
+  const runs = patternRuns(operator, env);
+  const { skipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings, runs, writeTasks });
   await rec.stop();
   const cards = await renderCards(browser, frameDir, rec.captions);
   writeFileSync(join(frameDir, "timeline.json"), JSON.stringify({ t0: rec.t0, t1: Date.now(), frames: rec.frames, cameras: rec.cameras, captions: rec.captions, speeds: rec.speeds, ...cards, skipped }));

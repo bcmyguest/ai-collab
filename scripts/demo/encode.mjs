@@ -27,14 +27,14 @@ export const LAYOUT = {
   screen: { left: SIDE + BEZEL, top: BAND + BEZEL, width: SCREEN_W, height: SCREEN_H, radius: 34 },
   bezel: BEZEL,
 };
-export const FPS = 20;
-const MAX_BYTES = 8 * 1024 * 1024; // above this, re-encode at 2 fps less
-const MIN_FPS = 16;
+export const FPS = 8;
+const MAX_BYTES = 3 * 1024 * 1024; // above this, re-encode at 2 fps less
+const MIN_FPS = 6;
 const EASE_S = 0.8;
 const TITLE_S = 2.0;
 const END_S = 1.8;
 const FADE_S = 0.35;
-const DIFF = 4; // per-channel change below this keeps the previous pixel
+const DIFF = 12; // per-channel change below this keeps the previous pixel; lower values store anti-aliasing noise and double the file
 
 const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 const lerp = (a, b, k) => a + (b - a) * k;
