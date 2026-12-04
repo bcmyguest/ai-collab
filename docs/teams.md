@@ -179,7 +179,7 @@ Gating: lanes stop claiming and send `round over` when 5 tasks reached done sinc
 
 Agents do not wait on a PR: the feature run ends at approval and the lane claims the next task, stacking on the unmerged branch when the next task is blocked by it.
 
-The PM writes acceptance criteria into each task's detail before it moves to `decided`; the engineer builds to them and the reviewer approves against them, not only against the engineer's tests. When a task fails or its PR is held, the PM sends its dependents (tasks it blocks) back to `open` or closes them.
+The PM writes acceptance criteria into each task's detail before it moves to `decided`; the engineer builds to them and the reviewer approves against them, not only against the engineer's tests. The criteria are plain text with no spec format of their own: the PM, engineer and reviewer prompts are the only readers, so an adopted spec tool replaces them by changing those three prompts to read its spec instead of the task detail. When a task fails or its PR is held, the PM sends its dependents (tasks it blocks) back to `open` or closes them.
 
 ### Merge policy
 
