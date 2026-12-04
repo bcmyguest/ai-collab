@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { broadcastTopic, stateDir } from "./config.ts";
 import { checkoutBranch, deployLink, dbosVersion, dirty, inFlight, installUnits, pointLink, readLink, resolveSource, unitsInstalled } from "./deploy-tree.ts";
-import { AUTO_DEPLOY_TIMEOUT_MS, HOST_CHECKOUT, SERVICES, deployHost, execRun, finishBranch, mergeNode, npmCommand, readLastDeploy, requestLand, restartServices, writeLastDeploy } from "./land.ts";
+import { AUTO_DEPLOY_TIMEOUT_MS, HOST_CHECKOUT, deployHost, execRun, finishBranch, mergeNode, npmCommand, readLastDeploy, requestLand, restartServices, writeLastDeploy } from "./land.ts";
 import { operatorConfigs } from "./mode.ts";
+import { installedServices } from "./names.ts";
 import { pluginUpdateCommands, refreshPluginCopies } from "./plugin-copy.ts";
 import { refreshCursorPlugin } from "./install-cursor.ts";
 import { publish } from "./messaging.ts";
@@ -51,7 +52,6 @@ const DEPLOY_OPTIONS = {
   "allow-dirty": { type: "boolean" }, "install-units": { type: "boolean" }, help: { type: "boolean" },
 } as const;
 // The UI restarts in-process before its verify; the bus and runner restart last, in a transient unit.
-const LATE_SERVICES = SERVICES.filter((service: string) => service !== "temmo-ui");
 const SHORT = 12;
 
 const lastLine = (text = "") => text.trim().split("\n").pop() ?? "";
@@ -171,15 +171,16 @@ export async function deploy(args: string[], {
   }
   if (flags["install-units"]) {
     try {
-      for (const path of await installUnits({ env, hostCheckout, run, services: SERVICES })) out.write(`wrote ${path}\n`);
-      out.write(`run once: systemctl --user restart ${SERVICES.join(" ")}\n`);
+      const services = installedServices(env);
+      for (const path of await installUnits({ env, hostCheckout, run, services })) out.write(`wrote ${path}\n`);
+      out.write(`run once: systemctl --user restart ${services.join(" ")}\n`);
       return 0;
     } catch (error) {
       err.write(`temmo: deploy: ${(error as Error).message}\n`);
       return 1;
     }
   }
-  if (flags.from !== undefined && !unitsInstalled(env, SERVICES)) {
+  if (flags.from !== undefined && !unitsInstalled(env, installedServices(env))) {
     err.write(`temmo: deploy: the units do not run through ${deployLink(env)}; run temmo deploy --install-units once\n`);
     return 1;
   }
@@ -214,7 +215,8 @@ export async function deploy(args: string[], {
   if (result.status === "failed") return 1;
   if (result.status !== "deployed") return 0;
   // Last: the restart stops the runner, so everything else is recorded first.
-  const restart = await restartServices({ run, services: LATE_SERVICES });
+  // The UI restarted with the build; the bus and runner restart here, under whichever names are installed.
+  const restart = await restartServices({ run, services: installedServices(env, ["bus", "runner"]) });
   if (restart.status !== 0) {
     err.write(`temmo: deploy: restart failed: ${lastLine(restart.stderr) || `exit ${restart.status}`}\n`);
     return 1;
@@ -274,7 +276,7 @@ async function deployTree(flags: Flags, { env, run, hostCheckout, npm, nodePath,
   const late = await preflight(built.tree);
   if (late) return skipped(late);
   pointLink(env, built.tree);
-  const restart = await run("systemctl", ["--user", "restart", "temmo-ui.service"], { encoding: "utf8" });
+  const restart = await run("systemctl", ["--user", "restart", `${installedServices(env, ["ui"])[0]}.service`], { encoding: "utf8" });
   if (restart.status !== 0) return { ...built, ...failed(`UI restart exited ${restart.status}`) };
   const verify = await run(nodePath, [join(built.tree, "deploy", "verify-ui.mjs")], { cwd: built.tree, env, encoding: "utf8" });
   if (verify.status !== 0) return { ...built, ...failed(`UI verify exited ${verify.status}`) };
