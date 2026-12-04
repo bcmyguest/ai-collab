@@ -28,6 +28,7 @@ Graph attributes:
 | `max_visits` | 1-50 | unlimited |
 | `permission` | `auto-afk`, `inherit`, or a Claude permission mode (`default`, `acceptEdits`, `auto`, `bypassPermissions`, `dontAsk`, `plan`) | `auto` for runs |
 | `landing` | `pr`, `packet` or `branch`: how a member finishes branch work ([Landing policy](#landing-policy)) | a draft PR when GitHub is reachable, else a review packet |
+| `fallbacks` | comma-separated `harness` or `harness:model` list: the chain this team's roles continue on after their own `fallback`, in place of `defaults.json` `fallbacks` ([Enforcement](#enforcement)) | `defaults.json` `fallbacks` |
 
 Node attributes (a node is a role; its name is `[a-z][a-z0-9-]{0,23}`):
 
@@ -37,7 +38,7 @@ Node attributes (a node is a role; its name is `[a-z][a-z0-9-]{0,23}`):
 | `count` | whole number 1-8: N instances of the role | 1 |
 | `skill` | a skill name, `[a-z0-9][a-z0-9-]{0,63}` | none |
 | `prompt` | the role's responsibility, 1-1000 characters | required for a role in a run |
-| `fallback` | `harness` or `harness:model`, the first model the role continues on when its session fails, before `defaults.json` `fallbacks` ([Enforcement](#enforcement)) | none |
+| `fallback` | `harness` or `harness:model`, the first model the role continues on when its session fails, before the graph's `fallbacks` or else `defaults.json` `fallbacks` ([Enforcement](#enforcement)) | none |
 | `code_mode` | `on` or `off`: native code mode for this role's session ([Code mode](code-mode.md)) | `defaults.json` `codeMode`, else on |
 | `pattern` | a pattern name: makes the node a call node ([Call nodes](#call-nodes)); it then takes no `agent`, `skill`, `fallback` or `code_mode` | none |
 
@@ -76,7 +77,9 @@ Does not load (the file shows `invalid` with the line):
 - `max_visits`: a handoff that would exceed `max_visits` for a role instance suspends the run and notifies the operator. The entry role counts as its first visit.
 - `permission`: the permission mode for this team's roles. A run's Claude start takes the value, else `auto`. A runner-owned Codex, OpenCode or Cursor role takes the runner mode the value names (`default` is `supervised`, `acceptEdits` is `accept-edits`, `auto`, `bypassPermissions` is `full-access`) when the harness has it, else `auto` where offered, else `supervised`. A run in OpenShell always runs `full-access`. `bypassPermissions` starts only in OpenShell or with `AI_COLLAB_ALLOW_HOST_AGENT=1`. `/team-permission <team> <mode>` in a session chat asks the operator to Apply or Cancel on a phone card, and rewrites this attribute only on Apply. `ai-collab team start <team> <member> --permission <mode> "<task>"` sets one launch of a plain (non-`team.dot`) team's member; a `team.dot` team refuses it.
 - In a suspended run, the operator can confirm the pending handoff in the run view. The confirmation applies to that handoff only and is recorded with the operator’s login.
-- `fallback`: the first `harness:model` the role continues on when its session fails, ahead of `defaults.json` `fallbacks`. The role does not ask the operator to switch. The runner (`failoverRole` in `lib/pattern-runs.ts`) starts the next model of that chain for the same role instance, with the role's brief, its last handoff note and a takeover line, when the session cannot start, its turn ends in an error or a usage limit, or its session is gone (ended or missing) for `patternOfflineMinutes` (default 10). The run records each move in `failovers` (role, instance, from, to, reason) and closes the replaced session. A model already tried for the instance is skipped.
+- `fallback`: the first `harness:model` the role continues on when its session fails, ahead of the graph's `fallbacks`, else `defaults.json` `fallbacks`. The role does not ask the operator to switch. The runner (`failoverRole` in `lib/pattern-runs.ts`) starts the next model of that chain for the same role instance, with the role's brief, its last handoff note and a takeover line, when the session cannot start, its turn ends in an error or a usage limit, or its session is gone (ended or missing) for `patternOfflineMinutes` (default 10). The run records each move in `failovers` (role, instance, from, to, reason) and closes the replaced session. A model already tried for the instance is skipped.
+- `fallbacks` (graph): replaces `defaults.json` `fallbacks` for every role of this team; a role's own model is skipped, so `fallbacks="claude:claude-opus-5-5,claude:claude-haiku-5-5"` moves an Opus role to Haiku and a Haiku role to Opus and never leaves Claude. The factory, feature, blitz and release templates set it. Other teams keep `defaults.json` `fallbacks`.
+- A start that fails with `sandbox is not ready` (OpenShell still bringing a sandbox up after a restart) is tried once more on the same model before the chain. The upload itself retries that error for up to 3 minutes first.
 - A role whose chain is spent fails the run with every reason and notifies the operator.
 - A live role idle with no handoff for `patternIdleHours` (default 6), or gone that long, fails the run ("role pm idle since <date>"). The runner checks once a minute (`reapPatternRuns`), cancels the run's workflow and closes its sessions, so an old run never launches fresh agents.
 - A scheduled pattern tick (`runner/pattern-tick.mjs <pattern> "<task>"`) starts a run unless an earlier run of the same pattern and task is unsettled, and then logs which: `skipped: run <id> stuck since <date> (role <role> idle: <session>)` or `skipped: run <id> running since <date>`.
@@ -279,7 +282,7 @@ A writing agent turns a plain-language request into one `team.dot`; the operator
 
 Code lives in `lib/catalog/`: patterns in `patterns.ts` and `pattern-model.ts`, teams in `teams.ts` and `roster.ts`, the projects.json registry in `projects.ts`.
 
-- `dot.ts`: parses and serializes `team.dot`. Node attributes: agent, pattern, count, skill, prompt, fallback, code_mode. Edge attributes: on, kind, required, cap, overflow. Graph attributes: description, max_visits, permission, landing. Parse errors carry the line of the first problem. Serialization writes the canonical form the parser reads back.
+- `dot.ts`: parses and serializes `team.dot`. Node attributes: agent, pattern, count, skill, prompt, fallback, code_mode. Edge attributes: on, kind, required, cap, overflow. Graph attributes: description, max_visits, permission, landing, fallbacks. Parse errors carry the line of the first problem. Serialization writes the canonical form the parser reads back.
 - `pattern-model.ts`: pattern validation and the `team.dot` round trip, with no file access. Pattern: named roles (responsibility, harness, model) and handoffs. A handoff is required (the run cannot finish without it) or guidance (`required: false`, the lead may skip it).
 - `projects.ts`: `projects.json` read, write and update under its lock.
 - `teams.ts`, `roster.ts`: team member lists, team sessions, team create and start. Pattern names are checked in `roster.ts`, so `teams.ts` does not import patterns.

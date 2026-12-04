@@ -1,6 +1,6 @@
 // blitz: the cleanup pass the factory runs every 5 merged features while no new feature starts.
 digraph "blitz" {
-  graph [description="Review oncebitten suggestions, fix violations, and choose an architecture review when due.", landing="pr"];
+  graph [description="Review oncebitten suggestions, fix violations, and choose an architecture review when due.", landing="pr", fallbacks="claude:claude-opus-5-5,claude:claude-haiku-5-5"];
   sweeper [agent="claude:claude-opus-5-5", prompt="Add task blitz-<date> and set it building. Run oncebitten suggest (read-only) and oncebitten proposals list. Accept the rules that name a real repeated mistake with fixtures, reject the rest with a reason. Fix the violations the accepted rules report on this branch, test first, and land with LAND_FINISH. File larger fixes as tasks with blockers. Then send swept with what changed, or review due when the last architecture review is older than 20 merged features or the same area failed review twice."];
   architect [agent="claude:claude-opus-5-5", prompt="Review the architecture of the area the sweeper named, the way .ai-collab/teams/architect does: objective, scope, constraints, tradeoffs, risks, acceptance criteria. File the outcome as decided tasks with blockers for the PM. Send reviewed."];
   sweeper -> architect [on="review due", kind="pair", required=false];

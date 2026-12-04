@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
-  commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, OUT, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, WORK,
+  commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, OUT, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, whenSandboxReady, WORK,
 } from "./sandbox.ts";
 import type { Env, Run } from "./sandbox.ts";
 
@@ -137,10 +137,11 @@ export function makeExec(openshell: string, env: Env): Exec {
 
 /** Uploads the harness binary when `test -x bin` fails, renaming it to the launcher path. */
 export async function ensureSandboxBinary(a: {
-  openshell: string; env: Env; exec: Exec; sandbox: string; local: string; remoteDir: string; bin: string; harnessName: string;
+  openshell: string; env: Env; exec: Exec; sandbox: string; local: string; remoteDir: string; bin: string; harnessName: string; pollMs?: number;
 }): Promise<void> {
   if ((await a.exec(a.sandbox, ["test", "-x", a.bin])).code === 0) return;
-  await uploadFile({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, local: a.local, remoteDir: a.remoteDir });
+  // Right after a gateway restart the sandbox exists but refuses uploads until it is ready.
+  await whenSandboxReady(() => uploadFile({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, local: a.local, remoteDir: a.remoteDir }), { pollMs: a.pollMs });
   if (basename(a.local) !== basename(a.bin)) {
     const moved = await a.exec(a.sandbox, ["mv", `${a.remoteDir}/${basename(a.local)}`, a.bin]);
     if (moved.code !== 0) throw new Error(`could not install ${a.harnessName} in ${a.sandbox}: ${moved.stderr.trim()}`);

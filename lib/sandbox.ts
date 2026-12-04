@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { autoDefaults } from "./config.ts";
 
 export type Env = NodeJS.ProcessEnv;
@@ -44,6 +45,10 @@ const SANDBOX_NAME_MAX = 19;
 const SETUP_TIMEOUT_MS = 60_000;
 export const SYNC_TIMEOUT_MS = 600_000;
 export const UPLOAD_TIMEOUT_MS = 900_000;
+// openshell refuses uploads with "sandbox is not ready" while a sandbox comes up after a gateway restart (2026-12-04).
+const NOT_READY = /sandbox is not ready/i;
+const NOT_READY_WAIT_MS = 180_000;
+const NOT_READY_POLL_MS = 2_000;
 // run_code's shared sandbox and its per-call read sandboxes (lib/code-run.ts) sit outside the cap.
 const CAP_EXEMPT = /^(ai-collab-code$|aic-ro-)/;
 const MANAGED_LABEL = "ai-collab.managed";
@@ -261,6 +266,19 @@ export function uploadAll({ openshell, env, sandbox, local, remote, timeoutMs = 
 export async function uploadFile({ openshell, env, sandbox, local, remoteDir }: { openshell: string; env?: Env; sandbox: string; local: string; remoteDir: string }): Promise<Run> {
   const dest = `${remoteDir.replace(/\/+$/, "")}/`;
   return must(openshell, ["sandbox", "upload", sandbox, local, dest, "--no-git-ignore"], { env, timeoutMs: SYNC_TIMEOUT_MS, what: "sandbox upload" });
+}
+
+/** Runs `attempt` again every `pollMs` while it throws "sandbox is not ready", until `waitMs` has passed; other errors throw at once. */
+export async function whenSandboxReady<T>(attempt: () => Promise<T>, { waitMs = NOT_READY_WAIT_MS, pollMs = NOT_READY_POLL_MS }: { waitMs?: number; pollMs?: number } = {}): Promise<T> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!NOT_READY.test((error as Error).message) || Date.now() >= deadline) throw error;
+    }
+    await delay(pollMs);
+  }
 }
 
 /** Downloads a sandbox path to a host path. */

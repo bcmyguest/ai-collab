@@ -52,7 +52,7 @@ export function patternFromTeam(team: DotTeam) {
   };
 }
 
-/** Re-attaches the DOT-only fields validatePattern drops (count, skill, fallback, code_mode, kind, overflow, max_visits, landing); defaults stay out of the shape. */
+/** Re-attaches the DOT-only fields validatePattern drops (count, skill, fallback, code_mode, kind, overflow, max_visits, landing, fallbacks); defaults stay out of the shape. */
 export function withExtras(checked: Pattern, team: DotTeam): Pattern {
   const roles: Role[] = checked.roles.map((role, index) => {
     const node = team.nodes[index];
@@ -69,7 +69,7 @@ export function withExtras(checked: Pattern, team: DotTeam): Pattern {
     const edge = team.edges[index];
     return { ...handoff, ...(edge.kind === "pair" ? {} : { kind: edge.kind }), ...(edge.overflow ? { overflow: edge.overflow } : {}) };
   });
-  return { ...checked, roles, handoffs, ...(team.maxVisits ? { maxVisits: team.maxVisits } : {}), ...(team.permission ? { permission: team.permission } : {}), ...(team.landing ? { landing: team.landing } : {}) };
+  return { ...checked, roles, handoffs, ...(team.maxVisits ? { maxVisits: team.maxVisits } : {}), ...(team.permission ? { permission: team.permission } : {}), ...(team.landing ? { landing: team.landing } : {}), ...(team.fallbacks ? { fallbacks: team.fallbacks } : {}) };
 }
 
 /** A validated pattern as the input of a team.dot file. */
@@ -79,6 +79,7 @@ export function teamFromPattern(pattern: Pattern): DotTeamInput {
     description: pattern.description ?? "",
     maxVisits: pattern.maxVisits ?? null,
     ...(pattern.landing ? { landing: pattern.landing } : {}),
+    ...(pattern.fallbacks?.length ? { fallbacks: pattern.fallbacks } : {}),
     nodes: pattern.roles.map((role) => ({
       id: role.id,
       agent: role.model ? `${role.harness}:${role.model}` : role.harness,
