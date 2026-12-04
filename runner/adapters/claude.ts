@@ -11,6 +11,7 @@ import { claudeCodeModeSettings } from "../../lib/code-mode.ts";
 import { CLAUDE_SUBAGENT_TOOLS } from "../../lib/subagent-guard.ts";
 import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, LIMIT, PERMISSION_MODES, permissionSettings } from "../contract.ts";
 import { busMcpServer, codeMcpServer } from "../../lib/sandbox-app.ts";
+import { CLAUDE_LEAN_SETTINGS, CLAUDE_SESSION_TOOL_DENY } from "../../lib/builder/policy.ts";
 import { CLAUDE_IN, claudeSpawner, createClaudeSandbox, withSelfNote } from "./cli-sandbox.ts";
 import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
 
@@ -64,7 +65,7 @@ async function userMessage(input: UserInput, priority?: Json) {
 }
 
 /** Starts one session's query and message pump; attach() awaits the handshake before the handle is used. */
-function startSession({ query, ctx, nativeId, cwd, model, permission, env, resume, codeMode, managed, launch, allowFullAccess }: Json) {
+function startSession({ query, ctx, nativeId, cwd, model, permission, env, resume, codeMode, managed, launch, lean, allowFullAccess }: Json) {
   const threadId = `claude#${sessionLabel(nativeId)}`;
   const inputs = inputQueue();
   const pending = new Map();
@@ -85,10 +86,10 @@ function startSession({ query, ctx, nativeId, cwd, model, permission, env, resum
       ...(allowFullAccess ? { allowDangerouslySkipPermissions: true } : {}),
       canUseTool: (toolName: string, input: UserInput, extra: Json) => canUseTool(toolName, input, extra),
       ...(model ? { model } : {}),
-      // A managed session has no native subagents; ai-collab spawn_agent replaces them.
-      ...(managed ? { disallowedTools: [...CLAUDE_SUBAGENT_TOOLS] } : {}),
-      // Flag settings are the only layer a headless Claude reads code mode from (lib/code-mode.ts).
-      ...(typeof codeMode === "boolean" ? { settings: claudeCodeModeSettings(codeMode) } : {}),
+      // A managed session has no native subagents (ai-collab spawn_agent replaces them); a boxed one drops the lean deny list too.
+      ...(managed || lean ? { disallowedTools: [...(managed ? CLAUDE_SUBAGENT_TOOLS : []), ...(lean?.disallowedTools ?? [])] } : {}),
+      // Flag settings are the only layer a headless Claude reads code mode from (lib/code-mode.ts); a boxed one adds the lean keys.
+      ...(typeof codeMode === "boolean" || lean ? { settings: { ...lean?.settings, ...(typeof codeMode === "boolean" ? claudeCodeModeSettings(codeMode) : {}) } } : {}),
       ...(resume ? { resume: nativeId } : { sessionId: nativeId }),
       // An OpenShell session's CLI runs in its sandbox through this spawner (createClaudeAdapter's sandbox).
       ...(launch ?? {}),
@@ -332,6 +333,11 @@ export function boxedMcpServers(project: string) {
   return { "ai-collab": { type: "stdio", ...busMcpServer({ project, peer: "claude", host: "claude" }) }, ...(code ? { "ai-collab-code": { type: "stdio", ...code } } : {}) };
 }
 
+/** What every sandboxed Claude session turns off: the builders' lean settings and the tools a sandbox never uses. */
+export function boxedLean() {
+  return { settings: CLAUDE_LEAN_SETTINGS, disallowedTools: CLAUDE_SESSION_TOOL_DENY };
+}
+
 /** The handle with a close that waits for the sandboxed CLI, lands the work and releases the sandbox, and a syncBack for land finish. */
 function boxedHandle(handle: Json, box: CliBox, stopped: () => Promise<void>, log: (line: string) => void) {
   let closed = false;
@@ -362,7 +368,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
     const { spawner, stopped } = claudeSpawner({ openshell: sandbox.openshell, env: vars ?? process.env, sandbox: box.name, workdir: box.workdir, log: ctx.log });
     // strictMcpConfig: only these servers load, so no plugin or project config with an unset CLAUDE_PLUGIN_ROOT starts.
     const mcp = { mcpServers: boxedMcpServers(project), strictMcpConfig: true };
-    return { box, stopped, launch: { spawnClaudeCodeProcess: spawner, pathToClaudeCodeExecutable: CLAUDE_IN, mcpServersDelivery: "initialize", ...mcp } };
+    return { box, stopped, lean: boxedLean(), launch: { spawnClaudeCodeProcess: spawner, pathToClaudeCodeExecutable: CLAUDE_IN, mcpServersDelivery: "initialize", ...mcp } };
   }
 
   async function started(session: Json, label: string, boxed: Json, ctx: SessionContext) {
@@ -390,7 +396,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       await options.beforeStart?.(nativeId);
       const boxed = options.place === "openshell" ? await openBox(options.project, options.cwd, options.env, ctx, null) : null;
       const session = startSession({
-        query, ctx, nativeId, cwd: boxed ? boxed.box.workdir : options.cwd, model: options.model, permission: options.permission, env: options.env, codeMode: options.codeMode, managed: options.managed === true, launch: boxed?.launch, allowFullAccess: options.allowFullAccess === true,
+        query, ctx, nativeId, cwd: boxed ? boxed.box.workdir : options.cwd, model: options.model, permission: options.permission, env: options.env, codeMode: options.codeMode, managed: options.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: options.allowFullAccess === true,
       });
       return started(session, "claude session", boxed, ctx);
     },
@@ -401,7 +407,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       // A restored record holds its sandbox claim under its address; the transcript stays in the sandbox's home.
       const boxed = record.place === "openshell" ? await openBox(record.project, record.cwd, childVars, ctx, record.address) : null;
       const session = startSession({
-        query, ctx, nativeId: record.nativeId, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, resume: true, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, allowFullAccess: record.allowFullAccess === true,
+        query, ctx, nativeId: record.nativeId, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, resume: true, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
       return started(session, "claude resume", boxed, ctx);
     },
@@ -411,7 +417,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       const settings = record.claudePermission ? { permissionMode: record.claudePermission } : runnerSettings;
       const boxed = record.place === "openshell" ? await openBox(record.project, record.cwd, childVars, ctx, record.address) : null;
       const session = startSession({
-        query, ctx, nativeId: randomUUID(), cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, allowFullAccess: record.allowFullAccess === true,
+        query, ctx, nativeId: randomUUID(), cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
       return started(session, "claude restart", boxed, ctx);
     },
