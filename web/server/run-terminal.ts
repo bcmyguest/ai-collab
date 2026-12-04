@@ -1,6 +1,6 @@
 // Run in terminal on the UI server: watches request folders, lists cards in the snapshot, and runs a script on a Run click.
 import { mkdirSync, watch, type FSWatcher } from "node:fs";
-import { SHOWN, closeRun, decideRun, listRunRequests, markLost, runInTerminalEnabled, runRoot, runStatus } from "../../lib/run-terminal.ts";
+import { SHOWN, closeRun, decideRun, listRunRequests, recoverRuns, runInTerminalEnabled, runRoot, runStatus } from "../../lib/run-terminal.ts";
 import { runAnswer, runOperations, runSurfaceId } from "../lib/a2ui-run.js";
 
 const CHANGED = "the request changed after it was shown";
@@ -45,12 +45,12 @@ export function runTerminalUi({ env, hosted, broadcast, notify = () => {} }: {
   }
 
   return {
-    /** Closes runs a previous server left running as lost, then watches the request folder: a new request pushes the card and a notice. */
+    /** Settles runs a previous server left running (adopts live ones, closes dead ones as lost), then watches the request folder: a new request pushes the card and a notice. */
     watch(cfg: TermCfg): void {
       if (!on()) return;
       const root = runRoot(cfg.stateDir, cfg.project);
       mkdirSync(root, { recursive: true, mode: 0o700 });
-      markLost(cfg.stateDir, cfg.project);
+      recoverRuns(cfg.stateDir, cfg.project, broadcast);
       seen.set(cfg.project, new Set(listed(cfg).map(request => request.id)));
       const watcher = watch(root, () => { scan(cfg); broadcast(); });
       watcher.unref();
