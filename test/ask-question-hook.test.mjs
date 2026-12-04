@@ -65,7 +65,7 @@ test("AFK on: the choice card carries every question, and the phone's answers co
   const asked = await published(fake, "approval");
   assert.deepEqual(asked.questions.map((q) => [q.multiSelect, q.options.length]), [[false, 2], [true, 3]]);
   assert.equal(asked.questions[1].options[1].description, "Browser");
-  fake.inject(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "Vue", "Which tests?": "Unit, Other tests" })}`);
+  fake.injectVerified(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "Vue", "Which tests?": "Unit, Other tests" })}`);
   assert.deepEqual(await pending, {
     hookSpecificOutput: {
       hookEventName: "PreToolUse", permissionDecision: "allow",
@@ -102,7 +102,7 @@ test("the hook script answers a PreToolUse AskUserQuestion with the phone's answ
     hook_event_name: "PreToolUse", session_id: "s-ask", cwd: "/tmp", tool_name: "AskUserQuestion", tool_input: { questions: QUESTIONS }, tool_use_id: "toolu_d",
   }, env);
   const asked = await published(fake, "approval");
-  fake.inject(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "React", "Which tests?": "None" })}`);
+  fake.injectVerified(ALL, `reply ${asked.id} ${JSON.stringify({ "Which framework?": "React", "Which tests?": "None" })}`);
   const out = JSON.parse((await running).out);
   assert.equal(out.hookSpecificOutput.permissionDecision, "allow");
   assert.deepEqual(out.hookSpecificOutput.updatedInput.answers, { "Which framework?": "React", "Which tests?": "None" });

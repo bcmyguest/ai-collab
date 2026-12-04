@@ -243,7 +243,7 @@ test("an approval becomes an owned card; a phone reply allows it and closes the 
     assert.equal(card.tool, "Bash");
     assert.equal(card.summary, "rm -rf build");
     assert.deepEqual(runner.get(session).approvals.map((a) => a.id), [card.id]);
-    fake.inject(BROADCAST, `reply ${card.id} allow`);
+    fake.injectVerified(BROADCAST, `reply ${card.id} allow`);
     const end = await until(() => envelopes(fake, BROADCAST).find((e) => e.kind === "approval-end"), "approval-end");
     assert.deepEqual([end.id, end.reason], [card.id, "allowed"]);
     await until(() => rows(fake).some((r) => r.type === "tool_result" && r.output === "ran rm -rf build"), "tool result");

@@ -10,7 +10,7 @@ import { createBusServer, openMemoryStore } from "../../lib/bus.ts";
 
 const LIMIT_BODY = JSON.stringify({ code: 42905, http: 429, error: "limit reached: daily bandwidth reached" });
 
-export async function startFakeNtfy({ token = "" } = {}) {
+export async function startFakeNtfy({ token = "", operatorToken = "" } = {}) {
   const store = openMemoryStore();
   const state = {
     publishes: [], polls: [], subscribes: [], fileReads: [], requests: 0,
@@ -36,12 +36,14 @@ export async function startFakeNtfy({ token = "" } = {}) {
     onSubscribe: (rec) => state.subscribes.push(rec),
     onFileRead: (id) => state.fileReads.push(id),
   };
-  const bus = createBusServer({ store, token, hooks });
+  const bus = createBusServer({ store, token, operatorToken, hooks });
   const url = await bus.listen();
   return {
     url,
     state,
     inject: (topic, message) => store.publish({ topic, message }),
+    // A post the bus stamped operator-verified, as the UI server's operator-token reply is.
+    injectVerified: (topic, message) => store.publish({ topic, message, verified: true }),
     close: async () => { await bus.close(); store.close(); },
   };
 }
