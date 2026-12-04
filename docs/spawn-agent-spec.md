@@ -53,6 +53,18 @@ One flag marks a session ai-collab started. It travels two ways:
 - **Env** `AI_COLLAB_MANAGED=1`, for detached starts (`lib/sessions/launch.ts` `startSession`) and for runner sessions whose adapter runs a per-session child (Claude). Hooks and agent shells read it.
 - **Owned record** `managed: true`, for runner sessions. The runner reads it on open and on resume. The Cursor hook reads it, because Cursor's shared ACP process cannot carry per-session env.
 
+### A0. Project-level switches
+
+The repo checks in the same switches for every session, interactive ones included. Agents hand work off with `spawn_agent`. `test/project-no-subagents.test.mjs` asserts each file equals the constants in `lib/subagent-guard.ts`.
+
+| Harness | File | Result |
+|---|---|---|
+| Claude Code | `.claude/settings.json` `permissions.deny ["Agent","Task"]` | Blocked. `claude -p /context --output-format stream-json --verbose` lists `Agent` in the init `tools` without the file and omits `Agent` and `Task` with it. |
+| Codex 0.171.0 | `.codex/config.toml` `[agents] enabled=false`, `[features] multi_agent_v2=false` | Blocked. `codex debug prompt-input hi` reads the project file: `multi_agent_v2=true` there adds `spawn_agent`, the checked-in values leave it out. `agents.enabled=false` alone does not remove it while `multi_agent_v2=true`, so both keys stay. Codex may ignore project config for an untrusted project; the probe ran in an untrusted worktree and still read the file. |
+| OpenCode 2.2.6 | `opencode.json` `permission.subagent="deny"` | Blocked. `opencode debug config` lists the repo file as a document source next to `~/.config/opencode/opencode.json` (merged, not replaced) with `{action:"subagent",resource:"*",effect:"deny"}`. |
+| Cursor | none | Not possible. `cli.json` permissions cover `Shell`, `Read`, `Write`, `WebFetch` and `Mcp` only; no subagent or task token appears in the bundle. The `subagentStart` hook in `hooks/cursor-hooks.json` stays the only switch, and it needs the ai-collab plugin installed. |
+| pi | none needed | `pi --help` shows no subagent or task feature. |
+
 ### A1. New file `lib/subagent-guard.ts`
 
 Constants first, then functions (user rule):
