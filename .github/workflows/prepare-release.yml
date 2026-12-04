@@ -1,6 +1,6 @@
 name: Prepare release
 
-# Manual release. git-cliff derives the next version from Conventional Commits since
+# Release on every push to main, or by hand. git-cliff derives the next version from Conventional Commits since
 # the last tag (feat -> minor, fix -> patch, `!`/BREAKING -> minor below 1.0.0, major
 # after), then this workflow bumps every manifest, commits, tags and dispatches
 # release.yml. With no prior tag the first run tags cliff.toml's initial_tag (v0.7.0).
@@ -8,6 +8,10 @@ name: Prepare release
 # A tag pushed with GITHUB_TOKEN does not trigger `on: push: tags`, so this workflow
 # dispatches release.yml itself.
 on:
+  # A release per merge: every push to main cuts one when git-cliff finds releasable commits.
+  # The release commit this workflow pushes uses GITHUB_TOKEN, which does not trigger it again.
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -54,6 +58,8 @@ jobs:
           tag=$(git-cliff --config cliff.toml --bumped-version)
           if [ -z "$tag" ]; then echo "::error::git-cliff returned no version."; exit 1; fi
           if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            # A push with nothing releasable (docs, a release commit) skips; a manual run still fails loudly.
+            if [ "${{ github.event_name }}" = "push" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Nothing to release ($tag exists)."; exit 0; fi
             echo "::error::No releasable commits since the last tag ($tag exists)."; exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -62,12 +68,12 @@ jobs:
           git-cliff --config cliff.toml --unreleased --tag "$tag" --strip header >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dependencies
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.ver.outputs.skip != 'true' }}
         # The test run's global setup imports lib/workflows.ts, which needs @dbos-inc/dbos-sdk.
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Bump manifests, commit, tag, push
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.ver.outputs.skip != 'true' }}
         env:
           TAG: ${{ steps.ver.outputs.tag }}
           VERSION: ${{ steps.ver.outputs.version }}
@@ -90,7 +96,7 @@ jobs:
           git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/$TAG"
 
       - name: Dispatch release
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.ver.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.ver.outputs.tag }}
