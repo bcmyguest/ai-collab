@@ -1,9 +1,10 @@
 "use client";
-import { ChevronRight, SquareTerminal } from "lucide-react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { ChevronRight, LoaderCircle, SquareTerminal } from "lucide-react";
 import { type Provider, type ReactNode, useContext, useMemo, useState } from "react";
 import { CARD, Surface, SurfaceContext } from "@/components/a2ui/surface";
 import { runAnswer, runOperations, runOutcome, runSurfaceId } from "@/lib/a2ui-run";
-import { decidedLabel } from "@/lib/run-row";
+import { decidedLabel, runSummary } from "@/lib/run-row";
 import { cn } from "@/lib/utils";
 
 type RunRequest = {
@@ -37,7 +38,8 @@ function Fallback({ request }: { request: RunRequest }) {
 }
 
 /**
- * Run-in-terminal requests, newest first: open ones as A2UI cards, then up to 3 decided ones folded to a line. Nothing renders while the feature is off.
+ * Run-in-terminal requests: the ones waiting for Run or Reject as full cards, the rest folded into one summary line
+ * ("Running 1 · 3 done · 1 failed") that opens to a row per run, each row opening to its card. Nothing renders while the feature is off.
  * A Run or Reject click shows its outcome at once and reverts when the server refuses it.
  */
 export function RunRequests({ requests, now }: { requests?: RunRequest[]; now: number }) {
@@ -61,27 +63,40 @@ export function RunRequests({ requests, now }: { requests?: RunRequest[]; now: n
   }), [upstream]);
   if (!shown.length) return null;
   const open = (request: RunRequest) => request.status === "pending" && request.expiresAt > now;
-  const sorted = [...shown.filter(open), ...shown.filter(request => !open(request)).slice(0, 3)];
   const card = (request: RunRequest) => <Surface id={runSurfaceId(request.id)} open={open(request)} fallback={<Fallback request={request}/>}
     head={<><SquareTerminal className="size-3.5"/>{request.session}</>} kind="run in terminal"/>;
-  // A bounded scroll box: a long script or output tail never pushes the chat below it off screen.
+  const rest = shown.filter(request => !open(request));
+  // A bounded scroll box: a long script or output tail never pushes the chat below it off screen. The summary line
+  // comes first and sticks to the top, so it stays in view above a tall waiting card and while its rows scroll.
   return <SurfaceProvider value={{ ...context, surfaces, submit }}>
     <div data-run-requests className="mx-auto mt-2 flex max-h-[35dvh] w-full max-w-3xl shrink-0 flex-col gap-2 overflow-y-auto overscroll-y-contain">
-      {sorted.map(request => open(request) ? <div key={request.id}>{card(request)}</div>
-        : <Decided key={request.id} request={request}>{card(request)}</Decided>)}
+      {rest.length > 0 && <Collapsible data-run-summary className="group/runs min-w-0">
+        <CollapsibleTrigger className={cn(CARD, "sticky top-0 z-10 flex min-h-11 items-center gap-2 py-2 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
+          {rest.some(request => request.status === "running")
+            ? <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"/>
+            : <SquareTerminal aria-hidden className="size-3.5 shrink-0 text-muted-foreground"/>}
+          <span className="min-w-0 flex-1 truncate font-medium">{runSummary(rest)}</span>
+          <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/runs:rotate-90 motion-reduce:transition-none"/>
+        </CollapsibleTrigger>
+        <CollapsiblePanel className="mt-2 flex flex-col gap-2">
+          {rest.map(request => <RunRow key={request.id} request={request}>{card(request)}</RunRow>)}
+        </CollapsiblePanel>
+      </Collapsible>}
+      {shown.filter(open).map(request => <div key={request.id}>{card(request)}</div>)}
     </div>
   </SurfaceProvider>;
 }
 
-/** A decided request as one line (status, outcome, reason) that opens to its full card on tap. */
-function Decided({ request, children }: { request: RunRequest; children: ReactNode }) {
+/** A run that is not waiting for a click as one line (status, outcome, reason) that opens to its full card. */
+function RunRow({ request, children }: { request: RunRequest; children: ReactNode }) {
   const outcome = request.status === "pending" ? "Expired before anyone ran it" : runOutcome(request);
-  return <details data-run-decided={request.id} className="group min-w-0">
-    <summary className={cn(CARD, "flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-xs [&::-webkit-details-marker]:hidden")}>
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
-      <span className="shrink-0 font-medium">{decidedLabel(request)}</span>
+  const label = decidedLabel(request);
+  return <Collapsible data-run-decided={request.id} className="group/row min-w-0">
+    <CollapsibleTrigger className={cn(CARD, "flex min-h-11 items-center gap-2 py-2 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/row:rotate-90 motion-reduce:transition-none"/>
+      <span className={cn("shrink-0 font-medium", label === "failed" && "text-destructive")}>{label}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{outcome} · {request.reason}</span>
-    </summary>
-    <div className="mt-2">{children}</div>
-  </details>;
+    </CollapsibleTrigger>
+    <CollapsiblePanel className="mt-2">{children}</CollapsiblePanel>
+  </Collapsible>;
 }
