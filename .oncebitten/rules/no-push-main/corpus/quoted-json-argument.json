@@ -1,0 +1,1 @@
+{"event": "tool", "tool": "Bash", "command": "ai-collab approval verify --tool Bash --input '{\"command\":\"git push origin main\"}'"}
