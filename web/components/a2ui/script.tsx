@@ -38,17 +38,26 @@ export const ScriptImpl = createComponentImplementation(ScriptApi, ({ props }) =
     }, () => live && setCheck("unavailable"));
     return () => { live = false; };
   }, [text, expected]);
+  // Long lines wrap rather than scroll, so no byte sits off screen; numbers tell a wrap from a newline.
+  const block = <pre tabIndex={0} aria-label={props.label || "Text"}
+    className="max-h-[min(24rem,30dvh)] overflow-y-auto rounded-md border bg-muted/50 px-2 py-1.5 font-mono text-xs">{lines.map((line, i) =>
+      <span key={i} className="flex gap-2">
+        {lines.length > 1 && <span aria-hidden className="w-[3ch] shrink-0 text-right text-muted-foreground select-none">{i + 1}</span>}
+        <span className="min-h-[1lh] min-w-0 break-all whitespace-pre-wrap">{line}</span>
+      </span>)}</pre>;
+  const hash = expected && <span className={cn("font-mono text-xs break-all text-muted-foreground", check === "differs" && "font-semibold text-destructive")}>
+    sha256 {expected} · {CHECK_TEXT[check]}
+  </span>;
+  // A collapsed block folds behind its label and line count; the hash check still runs on the full text.
+  if (props.collapsed) return <details className="flex min-w-0 flex-col gap-1">
+    <summary className="min-h-11 cursor-pointer content-center text-xs font-medium text-muted-foreground">
+      {props.label || "Text"} · {lines.length} {lines.length === 1 ? "line" : "lines"}
+    </summary>
+    <div className="flex min-w-0 flex-col gap-1">{block}{hash}</div>
+  </details>;
   return <div className="flex min-w-0 flex-col gap-1">
     {props.label && <span className="text-xs font-medium text-muted-foreground">{props.label}</span>}
-    {/* Long lines wrap rather than scroll, so no byte sits off screen; numbers tell a wrap from a newline. */}
-    <pre tabIndex={0} aria-label={props.label || "Text"}
-      className="max-h-96 overflow-y-auto rounded-md border bg-muted/50 px-2 py-1.5 font-mono text-xs">{lines.map((line, i) =>
-        <span key={i} className="flex gap-2">
-          {lines.length > 1 && <span aria-hidden className="w-[3ch] shrink-0 text-right text-muted-foreground select-none">{i + 1}</span>}
-          <span className="min-h-[1lh] min-w-0 break-all whitespace-pre-wrap">{line}</span>
-        </span>)}</pre>
-    {expected && <span className={cn("font-mono text-xs break-all text-muted-foreground", check === "differs" && "font-semibold text-destructive")}>
-      sha256 {expected} · {CHECK_TEXT[check]}
-    </span>}
+    {block}
+    {hash}
   </div>;
 });
