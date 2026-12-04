@@ -17,7 +17,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 const OPENSHELL = fileURLToPath(new URL("./helpers/fake-openshell.mjs", import.meta.url));
 chmodSync(OPENSHELL, 0o755);
 const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
-const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "temmo-other", "b-four-555555"];
+const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "ai-collab-other", "b-four-555555"];
 
 // A git project "demo", a fake openshell listing `sandboxes`, a Codex parent and a Cursor adapter that can run in OpenShell.
 async function lab(t, sandboxes, { openshell = OPENSHELL } = {}) {

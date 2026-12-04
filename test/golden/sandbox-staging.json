@@ -307,6 +307,16 @@
             "700"
           ],
           [
+            "home/.config/cursor",
+            "dir",
+            "700"
+          ],
+          [
+            "home/.config/cursor/auth.json",
+            "file",
+            "600"
+          ],
+          [
             "home/.config/temmo",
             "dir",
             "700"
@@ -318,16 +328,6 @@
           ],
           [
             "home/.config/temmo/ntfy-token",
-            "file",
-            "600"
-          ],
-          [
-            "home/.config/cursor",
-            "dir",
-            "700"
-          ],
-          [
-            "home/.config/cursor/auth.json",
             "file",
             "600"
           ],
@@ -357,18 +357,8 @@
             "600"
           ],
           [
-            "tools/temmo",
-            "dir",
-            "(app copy)"
-          ],
-          [
             "tools/bin",
             "dir",
-            "700"
-          ],
-          [
-            "tools/bin/temmo",
-            "file",
             "700"
           ],
           [
@@ -378,6 +368,11 @@
           ],
           [
             "tools/bin/ob-capture",
+            "file",
+            "700"
+          ],
+          [
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -405,6 +400,11 @@
             "tools/tasks/smoke-task.json",
             "file",
             "600"
+          ],
+          [
+            "tools/temmo",
+            "dir",
+            "(app copy)"
           ],
           [
             "work",
@@ -805,18 +805,8 @@
             "600"
           ],
           [
-            "tools/temmo",
-            "dir",
-            "(app copy)"
-          ],
-          [
             "tools/bin",
             "dir",
-            "700"
-          ],
-          [
-            "tools/bin/temmo",
-            "file",
             "700"
           ],
           [
@@ -826,6 +816,11 @@
           ],
           [
             "tools/bin/ob-capture",
+            "file",
+            "700"
+          ],
+          [
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -853,6 +848,11 @@
             "tools/tasks/smoke-task.json",
             "file",
             "600"
+          ],
+          [
+            "tools/temmo",
+            "dir",
+            "(app copy)"
           ],
           [
             "work",
@@ -1089,6 +1089,16 @@
             "700"
           ],
           [
+            "home/.config/cursor",
+            "dir",
+            "700"
+          ],
+          [
+            "home/.config/cursor/auth.json",
+            "file",
+            "600"
+          ],
+          [
             "home/.config/temmo",
             "dir",
             "700"
@@ -1105,16 +1115,6 @@
           ],
           [
             "home/.config/temmo/projects.json",
-            "file",
-            "600"
-          ],
-          [
-            "home/.config/cursor",
-            "dir",
-            "700"
-          ],
-          [
-            "home/.config/cursor/auth.json",
             "file",
             "600"
           ],
@@ -1139,24 +1139,19 @@
             "600"
           ],
           [
-            "tools/temmo",
-            "dir",
-            "(app copy)"
-          ],
-          [
             "tools/bin",
             "dir",
-            "700"
-          ],
-          [
-            "tools/bin/temmo",
-            "file",
             "700"
           ],
           [
             "tools/bin/cursor-agent",
             "link",
             "<HOME>/state/sandbox-run-<R>/stage/agent/2026.11.22-fake/cursor-agent"
+          ],
+          [
+            "tools/bin/temmo",
+            "file",
+            "700"
           ],
           [
             "tools/node",
@@ -1172,6 +1167,11 @@
             "tools/node/bin/fake-node",
             "file",
             "700"
+          ],
+          [
+            "tools/temmo",
+            "dir",
+            "(app copy)"
           ],
           [
             "work",
@@ -1444,24 +1444,19 @@
             "600"
           ],
           [
-            "tools/temmo",
-            "dir",
-            "(app copy)"
-          ],
-          [
             "tools/bin",
             "dir",
-            "700"
-          ],
-          [
-            "tools/bin/temmo",
-            "file",
             "700"
           ],
           [
             "tools/bin/claude",
             "link",
             "<HOME>/state/sandbox-run-<R>/stage/claude/claude-release"
+          ],
+          [
+            "tools/bin/temmo",
+            "file",
+            "700"
           ],
           [
             "tools/node",
@@ -1477,6 +1472,11 @@
             "tools/node/bin/fake-node",
             "file",
             "700"
+          ],
+          [
+            "tools/temmo",
+            "dir",
+            "(app copy)"
           ],
           [
             "work",
@@ -1758,24 +1758,19 @@
             "600"
           ],
           [
-            "tools/temmo",
-            "dir",
-            "(app copy)"
-          ],
-          [
             "tools/bin",
             "dir",
-            "700"
-          ],
-          [
-            "tools/bin/temmo",
-            "file",
             "700"
           ],
           [
             "tools/bin/codex",
             "link",
             "<HOME>/state/sandbox-run-<R>/stage/codex/codex-release/bin/codex"
+          ],
+          [
+            "tools/bin/temmo",
+            "file",
+            "700"
           ],
           [
             "tools/node",
@@ -1791,6 +1786,11 @@
             "tools/node/bin/fake-node",
             "file",
             "700"
+          ],
+          [
+            "tools/temmo",
+            "dir",
+            "(app copy)"
           ],
           [
             "work",
