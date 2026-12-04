@@ -229,7 +229,7 @@ test("prune --repo handles a second repo's worktrees and leaves its own project 
   publish(other.repo);
   mkdirSync(path.join(s.home, ".config", "ai-collab"), { recursive: true });
   writeFileSync(path.join(s.home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ project: "fixture", root: s.repo }]));
-  const run = spawnSync(process.execPath, [CLI, "prune", "--json", "--merged-older-than", "30m", "--repo", other.repo], { cwd: s.repo, env: s.env, encoding: "utf8" });
+  const run = spawnSync(process.execPath, [CLI, "prune", "--json", "--merged-older-than", "30m", "--repo", other.repo], { cwd: s.repo, env: { ...s.env, XDG_CONFIG_HOME: path.join(s.home, ".config") }, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   const summary = JSON.parse(run.stdout);
   assert.deepEqual(Object.keys(summary.mergedBase).sort(), [s.repo, other.repo].sort());
