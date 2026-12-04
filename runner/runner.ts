@@ -1360,7 +1360,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (checked.error) fail(400, checked.error);
     // The self note joins the first prompt once the address is known; every label is 16 hex digits, so its length is known now.
     const selfNote = spawned ? spawnSelfNote(`${harness}#${"0".repeat(16)}`).length : builderId === undefined && (managedInput === true || patternRun) ? ownedSelfNote(`${harness}#${"0".repeat(16)}`).length : 0;
-    if (checked.text.length + selfNote > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + selfNote - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
+    // An OpenShell session's first prompt also carries the sandbox git note (lib/sandbox-pr.ts).
+    const notes = selfNote + (place === "openshell" && builderId === undefined ? SANDBOX_GIT_NOTE.length : 0);
+    if (checked.text.length + notes > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + notes - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
     if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) fail(400, "Invalid model name");
     if (codeMode !== undefined && parseCodeMode(codeMode) === undefined) fail(400, "codeMode must be on or off");
     if (pad !== undefined && typeof pad !== "boolean") fail(400, "pad must be true or false");
