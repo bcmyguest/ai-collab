@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 // temmo-runner entry: loads projects and adapters, recovers durable sessions, serves the control socket.
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";

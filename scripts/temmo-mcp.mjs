@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 import { readFileSync } from "node:fs";
 import { serveMcp } from "../lib/surfaces/render-mcp.ts";
 import { toolWorkers } from "../lib/surfaces/mcp-reload.ts";

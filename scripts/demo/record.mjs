@@ -39,7 +39,7 @@ const NEXT_DIST = process.env.TEMMO_NEXT_DIST || ".next";
 const work = mkdtempSync(join(tmpdir(), "calc-demo-"));
 const home = join(work, "home");
 mkdirSync(join(home, ".codex"), { recursive: true });
-for (const key of Object.keys(process.env)) if (key.startsWith("TEMMO_") || key.startsWith("CODEX_") || key.startsWith("CLAUDE")) delete process.env[key];
+for (const key of Object.keys(process.env)) if (key.startsWith("TEMMO_") || key.startsWith("AI_COLLAB_") || key.startsWith("CODEX_") || key.startsWith("CLAUDE")) delete process.env[key];
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 for (const [key, dir] of [["XDG_DATA_HOME", ".local/share"], ["XDG_CONFIG_HOME", ".config"], ["XDG_STATE_HOME", ".local/state"], ["XDG_CACHE_HOME", ".cache"]]) process.env[key] = join(home, dir);

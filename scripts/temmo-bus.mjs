@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 // temmo-bus entry: the local message bus.
 // Reads url/token from defaults.json (or TEMMO_BUS_* env), serves Postgres-backed events on loopback,
 // and prunes past retention hourly. Sandboxes reach it through host.openshell.internal.

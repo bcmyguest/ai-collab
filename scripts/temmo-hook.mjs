@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 /**
  * Agent hook. Reads one JSON object on stdin and writes exactly one JSON object on stdout.
  * Events: SessionStart (status start + current AFK mode + inbox + the harness's learned lessons), UserPromptSubmit / PostToolUse (inbox, throttled),

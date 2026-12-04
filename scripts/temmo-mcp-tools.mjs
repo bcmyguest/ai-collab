@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* before other modules read it
 // The tool worker scripts/temmo-mcp.mjs runs; it restarts this process when a deploy replaces the plugin copy.
 import { toolClient } from "../lib/tool-api.ts";
 import { READ_TOOLS, readsThroughRunCode } from "../lib/code-run.ts";

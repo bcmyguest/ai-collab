@@ -1,3 +1,4 @@
+import "../lib/names.ts"; // first: folds AI_COLLAB_* env into TEMMO_* for the UI server process
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

@@ -3,6 +3,7 @@ import { spawn, type SpawnOptions } from "node:child_process";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { sessionLabel } from "../config.ts";
+import { isOwnEnvKey } from "../names.ts";
 import { REQUIRE_RUN_CODE_ENV } from "../code-mode.ts";
 import { codexCompact, codexLiveCompact, CLIENT, connect } from "../codex-compact.ts";
 import { sendMessage } from "../messaging.ts";
@@ -42,7 +43,7 @@ export function nativeSessionId(harness: string, id: unknown): boolean {
 
 /** The environment for a harness child: this process's without TEMMO_*, with node's and ~/.local/bin on PATH. */
 export function harnessEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEMMO_")));
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !isOwnEnvKey(key)));
   env.PATH = [dirname(process.execPath), join(homedir(), ".local", "bin"), env.PATH].filter(Boolean).join(delimiter);
   return env;
 }
