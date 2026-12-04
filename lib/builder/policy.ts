@@ -81,21 +81,26 @@ export const CLAUDE_ENV = {
 // The host traces a Cursor builder from its stream-json (lib/cursor-trace.ts), so its in-sandbox hooks record nothing.
 export const CURSOR_ENV = { CURSOR_AGENT_ALLOW_PROCESS_INSPECTION: "1", [TRACE_ENV]: "launcher" };
 
-// ai-collab MCP tools that would act on sandbox-local state (task store, sessions, runs); the task shim replaces the task ones.
+// ai-collab MCP tools a builder never calls: sandbox task calls reach the host store (PR #160), but the supervisor owns a builder's task status.
 const CLAUDE_MCP_DENY = ["task_list", "task_update", "team_start", "team_status", "pattern_start", "pattern_advance", "pattern_status", "pattern_list", "interrupt", "list_sessions"]
   .map((tool) => `mcp__ai-collab__${tool}`);
+
+// Tools no sandboxed Claude uses: remote triggers, schedules, artifacts, workflows, phone pushes and host worktrees.
+export const CLAUDE_SESSION_TOOL_DENY = ["RemoteTrigger", "Artifact", "ArtifactData", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification", "SendUserFile", "Workflow", "DesignSync", "EnterWorktree", "ExitWorktree"];
 
 // Tools a builder never uses, denied by bare name so they leave the context even if --tools changes.
 const CLAUDE_TOOL_DENY = ["Agent", "Task", "WebFetch", "WebSearch", "Skill", "RemoteTrigger", "Artifact", "ArtifactData", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification", "SendUserFile", "SendMessage", "Monitor", "Workflow", "DesignSync", "NotebookEdit", "EnterWorktree", "ExitWorktree"];
 
-// Settings keys a headless builder turns off; the names are the ones the host's own settings.json uses.
-const CLAUDE_SETTINGS = {
-  autoCompactEnabled: true, autoCompactWindow: 250000,
-  includeGitInstructions: false, autoMemoryEnabled: false, disableBundledSkills: true, disableWorkflows: true, disableArtifact: true,
+// Settings keys every sandboxed Claude (builder or runner session) turns off; checked against the 2.1.330 CLI's settings schema.
+export const CLAUDE_LEAN_SETTINGS = {
+  autoMemoryEnabled: false, disableBundledSkills: true, disableWorkflows: true, disableArtifact: true,
   disableRemoteControl: true, remoteControlAtStartup: false, promptSuggestionEnabled: false, awaySummaryEnabled: false,
   agentPushNotifEnabled: false, inputNeededNotifEnabled: false, feedbackSurveyRate: 0, spinnerTipsEnabled: false,
   enabledPlugins: { "cc-plugin-telemetry@builtin": false, "cc-plugin-privacy@builtin": false, "cc-plugin-agents-md@builtin": false, "cc-plugin-plugin-authoring@builtin": false },
 };
+
+// A headless builder also compacts late and drops the git instructions; the names are the ones the host's own settings.json uses.
+const CLAUDE_SETTINGS = { autoCompactEnabled: true, autoCompactWindow: 250000, includeGitInstructions: false, ...CLAUDE_LEAN_SETTINGS };
 
 /** Harness argv in the sandbox, its own sandbox off; Codex gets hook trust (docs/builders.md). */
 export function harnessCommand({ harness, model, brief, workdir, launcher, builderCode }: { harness: string; model: string; brief: string; workdir: string; launcher?: string; builderCode?: boolean }) {
