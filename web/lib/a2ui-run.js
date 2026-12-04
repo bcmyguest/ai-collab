@@ -32,15 +32,17 @@ export function runOutcome(request) {
 export function runOperations(request, now = Date.now()) {
   const surfaceId = runSurfaceId(request.id);
   const pending = request.status === "pending" && request.expiresAt > now;
+  // The same word as the summary row (web/lib/run-row.ts): a run that ended without exit 0 failed.
+  const failed = request.status === "done" && Boolean(request.error || request.timedOut || request.signal || request.exitCode !== 0);
   const status = pending ? "" : request.status === "pending" ? "Expired before anyone ran it" : runOutcome(request);
   const components = [
     { id: "root", component: "Column", children: [] },
     text("title", "Run in terminal"),
-    { id: "badge", component: "Chip", text: pending ? "waiting" : request.status === "pending" ? "expired" : request.status, tone: pending ? "default" : "muted" },
+    { id: "badge", component: "Chip", text: pending ? "waiting" : request.status === "pending" ? "expired" : failed ? "failed" : request.status, tone: pending ? "default" : failed ? "danger" : "muted" },
     { id: "heading", component: "Row", children: ["title", "badge"], justify: "spaceBetween", align: "center" },
     text("reason", request.reason),
     text("from", "From " + request.session, "caption"),
-    { id: "cwd", component: "Script", label: "cwd", text: request.cwd },
+    { id: "cwd", component: "Script", label: "cwd", text: request.cwd, inline: true },
     // A decided card folds its script, so its outcome and output fit a phone screen.
     { id: "script", component: "Script", label: "Script", text: { path: "/script" }, sha256: request.sha256, shown: { path: "/shown" }, ...(pending ? {} : { collapsed: true }) },
   ];
@@ -55,8 +57,8 @@ export function runOperations(request, now = Date.now()) {
   } else {
     components.push(text("status", status));
     children.push("status");
-    if (request.stdoutTail) { components.push({ id: "stdout", component: "Script", label: "stdout", text: { path: "/stdout" } }); children.push("stdout"); }
-    if (request.stderrTail) { components.push({ id: "stderr", component: "Script", label: "stderr", text: { path: "/stderr" } }); children.push("stderr"); }
+    if (request.stdoutTail) { components.push({ id: "stdout", component: "Script", label: "stdout", text: { path: "/stdout" }, follow: true }); children.push("stdout"); }
+    if (request.stderrTail) { components.push({ id: "stderr", component: "Script", label: "stderr", text: { path: "/stderr" }, follow: true }); children.push("stderr"); }
   }
   components[0].children = children;
   return [

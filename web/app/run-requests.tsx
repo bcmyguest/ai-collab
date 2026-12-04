@@ -3,6 +3,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { ChevronRight, LoaderCircle, SquareTerminal } from "lucide-react";
 import { type Provider, type ReactNode, useContext, useMemo, useState } from "react";
 import { CARD, Surface, SurfaceContext } from "@/components/a2ui/surface";
+import { Badge } from "@/components/ui/badge";
 import { runAnswer, runOperations, runOutcome, runSurfaceId } from "@/lib/a2ui-run";
 import { decidedLabel, runSummary } from "@/lib/run-row";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,8 @@ type RunRequest = {
 type Payload = { forwardedProps?: { a2uiAction?: { userAction?: unknown } } };
 type Surfaces = { surfaces: Record<string, unknown>; submit: ((payload: Payload) => Promise<boolean | string>) | null; disabled: boolean };
 const SurfaceProvider = SurfaceContext.Provider as Provider<Surfaces>;
+// The A2UI row that holds buttons (Run and Reject) as a bar pinned to the bottom of the scrolling strip.
+const STICKY_ACTIONS = "[&_a2ui-basic-row:has(button)]:sticky [&_a2ui-basic-row:has(button)]:bottom-0 [&_a2ui-basic-row:has(button)]:z-10 [&_a2ui-basic-row:has(button)]:-mx-3.5 [&_a2ui-basic-row:has(button)]:border-t [&_a2ui-basic-row:has(button)]:bg-card [&_a2ui-basic-row:has(button)]:px-3.5 [&_a2ui-basic-row:has(button)]:py-2";
 
 // Without a rendered surface the card stays read-only: Run needs the surface's browser-side hash.
 function Fallback({ request }: { request: RunRequest }) {
@@ -63,8 +66,10 @@ export function RunRequests({ requests, now }: { requests?: RunRequest[]; now: n
   }), [upstream]);
   if (!shown.length) return null;
   const open = (request: RunRequest) => request.status === "pending" && request.expiresAt > now;
+  // The card's own heading names it and its From line the session, so it takes no header row. Run and Reject stick to
+  // the bottom of the strip while the operator scrolls the script above them.
   const card = (request: RunRequest) => <Surface id={runSurfaceId(request.id)} open={open(request)} fallback={<Fallback request={request}/>}
-    head={<><SquareTerminal className="size-3.5"/>{request.session}</>} kind="run in terminal"/>;
+    className={STICKY_ACTIONS}/>;
   const rest = shown.filter(request => !open(request));
   // A bounded scroll box: a long script or output tail never pushes the chat below it off screen. The summary line
   // comes first and sticks to the top, so it stays in view above a tall waiting card and while its rows scroll.
@@ -94,7 +99,8 @@ function RunRow({ request, children }: { request: RunRequest; children: ReactNod
   return <Collapsible data-run-decided={request.id} className="group/row min-w-0">
     <CollapsibleTrigger className={cn(CARD, "flex min-h-11 items-center gap-2 py-2 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
       <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/row:rotate-90 motion-reduce:transition-none"/>
-      <span className={cn("shrink-0 font-medium", label === "failed" && "text-destructive")}>{label}</span>
+      <Badge variant={label === "failed" ? "destructive" : "outline"}
+        className={cn("h-5 px-2 text-xs font-medium", label === "running" ? "border-primary/40 bg-primary/10 text-primary" : label !== "failed" && "text-muted-foreground")}>{label}</Badge>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{outcome} · {request.reason}</span>
     </CollapsibleTrigger>
     <CollapsiblePanel className="mt-2">{children}</CollapsiblePanel>
