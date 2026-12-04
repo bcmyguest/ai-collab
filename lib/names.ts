@@ -96,4 +96,3 @@ export function appDir(kind: XdgKind, env: NodeJS.ProcessEnv = process.env): str
 export function renamedDirs(env: NodeJS.ProcessEnv = process.env): { kind: XdgKind; from: string; to: string }[] {
   return (Object.keys(XDG) as XdgKind[]).map((kind) => ({ kind, from: path.join(xdgBase(kind, env), LEGACY_NAME), to: path.join(xdgBase(kind, env), NAME) }));
 }
-
