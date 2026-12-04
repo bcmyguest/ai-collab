@@ -122,3 +122,14 @@ test("rewake stands down in a headless claude -p run, where an exit 2 would bloc
   const interactive = await runRewakeUnderClaude(env, input, []);
   assert.equal(interactive.code, 2, "an interactive session is still woken");
 });
+
+test("hook --rewake stands down under Grok, which runs asyncRewake handlers in the foreground", { timeout: 15000 }, async (t) => {
+  const { env, bob } = await setup(t);
+  await sendMessage(bob, `alice#${LABEL}`, "ping");
+  const started = Date.now();
+  const r = await runRewake({ ...env, AI_COLLAB_WAITER_MAX_S: "5", GROK_HOOK_EVENT: "user_prompt_submit" }, {
+    hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp",
+  });
+  assert.deepEqual([r.code, r.out, r.err], [0, "", ""]);
+  assert.ok(Date.now() - started < 3000, "returns before the waiter limit");
+});
