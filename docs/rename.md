@@ -22,9 +22,10 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
 
 `temmo setup` (or the `ai-collab setup` alias) moves an old install once:
 
-1. It moves each old XDG directory to the `temmo` name and leaves a symlink at the old path. Sessions started before the rename read the old paths, so they keep working. If both directories exist, setup moves neither and asks you to merge them by hand.
-2. For each `ai-collab-<role>.service` it writes `temmo-<role>.service` with the renamed script, variables, directories and description. It also moves the `.service.d` drop-ins. Then it stops and disables the old unit, removes it, and enables and starts the new one. The checkout path in a unit (`%h/ai-collab`) stays as it is. Stopping the old runner ends its agents' turns, so setup skips this step while runner turns are in flight. Rerun setup when the runner is idle, or pass `--force`.
-3. It installs the `temmo` plugins, then removes the old ones:
+1. For each `ai-collab-<role>.service` it writes `temmo-<role>.service` with the renamed script, variables, directories and description, and moves the `.service.d` drop-ins. Then it stops, disables and removes every old unit. The checkout path in a unit (`%h/ai-collab`) stays as it is.
+2. With the old services stopped, it moves each old XDG directory to the `temmo` name and leaves a symlink at the old path. Sessions started before the rename read the old paths, so they keep working. If both directories exist, setup moves neither and asks you to merge them by hand.
+3. It enables and starts the new units. Stopping the old runner ends its agents' turns, so while runner turns are in flight setup leaves the old units and directories alone. Rerun setup when the runner is idle, or pass `--force`. Without systemd, step 2 runs on its own.
+4. It installs the `temmo` plugins, then removes the old ones:
    - Claude Code: `plugin uninstall ai-collab@ai-collab` and `plugin marketplace remove ai-collab`.
    - Codex: replaces the old `config.toml` fragment. Remove the old plugin by hand in Codex's `/plugins`.
    - Cursor: removes the old plugin folder and its hook entries.
