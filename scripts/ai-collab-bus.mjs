@@ -100,7 +100,7 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     return 1;
   }
   if (store.threads) await backfillThreads(store.threads, env, log);
-  const bus = openBus({ token, operatorToken, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env) });
+  const bus = openBus({ token, operatorToken, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env), tasks: { env } });
   const port = busPort(env);
   const url = await bus.listen(port, "127.0.0.1");
   const prune = async () => { try { const { events, files } = await bus.prune(); if (events || files) log(`pruned ${events} event(s), ${files} file(s)`); } catch (error) { log(`prune failed: ${error.message}`); } };

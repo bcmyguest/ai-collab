@@ -1,6 +1,35 @@
 // Task fields as agents see them through the MCP and code surfaces.
-import { PROGRESS_MAX, clipProgress, openTasks, priorityOf, sortTasks } from "../tasks.ts";
+import { ID_MAX, PROGRESS_MAX, STATUSES, TASK_PRIORITIES, clipProgress, openTasks, priorityOf, sortTasks } from "../tasks.ts";
+import { IDENTITY } from "./schema.ts";
 import type { SurfaceConfig, TaskView } from "./types.ts";
+
+export const TASK_LIST_SCHEMA = {
+  type: "object", required: ["session"], additionalProperties: false,
+  properties: {
+    status: { type: "string", enum: STATUSES }, query: { type: "string", maxLength: 200 },
+    ids: { type: "array", maxItems: 50, items: { type: "string", maxLength: ID_MAX } },
+    limit: { type: "integer", minimum: 1, maximum: 200 }, include_done: { type: "boolean" }, session: IDENTITY,
+  },
+};
+
+export const TASK_UPDATE_SCHEMA = {
+  type: "object", required: ["id", "session"], additionalProperties: false,
+  properties: {
+    id: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 40 },
+    priority: { type: "string", enum: TASK_PRIORITIES },
+    status: { type: "string", enum: STATUSES },
+    title: { type: "string", minLength: 1, maxLength: 300 },
+    detail: { type: "string", maxLength: 2000 },
+    run: { type: "string", pattern: "^[a-z0-9]{6,32}$" },
+    owner: { type: "string", pattern: "^[a-z0-9-]{1,24}#[a-f0-9]{16}$" },
+    block_on: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 40 },
+    progress: { type: "string", minLength: 1, maxLength: 4000 },
+    ask: { type: "string", minLength: 1, maxLength: 500 },
+    options: { type: "array", maxItems: 6, items: { type: "string", minLength: 1, maxLength: 80 } },
+    clear_question: { type: "boolean" },
+    session: IDENTITY,
+  },
+};
 
 export interface TaskUpdateArgs {
   id: string;

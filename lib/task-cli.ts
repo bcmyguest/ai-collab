@@ -1,10 +1,12 @@
 /** `ai-collab task ...`: list, show, add, set, block, progress, ask, own, remove, render, import. Store: lib/tasks.ts. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { onHost } from "./run-terminal.ts";
 import { projectRoot } from "./sessions/launch.ts";
+import { busTaskCall, type TaskOp } from "./task-route.ts";
 import { STATUSES, TASK_PRIORITIES, clipProgress, importReport, openTasks, priorityOf, renderFeatureRequests, sortTasks, validateTasks } from "./tasks.ts";
 // Any loadConfig result, the disabled one included; task reads only these fields.
-type TaskCfg = { enabled?: boolean; project?: string; peer?: string; session?: string };
+type TaskCfg = { enabled?: boolean; project?: string; peer?: string; session?: string; url?: string; token?: string };
 type Writer = { write: (chunk: string) => void };
 type TaskLine = { id: string; status: string; owner?: string | null; run?: string | null; title: string };
 
@@ -26,6 +28,56 @@ const USAGE = {
   import: "usage: task import <feature-requests.md | tasks.json>",
 };
 const HELP_FLAGS = ["--help", "-h"];
+// Commands a sandboxed session runs through the bus; the rest need the host's store file.
+const BUS_COMMANDS = ["list", "show", "add", "set", "block", "progress", "ask", "own"];
+
+type Patch = Record<string, unknown>;
+type CliStore = {
+  list: () => Promise<TaskLine[]>;
+  get: (id: string) => Promise<object>;
+  add: (fields: { title: string; priority?: string }) => Promise<{ id: string }>;
+  update: (id: string, patch: Patch) => Promise<void>;
+  progress: (id: string, text: string) => Promise<void>;
+};
+
+function localStore(cfg: TaskCfg & { project: string }, env: NodeJS.ProcessEnv, now: number): CliStore {
+  const tasks = () => openTasks(cfg.project, env);
+  return {
+    list: async () => sortTasks(tasks().list()),
+    get: async (id) => tasks().get(id),
+    add: (fields) => tasks().add(fields, now),
+    update: async (id, patch) => { await tasks().update(id, patch, now); },
+    progress: async (id, text) => { await tasks().addProgress(id, { by: author(cfg), text }, now); },
+  };
+}
+
+// The CLI patch as task_update arguments; the bus stamps the caller's address on progress and questions.
+function updateArgs(patch: Patch) {
+  const { block, ask, ...rest } = patch;
+  const question = ask as { text: string; options?: string[] } | null | undefined;
+  return {
+    ...rest, ...(block !== undefined ? { block_on: block } : {}), ...(question === null ? { clear_question: true } : {}),
+    ...(question ? { ask: question.text, ...(question.options?.length ? { options: question.options } : {}) } : {}),
+  };
+}
+
+/** The host store through the bus, as the calling session (docs/tasks.md#sandboxed-sessions). */
+function busStore(cfg: TaskCfg & { project: string }): CliStore {
+  if (!cfg.session || !cfg.peer || !cfg.url) throw new Error("a sandboxed session reaches the task store through the bus: AI_COLLAB_SESSION and the bus url are required");
+  const bus = { url: cfg.url, token: cfg.token, project: cfg.project, peer: cfg.peer };
+  const call = <Op extends TaskOp>(op: Op, args: Patch) => busTaskCall(bus, op, { ...args, session: cfg.session });
+  return {
+    list: async () => (await call("list", { include_done: true, limit: 200 })).tasks,
+    get: async (id) => {
+      const [found] = (await call("list", { ids: [id] })).tasks;
+      if (!found) throw new Error(`${id} is not a task`);
+      return found;
+    },
+    add: async (fields) => (await call("add", fields)).task,
+    update: async (id, patch) => { await call("update", { id, ...updateArgs(patch) }); },
+    progress: async (id, text) => { await call("update", { id, progress: text }); },
+  };
+}
 
 const helpText = () => ["usage: ai-collab task <command>", ...Object.values(USAGE)].join("\n");
 
@@ -50,7 +102,14 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
   }
   if (!cfg.project) { err.write("ai-collab: task: AI_COLLAB_PROJECT is not set and no project matches this folder\n"); return 2; }
   const now = Date.now();
+  const sandboxed = !onHost(env);
+  if (sandboxed && !BUS_COMMANDS.includes(sub)) {
+    err.write(`ai-collab: task ${sub}: runs on the host only; a sandboxed session has ${BUS_COMMANDS.join(", ")}\n`);
+    return 1;
+  }
+  const project = cfg.project;
   try {
+    const store = sandboxed ? busStore({ ...cfg, project }) : localStore({ ...cfg, project }, env, now);
     if (sub === "outcomes") {
       if (rest.length) return fail(sub);
       const { outcomes = [] } = openTasks(cfg.project, env).projectBoard();
@@ -70,13 +129,13 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       if (rest.length > 1) return fail("list");
       const [status] = rest;
       if (status !== undefined && !STATUSES.includes(status)) return fail("list");
-      for (const t of sortTasks(openTasks(cfg.project, env).list())) if (!status || t.status === status) out.write(`${line(t)}\n`);
+      for (const t of await store.list()) if (!status || t.status === status) out.write(`${line(t)}\n`);
       return 0;
     }
     if (sub === "show") {
       const [id] = rest;
       if (!id || rest.length > 1) return fail("show");
-      out.write(`${JSON.stringify(openTasks(cfg.project, env).get(id), null, 2)}\n`);
+      out.write(`${JSON.stringify(await store.get(id), null, 2)}\n`);
       return 0;
     }
     if (sub === "add") {
@@ -96,7 +155,7 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       const title = words.join(" ").trim();
       if (!title || (rest.includes("--priority") && priority === undefined)) return fail("add");
       if (priority !== undefined && !TASK_PRIORITIES.includes(priority)) return fail("add");
-      const t = await openTasks(cfg.project, env).add({ title, ...(priority ? { priority } : {}) }, now);
+      const t = await store.add({ title, ...(priority ? { priority } : {}) });
       out.write(`${t.id}\n`);
       return 0;
     }
@@ -110,14 +169,14 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
         if (!SET_FIELDS.includes(key)) return fail("set");
         patch[key] = a.slice(at + 1);
       }
-      await openTasks(cfg.project, env).update(id, patch, now);
+      await store.update(id, patch);
       out.write(`${id} updated\n`);
       return 0;
     }
     if (sub === "block") {
       const [id, on] = rest;
       if (!id || !on || rest.length > 2) return fail("block");
-      await openTasks(cfg.project, env).update(id, { block: on }, now);
+      await store.update(id, { block: on });
       out.write(`${id} blocked on ${on}\n`);
       return 0;
     }
@@ -125,7 +184,7 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       const [id, ...words] = rest;
       const text = words.join(" ").trim();
       if (!id || !text) return fail("progress");
-      await openTasks(cfg.project, env).addProgress(id, { by: author(cfg), text }, now);
+      await store.progress(id, text);
       out.write(`${id} progress recorded${clipProgress(text).truncated ? " (clipped to 500 characters)" : ""}\n`);
       return 0;
     }
@@ -133,7 +192,7 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       const [id, ...args] = rest;
       if (!id || !args.length) return fail("ask");
       if (args.length === 1 && args[0] === "--clear") {
-        await openTasks(cfg.project, env).update(id, { ask: null }, now);
+        await store.update(id, { ask: null });
         out.write(`${id} question cleared\n`);
         return 0;
       }
@@ -151,14 +210,14 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       }
       const text = words.join(" ").trim();
       if (!text) return fail("ask");
-      await openTasks(cfg.project, env).update(id, { ask: { text, options, by: author(cfg) } }, now);
+      await store.update(id, { ask: { text, options, by: author(cfg) } });
       out.write(`${id} waits on the operator\n`);
       return 0;
     }
     if (sub === "own") {
       const [id, address] = rest;
       if (!id || !address || rest.length > 2) return fail("own");
-      await openTasks(cfg.project, env).update(id, { owner: address }, now);
+      await store.update(id, { owner: address });
       out.write(`${id} owned by ${address}\n`);
       return 0;
     }

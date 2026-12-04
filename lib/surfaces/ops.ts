@@ -21,7 +21,8 @@ import { interruptSession } from "../sessions/control.ts";
 import { ID_MAX, STATUSES, TASK_PRIORITIES, openTasks } from "../tasks.ts";
 import { BODY, IDENTITY, MESSAGE_ID, URGENT, WAIT, type JsonSchema, type Surface } from "./schema.ts";
 import { postToChannel } from "./channel-post.ts";
-import { listTasks, updateTask } from "./task-view.ts";
+import { TASK_LIST_SCHEMA, TASK_UPDATE_SCHEMA, listTasks, updateTask } from "./task-view.ts";
+import { busTaskCall } from "../task-route.ts";
 import { passJs, type Args, type SurfaceConfig } from "./types.ts";
 import { RUN_TERMINAL_OPS } from "./run-terminal-ops.ts";
 import { closeAgent, spawnAgent } from "../spawn.ts";
@@ -605,42 +606,19 @@ export const OPS: Op[] = [
   {
     name: "task_list",
     description: "Search the project's tasks, sorted by priority then status. Rows are compact (id, title, priority, status, owner, run, blockers, last note, an open question) and skip done tasks unless status=done or include_done. query matches words in id, title and detail; limit caps rows (default 30; total gives the match count). ids returns those tasks in full: detail, last progress, question and build review packet.",
-    inputSchema: {
-      type: "object", required: ["session"], additionalProperties: false,
-      properties: {
-        status: { type: "string", enum: STATUSES }, query: { type: "string", maxLength: 200 },
-        ids: { type: "array", maxItems: 50, items: { type: "string", maxLength: ID_MAX } },
-        limit: { type: "integer", minimum: 1, maximum: 200 }, include_done: { type: "boolean" }, session: IDENTITY,
-      },
-    },
+    inputSchema: TASK_LIST_SCHEMA,
     surfaces: ["mcp", "code"],
     needsSession: true,
-    handler: (args, { cfg, env }) => listTasks(openTasks(cfg.project, env).list(), passJs(args)),
+    // A sandbox has its own empty store path; the host store is reached through the bus (docs/tasks.md#sandboxed-sessions).
+    handler: (args, { cfg, env }) => (onHost(env) ? listTasks(openTasks(cfg.project, env).list(), passJs(args)) : busTaskCall(cfg, "list", args)),
   },
   {
     name: "task_update",
     description: "Change one task: priority (P0-P3; a missing priority is P2), status, title, detail, run (run id), owner (your session address), block_on (a task id it waits on), or progress (a one-line note; longer text is clipped to 500 characters). ask puts a decision for the operator on the task (with up to 6 options); the board highlights it and the operator answers there without any agent turn, and task_list shows question.answer on the next run. clear_question removes it once acted on.",
-    inputSchema: {
-      type: "object", required: ["id", "session"], additionalProperties: false,
-      properties: {
-        id: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 40 },
-        priority: { type: "string", enum: TASK_PRIORITIES },
-        status: { type: "string", enum: STATUSES },
-        title: { type: "string", minLength: 1, maxLength: 300 },
-        detail: { type: "string", maxLength: 2000 },
-        run: { type: "string", pattern: "^[a-z0-9]{6,32}$" },
-        owner: { type: "string", pattern: "^[a-z0-9-]{1,24}#[a-f0-9]{16}$" },
-        block_on: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 40 },
-        progress: { type: "string", minLength: 1, maxLength: 4000 },
-        ask: { type: "string", minLength: 1, maxLength: 500 },
-        options: { type: "array", maxItems: 6, items: { type: "string", minLength: 1, maxLength: 80 } },
-        clear_question: { type: "boolean" },
-        session: IDENTITY,
-      },
-    },
+    inputSchema: TASK_UPDATE_SCHEMA,
     surfaces: ["mcp", "code"],
     needsSession: true,
-    handler: (args, { cfg, env }) => updateTask(cfg, passJs(args), env),
+    handler: (args, { cfg, env }) => (onHost(env) ? updateTask(cfg, passJs(args), env) : busTaskCall(cfg, "update", args)),
   },
   {
     name: "builder_start",
