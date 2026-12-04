@@ -7,8 +7,8 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
+import { configDir } from "./config.ts";
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 // pg waits forever for a connection by default; a saturated server must fail the caller instead of hanging it.
@@ -21,8 +21,7 @@ type Run = (cmd: string, args: string[]) => RunResult;
 /** The password file path: AI_COLLAB_PG_PASSWORD_FILE, else <config dir>/pg-password. */
 export function pgPasswordFile(env: NodeJS.ProcessEnv = process.env): string {
   if (env.AI_COLLAB_PG_PASSWORD_FILE) return env.AI_COLLAB_PG_PASSWORD_FILE;
-  const configHome = env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), ".config");
-  return path.join(configHome, "ai-collab", "pg-password");
+  return path.join(configDir(env), "pg-password");
 }
 
 /** Creates the Postgres password file (0600) if absent; never overwrites. Returns {file, password, created}. */
