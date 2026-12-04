@@ -9,7 +9,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { EventType } from "@ag-ui/core";
 import { DOT_EVENT_MAX } from "../lib/catalog/dot.ts";
 import { getPattern } from "../lib/catalog/patterns.ts";
-import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, launchPatternRun, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun } from "../lib/pattern-runs.ts";
+import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
+import { staleRoles, stallLimits } from "../lib/pattern-stall.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
 import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
@@ -60,7 +61,7 @@ type Json = any;
 type RunnerOptions = {
   projects: Json[]; adapters: Map<string, Json>; durable: Json; env?: NodeJS.ProcessEnv; git?: typeof runGit; now?: () => number;
   startGapMs?: number; approvalMs?: number; stallMs?: number; restartTokens?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
-  scheduleEntries?: Json[]; pumpMs?: number; delivery?: Json; startTimeoutMs?: number;
+  scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; delivery?: Json; startTimeoutMs?: number;
   // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
 };
@@ -184,7 +185,10 @@ export function isStreamIdleTimeout(error: Json): boolean {
 }
 
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
+// The stall reaper's pass interval: a gone role fails over within about this long after its offline limit.
+const REAP_MS = 60_000;
+
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
@@ -199,6 +203,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   const proc: Json = selfProcess();
   let lastStartAt = 0;
   let pumpTimer: Json = null;
+  let reapTimer: Json = null;
   // Worktrees placeCwd created in this process, so only a new one runs its setup.
   const freshWorktrees = new Set<string>();
   let stopped = false;
@@ -411,7 +416,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     // A harness limit. A builder is retried by its supervisor, so it does not also raise a choice card.
     // Any other session starts the configured fallback (Cursor DeepSeek unless defaults say otherwise) and does not ask.
-    if (limit && !r.builder) enqueuePublish(s, () => alertLimit(s.cfg, { harness: r.harness, limit, auto: true }).catch((error: Json) => log(`limit alert failed: ${error.message}`)));
+    // A pattern role fails over inside its run instead (failoverMember), so its replacement stays a member of the run.
+    if (limit && r.patternRun && isBlockingLimit(limit)) s.patternLimit = `usage limit: ${String(e.message ?? limit.windowName ?? limit.window ?? "reached").slice(0, 200)}`;
+    else if (limit && !r.builder && !r.patternRun) enqueuePublish(s, () => alertLimit(s.cfg, { harness: r.harness, limit, auto: true }).catch((error: Json) => log(`limit alert failed: ${error.message}`)));
     const system = e.type === EventType.RUN_STARTED && s.systemPrompt === true;
     if (e.type === EventType.RUN_STARTED) delete s.systemPrompt;
     enqueuePublish(s, () => publishEvent(s.cfg, r.harness, e, { system }));
@@ -841,10 +848,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           save(s);
           await enqueuePublish(s, () => publishEvent(s.cfg, harness, { type: EventType.CUSTOM, name: ERROR, value: `input not delivered: ${error.message}` }));
           if (reports) await reportToParent(s, { outcome: "error", message: `input not delivered: ${error.message}` });
+          // A pattern role whose harness refuses input fails over inside this step, so the recorded step sequence is unchanged.
+          if (patternRun && await failoverMember(s, `input not delivered: ${error.message}`)) return { error: error.message, replaced: true };
           return { error: error.message };
         }
       }, { onCut: async () => reportCut(await cut(null, "runner restarted before the harness accepted the input")) });
       // The cut may fall after the harness accepted the input, so the resend asks the child to check before redoing it.
+      if (sent.replaced) break;
       if (sent.resumeChild) {
         next = { ...turn, text: `${await resumePrompt(s)}\n\nThe input of that turn, in case it never arrived:\n${turn.text}` };
         continue;
@@ -860,8 +870,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (reports) await reportToParent(s, done);
         // Piece 5: the threshold restart is decided inside this step, so a replay answers from the recorded result.
         if (done?.outcome === "success" && await restartWithPad(s, wf)) done.restart = true;
+        // A pattern role whose turn errored or hit a usage limit continues on the next model of its fallback chain.
+        const stopped = patternRun && done && !done.cut ? (done.outcome === "error" ? `turn failed: ${done.message ?? "error"}` : s.patternLimit) : undefined;
+        delete s.patternLimit;
+        if (stopped && await failoverMember(s, stopped)) done.replaced = true;
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
+      if (finished?.replaced) break;
       if (finished?.resumeChild) {
         next = { text: await resumePrompt(s), messageIds: [], system: true };
         continue;
@@ -896,7 +911,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }
     }
     if (builder) await finishBuilder();
-    const ended = await wf.step("close", () => endSession(s, "closed by the operator"));
+    const ended = await wf.step("close", () => endSession(s, s.replacedBy ? `replaced by ${s.replacedBy}` : "closed by the operator"));
     // Input batched with the close: direct messages wake the ended session, unless it is a closed spawned child or
     // they are all fyi; the rest are reported undelivered.
     const wakes = !builder && !s.record.spawn && unread.some((i: Json) => i.wake && !i.fyi);
@@ -1456,6 +1471,68 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return { ...cfg, peer: "operator", session: "" };
   };
 
+  /**
+   * Moves the session's live role to the next model of its fallback chain. Returns true when the session no longer holds the
+   * role (replaced, or the run failed with the chain spent), so its loop closes it. A run that fails ends its workflow too.
+   */
+  async function failoverMember(s: Json, reason: string) {
+    const { project, patternRun, address } = s.record;
+    try {
+      const cfg = patternConfig(project);
+      const result = await failoverRole(cfg, patternRun, address, reason, { env, start: (_cfg: Json, { patternRun: run, ...options }: Json) => start({ ...options, project }, run) });
+      if (result.status === "ignored") return false;
+      log(`pattern ${patternRun}: ${address} ${result.status === "replaced" ? `replaced by ${result.session} (${result.label})` : `failed: ${result.detail}`}`);
+      if (result.status === "replaced") s.replacedBy = result.session;
+      else void endPatternWorkflow(project, patternRun);
+      return true;
+    } catch (error: Json) {
+      log(`pattern ${patternRun}: failover of ${address} failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  // A run settled outside its workflow (failover with the chain spent, or the stall reaper): cancel the workflow and close its roles.
+  async function endPatternWorkflow(project: Json, runId: string) {
+    await durable.cancel(patternWorkflowId(runId)).catch((error: Json) => log(`could not cancel pattern ${runId}: ${error.message}`));
+    await releasePatternSessions(project, runId);
+  }
+
+  /**
+   * One pass over the running runs: a live role whose session is gone fails over after the offline limit; a role idle past the
+   * idle limit, or gone that long, settles the run as failed. Returns what it did, for the log and tests.
+   */
+  async function reapPatternRuns() {
+    const limits = stallLimits(env);
+    const acted: Json[] = [];
+    for (const cfg of configs.values()) {
+      if (!cfg.enabled) continue;
+      const owned = new Map(listOwned(cfg).map((record: Json) => [record.address, record]));
+      for (const run of listRuns(cfg)) {
+        if (run.status !== "running" || !run.runner) continue;
+        const stale = staleRoles(run, owned, { now: now(), ...limits });
+        const fail = stale.find((item) => item.action === "fail");
+        if (fail) {
+          const reason = `role ${fail.role} ${fail.state === "dead" ? "session gone" : "idle"} since ${new Date(fail.since).toISOString()} (${fail.address})`;
+          await settleRun(patternConfig(cfg.project), run.id, reason);
+          await endPatternWorkflow(cfg.project, run.id);
+          log(`pattern ${run.id}: settled as failed: ${reason}`);
+          acted.push({ project: cfg.project, run: run.id, action: "fail", reason });
+          continue;
+        }
+        for (const item of stale.filter((entry) => entry.action === "failover")) {
+          const result = await failoverRole(patternConfig(cfg.project), run.id, item.address, `session gone since ${new Date(item.since).toISOString()}`, {
+            env, start: (_cfg: Json, { patternRun: id, ...options }: Json) => start({ ...options, project: cfg.project }, id),
+          }).catch((error: Json) => ({ status: "failed", detail: error.message }));
+          if (result.status === "failed") await endPatternWorkflow(cfg.project, run.id);
+          log(`pattern ${run.id}: ${item.address} ${result.status}${"detail" in result ? `: ${result.detail}` : ""}`);
+          acted.push({ project: cfg.project, run: run.id, action: "failover", address: item.address, result });
+          if (result.status === "failed") break;
+        }
+      }
+    }
+    return acted;
+  }
+
   // A run that reached done or failed closes its role sessions, so a team's sandbox is synced back and released.
   async function releasePatternSessions(project: Json, runId: string) {
     let run;
@@ -1824,6 +1901,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       pumpTimer = setInterval(() => pumpDeliveries().catch((error: Json) => log(`delivery pump failed: ${error.message}`)), pumpMs);
       pumpTimer.unref();
     }
+    if (watch && reapMs > 0) {
+      reapTimer = setInterval(() => reapPatternRuns().catch((error: Json) => log(`pattern reaper failed: ${error.message}`)), reapMs);
+      reapTimer.unref();
+    }
     const recovered = [];
     for (const id of ids) if (await isSession(id)) recovered.push(id);
     return recovered;
@@ -2008,6 +2089,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (const adapter of adapters.values()) adapter.suspend?.();
     clearInterval(pumpTimer);
     pumpTimer = null;
+    clearInterval(reapTimer);
+    reapTimer = null;
     watchers.abort();
     await durable.close();
     for (const s of sessions.values()) {
@@ -2032,7 +2115,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, continueBuilder, startPattern, advancePattern, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
+    start, continueBuilder, startPattern, advancePattern, reapPatternRuns, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),
