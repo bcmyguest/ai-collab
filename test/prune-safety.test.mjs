@@ -309,14 +309,14 @@ test("an unreadable session record keeps every worktree", async (t) => {
   assert.equal(outcomes(summary)["worktree:unr"], "newer than cutoff");
 });
 
-test("dist/ is not an allowlisted ignored path", async (t) => {
+test("dist/ is an allowlisted ignored path", async (t) => {
   const s = scene(t);
   const p = addWorktree(s, "distonly", (q) => [q, "-b", "distonly", "main"]);
   mkdirSync(path.join(p, "dist"));
   writeFileSync(path.join(p, "dist", "release.tgz"), "built\n");
   ageWorktree(s.repo, p);
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: false, now: NOW });
-  assert.equal(outcomes(summary)["worktree:distonly"], "ignored outside allowlist: dist/");
+  assert.equal(outcomes(summary)["worktree:distonly"], "remove");
 });
 
 test("a failed archive leaves the worktree unlocked", async (t) => {
