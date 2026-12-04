@@ -542,8 +542,11 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
     status: statusRow,
     async result(id) {
       await ready();
-      const h = await DBOS.retrieveWorkflow<WfValue>(id);
-      return await h.getResult();
+      // DBOS refuses retrieveWorkflow inside a step, where the pattern steps wait on a run they started (a call
+      // node's child run). The step's own checkpoint records the outcome, so the wait runs as a top-level call
+      // that records nothing; a workflow body keeps its recorded DBOS.getResult row (op sequences stay put).
+      const wait = async () => await DBOS.retrieveWorkflow<WfValue>(id).getResult();
+      return DBOS.isWithinWorkflow() && !DBOS.isInWorkflow() ? await runWithTopContext({}, wait) : await wait();
     },
     async cancel(id) {
       await ready();
