@@ -80,7 +80,7 @@ export type WaitOptions<T> = {
 export type ReadOptions = { peek?: boolean; strict?: boolean; limit?: number; accept?: (m: InboxMessage) => boolean; receipts?: boolean; settle?: boolean; claim?: Claim };
 export type SendOptions = {
   operatorThread?: boolean; system?: boolean; replyTo?: string; attachment?: AttachmentInput; urgent?: boolean; state?: string; by?: string;
-  mentionedIn?: string; forSubagent?: string; forTeam?: string; priority?: string; expectReply?: boolean; startOnly?: boolean; threadId?: string; channelOf?: string; mentionOf?: string; onPublished?: (ev: TransportEvent) => void;
+  mentionedIn?: string; forSubagent?: string; forTeam?: string; priority?: string; expectReply?: boolean; startOnly?: boolean; progress?: boolean; threadId?: string; channelOf?: string; mentionOf?: string; onPublished?: (ev: TransportEvent) => void;
 };
 // A file path, or an image held in memory under a file name.
 export type AttachmentInput = string | { filename: string; data: Buffer };
@@ -414,6 +414,7 @@ export async function publishStatus(cfg: Cfg, { event, harness }: { event: strin
  * system marks text ai-collab's own machinery sends (a compaction request, a pattern-run notice) under the operator's
  * address: it reaches the operator's own reply routes, but readers show the sender as "system", not as the operator.
  * startOnly marks a project-chat post that only starts sessions, so no running session takes it.
+ * progress marks a project-chat post as a milestone note (send_to_all progress=true), which the phone's Recent progress lists.
  * A thread:<id> target posts to the thread channel (lib/thread-channels.ts); channelOf marks one of its copies.
  */
 export async function sendMessage(cfg: Cfg, target: string, body: string, options: SendOptions = {}) {
@@ -423,7 +424,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     return sendToThread(cfg, target, body, options);
   }
   let { urgent } = options;
-  const { operatorThread, system, replyTo, attachment, state, by, mentionedIn, forSubagent, forTeam, priority, expectReply, startOnly, threadId, channelOf, mentionOf, onPublished } = options;
+  const { operatorThread, system, replyTo, attachment, state, by, mentionedIn, forSubagent, forTeam, priority, expectReply, startOnly, progress, threadId, channelOf, mentionOf, onPublished } = options;
   const [peer, session, ...extra] = String(target).split("#");
   if (!isValidName(peer) || extra.length || (session !== undefined && (peer === "all" || !SESSION_LABEL.test(session)))) {
     throw new Error(`invalid peer name "${target}"`);
@@ -451,6 +452,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
   if (expectReply === true && (peer === "all" || priority === "fyi")) throw new Error("expect_reply needs a direct, non-fyi message");
   if (startOnly !== undefined && typeof startOnly !== "boolean") throw new Error("start_only must be true or false");
   if (startOnly === true && peer !== "all") throw new Error("start_only needs the project chat");
+  if (progress !== undefined && (progress !== true || peer !== "all")) throw new Error("progress needs the project chat");
   if (channelOf !== undefined && (!MESSAGE_ID.test(channelOf) || !session || threadId === undefined)) throw new Error("channelOf needs a thread copy to a session");
   if (threadId !== undefined && ((cfg.peer !== "operator" && channelOf === undefined) || !THREAD_ID.test(threadId))) throw new Error("threadId must be a thread id on an operator message");
   if (priority === "urgent") urgent = true;
@@ -465,6 +467,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     ...(priority === "fyi" ? { priority } : {}),
     ...(expectReply === true ? { expectReply: true } : {}),
     ...(startOnly === true ? { startOnly: true } : {}),
+    ...(progress === true ? { progress: true } : {}),
     ...(by ? { by } : {}),
     ...(mentionedIn ? { mentionedIn } : {}),
     ...(mentionOf ? { mentionOf } : {}),

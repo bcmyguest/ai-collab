@@ -14,7 +14,7 @@ export const TABS = { project: [], session: ["activity", "subagents", "raw", "di
  * The patterns level carries the pattern, raw flag, run, the team editor (edit) and the author composer (author).
  */
 export function selectionHash(next = {}) {
-  if (next.level === "home" || next.level === "inbox") return next.level;
+  if (next.level === "home" || next.level === "inbox" || next.level === "progress") return next.level;
   const params = new URLSearchParams();
   for (const key of ["project", "level", "harness", "session"]) if (next[key]) params.set(key, next[key]);
   if (next.level === "thread" && THREAD_ID.test(next.thread || "")) params.set("thread", next.thread);
@@ -49,6 +49,7 @@ export function parseSelection(hash) {
   const level = params.get("level");
   if (!hash || params.has("home") || level === "home") return { project: "", level: "home", harness: "", session: "", tab: "chat", run: "" };
   if (params.has("inbox") || level === "inbox") return { project: "", level: "inbox", harness: "", session: "", tab: "chat", run: "" };
+  if (params.has("progress") || level === "progress") return { project: "", level: "progress", harness: "", session: "", tab: "chat", run: "" };
   // The thread level names one thread of a project (docs/threads.md "Thread view"); without a valid id the hash falls through to the project chat.
   if (level === "thread" && THREAD_ID.test(params.get("thread") || "")) {
     return { project: params.get("project") || "", level: "thread", harness: "", session: "", tab: "chat", run: "", thread: params.get("thread") };
