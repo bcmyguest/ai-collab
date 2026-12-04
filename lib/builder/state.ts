@@ -2,7 +2,6 @@
 import { writeJson } from "../store.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateDir } from "../config.ts";
@@ -44,12 +43,11 @@ export type BuilderState = Record<string, any>;
 
 /** Unit, sandbox, worktree and state paths for one builder id. */
 export function builderPaths(id: string, env: Env = process.env) {
-  const home = env.HOME || homedir();
   const dir = join(stateDir(env), "builders", id);
   return {
     unit: `${UNIT_PREFIX}${id}`,
     sandbox: builderSandbox(id),
-    worktree: join(env.AI_COLLAB_BUILDER_WORKTREES || home, `ai-collab-wt-${id}`),
+    worktree: join(env.AI_COLLAB_BUILDER_WORKTREES || join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`),
     dir, state: join(dir, "state.json"), brief: join(dir, "brief.md"), policy: join(dir, "policy.yaml"),
     stage: join(dir, "stage"), back: join(dir, "back"), out: join(dir, "out"),
   };

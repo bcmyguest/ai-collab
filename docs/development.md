@@ -179,8 +179,8 @@ The script refuses to run off Linux and inside an agent session (`AI_COLLAB_SESS
 To land other work by hand, use a worktree:
 
 ```sh
-git worktree add -b fix/<name> ~/ai-collab-wt-<name> origin/main
-git -C ~/ai-collab-wt-<name> push origin HEAD:main
+git worktree add -b fix/<name> ~/ai-collab/.claude/worktrees/<name> origin/main
+git -C ~/ai-collab/.claude/worktrees/<name> push origin HEAD:main
 git -C /home/b/ai-collab pull --ff-only
 git -C /home/b/ai-collab ls-remote origin refs/heads/main   # confirm the pushed sha
 ```

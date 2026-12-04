@@ -1,7 +1,6 @@
 /** Keep at most BUILDER_DIR_CAP builder state directories. Running and staging stay. */
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { stateDir } from "./config.ts";
 
@@ -53,8 +52,7 @@ export function buildersToRemove(rows: Row[], cap = BUILDER_DIR_CAP) {
 }
 
 function builderWorktree(id: string, env: Env) {
-  const home = env.HOME || homedir();
-  return path.join(env.AI_COLLAB_BUILDER_WORKTREES || home, `ai-collab-wt-${id}`);
+  return path.join(env.AI_COLLAB_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`);
 }
 
 function buildersRoot(env: Env) {
