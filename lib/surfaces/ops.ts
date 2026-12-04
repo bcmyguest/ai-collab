@@ -7,7 +7,7 @@ import { VERIFIED_SOURCE, VERIFIED_TAG } from "../format.ts";
 import { messageView, respond, sendAndAwait, waitForIdle, waitForMessages } from "../agents.ts";
 import { readInbox, type InboxMessage } from "../messaging.ts";
 import { askQuestion, requestWait, waitForAnswer } from "../questions.ts";
-import { requestPr } from "../pr-card.ts";
+import { requestSessionPr } from "../sandbox-pr.ts";
 import { SIGNED_TOOL_MAX, SIGNED_WAIT_DEFAULT_S, SIGNED_WAIT_MAX_S, requestSignedApproval } from "../approval-request.ts";
 import { requestFetchOrigin, waitForFetchOrigin, FETCH_REF_DEFAULT } from "../fetch-origin.ts";
 import { HISTORY_DEFAULT, HISTORY_MAX, PRIORITIES, RESPOND_STATES, channelHistory, replyToOperator, sendMessage } from "../messaging.ts";
@@ -151,17 +151,21 @@ export const OPS: Op[] = [
   },
   {
     name: "request_pr",
-    description: "Ask the operator to open this thread's pull request. The phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel. Fire and forget: check the channel for the outcome.",
+    description: "Open this session's pull request. In a runner-owned session (an OpenShell sandbox) the runner copies your sandbox commits to your branch, pushes it (never main or master), opens or updates its PR with note as the body, and returns the URL. Elsewhere the phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel.",
     inputSchema: {
       type: "object", required: ["session"], additionalProperties: false,
       properties: {
         session: IDENTITY,
         note: { type: "string", maxLength: 500, description: "Proof of testing and any risk notes; used as the PR body." },
+        wait_seconds: { type: "integer", minimum: 1, maximum: 600, default: 180, description: "How long to wait for the runner's push and PR before answering pending." },
       },
     },
     surfaces: ["mcp"],
     needsSession: true,
-    handler: (args, { cfg, host }) => requestPr(cfg, typeof args.note === "string" ? args.note : "", host),
+    handler: (args, { cfg, host, env, signal }) => requestSessionPr(cfg, typeof args.note === "string" ? args.note : "", {
+      harness: host, owned: Boolean(env.AI_COLLAB_OWNED || env.OPENSHELL_SANDBOX), signal,
+      ...(typeof args.wait_seconds === "number" ? { seconds: args.wait_seconds } : {}),
+    }),
   },
   {
     name: "fetch_origin",

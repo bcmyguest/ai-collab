@@ -20,7 +20,7 @@ type Json = any;
 // parseWireEnvelope's memo: about 40 hub topics of 500 events each fit.
 const PARSED_MAX = 25_000;
 const parsed = new Map<string, Json>();
-const ENVELOPE_KINDS = new Set(["activity", "msg", "receipt", "approval", "approval-view", "approval-end", "question", "mode", "status", "alert", "fetch-origin", "fetch-origin-end"]);
+const ENVELOPE_KINDS = new Set(["activity", "msg", "receipt", "approval", "approval-view", "approval-end", "question", "mode", "status", "alert", "fetch-origin", "fetch-origin-end", "pr-request", "pr-request-end"]);
 
 function object(value: unknown): value is Json {
   return value !== null && typeof value === "object" && !Array.isArray(value);

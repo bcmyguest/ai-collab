@@ -301,7 +301,7 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin, sandbox
       },
       resumeData: () => (s.sessionFile ? { sessionFile: s.sessionFile } : {}),
       // A boxed session lands its work on the host worktree and releases the sandbox once pi has exited.
-      ...(s.box ? { syncBack: (opts?: { commitsOnly?: boolean }) => s.box.syncBack(s.ctx.log, opts) } : {}),
+      ...(s.box ? { syncBack: (opts?: { commitsOnly?: boolean }) => s.box.syncBack(s.ctx.log, opts), fetchOrigin: (ref: string) => s.box.fetchOrigin(ref) } : {}),
       close: async () => { await stop(s); await s.box?.close(s.ctx.log); },
     };
   }
