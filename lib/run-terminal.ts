@@ -302,6 +302,17 @@ function findOnPath(name: string, pathEnv: string | undefined): string {
   return "";
 }
 
+/**
+ * The script's environment: the server's minus its own variables, with this node's folder and ~/.local/bin put in
+ * front of PATH when missing, because the UI service unit sets no PATH and a script calling node or ai-collab exits 127.
+ */
+export function scriptEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = Object.fromEntries(Object.entries(env).filter(([name]) => !SERVER_ENV.test(name)));
+  const dirs = (out.PATH || "").split(path.delimiter).filter(Boolean);
+  const add = [path.dirname(process.execPath), path.join(out.HOME || os.homedir(), ".local", "bin")].filter((dir) => !dirs.includes(dir));
+  return { ...out, PATH: [...new Set(add), ...dirs].join(path.delimiter) };
+}
+
 // Runs the request's script with bash in its cwd, as this process's user without its own variables. Output goes to
 // files in the run's folder, not pipes, so the script keeps writing when the server that started it exits.
 function execute(stateDir: string, request: RunRequest, by: string, onUpdate: Update, env: NodeJS.ProcessEnv): void {
@@ -311,7 +322,7 @@ function execute(stateDir: string, request: RunRequest, by: string, onUpdate: Up
   const { file, args, unit } = launcher(stateDir, request, env);
   let child: ChildProcess;
   try {
-    child = spawn(file, args, { cwd: request.cwd, env: Object.fromEntries(Object.entries(env).filter(([name]) => !SERVER_ENV.test(name))), stdio: ["ignore", out, err], detached: true });
+    child = spawn(file, args, { cwd: request.cwd, env: scriptEnv(env), stdio: ["ignore", out, err], detached: true });
   } finally {
     fs.closeSync(out);
     fs.closeSync(err);
