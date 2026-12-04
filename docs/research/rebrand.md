@@ -161,3 +161,13 @@ whois temmo.dev | head -20; whois ostle.dev | head -20
 ```
 
 Also open `https://github.com/henio`, `https://github.com/temmo` and `https://github.com/ostle`, and search the USPTO (tmsearch.uspto.gov) and EUIPO (euipo.europa.eu/eSearch) for the chosen word in classes 9 and 42. A trademark attorney's clearance search is the step that actually reduces legal risk; this page only rules names out.
+
+## Live checks (2026-12-04, from the host)
+
+| Name | npm | GitHub user | .com | .dev | .io |
+|---|---|---|---|---|---|
+| Henio | free | taken (1 repo) | registered (parked) | registered | no NS |
+| Temmo | free | taken (0 repos) | registered | no NS | registered (Vercel) |
+| Ostle | free | taken (13 repos) | registered | no NS | no NS |
+
+"No NS" means no DNS delegation, which usually means unregistered; confirm at a registrar. Star counts for Orca (156,383), herdr (54,244), Paseo (27,107), vibe-kanban (28,912), happy (24,972) and cmux (29,088) match the GitHub API.
