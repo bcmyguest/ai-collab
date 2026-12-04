@@ -225,7 +225,7 @@ function renderEvents(events: DigestEvent[], maxChars: number): string {
 const LESSON_NOTE = new RegExp(`<${NOTE_TAG}>[\\s\\S]*?</${NOTE_TAG}>`, "g");
 // The session-start context a hook or plugin appends to a prompt as plain lines (lib/mode.ts, lib/format.ts,
 // lib/family.ts, lib/blocked.ts). Relayed operator answers and peer messages also start with [temmo] and stay.
-const SESSION_CONTEXT = /^\[temmo\] (?:Operator AFK mode is|Your sender identity is|To hand work to another agent|Native subagents run|You were started by the agent|When auto mode or a hook blocks)[^\n]*$/gm;
+const SESSION_CONTEXT = /^\[(?:temmo|ai-collab)\] (?:Operator AFK mode is|Your sender identity is|To hand work to another agent|Native subagents run|You were started by the agent|When auto mode or a hook blocks)[^\n]*$/gm;
 // The lesson note a start appended and the session-start context: the reflector reads neither as the operator's words.
 const stripInjected = (text: unknown): string => String(text ?? "").replace(LESSON_NOTE, " ").replace(SESSION_CONTEXT, " ");
 

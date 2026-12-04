@@ -47,7 +47,7 @@ const OPENAI = {
   "gpt-6.2-sol": [[2, 0.1, 10], [4, 0.2, 15]], "gpt-5.6-sol": [[4, 0.4, 20], [8, 0.8, 30]], "gpt-5.6-terra": [[2, 0.2, 12], [4, 0.4, 18]],
   "gpt-5.6-luna": [[0.2, 0.02, 1.2], [0.4, 0.04, 1.8]], "gpt-5.3-codex": [[1.75, 0.175, 14], [1.75, 0.175, 14]],
 };
-const BUILDER_CWD = /\/ai-collab-wt-|\/\.local\/state\/temmo\/builders\/|^\/sandbox(?:\/|$)/;
+const BUILDER_CWD = /\/ai-collab-wt-|\/\.local\/state\/(?:temmo|ai-collab)\/builders\/|^\/sandbox(?:\/|$)/;
 const ADDRESS = /^(claude|codex|cursor|opencode)#[0-9a-f]{16}$/;
 const VALUE_FLAGS = ["since", "until", "cutover", "partial", "out", "jsonl", "tz", "otlp-export", "phoenix-project", "schedules"];
 const OPTIONS: ParseArgsOptionsConfig = {

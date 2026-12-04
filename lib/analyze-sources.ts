@@ -18,7 +18,8 @@ export const READ_PATHS = ["mcp_read", "cli_read", "run_code", "run_read_code"];
 const CLI_READ = /^(?:\S*\/)?temmo\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
 const CLI_READ_LOOSE = /(?:^|[\s"'`;&|(])(?:\S*\/)?temmo\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
 const REFUSAL = /through run_code|reads go through run_code/;
-const MCP_NAME = /^(?:mcp__)?(?:plugin_temmo_)?(temmo-code|temmo)(?:__|_)(.+)$/;
+// Transcripts from before the rename name the servers ai-collab and ai-collab-code.
+const MCP_NAME = /^(?:mcp__)?(?:plugin_(?:temmo|ai-collab)_)?(temmo-code|temmo|ai-collab-code|ai-collab)(?:__|_)(.+)$/;
 
 const text = (value: unknown): string => typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
 const str = (value: unknown): string => Array.isArray(value) ? value.join(" ") : text(value);
@@ -97,7 +98,7 @@ export function classifyCall({ name = "", input, loose = false }: { name?: strin
   const mcp = MCP_NAME.exec(name);
   if (mcp) {
     const [, server, tool] = mcp;
-    if (server === "temmo-code") return { path: tool === "run_read_code" ? "run_read_code" : tool === "run_code" ? "run_code" : null, tool };
+    if (server.endsWith("-code")) return { path: tool === "run_read_code" ? "run_read_code" : tool === "run_code" ? "run_code" : null, tool };
     return { path: READ_TOOLS.includes(tool) ? "mcp_read" : null, tool };
   }
   const command = typeof input === "string" ? input : str((input as JsonObj)?.command ?? (input as JsonObj)?.cmd);
@@ -332,7 +333,7 @@ export function cursorSource({ home = homedir() }: { home?: string } = {}): Sour
 /** Runner schedule log lines `<name>: ok|failed[ (<reason>)] in <ms> ms` from the user journal. `run` returns journalctl JSON lines. */
 export function journalSource({ run }: { run?: (win: SourceWindow) => string } = {}): Source {
   const exec = run || ((win: SourceWindow): string => {
-    const args: string[] = ["--user", "-u", "temmo-runner", "-o", "json", "--no-pager", "-g", "(ok|failed)( \\(.*\\))? in [0-9]+ ms"];
+    const args: string[] = ["--user", "-u", "temmo-runner", "-u", "ai-collab-runner", "-o", "json", "--no-pager", "-g", "(ok|failed)( \\(.*\\))? in [0-9]+ ms"];
     if (win.since != null) args.push("--since", new Date(win.since).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     if (win.until != null) args.push("--until", new Date(win.until).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     return execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });

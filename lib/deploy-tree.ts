@@ -177,7 +177,8 @@ export async function resolveSource(from: string, { run, hostCheckout, env, cwd 
     } catch {
       throw new Error(`${pkgPath} is missing or unreadable`);
     }
-    if (pkg.name !== "temmo") throw new Error(`${tree} is not a temmo checkout`);
+    // A tree from before the rename still carries the old package name.
+    if (pkg.name !== "temmo" && pkg.name !== "ai-collab") throw new Error(`${tree} is not a temmo checkout`);
     const head = await run("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: tree, encoding: "utf8" });
     if (head.status === 0 && head.stdout.trim()) return { kind: "path", tree, ref: head.stdout.trim() };
     const sha = await run("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" });
