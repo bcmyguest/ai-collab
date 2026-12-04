@@ -5,7 +5,7 @@ description: Manually update the project's Harness² surface when the user asks 
 
 # Harness² surface
 
-Editable per-project files that ai-collab injects into every agent session. All live in the project root:
+Editable per-project files that temmo injects into every agent session. All live in the project root:
 
 | Path | Role |
 | --- | --- |
@@ -19,16 +19,16 @@ Edits take effect on the agent's next turn; nothing needs a restart.
 
 ## How to edit
 
-From inside an ai-collab session prefer the MCP tool `harness_surface`
+From inside a temmo session prefer the MCP tool `harness_surface`
 (`action=list|ensure|read|write|memory_add|memory_edit`, pass your session label). On the host, the CLI does the same:
 
 ```
-ai-collab harness-surface list                      # what exists, and whether always-on files are still stubs
-ai-collab harness-surface ensure                    # create stubs (never overwrites)
-ai-collab harness-surface read <path>
-ai-collab harness-surface write <path> [text|-]     # - or pipe = stdin
-ai-collab harness-surface memory-add <name> <text>  # file one fact + index line
-ai-collab harness-surface memory-edit <name> [text] # change a fact; omitted fields keep their value
+temmo harness-surface list                      # what exists, and whether always-on files are still stubs
+temmo harness-surface ensure                    # create stubs (never overwrites)
+temmo harness-surface read <path>
+temmo harness-surface write <path> [text|-]     # - or pipe = stdin
+temmo harness-surface memory-add <name> <text>  # file one fact + index line
+temmo harness-surface memory-edit <name> [text] # change a fact; omitted fields keep their value
 ```
 
 Plain file edits work too — the paths are ordinary project files.
@@ -39,4 +39,4 @@ Plain file edits work too — the paths are ordinary project files.
 - One fact per memory file; keep each file short.
 - `AGENTS.local.md` is injected whole: keep it to durable instructions, not notes.
 - Surface files are local to the machine; gitignore `.ai-collab/` if they should not be committed.
-- Details: `docs/harness-improvement.md` in the ai-collab repo.
+- Details: `docs/harness-improvement.md` in the temmo repo.

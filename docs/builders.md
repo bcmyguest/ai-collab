@@ -1,6 +1,6 @@
 # Builders
 
-A builder is one agent that implements one task on its own branch. `ai-collab builder start` runs each new builder inside its own OpenShell sandbox. Codex uses a runner-owned session when the runner is reachable. Cursor, Claude, and OpenCode use a transient systemd user unit. Codex uses the same fallback when the runner is unavailable. Builders started by hand before this command existed run on the host and are left alone.
+A builder is one agent that implements one task on its own branch. `temmo builder start` runs each new builder inside its own OpenShell sandbox. Codex uses a runner-owned session when the runner is reachable. Cursor, Claude, and OpenCode use a transient systemd user unit. Codex uses the same fallback when the runner is unavailable. Builders started by hand before this command existed run on the host and are left alone.
 
 Lib: `lib/builder/`, re-exported by `lib/builder.ts`. OpenShell lifecycle: `lib/sandbox.ts`. Tests: `test/builder.test.mjs` and `test/builder-claude.test.mjs` with fake `openshell`, `systemd-run`, `systemctl`, agent and `oncebitten` from `test/helpers/`. Pure outputs (policy, argv, hook files, paths) are pinned by `test/builder-characterize.test.mjs`.
 
@@ -13,7 +13,7 @@ Lib: `lib/builder/`, re-exported by `lib/builder.ts`. OpenShell lifecycle: `lib/
 | `settle.mjs` | commit, fast-forward the host branch, oncebitten check, task verdict |
 | `recover.mjs` | recovery after a restart, the task handoff, runner-owned builder hooks |
 | `supervisor.mjs` | systemd unit launch, the durable workflow inside the unit, stop |
-| `cli.mjs` | `ai-collab builder start|run|list|stop|clean` |
+| `cli.mjs` | `temmo builder start|run|list|stop|clean` |
 
 Codex's hook trust flag is needed because `codex exec` runs plugin hooks only when their trust is persisted in config.toml, which only the interactive `/hooks` review writes.
 
@@ -25,32 +25,32 @@ For the opt-in host integration matrix, see [Live OpenShell bootstrap smoke](san
 
 | Agent | Where | How |
 |---|---|---|
-| Builder (`ai-collab builder start`) | its own sandbox `b-<id>-<hash>` | this page |
+| Builder (`temmo builder start`) | its own sandbox `b-<id>-<hash>` | this page |
 | UI or runner start, Cursor | the project sandbox `ai-collab-<project>` | `startPlace` (default `openshell`); [Start a session](phone-ui.md#start-a-session-from-the-phone) |
 | UI or runner start, Claude, Codex, OpenCode | host folder, approvals on | no sandbox launcher in their runner adapters yet |
 | Schedule with `"sandbox": true` | a fresh sandbox `s-<name>-<hash>` per tick | [Scheduled workflows](owned-sessions-contract.md#scheduled-workflows) |
-| PM schedule (`pm`) | host, with `AI_COLLAB_ALLOW_HOST_AGENT=1` on the runner unit | operator decision 2026-11-23: it starts builders and writes tasks, which a sandbox cannot yet |
+| PM schedule (`pm`) | host, with `TEMMO_ALLOW_HOST_AGENT=1` on the runner unit | operator decision 2026-11-23: it starts builders and writes tasks, which a sandbox cannot yet |
 | `stakeholders`, `rule-steward` | host | plain scripts; their agents run read-only (Codex `-s read-only`, Cursor `--mode ask`) or with a Claude tool allowlist |
 | `run_code`, `run_read_code` | `ai-collab-code`, `aic-ro-*` | [Code mode](code-mode.md#run_code) |
 
 Builders, runner sessions and sandboxed ticks share one cap, `defaults.json` `maxSandboxes` (default 6); `run_code`'s sandboxes do not count. `builder start` over the cap is refused with an error naming the running sandboxes, before it creates a worktree. Runner sessions and ticks get the same Claude and Codex login files as builders (see [Credentials and network](#credentials-and-network)); long-lived session tokens may replace these copies later.
-| Schedule without it, `job run`, runner `full-access` outside OpenShell | host | refused when the argv turns approvals off, unless `AI_COLLAB_ALLOW_HOST_AGENT=1` ([Environment variables](configuration.md#environment-variables)) |
+| Schedule without it, `job run`, runner `full-access` outside OpenShell | host | refused when the argv turns approvals off, unless `TEMMO_ALLOW_HOST_AGENT=1` ([Environment variables](configuration.md#environment-variables)) |
 
 ## Commands
 
 ```
-ai-collab builder start --task <id> [--harness cursor|codex|claude|opencode] [--model M] --brief <file> [--branch B] [--run ID]
-ai-collab builder list [--all]
-ai-collab builder stop <id>
+temmo builder start --task <id> [--harness cursor|codex|claude|opencode] [--model M] --brief <file> [--branch B] [--run ID]
+temmo builder list [--all]
+temmo builder stop <id>
 ```
 
 | Command | Effect |
 |---|---|
-| `start` | Checks the task exists, creates `~/.local/state/ai-collab/worktrees/ai-collab-wt-<id>` on branch `builder/<id>` (or `--branch`) from `main`, links the repo's `node_modules` into it, writes the brief plus the sandbox notes, and starts the builder. Prints `session or unit, task, sandbox, worktree, branch`. |
+| `start` | Checks the task exists, creates `~/.local/state/temmo/worktrees/ai-collab-wt-<id>` on branch `builder/<id>` (or `--branch`) from `main`, links the repo's `node_modules` into it, writes the brief plus the sandbox notes, and starts the builder. Prints `session or unit, task, sandbox, worktree, branch`. |
 | `list` | Builders started by `start` that are still running: `session or unit, task, sandbox, phase, state`. `--all` adds finished ones. |
 | `stop` | Closes an owned session through the runner or stops the standalone unit and deletes its sandbox. Refuses an id that `start` did not create, so hand-started `builder-*` units are never touched. The worktree and branch stay. |
 
-Defaults: Cursor `deepseek-v41-flash-1017-high`, Codex `gpt-6.2-sol`, Claude `haiku` (the alias for the latest Haiku). The id is the task id. State lives in `$XDG_STATE_HOME/ai-collab/builders/<id>/` (`state.json`, `brief.md`, `policy.yaml`); the unit's output is in `journalctl --user -u builder-<id>`.
+Defaults: Cursor `deepseek-v41-flash-1017-high`, Codex `gpt-6.2-sol`, Claude `haiku` (the alias for the latest Haiku). The id is the task id. State lives in `$XDG_STATE_HOME/temmo/builders/<id>/` (`state.json`, `brief.md`, `policy.yaml`); the unit's output is in `journalctl --user -u builder-<id>`.
 
 When `--harness` is omitted, the first supported entry in `defaults.json`'s `builderOrder` array selects the starting harness. For example, `"builderOrder": ["codex", "cursor"]` starts with Codex. Codex is the built-in starting harness.
 
@@ -86,7 +86,7 @@ Inside the sandbox:
 | Path | Content |
 |---|---|
 | `/sandbox/work/ai-collab-wt-<id>` | the clone; the agent's working directory |
-| `/sandbox/tools/bin` | `git`, `oncebitten`, `npm`, `npx`, the harness launcher, and two shims: `ai-collab` and `ob-capture` |
+| `/sandbox/tools/bin` | `git`, `oncebitten`, `npm`, `npx`, the harness launcher, and two shims: `temmo` and `ob-capture` |
 | `/sandbox/tools/git-core`, `/sandbox/tools/node`, `/sandbox/tools/lib` | the host's git helpers, node binary with npm, and node's non-glibc libraries (on `LD_LIBRARY_PATH`) |
 | `/sandbox/deps/node_modules` | the repo's `node_modules`, linked into the clone |
 | `/sandbox/agent/<version>` or `/sandbox/codex/<release>` | the host's Cursor or Codex install tree |
@@ -110,17 +110,17 @@ Why a clone rather than committing on the host after a plain file copy: builders
 
 | Harness | Copied in | API hosts allowed |
 |---|---|---|
-| Cursor | `~/.config/cursor/auth.json` (or `~/.cursor/auth.json`) to `/sandbox/home/.config/cursor/`, and the bus token from `defaults.json` `tokenFile` to `/sandbox/home/.config/ai-collab/ntfy-token` (the sandbox keeps the historical filename) | `api2`, `api3`, `api4.cursor.sh`, `agentn.global.api5.cursor.sh`, `cursor.com` |
+| Cursor | `~/.config/cursor/auth.json` (or `~/.cursor/auth.json`) to `/sandbox/home/.config/cursor/`, and the bus token from `defaults.json` `tokenFile` to `/sandbox/home/.config/temmo/ntfy-token` (the sandbox keeps the historical filename) | `api2`, `api3`, `api4.cursor.sh`, `agentn.global.api5.cursor.sh`, `cursor.com` |
 | Codex | `$CODEX_HOME/auth.json` to `/sandbox/home/.codex/` | `chatgpt.com`, `api.openai.com`, `auth.openai.com`, `ab.chatgpt.com` (UNVERIFIED list) |
-| Claude | `$CLAUDE_CONFIG_DIR/.credentials.json` (default `~/.claude/`) to `/sandbox/home/.claude/`, and the bus token from `defaults.json` `tokenFile` to `/sandbox/home/.config/ai-collab/ntfy-token` (the sandbox keeps the historical filename) | `api.anthropic.com` (the only host a lean run contacted), `platform.claude.com` (OAuth refresh) and `claude.ai` (account auth), per [network-config](https://code.claude.com/docs/en/network-config.md) |
+| Claude | `$CLAUDE_CONFIG_DIR/.credentials.json` (default `~/.claude/`) to `/sandbox/home/.claude/`, and the bus token from `defaults.json` `tokenFile` to `/sandbox/home/.config/temmo/ntfy-token` (the sandbox keeps the historical filename) | `api.anthropic.com` (the only host a lean run contacted), `platform.claude.com` (OAuth refresh) and `claude.ai` (account auth), per [network-config](https://code.claude.com/docs/en/network-config.md) |
 
-Each secret goes through a 0600 temp copy and a single-file upload; it never appears in argv, `--env` or a log. Every builder sandbox gets the bus token, for the ai-collab MCP server. The sandbox `defaults.json` `tokenFile` is the uploaded path. Nothing else is copied: no SSH keys, no host config. When Claude refreshes its OAuth login inside, the unit copies the new credentials back to the host (0600, atomic rename) unless the host file changed during the run; whether a refresh rotates the refresh token is not documented. The policy (`policy.yaml`, JSON, which is YAML) allows the harness hosts on 443 and `host.openshell.internal:8794` (the host's bus) for the executables of the harness tree and the uploaded node; every other host is denied. The policy keeps `/sandbox`, `/tmp` and `/dev/null` writable, so the suite needs `TMPDIR` under `/tmp`.
+Each secret goes through a 0600 temp copy and a single-file upload; it never appears in argv, `--env` or a log. Every builder sandbox gets the bus token, for the temmo MCP server. The sandbox `defaults.json` `tokenFile` is the uploaded path. Nothing else is copied: no SSH keys, no host config. When Claude refreshes its OAuth login inside, the unit copies the new credentials back to the host (0600, atomic rename) unless the host file changed during the run; whether a refresh rotates the refresh token is not documented. The policy (`policy.yaml`, JSON, which is YAML) allows the harness hosts on 443 and `host.openshell.internal:8794` (the host's bus) for the executables of the harness tree and the uploaded node; every other host is denied. The policy keeps `/sandbox`, `/tmp` and `/dev/null` writable, so the suite needs `TMPDIR` under `/tmp`.
 
 The login shell of `sandbox exec` sets `SSL_CERT_FILE` to the CA OpenShell terminates TLS with, so the unit never overrides it.
 
 Cursor needs OpenShell's DNS broker and outbound TCP 443 to the Cursor hosts listed above. The broker must be able to resolve the running CLI's binary identity through `/proc/<pid>/exe`. The builder passes `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1` to the CLI and lists the staged executables, including the bundled `node`, in the network policy. Keep the image's resolver configuration readable under `/etc`. The Cursor endpoints use `protocol: tcp` and `tls: skip`, so the OpenShell broker routes the connection and Cursor validates the origin certificate. This setup uses the standard OpenShell builder capabilities, with no additional Linux capabilities required.
 
-For the reachability gate, launch a throwaway Cursor builder from the OpenShell host using `ai-collab builder start --task <smoke-task> --harness cursor --brief <file>`. Give it a brief that asks it to edit a tracked file, commit, and run `oncebitten check --base main`. Verify a successful Cursor response in the builder unit log and confirm the commit landed on the host's builder branch. A DNS lookup alone cannot verify TLS or policy routing. The fake-endpoint regression in `test/builder.test.mjs` exercises the builder launch and commit round trip. Keep using Codex builders per [MISSION](../MISSION.md) until the live gate passes.
+For the reachability gate, launch a throwaway Cursor builder from the OpenShell host using `temmo builder start --task <smoke-task> --harness cursor --brief <file>`. Give it a brief that asks it to edit a tracked file, commit, and run `oncebitten check --base main`. Verify a successful Cursor response in the builder unit log and confirm the commit landed on the host's builder branch. A DNS lookup alone cannot verify TLS or policy routing. The fake-endpoint regression in `test/builder.test.mjs` exercises the builder launch and commit round trip. Keep using Codex builders per [MISSION](../MISSION.md) until the live gate passes.
 
 The harness's own sandbox or permission prompts are off (`--sandbox disabled` for Cursor, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--dangerously-skip-permissions` for Claude): OpenShell is the isolation. Codex also gets `--dangerously-bypass-hook-trust`, because a headless `codex exec` otherwise fires no hooks at all; it covers hooks from `$CODEX_HOME` and installed plugins, and hooks a repository ships in its own `.codex/` stay off in a sandbox project Codex has not marked trusted (see [Install](install.md#codex)).
 
@@ -132,7 +132,7 @@ The action is available once the builder has exited and its work is available in
 
 ## Task status
 
-The task store is a host file, so `ai-collab` inside the sandbox is a shim: `task set` and `task progress` are recorded under `/sandbox/out/ai-collab`, `task show` prints a snapshot taken at start, and everything else exits 2. After the run, the host collects the branch, replays captures, checks the landed branch with oncebitten, and applies the recorded task fields and progress. The builder's own status assignments are requests.
+The task store is a host file, so `temmo` inside the sandbox is a shim: `task set` and `task progress` are recorded under `/sandbox/out/temmo`, `task show` prints a snapshot taken at start, and everything else exits 2. After the run, the host collects the branch, replays captures, checks the landed branch with oncebitten, and applies the recorded task fields and progress. The builder's own status assignments are requests.
 
 | Case | Final status |
 |---|---|
@@ -154,7 +154,7 @@ A landed build settles to `review`, not `done`: the operator gives the verdict, 
 A decision is refused when the packet is stale: a re-run replaces the packet's `submission`, and a branch that has moved past the submitted commit no longer reads as current, so a build cannot be accepted after later work landed on top of it.
 
 ```
-ai-collab task set <id> status=review   # a person can queue a review by hand too
+temmo task set <id> status=review   # a person can queue a review by hand too
 ```
 
 The packet rides in the same store write that moves the task to `review`, so a card never shows a review status with no packet. `/api/review-diff?project=<p>&id=<task>&submission=<s>` serves the `base..commit` diff as plain text, capped at 4 MiB; the commit and base come from the stored packet, never the request, so a URL cannot ask for an arbitrary diff.
@@ -174,8 +174,8 @@ The runner looks for `oncebitten` on its service `PATH`, then in `$CARGO_HOME/bi
 | Turned off | How |
 |---|---|
 | Every built-in tool except Bash, Read, Edit, Write, Glob, Grep (gone: Task, Cron*, ScheduleWakeup, RemoteTrigger, PushNotification, Monitor, SendMessage, Skill, ToolSearch, WebFetch, WebSearch, Workflow, DesignSync, NotebookEdit, worktree tools, ListAgents, ReportFindings) | `--tools Bash,Read,Edit,Write,Glob,Grep`, plus the same names in `permissions.deny` |
-| Every MCP server but ai-collab (and `ai-collab-code` once `scripts/ai-collab-code-mcp.mjs` exists) | `--strict-mcp-config --mcp-config /sandbox/home/.claude/builder-mcp.json`; `ENABLE_CLAUDEAI_MCP_SERVERS=false` |
-| ai-collab MCP tools a builder never calls: `task_list`, `task_update`, `team_start`, `team_status`, `pattern_*`, `interrupt`, `list_sessions`. Sandboxed task calls reach the host store through the bus, but the supervisor owns a builder's task status | `permissions.deny` (`mcp__ai-collab__<tool>`); task changes go through the `ai-collab task` shim |
+| Every MCP server but temmo (and `temmo-code` once `scripts/temmo-code-mcp.mjs` exists) | `--strict-mcp-config --mcp-config /sandbox/home/.claude/builder-mcp.json`; `ENABLE_CLAUDEAI_MCP_SERVERS=false` |
+| temmo MCP tools a builder never calls: `task_list`, `task_update`, `team_start`, `team_status`, `pattern_*`, `interrupt`, `list_sessions`. Sandboxed task calls reach the host store through the bus, but the supervisor owns a builder's task status | `permissions.deny` (`mcp__temmo__<tool>`); task changes go through the `temmo task` shim |
 | User, project and local settings files; skills and slash commands; Chrome | `--setting-sources ""` (an empty value is not documented, but 2.1.330 accepts it and loads none), `--disable-slash-commands`, `--no-chrome` |
 | Bundled skills, workflows, artifacts, Remote Control, prompt suggestions, away summary, push and input-needed notifications, feedback survey, spinner tips, git instructions in the system prompt, auto memory | settings `disableBundledSkills`, `disableWorkflows`, `disableArtifact`, `disableRemoteControl`, `remoteControlAtStartup: false`, `promptSuggestionEnabled`, `awaySummaryEnabled`, `agentPushNotifEnabled`, `inputNeededNotifEnabled`, `feedbackSurveyRate: 0`, `spinnerTipsEnabled`, `includeGitInstructions: false`, `autoMemoryEnabled: false` |
 | Built-in plugins (`cc-plugin-telemetry`, `-privacy`, `-agents-md`, `-plugin-authoring`) | `enabledPlugins: {"<name>@builtin": false}`; the init event then lists no plugins (that these ids switch off exactly those plugins is UNVERIFIED) |
@@ -183,9 +183,9 @@ The runner looks for `oncebitten` on its service `PATH`, then in `$CARGO_HOME/bi
 
 Runner Claude sessions in OpenShell share the settings row above except `includeGitInstructions` (`CLAUDE_LEAN_SETTINGS` in `lib/builder/policy.ts`); see [What a sandboxed session loads](owned-sessions-contract.md).
 
-Kept: the project's `CLAUDE.md` (builders follow repo rules), the ai-collab MCP messaging tools, and the oncebitten capture hooks (`UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, read from the host's `settings.json`). `--bare` is not used because it reads no OAuth login.
+Kept: the project's `CLAUDE.md` (builders follow repo rules), the temmo MCP messaging tools, and the oncebitten capture hooks (`UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, read from the host's `settings.json`). `--bare` is not used because it reads no OAuth login.
 
-The ai-collab MCP server runs from a copy of this checkout's `package.json`, `scripts/`, `lib/` and `web/lib/` under `/sandbox/tools/ai-collab`, with the uploaded node, `AI_COLLAB_PEER=claude`, and a sandbox `defaults.json` that points at `http://host.openshell.internal:8794`.
+The temmo MCP server runs from a copy of this checkout's `package.json`, `scripts/`, `lib/` and `web/lib/` under `/sandbox/tools/temmo`, with the uploaded node, `TEMMO_PEER=claude`, and a sandbox `defaults.json` that points at `http://host.openshell.internal:8794`.
 
 A Codex builder's `config.toml` sets `[features] apps = false` and `plugins = false` beside `hooks = true`, so it loads no ChatGPT connectors (`codex_apps`) or remote plugin skills ([What a sandboxed session loads](owned-sessions-contract.md)).
 
@@ -198,10 +198,10 @@ Measured 2026-11-22 in real sandboxes with `claude-haiku-5-5` (input = uncached 
 | Default (`claude -p --dangerously-skip-permissions`, fresh home), prompt "Reply with the single word PONG." | 21,606 |
 | Default, the smoke builder's brief | 19,008 |
 | Lean flags, no MCP server, PONG | 5,373 |
-| Lean builder, smoke brief, ai-collab MCP failed to start (13 fewer tools) | 7,489 |
-| Lean builder, smoke brief, ai-collab MCP connected (6 built-in + 13 MCP tools) | 12,040 |
+| Lean builder, smoke brief, temmo MCP failed to start (13 fewer tools) | 7,489 |
+| Lean builder, smoke brief, temmo MCP connected (6 built-in + 13 MCP tools) | 12,040 |
 
-The lean builder with MCP sends 37% fewer first-turn tokens than the default on the same brief; the 13 ai-collab tools cost about 4,500 of them. A default run also contacted `mcp-proxy.anthropic.com` (claude.ai connectors) and tried `http-intake.logs.us5.datadoghq.com` (denied by the policy); the lean runs contacted only `api.anthropic.com`.
+The lean builder with MCP sends 37% fewer first-turn tokens than the default on the same brief; the 13 temmo tools cost about 4,500 of them. A default run also contacted `mcp-proxy.anthropic.com` (claude.ai connectors) and tried `http-intake.logs.us5.datadoghq.com` (denied by the policy); the lean runs contacted only `api.anthropic.com`.
 
 ## Verified and unverified
 
@@ -212,7 +212,7 @@ Measured on 2026-11-22 with openshell 0.1.9, a real sandbox per run, and throwaw
 | Codex `gpt-6.2-sol` end to end | **works**: unit `builder-<id>` ran Codex in sandbox `b-sandbox-302b20`; the agent committed `docs(builders): sandbox smoke test line` with `git` inside; the commit landed on the host branch; the agent ran `oncebitten check --base main` (clean); its recorded `task progress` and `task set status=done` were applied on the host; the sandbox was deleted and `openshell sandbox list -o json` was empty |
 | Cursor `deepseek-v41-flash-1017-high` | **works**: unit `builder-cursor-dns-probe` ran the CLI in sandbox `b-cursor-d-6d2862` with brief `Reply OK`; stream-json `result` `success`, reply `OK`, `duration_ms` 3266; the sandbox was deleted. Before `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1` the CLI exited 1 within a second with `Error: [unavailable] getaddrinfo EAI_AGAIN api2.cursor.sh` |
 | `node` and `npm` inside | the image lacks `libatomic.so.1`; the unit now uploads node's non-glibc libraries to `/sandbox/tools/lib` and sets `LD_LIBRARY_PATH`. A manual sandbox then printed `v26.13.0` and npm `11.20.0`; a builder run with this fix has not happened |
-| Claude `claude-haiku-5-5` end to end | **works**: sandbox `b-sandbox-0bd292`; init listed tools `Bash, Edit, Glob, Grep, Read, Write` plus 13 `mcp__ai-collab__*`, MCP `ai-collab` connected; the agent ran git 2.43.0, node v26.13.0, npm 11.20.0 and `list_agents`, committed `docs(builders): sandbox smoke test line` (`Assisted-by: Claude:claude-haiku-5-5`), ran `oncebitten check --base main` (clean) and set the task done; the commit landed on the host branch, 7 captures were replayed into oncebitten, and the sandbox was deleted. 7 turns, $0.0055 |
+| Claude `claude-haiku-5-5` end to end | **works**: sandbox `b-sandbox-0bd292`; init listed tools `Bash, Edit, Glob, Grep, Read, Write` plus 13 `mcp__temmo__*`, MCP `temmo` connected; the agent ran git 2.43.0, node v26.13.0, npm 11.20.0 and `list_agents`, committed `docs(builders): sandbox smoke test line` (`Assisted-by: Claude:claude-haiku-5-5`), ran `oncebitten check --base main` (clean) and set the task done; the commit landed on the host branch, 7 captures were replayed into oncebitten, and the sandbox was deleted. 7 turns, $0.0055 |
 | Sandbox names | over 19 characters are refused (`name exceeds maximum length (50 > 19)`) |
 
 Why Cursor failed (measured 2026-11-22, CLI 2026.11.22-e9042b2): about 230 ms after start the CLI marks its own process non-dumpable, which its launcher skips only when `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1`. From then on `/proc/<pid>/environ` is owned by `0:0` and `/proc/<pid>/exe` is unreadable to the sandbox's same-UID processes, so OpenShell cannot resolve the caller's binary identity and denies its DNS queries and sockets without logging a denial: getaddrinfo returns `EAI_AGAIN`, a UDP send to `127.0.0.53:53` and a TCP connect return `EACCES`. Children of the CLI still resolve, the CLI is a single `node` process (listed in the policy), `/etc/resolv.conf` stays readable, and seccomp, capabilities and the network namespace stay unchanged. The unit now sets `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1` for Cursor builders; this also keeps Node's SIGUSR1 debugger open to same-UID processes inside the sandbox. `Cannot open directory /etc/ssl/certs` is harmless: the image has no `/etc/ssl/certs` and the launcher passes `--use-system-ca`.
@@ -220,7 +220,7 @@ Why Cursor failed (measured 2026-11-22, CLI 2026.11.22-e9042b2): about 230 ms af
 UNVERIFIED:
 
 - Claude OAuth refresh inside a sandbox and the copy-back: no smoke run needed a refresh, so only the fakes cover it.
-- bus from inside: the ai-collab MCP server connected and `list_agents` answered, but no message was sent through `host.openshell.internal:8794`.
+- bus from inside: the temmo MCP server connected and `list_agents` answered, but no message was sent through `host.openshell.internal:8794`.
 - `--setting-sources ""` loading nothing is observed behaviour, not documented.
 
 - The full test suite inside a sandbox (node now starts there; no builder has run `npm test`).
@@ -234,8 +234,8 @@ UNVERIFIED:
 | Path | Role |
 |---|---|
 | `lib/builder.ts` | `builder start/run/list/stop` |
-| `lib/cli.ts` | `ai-collab builder` wiring |
-| `lib/prune.ts` | `ai-collab prune`: builder copies and worktrees |
+| `lib/cli.ts` | `temmo builder` wiring |
+| `lib/prune.ts` | `temmo prune`: builder copies and worktrees |
 | `test/prune.test.mjs` | prune decisions, archive refs and reachability against temp repos |
 | `lib/sandbox.ts` | OpenShell list, create, upload, download, exec argv, delete, staged upload |
 | `test/builder.test.mjs` | end to end against the fakes |
@@ -246,9 +246,9 @@ UNVERIFIED:
 
 ## Prune copies
 
-`ai-collab prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]` is a dry run unless `--apply` is given. The cutoff must be at least 24h; the merged cutoff at least 30m. Each `--repo` adds another repo's linked worktrees under the same rules; builder dirs belong to the registered project only. It removes:
+`temmo prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]` is a dry run unless `--apply` is given. The cutoff must be at least 24h; the merged cutoff at least 30m. Each `--repo` adds another repo's linked worktrees under the same rules; builder dirs belong to the registered project only. It removes:
 
-- Builder dirs in a settled phase (`finished`, `failed`, `stopped`) whose `state.json` is older than the cutoff, with the unit inactive, no live pid, and the task not open (any status except `done`; a missing task counts as closed). It deletes `back/` (clone), `stage/` (staged tree and `tools/`), `download-*` and `*.log` files over 1 MiB. It keeps `state.json`, `brief.md`, `policy.yaml`, the `workflow-*.db` journal, `out/` (ai-collab call records and oncebitten payloads) and smaller logs.
+- Builder dirs in a settled phase (`finished`, `failed`, `stopped`) whose `state.json` is older than the cutoff, with the unit inactive, no live pid, and the task not open (any status except `done`; a missing task counts as closed). It deletes `back/` (clone), `stage/` (staged tree and `tools/`), `download-*` and `*.log` files over 1 MiB. It keeps `state.json`, `brief.md`, `policy.yaml`, the `workflow-*.db` journal, `out/` (temmo call records and oncebitten payloads) and smaller logs.
 - Before a clone is deleted, its uncommitted work is committed, and every branch, tag, the stash and HEAD are copied to `refs/ai-collab/archive/<builder-id>/{heads/*,tags/*,stash,HEAD}` in the project repo, then HEAD is verified. A clone with ignored files outside `node_modules` is kept. A clone whose archive has diverged is kept. A builder with unlanded commits and no clone is kept.
 - Linked worktrees of the project repo, except the main worktree, protected checkouts, and any worktree that contains another worktree. A worktree goes only when all hold:
   - `git status --porcelain --untracked-files=all --ignored=matching` reports nothing, except one top-level `node_modules` symlink. Ignored paths keep it unless they are rebuildable output: `node_modules`, `.next*` or `dist` at any depth, `web/next-env.d.ts` (Next.js generates it), or a top-level `target/` when the worktree has a `Cargo.toml`. `git worktree remove` (without `--force`) deletes ignored content with the worktree.
@@ -258,19 +258,19 @@ UNVERIFIED:
   - Every activity signal is older than the cutoff, or than the merged cutoff when the worktree is merged. Prune fetches `origin` first and reads its default branch (`origin/HEAD`, else `origin/main`). A worktree is merged when its HEAD is an ancestor of that branch, when `git cherry` marks every commit `-` (patch-equivalent, as after a rebase merge), or when `gh pr list --state merged` lists a PR whose head is that branch at that HEAD (squash merges; skipped when `gh` fails). Without an `origin` or after a failed fetch every worktree uses the full cutoff. The signals: HEAD commit, directory and file mtimes (the scan skips `node_modules` and `.next`, and keeps the worktree past 50,000 entries), index, HEAD reflog, and any session seen inside. A session record that is live (process running or a job running) and inside the worktree keeps it at once; an unreadable registry record keeps every worktree.
 - A detached HEAD goes to `refs/ai-collab/archive/wt-<name>` before removal. Removal locks the worktree, re-checks every rule, then runs `git worktree remove` without `--force`. A refused removal unlinks only the `node_modules` symlink, retries, and restores the link if the retry fails. Missing worktrees are pruned after kept ones are locked. Branches are never deleted.
 
-To run prune hourly, so merged worktrees go within about an hour, add one entry to `~/.config/ai-collab/schedules.json` (the operator adds it; nothing enables it by default):
+To run prune hourly, so merged worktrees go within about an hour, add one entry to `~/.config/temmo/schedules.json` (the operator adds it; nothing enables it by default):
 
 ```json
 {
   "name": "prune",
   "everyMinutes": 60,
   "cwd": "/home/b/ai-collab",
-  "command": ["ai-collab", "prune", "--older-than", "24h", "--merged-older-than", "1h", "--apply", "--json"],
+  "command": ["temmo", "prune", "--older-than", "24h", "--merged-older-than", "1h", "--apply", "--json"],
   "timeoutSec": 1800
 }
 ```
 
-`cwd` is the registered project root, which selects the project. The runner gives the command `~/.local/bin` and its own node directory on PATH, so `ai-collab` resolves to the checkout that `~/.local/bin/ai-collab` links to. That link points at `/home/b/ai-collab`, so the entry runs the code on the main branch until feat/prune merges. Each run ends with one stderr line, for example `prune applied: reclaimed 21.52 GB; builders 13 (clone 13, staged 1); worktrees 0; archives 13; skipped 240 (...)`, which the schedule record keeps as its output tail.
+`cwd` is the registered project root, which selects the project. The runner gives the command `~/.local/bin` and its own node directory on PATH, so `temmo` resolves to the checkout that `~/.local/bin/temmo` links to. That link points at `/home/b/ai-collab`, so the entry runs the code on the main branch until feat/prune merges. Each run ends with one stderr line, for example `prune applied: reclaimed 21.52 GB; builders 13 (clone 13, staged 1); worktrees 0; archives 13; skipped 240 (...)`, which the schedule record keeps as its output tail.
 
 Builders hold no harness transcript on the host. Claude, Codex and OpenCode write their output to the unit's journal, Cursor streams to OTLP, and the sandbox session directories are destroyed at cleanup.
 
@@ -291,18 +291,18 @@ const { agents } = await tools.callTool("list_agents");
 
 The client executes in the sandbox process. OpenShell's filesystem and
 network policy applies to every call. The operator configures access when
-setting up the sandbox, and the client uses the regular AI Collab project,
+setting up the sandbox, and the client uses the regular Temmo project,
 peer, and session settings in that environment. For bus-backed tools, set
-`AI_COLLAB_URL` to the policy-allowed endpoint (for example,
+`TEMMO_URL` to the policy-allowed endpoint (for example,
 `http://host.openshell.internal:8794` under the builder policy), and provide
 credentials inside the sandbox if the endpoint requires them. Tools that
-operate on files use the sandbox's own AI Collab state. The builder's
-recorded `ai-collab task set` and `task progress` calls remain the way to
+operate on files use the sandbox's own Temmo state. The builder's
+recorded `temmo task set` and `task progress` calls remain the way to
 apply task changes to the host store.
 
-Cursor and OpenCode builders can batch worktree operations with `ai-collab-code` `run_code`. The server and program run inside the builder's OpenShell session. See [builder code mode](code-mode.md#cursor-and-opencode-builders).
+Cursor and OpenCode builders can batch worktree operations with `temmo-code` `run_code`. The server and program run inside the builder's OpenShell session. See [builder code mode](code-mode.md#cursor-and-opencode-builders).
 
-OpenCode uses the OpenCode 2 CLI in standalone mode. The supervisor stages the executable found on PATH or at `AI_COLLAB_OPENCODE_BIN`. For an installation with a launcher shim, set that override to the standalone executable. The default model is `opencode/deepseek-v4.1-flash-free`, and the sandbox policy permits OpenCode's model endpoint and model catalog. The launcher and MCP registration follow the [OpenCode CLI](https://opencode.ai/docs/cli/commands/) and [MCP configuration](https://opencode.ai/docs/mcp-servers/) documentation.
+OpenCode uses the OpenCode 2 CLI in standalone mode. The supervisor stages the executable found on PATH or at `TEMMO_OPENCODE_BIN`. For an installation with a launcher shim, set that override to the standalone executable. The default model is `opencode/deepseek-v4.1-flash-free`, and the sandbox policy permits OpenCode's model endpoint and model catalog. The launcher and MCP registration follow the [OpenCode CLI](https://opencode.ai/docs/cli/commands/) and [MCP configuration](https://opencode.ai/docs/mcp-servers/) documentation.
 
 The policy passes OpenCode's TLS to `opencode.ai` and `models.dev` through unterminated (`protocol: tcp`, `tls: skip`), as it does for Cursor. Measured 2026-11-22 with OpenCode 2.2.5, prompt "Reply with the single word OK.", fresh home, same egress IP: through OpenShell's TLS-terminating `rest` proxy, Zen answered every free-model request with HTTP 429 `FreeUsageLimitError` ("Free models work in OpenCode"); with TLS passthrough the same sandbox got `OK`. The proxy forwards OpenCode's headers and adds none (checked against an echo service), so Zen tells the clients apart below HTTP, by the proxy's own TLS connection; which signal it reads is UNVERIFIED. The cost: OpenShell no longer inspects OpenCode's API requests, only the destination host and port.
 

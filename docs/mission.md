@@ -2,7 +2,7 @@
 
 `MISSION.md` at the project root is the file the PM owns and edits: its mission, its goals and the rules it works under. It is committed to git, so every version of the plan is in the history, and the runner appends it to the prompt of every scheduled tick, so the PM reads the current file each time instead of working from a prompt copied into `schedules.json`. After the mission, each tick also gets the [run review](#the-run-review): a closing instruction to review the run and keep its lessons in openmem and this file.
 
-The file is the PM's to write. Any agent or a human can edit it with an editor; `ai-collab mission` changes it without hand-writing the format.
+The file is the PM's to write. Any agent or a human can edit it with an editor; `temmo mission` changes it without hand-writing the format.
 
 ## Format
 
@@ -38,14 +38,14 @@ A missing file is not an error: the tick runs without it and logs that. An inval
 ## CLI
 
 ```
-ai-collab mission show                    # the parsed file as JSON
-ai-collab mission check                   # the file parses, with its counts
-ai-collab mission add-goal "<text>"
-ai-collab mission done-goal <n>           # 1-based, as `mission show` lists them
-ai-collab mission open-goal <n>
-ai-collab mission remove-goal <n>
-ai-collab mission add-rule "<text>"
-ai-collab mission remove-rule <n>
+temmo mission show                    # the parsed file as JSON
+temmo mission check                   # the file parses, with its counts
+temmo mission add-goal "<text>"
+temmo mission done-goal <n>           # 1-based, as `mission show` lists them
+temmo mission open-goal <n>
+temmo mission remove-goal <n>
+temmo mission add-rule "<text>"
+temmo mission remove-rule <n>
 ```
 
 Every command except `show` and `check` rewrites the file in its canonical form: goals then rules, one trailing newline, no trailing spaces. The rewrite is a temp file and a rename under a lock, so a reader never sees half a file. Each `add` and `done` prints the new file, which is the diff a commit message needs.
@@ -61,7 +61,7 @@ The result: edit `MISSION.md`, commit it, and the next tick sees it. Nothing in 
 Every scheduled harness command gets one more block after the mission: the run review (`lib/pm-review.ts`, `withReview`). The mission says what to aim at; the review asks for a closing account of how the run went:
 
 - A short review of the run — at most three lines: what worked, what did not, what to do differently — posted last, so the operator reads it in the phone chat.
-- Lessons kept before the run stops: a fact about the setup goes to openmem under the project's bank (`coding-agent::<project>`), and a standing rule goes into `MISSION.md` with `ai-collab mission add-rule` (or a new file when the project has none). Work left open becomes a task.
+- Lessons kept before the run stops: a fact about the setup goes to openmem under the project's bank (`coding-agent::<project>`), and a standing rule goes into `MISSION.md` with `temmo mission add-rule` (or a new file when the project has none). Work left open becomes a task.
 - Each lesson recorded once. At 40 rules the file is full, so a lesson replaces or drops a rule instead of adding another.
 
 The review is appended after the mission, so it is the last thing the prompt says, and a plain script (`node`, a shell script) gets neither block. `reviewBlock()` is the text; `withReview()` is what `tickFn` calls. The runner records no copy of a review: the review is a chat post and the lessons live in openmem and git.

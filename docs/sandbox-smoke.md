@@ -17,25 +17,25 @@ otherwise authenticated provider model for OpenCode.
 
 | Harness | Path under the credential directory | Model variable |
 |---|---|---|
-| Claude | `.claude/.credentials.json` | `AI_COLLAB_LIVE_MODEL_CLAUDE` |
-| Codex | `.codex/auth.json` | `AI_COLLAB_LIVE_MODEL_CODEX` |
-| Cursor | `.config/cursor/auth.json` | `AI_COLLAB_LIVE_MODEL_CURSOR` |
-| OpenCode | `.local/share/opencode/auth.json` | `AI_COLLAB_LIVE_MODEL_OPENCODE` |
+| Claude | `.claude/.credentials.json` | `TEMMO_LIVE_MODEL_CLAUDE` |
+| Codex | `.codex/auth.json` | `TEMMO_LIVE_MODEL_CODEX` |
+| Cursor | `.config/cursor/auth.json` | `TEMMO_LIVE_MODEL_CURSOR` |
+| OpenCode | `.local/share/opencode/auth.json` | `TEMMO_LIVE_MODEL_OPENCODE` |
 
 Run the complete matrix from the checkout with all four model variables set.
 
 ```sh
-export AI_COLLAB_LIVE_CREDENTIALS=/absolute/path/to/disposable-logins
-TMPDIR=$(mktemp -d -p /tmp) AI_COLLAB_LIVE_SANDBOX=1 node --test test/live-sandbox-matrix.test.mjs
+export TEMMO_LIVE_CREDENTIALS=/absolute/path/to/disposable-logins
+TMPDIR=$(mktemp -d -p /tmp) TEMMO_LIVE_SANDBOX=1 node --test test/live-sandbox-matrix.test.mjs
 ```
 
-The suite skips by default. Set `AI_COLLAB_LIVE_CASES` to a comma-separated
+The suite skips by default. Set `TEMMO_LIVE_CASES` to a comma-separated
 list to run affected cases after changing a policy, bootstrap, or credential
 staging. Run the full matrix for shared changes.
 
 ```sh
-TMPDIR=$(mktemp -d -p /tmp) AI_COLLAB_LIVE_SANDBOX=1 \
-  AI_COLLAB_LIVE_CASES=builder:cursor,runner-owned:cursor,scheduled:cursor \
+TMPDIR=$(mktemp -d -p /tmp) TEMMO_LIVE_SANDBOX=1 \
+  TEMMO_LIVE_CASES=builder:cursor,runner-owned:cursor,scheduled:cursor \
   node --test test/live-sandbox-matrix.test.mjs
 ```
 

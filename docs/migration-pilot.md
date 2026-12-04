@@ -4,11 +4,11 @@ Status: passed (2026-11-28). The three proofs the DBOS migration spike asked for
 an engine rollback check, and a `pg_dump`/`pg_restore` round trip of the bus and dbos schemas.
 Every command and output below is real, captured 2026-11-28 between 02:21Z and 02:32Z.
 
-Per the operator's instruction (01:31Z) the live `ai-collab-runner` was never stopped, killed or
+Per the operator's instruction (01:31Z) the live `temmo-runner` was never stopped, killed or
 restarted for these proofs. Everything destructive ran against an isolated runner started by hand
 with its own runtime, state and config dirs under `/tmp/opencode/pilot` and a scratch database
 `ai_collab_pilot` (dropped after the run). The runner code was the deployed tree
-(`/home/b/.local/state/ai-collab/current`, same code as the live unit), Node 26.13.0,
+(`/home/b/.local/state/temmo/current`, same code as the live unit), Node 26.13.0,
 `@dbos-inc/dbos-sdk` 5.7.0.
 
 One earlier attempt briefly put the `pilot-crash` schedule on the live runner (before that
@@ -17,7 +17,7 @@ instruction). The operator removed it at 20:32:32 EST; the live database keeps o
 
 ## Setup: the isolated runner
 
-`/tmp/opencode/pilot/config/ai-collab/defaults.json` (plus a copy of `pg-password`):
+`/tmp/opencode/pilot/config/temmo/defaults.json` (plus a copy of `pg-password`):
 
 ```json
 {
@@ -26,7 +26,7 @@ instruction). The operator removed it at 20:32:32 EST; the live database keeps o
 }
 ```
 
-`/tmp/opencode/pilot/config/ai-collab/schedules.json`, one tick per minute; each tick appends its
+`/tmp/opencode/pilot/config/temmo/schedules.json`, one tick per minute; each tick appends its
 tick id (name + aligned minute, the same id the engine records) to `crash.log`, sleeps 40 s, then
 appends the id again:
 
@@ -46,14 +46,14 @@ Scratch database, and the runner itself (stderr in `runner*.err`, stdout in `run
 
 ```console
 $ docker exec ai-collab-postgres-postgres-1 createdb -U ai_collab ai_collab_pilot
-$ cd /home/b/.local/state/ai-collab/current
+$ cd /home/b/.local/state/temmo/current
 $ setsid env XDG_RUNTIME_DIR=/tmp/opencode/pilot/run XDG_STATE_HOME=/tmp/opencode/pilot/state \
-    XDG_CONFIG_HOME=/tmp/opencode/pilot/config AI_COLLAB_PG_DATABASE=ai_collab_pilot \
-    AI_COLLAB_RUNNER_HARNESSES=none node runner/main.mjs > runner.out 2> runner.err &
+    XDG_CONFIG_HOME=/tmp/opencode/pilot/config TEMMO_PG_DATABASE=ai_collab_pilot \
+    TEMMO_RUNNER_HARNESSES=none node runner/main.mjs > runner.out 2> runner.err &
 $ grep -E "Initializing|launched|listening" runner.out runner.err
 runner.out:Initializing DBOS (v5.7.0)
 runner.out:DBOS launched!
-runner.err:ai-collab-runner: listening on /tmp/opencode/pilot/run/ai-collab/runner.sock; adapters none; recovered 0 session(s); schedules pilot-crash
+runner.err:temmo-runner: listening on /tmp/opencode/pilot/run/temmo/runner.sock; adapters none; recovered 0 session(s); schedules pilot-crash
 ```
 
 The isolated runner uses its own socket, lock and state dir, so it cannot disturb the live one.
@@ -76,9 +76,9 @@ $ # same minute, restart the isolated runner (runner2)
 restarted pid 1146557 at 2026-11-28T02:23:56.122Z
 $ grep -E "Initializing DBOS|Recovering|DBOS launched|pilot-crash" runner2.out runner2.err
 runner2.out:Initializing DBOS (v5.7.0)
-runner2.out:Recovering 1 workflows for executor local from application version ai-collab-1
+runner2.out:Recovering 1 workflows for executor local from application version temmo-1
 runner2.out:DBOS launched!
-runner2.err:ai-collab-runner: pilot-crash: failed in 0 ms
+runner2.err:temmo-runner: pilot-crash: failed in 0 ms
 ```
 
 `pilot-crash: failed in 0 ms` is the cut step answered by `onCut`
@@ -135,17 +135,17 @@ Exercised on the isolated runner only.
 Back to sqlite (graceful `kill -TERM`, wait for exit, flip the value, start again):
 
 ```console
-$ sed -i 's/"workflowEngine": "dbos"/"workflowEngine": "sqlite"/' config/ai-collab/defaults.json
+$ sed -i 's/"workflowEngine": "dbos"/"workflowEngine": "sqlite"/' config/temmo/defaults.json
 $ # restart (runner3); boot log:
-ai-collab-runner: no enabled project; serving the control socket only
-ai-collab-runner: listening on /tmp/opencode/pilot/run/ai-collab/runner.sock; adapters none; recovered 0 session(s); schedules pilot-crash
+temmo-runner: no enabled project; serving the control socket only
+temmo-runner: listening on /tmp/opencode/pilot/run/temmo/runner.sock; adapters none; recovered 0 session(s); schedules pilot-crash
 $ grep -c "Initializing DBOS" runner3.err
 0
-$ ls state/ai-collab/
+$ ls state/temmo/
 runner.db  runner.db-shm  runner.db-wal  runner.lock
 $ grep "pilot-crash: ok" runner3.err
-ai-collab-runner: pilot-crash: ok in 40029 ms
-$ node -e 'const {DatabaseSync}=require("node:sqlite"); const db=new DatabaseSync("/tmp/opencode/pilot/state/ai-collab/runner.db",{readOnly:true});
+temmo-runner: pilot-crash: ok in 40029 ms
+$ node -e 'const {DatabaseSync}=require("node:sqlite"); const db=new DatabaseSync("/tmp/opencode/pilot/state/temmo/runner.db",{readOnly:true});
     for (const r of db.prepare("SELECT id, status FROM workflows WHERE name LIKE ? ORDER BY id DESC LIMIT 2").all("scheduled:pilot-crash")) console.log(r.id, r.status);'
 pilot-crash@2026-11-28T02:29:00.000Z PENDING
 pilot-crash@2026-11-28T02:28:00.000Z SUCCESS
@@ -155,14 +155,14 @@ No DBOS boot, the SQLite durable log appears in the isolated state dir, and a ti
 on it (`02:28`). Forward again:
 
 ```console
-$ sed -i 's/"workflowEngine": "sqlite"/"workflowEngine": "dbos"/' config/ai-collab/defaults.json
+$ sed -i 's/"workflowEngine": "sqlite"/"workflowEngine": "dbos"/' config/temmo/defaults.json
 $ # restart (runner4); boot log:
 runner4.out:Initializing DBOS (v5.7.0)
-runner4.out:Recovering 1 workflows for executor local from application version ai-collab-1
+runner4.out:Recovering 1 workflows for executor local from application version temmo-1
 runner4.out:DBOS launched!
-runner4.err:ai-collab-runner: pilot-crash: failed in 0 ms
+runner4.err:temmo-runner: pilot-crash: failed in 0 ms
 $ grep "pilot-crash: ok" runner4.err
-ai-collab-runner: pilot-crash: ok in 40007 ms
+temmo-runner: pilot-crash: ok in 40007 ms
 ```
 
 The recovered run is `pilot-crash@02:27:00`, left PENDING (step cut) when the dbos runner was

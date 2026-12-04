@@ -12,7 +12,7 @@ export const PAGES = [
     slug: '',
     source: 'docs/index.md',
     group: 'Start',
-    title: 'AI Collab',
+    title: 'Temmo',
     label: 'Overview',
     description: 'Phone chat, approvals, and live activity for Claude Code, Codex, Cursor, and OpenCode agents over a private, local message bus.',
   },
@@ -186,7 +186,7 @@ export function rewriteLinks(md, { sourcePath, published, kindOf, repoUrl, branc
  * (src, srcset, poster) at the copy the build publishes under `basePath`, so they
  * resolve from any page depth.
  * @param {string} md
- * @param {string} basePath e.g. /ai-collab/
+ * @param {string} basePath e.g. /temmo/
  * @param {string[]} [files] file names in docs/ published as media/<name>
  */
 export function localizeMedia(md, basePath, files = []) {

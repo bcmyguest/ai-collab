@@ -9,15 +9,15 @@ Load each piece of guidance at the moment it applies, prove each change with rec
 risk call decide what merges. Scripts do every step a script can do; a model handles only judgment.
 
 Reuse targets, in priority order: (a) this repo, to the operator's satisfaction; (b) other projects that run
-ai-collab; (c) projects that use `~/personal-skills`; (d) projects with neither.
+temmo; (c) projects that use `~/personal-skills`; (d) projects with neither.
 
 ## Decisions
 
 | # | Question | Decision |
 |---|---|---|
-| Q1 | Base building block | Revised at R3.1: a portable core plus a thin ai-collab layer (first answer was ai-collab-first). |
-| R3.1 | Coupling | Core scripts need only git, gh and prek: risk floor, recorded verify, CI watcher. They read a neutral `.harness/` folder (`risk.yaml`, `stages/*.md`, the PR template). The ai-collab layer only calls the core (tool hook, land, reviewer spawn, lessons). The core starts in its own folder here and moves to a standalone repo once it works. |
-| Q2 | Ship-time trigger | All three: git hooks through prek, a PR template, and an ai-collab tool hook on `git commit` and `land`. Scripts handle CI ticks, check failures and CI watching. |
+| Q1 | Base building block | Revised at R3.1: a portable core plus a thin temmo layer (first answer was temmo-first). |
+| R3.1 | Coupling | Core scripts need only git, gh and prek: risk floor, recorded verify, CI watcher. They read a neutral `.harness/` folder (`risk.yaml`, `stages/*.md`, the PR template). The temmo layer only calls the core (tool hook, land, reviewer spawn, lessons). The core starts in its own folder here and moves to a standalone repo once it works. |
+| Q2 | Ship-time trigger | All three: git hooks through prek, a PR template, and a temmo tool hook on `git commit` and `land`. Scripts handle CI ticks, check failures and CI watching. |
 | Q3 | Proof | Recorded verify: one command runs the declared checks and records output and HEAD sha; a PR check fails when the sha differs from the branch head. |
 | Q4 | Review | A gating reviewer on a different model. Review sets risk; risk decides what merges. |
 | Q5 | Lessons | One shared library with harness tags, replacing per-harness libraries. |
@@ -61,7 +61,7 @@ Survey, 2026-12-02 (read only; files read, not run).
 | PR description | `skills/land/SKILL.md`, `personal-skills:skills/land-change` | No PR template file in any repo |
 | Path-based gating | `spec/tla/MAP.json`, `tools/tla-tie.mjs`, `dangerfile.ts` | Maps to specs, not risk tiers |
 | Reviewer | `personal-skills:skills/audit-agent-diff`, `independent-review`, wteam reviewer roles | No risk output, no commit status |
-| Lessons | `lib/lessons.ts`, OKF memory | Coupled to the ai-collab state dir |
+| Lessons | `lib/lessons.ts`, OKF memory | Coupled to the temmo state dir |
 | Release | template-* `cliff.toml`, `release.yml` | none |
 
 No counterpart: primitives catalog, ADR directory with "Revisit if", a self-verification control CLI,
@@ -71,7 +71,7 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
 
 1. **Ship-time stages.** 1a (Built 2026-12-03): `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
    hold stage guidance; the land, CI-wait, golden and deploy lines leave `.ai-collab/tool-guidance.md`, so they
-   stop riding on every prompt; `.github/pull_request_template.md`. 1b (Built 2026-12-03): the ai-collab tool hook prints the stage
+   stop riding on every prompt; `.github/pull_request_template.md`. 1b (Built 2026-12-03): the temmo tool hook prints the stage
    file when an agent runs `git commit`, `git push` or land. 1d (Built 2026-12-03, E1): Codex, Cursor, OpenCode and Pi get the same stage text as a
    denial of the first commit, push or land per session and stage (the only pre-call output verified on all four); the
    agent re-runs the command and later calls pass. Every supported harness must get each v2 piece. 1c (Built 2026-12-03): `AGENTS.md` becomes
@@ -91,7 +91,7 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
 ```mermaid
 flowchart LR
   commit[git commit] -->|prek commit stage + commit.md| push[git push]
-  push -->|prek push stage| verify[ai-collab verify]
+  push -->|prek push stage| verify[temmo verify]
   verify -->|output + HEAD sha| pr[PR from template]
   pr --> risk[risk script floor]
   risk --> review[gating reviewer, other model]
@@ -106,7 +106,7 @@ flowchart LR
 ## Inputs
 
 - v1 map: runner report, 2026-12-02 (load timing, enforced vs advised checks, portability). Gaps it found:
-  ship-time guidance rides on every prompt (`scripts/ai-collab-hook.mjs:99`, `.ai-collab/tool-guidance.md`);
+  ship-time guidance rides on every prompt (`scripts/temmo-hook.mjs:99`, `.ai-collab/tool-guidance.md`);
   `land --proof` pastes text unchecked (`lib/land.ts:167`); lessons split per harness (`lib/lessons.ts:90`).
 - Inventory: runner report, 2026-12-02. `setup_prek.sh:20` installs only the pre-commit and commit-msg hooks,
   so a fresh clone never runs the pre-push hooks `tla-tie` and `oncebitten-gate-system`; this checkout has a

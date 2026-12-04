@@ -1,9 +1,9 @@
 # Claude Code auto mode trust
 
 `auto-mode.json` holds the `autoMode.environment` list for the operator's `~/.claude/settings.json`. It names the
-ai-collab checkout and its worktrees, the bcmyguest GitHub org, the OpenShell agent sandboxes, the local model
+temmo checkout and its worktrees, the bcmyguest GitHub org, the OpenShell agent sandboxes, the local model
 servers and the agent scratch directories as inside the trust boundary, so the classifier stops blocking routine
-work there. Restarting the ai-collab units, pushing main and changing sandbox egress stay outside it.
+work there. Restarting the temmo units, pushing main and changing sandbox egress stay outside it.
 
 Claude Code reads `autoMode` only from user settings, managed settings or `--settings`, never from a repo's
 `.claude/settings.json` ([Where the classifier reads configuration](https://code.claude.com/docs/en/auto-mode-config)).

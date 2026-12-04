@@ -2,7 +2,7 @@
 
 ## Ask from an agent, reply from the phone
 
-The MCP server (`scripts/ai-collab-mcp.mjs`, version read from `package.json`) exposes `ask_question`, `wait_for_answer`, `wait_for_operator`, `request_pr`, `fetch_origin`, `reply_to_operator`, `send_to_all`, `send_to_peer`, and `list_sessions`, plus the [agent messaging tools](messaging.md#agent-messaging-tools). With `runInTerminal` on, it also lists `run_in_terminal` and `run_in_terminal_result` on the host ([Run in terminal](run-in-terminal.md)). `ask_question` posts to the same broadcast topic that the phone subscribes to. Use the session label from the hook context. It waits up to 25 seconds by default and returns a question ID if nobody has replied yet. The agent can call `wait_for_answer` with that ID to continue waiting in intervals of up to 45 seconds. `important: true` titles the post "Important question" and records it, so the Stop hook in [AFK mode](afk.md) `on` or `quiet` holds the session until the answer arrives.
+The MCP server (`scripts/temmo-mcp.mjs`, version read from `package.json`) exposes `ask_question`, `wait_for_answer`, `wait_for_operator`, `request_pr`, `fetch_origin`, `reply_to_operator`, `send_to_all`, `send_to_peer`, and `list_sessions`, plus the [agent messaging tools](messaging.md#agent-messaging-tools). With `runInTerminal` on, it also lists `run_in_terminal` and `run_in_terminal_result` on the host ([Run in terminal](run-in-terminal.md)). `ask_question` posts to the same broadcast topic that the phone subscribes to. Use the session label from the hook context. It waits up to 25 seconds by default and returns a question ID if nobody has replied yet. The agent can call `wait_for_answer` with that ID to continue waiting in intervals of up to 45 seconds. `important: true` titles the post "Important question" and records it, so the Stop hook in [AFK mode](afk.md) `on` or `quiet` holds the session until the answer arrives.
 
 With `options` (2 to 6 `{label, description?}`, labels up to 100 characters, descriptions up to 300), the post is an approval card with one question, and the phone shows the same choice card as Claude's `AskUserQuestion`: the operator picks a label or types "Other". `multi_select: true` allows several labels (labels then cannot contain commas). The tool returns `{id, status: "answered", answer, selected, source}`, where `answer` joins the chosen labels with `, ` and `selected` lists them. The question with options takes 500 characters at most.
 
@@ -32,11 +32,11 @@ In AFK mode `on` or `quiet`, a permission prompt becomes a card in the UI and a 
 | Cursor | `beforeShellExecution`, `beforeMCPExecution` (not registered; see [Unverified](#unverified)) | `{"permission":"allow"\|"deny", user_message, agent_message}` | `{"permission":"ask"}` |
 | OpenCode 2 | permission `evaluate` with `effect: "ask"` (tool name = `action`, summary = its `resources`) | the plugin sets `effect` to `allow`, or `deny` with `message` | `effect` stays `ask`: OpenCode publishes its own prompt |
 
-OpenCode runs `evaluate` before it shows its prompt, so while the phone wait lasts (AFK `on` or `quiet` only) the terminal shows no prompt; after `AI_COLLAB_APPROVAL_S` it shows OpenCode's own.
+OpenCode runs `evaluate` before it shows its prompt, so while the phone wait lasts (AFK `on` or `quiet` only) the terminal shows no prompt; after `TEMMO_APPROVAL_S` it shows OpenCode's own.
 
 The hook publishes an approval card in the project’s [wire format](ag-ui.md) to the broadcast topic (titled with the session, tool, and summary; priority 4) and holds one streaming subscription. **Allow** or **Deny** in the UI posts `reply <id> allow|deny`; a choice posts `reply <id> {"<question>":"<answer>",…}`. Only a reply the bus stamped operator-verified (posted by the UI server with the operator token) counts; `reply <id> allow` from the ntfy app or another bus client is ignored. The hook reads the first usable verified reply, publishes a read receipt for it, and closes the request with an approval-end record carrying the card ID and reason (priority 1), where reason is `allowed`, `denied`, `answered`, `timeout`, `afk-off`, `cancelled`, `terminal`, or `skipped`.
 
-The wait ends with no decision when `AI_COLLAB_APPROVAL_S` (540 s) passes, when the operator turns AFK mode off, when the operator taps **Skip** (an `approval-end` with reason `skipped` from `operator`; the hook publishes no second end), or when the harness kills the hook. The hook never allows or denies on its own; any failure is no decision. The UI shows closed requests as "Timed out: the terminal prompt took over" or "Closed: answered in the terminal or the agent stopped".
+The wait ends with no decision when `TEMMO_APPROVAL_S` (540 s) passes, when the operator turns AFK mode off, when the operator taps **Skip** (an `approval-end` with reason `skipped` from `operator`; the hook publishes no second end), or when the harness kills the hook. The hook never allows or denies on its own; any failure is no decision. The UI shows closed requests as "Timed out: the terminal prompt took over" or "Closed: answered in the terminal or the agent stopped".
 
 ### Auto-mode denials (Claude)
 
@@ -55,7 +55,7 @@ A later hook event of the same session publishes `approval-end` with reason `ter
 | `PostToolUse`, `PostToolUseFailure` | the oldest open card with the same tool and summary |
 | `Stop`, `StopFailure`, `UserPromptSubmit`, `SessionEnd` | every open card of the session |
 
-`PreToolUse` and `Notification` close nothing: both can fire while the prompt still shows. A denied prompt whose tool reports no failure stays open until the turn ends. A card no event closes expires after `AI_COLLAB_APPROVAL_S`. Cursor and OpenCode publish no view-only card.
+`PreToolUse` and `Notification` close nothing: both can fire while the prompt still shows. A denied prompt whose tool reports no failure stays open until the turn ends. A card no event closes expires after `TEMMO_APPROVAL_S`. Cursor and OpenCode publish no view-only card.
 
 **Trust.** Only an operator-verified reply approves; any bus client can still post a reply, which grants nothing. To allow one exact call that auto mode or a rule blocked, an agent calls `request_approval` and the UI signs it. See [Security model](security.md#signed-approvals).
 

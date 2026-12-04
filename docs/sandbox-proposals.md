@@ -1,8 +1,8 @@
 # Sandbox change proposals
 
 An agent inside a sandbox cannot widen its own cage: the host allow-list
-(`~/.config/ai-collab/sandbox-hosts.json`) and the toolchain manifest
-(`~/.config/ai-collab/sandbox-tools.json`) are operator-owned. When an agent
+(`~/.config/temmo/sandbox-hosts.json`) and the toolchain manifest
+(`~/.config/temmo/sandbox-tools.json`) are operator-owned. When an agent
 needs another egress host or another binary, it **proposes** the change; the
 operator approves it on the phone card or in the terminal; the approve action
 is what writes the shared config and re-applies it to every live sandbox.
@@ -28,7 +28,7 @@ is what writes the shared config and re-applies it to every live sandbox.
      guard. The card text is the UI server's own rendering of the change it
      will apply (`sandboxCardSummary`), never the agent's `summary` field, and
      a card whose change does not validate is not shown.
-   - **Terminal**: `ai-collab sandbox approve <id>` (or `deny <id>`) runs on
+   - **Terminal**: `temmo sandbox approve <id>` (or `deny <id>`) runs on
      the host, outside any sandbox.
    The decision is applied **once**: the first decider claims the proposal
    with an exclusive-create file, so a phone tap and a CLI approve racing
@@ -40,26 +40,26 @@ is what writes the shared config and re-applies it to every live sandbox.
    A sandbox that is unreachable is reported, not fatal — the next boot
    converges. The proposal file records the outcome.
 4. **Report.** The agent that proposed it learns the outcome two ways:
-   `sandbox_change_result` (MCP) or `ai-collab sandbox status <id>` returns
+   `sandbox_change_result` (MCP) or `temmo sandbox status <id>` returns
    the decision and the apply report, and the decision is broadcast as a
    system channel message. A denied proposal tells the agent to stop retrying.
 
 ## CLI mirror
 
 ```
-ai-collab sandbox propose --add-host host:port [--add-host ...]
+temmo sandbox propose --add-host host:port [--add-host ...]
     [--remove-host ...] [--add-tool name ...] [--remove-tool name ...]
     [--reason text] [--json]
-ai-collab sandbox pending [--json]     # open proposals, with the host diff
-ai-collab sandbox approve <id> [--json]
-ai-collab sandbox deny <id> [--json]
-ai-collab sandbox status <id> [--json]
+temmo sandbox pending [--json]     # open proposals, with the host diff
+temmo sandbox approve <id> [--json]
+temmo sandbox deny <id> [--json]
+temmo sandbox status <id> [--json]
 ```
 
 The CLI runs on the host (it refuses inside a sandbox, where reading the
 config would be the whole point of the attack). `propose` is the same path an
 agent's MCP tool takes; `approve` and `deny` are the operator's, and they
-refuse a managed agent session (`AI_COLLAB_MANAGED=1`) and a non-interactive
+refuse a managed agent session (`TEMMO_MANAGED=1`) and a non-interactive
 stdin — an agent with a host shell cannot decide its own proposal, it must
 wait for the UI or a human at a keyboard.
 

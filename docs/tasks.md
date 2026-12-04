@@ -1,6 +1,6 @@
 # Tasks
 
-The project task list is a store outside git: `$XDG_DATA_HOME/ai-collab/tasks/<project>.json` (default `~/.local/share/ai-collab/tasks/<project>.json`). One file per project, shared by every checkout and worktree. `docs/feature-requests.md` is a committed snapshot rendered from the store with `ai-collab task render`. Change tasks through `ai-collab task` or the MCP tools, not the markdown.
+The project task list is a store outside git: `$XDG_DATA_HOME/temmo/tasks/<project>.json` (default `~/.local/share/temmo/tasks/<project>.json`). One file per project, shared by every checkout and worktree. `docs/feature-requests.md` is a committed snapshot rendered from the store with `temmo task render`. Change tasks through `temmo task` or the MCP tools, not the markdown.
 
 ## Store
 
@@ -28,24 +28,24 @@ Lib: `lib/tasks.ts`. Every backend offers `list`, `get`, `add`, `update`, `addPr
 ## CLI
 
 ```
-ai-collab task list [status]                 every task by priority; a status filters
-ai-collab task show <id>
-ai-collab task add "<title>" [--priority P0|P1|P2|P3]
-ai-collab task set <id> status=<status>      (also title=, detail=, run=, priority=)
-ai-collab task block <id> <blocker-id>
-ai-collab task progress <id> "<text>"
-ai-collab task ask <id> "<question>" [--option <choice>]...   a decision for the operator; --clear removes it
-ai-collab task own <id> <address>
-ai-collab task remove <id>                   deletes a task no other task is blocked on
-ai-collab task render                        rewrites docs/feature-requests.md
-ai-collab task import <file>                 a feature-requests.md table or a store .json; runs once
-ai-collab task outcomes                      open outcome requests as JSON
-ai-collab task propose-outcome <id> "<title>"...   one to three task titles for a requested outcome
-ai-collab task report-outcome <id> pass|fail "<evidence>"
-ai-collab task help                          every task command; any command also takes --help
+temmo task list [status]                 every task by priority; a status filters
+temmo task show <id>
+temmo task add "<title>" [--priority P0|P1|P2|P3]
+temmo task set <id> status=<status>      (also title=, detail=, run=, priority=)
+temmo task block <id> <blocker-id>
+temmo task progress <id> "<text>"
+temmo task ask <id> "<question>" [--option <choice>]...   a decision for the operator; --clear removes it
+temmo task own <id> <address>
+temmo task remove <id>                   deletes a task no other task is blocked on
+temmo task render                        rewrites docs/feature-requests.md
+temmo task import <file>                 a feature-requests.md table or a store .json; runs once
+temmo task outcomes                      open outcome requests as JSON
+temmo task propose-outcome <id> "<title>"...   one to three task titles for a requested outcome
+temmo task report-outcome <id> pass|fail "<evidence>"
+temmo task help                          every task command; any command also takes --help
 ```
 
-A bare `ai-collab task --help`, or `--help` after any subcommand, prints usage instead of becoming a title argument.
+A bare `temmo task --help`, or `--help` after any subcommand, prints usage instead of becoming a title argument.
 
 `task import` refuses when the store exists. The migration from the in-repo `.ai-collab/tasks.json` and the docs table is one import into an empty store; the snapshot is then `task render`.
 
@@ -60,7 +60,7 @@ Import reads the status word of a status cell only when it ends the cell or prec
   - `status`: only that status; `status: "done"` or `include_done: true` brings done tasks back.
   - `query`: every word must appear in the id, title or detail (case-insensitive), at most 200 characters.
   - `limit`: rows returned, 1-200, default 30.
-  - `ids`: up to 50 ids, returned in full (detail, progress, question, review packet); the other arguments are ignored. `ai-collab task show` reads through it.
+  - `ids`: up to 50 ids, returned in full (detail, progress, question, review packet); the other arguments are ignored. `temmo task show` reads through it.
 - `task_update` (`id`, plus any of `priority`, `status`, `title`, `detail`, `run`, `owner`, `block_on`, `progress`, `ask` with `options`, `clear_question`): one change; the result returns the task and a note when progress text was clipped.
 
 ## Sandboxed sessions
@@ -106,4 +106,4 @@ The store file is polled once a second, so CLI and agent edits reach open views.
 
 ## Builders
 
-`ai-collab builder start --task <id> ...` implements a task in its own OpenShell sandbox and sets the task `building`, then `done` or `blocked` when the builder exits. See [Builders](builders.md).
+`temmo builder start --task <id> ...` implements a task in its own OpenShell sandbox and sets the task `building`, then `done` or `blocked` when the builder exits. See [Builders](builders.md).

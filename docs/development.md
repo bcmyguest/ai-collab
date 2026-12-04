@@ -19,17 +19,17 @@ Tests use an in-process bus (`test/helpers/fake-ntfy.mjs`: the production `lib/b
 ### UI SDK smoke test
 
 ```sh
-NEXT_PUBLIC_AI_COLLAB_TEST_BRIDGE=1 AI_COLLAB_NEXT_DIST=.next-demo npm run build
-AI_COLLAB_NEXT_DIST=.next-demo node tools/smoke-ui.mjs --ui-sdk
+NEXT_PUBLIC_TEMMO_TEST_BRIDGE=1 TEMMO_NEXT_DIST=.next-demo npm run build
+TEMMO_NEXT_DIST=.next-demo node tools/smoke-ui.mjs --ui-sdk
 ```
 
-The browser runs the SDK's `snapshot()` and `act()` against the outcome form, then submits it to a local fixture. The flag exposes `window.aiCollabTestBridge` for test builds. For deployment, run `npm run build` with the flag unset.
+The browser runs the SDK's `snapshot()` and `act()` against the outcome form, then submits it to a local fixture. The flag exposes `window.temmoTestBridge` for test builds. For deployment, run `npm run build` with the flag unset.
 
 ### Chat browser checks
 
 ```sh
 npm run build
-AI_COLLAB_BROWSER_TEST=1 node --test --test-concurrency=1 test/chat-*-browser.test.mjs
+TEMMO_BROWSER_TEST=1 node --test --test-concurrency=1 test/chat-*-browser.test.mjs
 ```
 
 The checks use a 390-pixel viewport and the in-process bus fixture. They cover message routing, urgent sends, edits and cancellation in the queue, draft isolation between project and session chats, image uploads and replies, and send confirmation during a slow team start. Set `CHROME_PATH` if Chromium is outside the Playwright cache.
@@ -48,37 +48,37 @@ Set `CELLD_BIN` to use a specific binary. The smoke test runs the product DOT in
 
 ## Owned-session runner
 
-`runner/` holds the `ai-collab-runner` service: the adapter contract, the claude, codex, cursor, opencode, pi ([pi](pi.md)) and fake adapters, durable workflows through `lib/workflows.ts` (SQLite `runner.db` by default, DBOS on Postgres with `"workflowEngine": "dbos"`), message delivery (`runner/delivery.ts`), schedules and the control socket. Adapters code against [the owned-sessions contract](owned-sessions-contract.md). Run it with `npm run runner`; `deploy/ai-collab-runner.service` is the user-unit template.
+`runner/` holds the `temmo-runner` service: the adapter contract, the claude, codex, cursor, opencode, pi ([pi](pi.md)) and fake adapters, durable workflows through `lib/workflows.ts` (SQLite `runner.db` by default, DBOS on Postgres with `"workflowEngine": "dbos"`), message delivery (`runner/delivery.ts`), schedules and the control socket. Adapters code against [the owned-sessions contract](owned-sessions-contract.md). Run it with `npm run runner`; `deploy/temmo-runner.service` is the user-unit template.
 
 ### Schedules
 
-The runner runs the commands in `~/.config/ai-collab/schedules.json` on a timer: a JSON array of `{name, everyMinutes, cwd, command, timeoutSec, wakeOnTasks, workspace}`. `wakeOnTasks` names a project: when one of its tasks moves to `done` or `blocked`, the runner starts the schedule at once (checked every 15 s, retried while a tick still runs), so the PM hands off the next task without waiting for the timer. Each tick is a durable workflow whose id starts at most once while `runner.db` is intact; a start after downtime runs only the latest due tick. An invalid entry is reported in `configError` and skipped. Keys, the skip and cut rules, and the control routes are in [Scheduled workflows](owned-sessions-contract.md#scheduled-workflows). `GET /v1/schedules` and `POST /v1/schedules/:name/run` on the control socket show and trigger them.
+The runner runs the commands in `~/.config/temmo/schedules.json` on a timer: a JSON array of `{name, everyMinutes, cwd, command, timeoutSec, wakeOnTasks, workspace}`. `wakeOnTasks` names a project: when one of its tasks moves to `done` or `blocked`, the runner starts the schedule at once (checked every 15 s, retried while a tick still runs), so the PM hands off the next task without waiting for the timer. Each tick is a durable workflow whose id starts at most once while `runner.db` is intact; a start after downtime runs only the latest due tick. An invalid entry is reported in `configError` and skipped. Keys, the skip and cut rules, and the control routes are in [Scheduled workflows](owned-sessions-contract.md#scheduled-workflows). `GET /v1/schedules` and `POST /v1/schedules/:name/run` on the control socket show and trigger them.
 
-A tick's command runs in its own transient systemd user scope, the same wrapper a start from the phone uses (`runner/schedules.ts` calls `lib/sessions/scope.ts`), so an agent a tick started survives `systemctl --user restart ai-collab-runner`. `timeoutSec` is passed to the scope as `RuntimeMaxSec` as well as enforced by the runner, so a command cut off by a restart is still held to its deadline. The runner's timeout and abort still send SIGTERM to the command's process group, which reaches a scoped payload because the scope execs in place. Without systemd, or with `AI_COLLAB_SCOPE=off`, the command is spawned detached exactly as before.
+A tick's command runs in its own transient systemd user scope, the same wrapper a start from the phone uses (`runner/schedules.ts` calls `lib/sessions/scope.ts`), so an agent a tick started survives `systemctl --user restart temmo-runner`. `timeoutSec` is passed to the scope as `RuntimeMaxSec` as well as enforced by the runner, so a command cut off by a restart is still held to its deadline. The runner's timeout and abort still send SIGTERM to the command's process group, which reaches a scoped payload because the scope execs in place. Without systemd, or with `TEMMO_SCOPE=off`, the command is spawned detached exactly as before.
 
-Migrate the feature-request PM tick from the `ai-collab-pm.timer` systemd user timer. The runner must run first: its unit is a template and not installed.
+Migrate the feature-request PM tick from the `temmo-pm.timer` systemd user timer. The runner must run first: its unit is a template and not installed.
 
-1. Read the timer and its service without changing them: `systemctl --user cat ai-collab-pm.timer ai-collab-pm.service`.
-2. Write `~/.config/ai-collab/schedules.json` with one entry named `pm`. Set `everyMinutes` to the timer's interval, and copy `cwd` and `command` from the service's `WorkingDirectory` and `ExecStart`. Set `timeoutSec` to at least the service's `TimeoutStartSec`.
-3. Disable the timer before the schedule runs, so the PM tick does not run twice: `systemctl --user disable --now ai-collab-pm.timer`.
-4. Restart the runner to load the file: `systemctl --user restart ai-collab-runner.service`.
-5. Check the schedule: `curl --unix-socket "$XDG_RUNTIME_DIR/ai-collab/runner.sock" http://runner/v1/schedules`. `configError` must be empty.
-6. Run a tick now: `curl -X POST --unix-socket "$XDG_RUNTIME_DIR/ai-collab/runner.sock" "http://runner/v1/schedules/pm/run?caller=migration"`. Check that `last.status` is `SUCCESS` and `last.output.ok` is `true`.
+1. Read the timer and its service without changing them: `systemctl --user cat temmo-pm.timer temmo-pm.service`.
+2. Write `~/.config/temmo/schedules.json` with one entry named `pm`. Set `everyMinutes` to the timer's interval, and copy `cwd` and `command` from the service's `WorkingDirectory` and `ExecStart`. Set `timeoutSec` to at least the service's `TimeoutStartSec`.
+3. Disable the timer before the schedule runs, so the PM tick does not run twice: `systemctl --user disable --now temmo-pm.timer`.
+4. Restart the runner to load the file: `systemctl --user restart temmo-runner.service`.
+5. Check the schedule: `curl --unix-socket "$XDG_RUNTIME_DIR/temmo/runner.sock" http://runner/v1/schedules`. `configError` must be empty.
+6. Run a tick now: `curl -X POST --unix-socket "$XDG_RUNTIME_DIR/temmo/runner.sock" "http://runner/v1/schedules/pm/run?caller=migration"`. Check that `last.status` is `SUCCESS` and `last.output.ok` is `true`.
 7. After a clean tick, remove the timer and service units and run `systemctl --user daemon-reload`.
 
-Rollback: remove the `pm` entry, then re-enable the timer with `systemctl --user enable --now ai-collab-pm.timer`.
+Rollback: remove the `pm` entry, then re-enable the timer with `systemctl --user enable --now temmo-pm.timer`.
 
 ### Starting builders from the PM
 
-Allow the `builder_start` tool on the `ai-collab` MCP server in the host PM's tool guard. Pass the task ID as `task`, the brief itself as `brief` (up to 4,000 characters), and the calling PM's 16-character lowercase hexadecimal hook label as `session`. Start the brief with a heading or sentence. For Codex, the brief and the appended sandbox notes must fit within 4,000 characters.
+Allow the `builder_start` tool on the `temmo` MCP server in the host PM's tool guard. Pass the task ID as `task`, the brief itself as `brief` (up to 4,000 characters), and the calling PM's 16-character lowercase hexadecimal hook label as `session`. Start the brief with a heading or sentence. For Codex, the brief and the appended sandbox notes must fit within 4,000 characters.
 
 ```json
 {"task":"fix-build","brief":"Fix the failing build and run the test suite.","session":"0123456789abcdef","harness":"codex","model":"gpt-6.2-sol"}
 ```
 
-To read a brief from a file, use `ai-collab builder start --task <id> --brief <file>` on the host.
+To read a brief from a file, use `temmo builder start --task <id> --brief <file>` on the host.
 
-`harness` and `model` use the CLI defaults when omitted. The tool uses the PM's configured project and returns the task, sandbox, worktree, branch, and either the runner session or the systemd unit. It applies the same project pause and sandbox capacity checks as `ai-collab builder start`. The tool is available through direct host MCP calls. The code-mode allowlists exclude builder launches, and sandboxed builders and scheduled ticks have no direct `builder_start` tool.
+`harness` and `model` use the CLI defaults when omitted. The tool uses the PM's configured project and returns the task, sandbox, worktree, branch, and either the runner session or the systemd unit. It applies the same project pause and sandbox capacity checks as `temmo builder start`. The tool is available through direct host MCP calls. The code-mode allowlists exclude builder launches, and sandboxed builders and scheduled ticks have no direct `builder_start` tool.
 
 ## UI capability map
 
@@ -121,11 +121,11 @@ The Claude and pi adapters send `UserInput.images` as image blocks, and their ca
 
 #### Pi model switch and /permission
 
-The pi handle has `setModel` and `setPermissionMode`. `SUPPORT.pi.model` is `unsupported`, and the header model picker is Claude-only, so nothing reaches `setModel`. `/permission` takes Claude modes only on main; the `/permission` fix on branch `ai-collab/claude-20261130T040043Z` predates pi.
+The pi handle has `setModel` and `setPermissionMode`. `SUPPORT.pi.model` is `unsupported`, and the header model picker is Claude-only, so nothing reaches `setModel`. `/permission` takes Claude modes only on main; the `/permission` fix on branch `temmo/claude-20261130T040043Z` predates pi.
 
 ## Try a branch on the phone UI
 
-`ai-collab deploy --from <branch|path>` builds a branch or worktree and restarts the services on it; `ai-collab deploy --main` returns to main. Run `ai-collab deploy --install-units` once first. Auto deploy holds while a branch is deployed. See [Deploy a branch or worktree](phone-ui.md#deploy-a-branch-or-worktree).
+`temmo deploy --from <branch|path>` builds a branch or worktree and restarts the services on it; `temmo deploy --main` returns to main. Run `temmo deploy --install-units` once first. Auto deploy holds while a branch is deployed. See [Deploy a branch or worktree](phone-ui.md#deploy-a-branch-or-worktree).
 
 ## Session registry
 
@@ -144,7 +144,7 @@ A hook inside a subagent carries the parent's session id, so it reports no name.
 
 Children start in a transient systemd user scope (`lib/sessions/scope.ts`), so a restart of the unit that started them does not kill them. A unit's default `KillMode=control-group` kills every process in its cgroup; a scope is a sibling cgroup, not a child. The scope execs the payload, so the caller keeps stdio, exit code and PID, and `--collect` drops the unit once the payload exits.
 
-A scope is used only where it helps: systemd-run installed, a user manager reachable, and this process started by systemd (a process started by hand leaves nothing to escape). `AI_COLLAB_SCOPE=on` forces it on, `=off` turns it off. Everywhere else, and whenever a live probe of systemd-run fails, callers spawn exactly as before.
+A scope is used only where it helps: systemd-run installed, a user manager reachable, and this process started by systemd (a process started by hand leaves nothing to escape). `TEMMO_SCOPE=on` forces it on, `=off` turns it off. Everywhere else, and whenever a live probe of systemd-run fails, callers spawn exactly as before.
 
 ## Git hooks
 
@@ -158,23 +158,23 @@ Rerun `scripts/install-git-hooks.sh` after the hook changes.
 
 ### Land a branch on main
 
-Landing on `main` and deploying are developer tools for this repository, not `ai-collab` commands. From your own terminal on the Linux host, in `/home/b/ai-collab` on `main`:
+Landing on `main` and deploying are developer tools for this repository, not `temmo` commands. From your own terminal on the Linux host, in `/home/b/ai-collab` on `main`:
 
 ```sh
 npm run land -- <branch>
 ```
 
-`tools/land.mjs` fetches `origin/main`, rebases the local branch onto it in a scratch worktree under `~/.cache/ai-collab-land/`, and runs the gate there with isolated `HOME`, `CODEX_HOME` and `TMPDIR`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`. On green it pushes the rebased commit to `origin/main` with a plain push (a moved `origin/main` rejects it), checks the remote tip with `ls-remote`, removes the worktree, and runs `ai-collab deploy` in the host checkout, which pulls `--ff-only`, builds and restarts the services (see [Landing from the phone](phone-ui.md#ai-collab-deploy)). It prints one line, `land: landed <sha> (<branch>) on main` or `land: refused: <reason>`, and leaves the local branch untouched.
+`tools/land.mjs` fetches `origin/main`, rebases the local branch onto it in a scratch worktree under `~/.cache/temmo-land/`, and runs the gate there with isolated `HOME`, `CODEX_HOME` and `TMPDIR`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`. On green it pushes the rebased commit to `origin/main` with a plain push (a moved `origin/main` rejects it), checks the remote tip with `ls-remote`, removes the worktree, and runs `temmo deploy` in the host checkout, which pulls `--ff-only`, builds and restarts the services (see [Landing from the phone](phone-ui.md#temmo-deploy)). It prints one line, `land: landed <sha> (<branch>) on main` or `land: refused: <reason>`, and leaves the local branch untouched.
 
-The script refuses to run off Linux and inside an agent session (`AI_COLLAB_SESSION` set). Agents finish branch work with `ai-collab land finish` instead (see [Teams and patterns](teams.md#landing-policy)).
+The script refuses to run off Linux and inside an agent session (`TEMMO_SESSION` set). Agents finish branch work with `temmo land finish` instead (see [Teams and patterns](teams.md#landing-policy)).
 
 ### Land gate triage
 
 - **Branch does not rebase cleanly.** The rebase is aborted and the worktree kept; the script names it. Rebase the branch onto `origin/main` yourself and rerun.
-- **A gate step failed.** The refusal names the step and the gate log under `~/.cache/ai-collab-land/gate-*/`, which keeps stdout and stderr of every step. Nothing was pushed.
+- **A gate step failed.** The refusal names the step and the gate log under `~/.cache/temmo-land/gate-*/`, which keeps stdout and stderr of every step. Nothing was pushed.
 - **The gate changed the commit or tracked files.** Fix the step that writes tracked files, then rerun.
 - **Push or remote verification failed.** Fetch and inspect `origin/main`. If the rebased commit is already in its history, it landed; otherwise rerun against the new tip.
-- **Deploy failed.** `main` was pushed. Read the `ai-collab deploy` line and rerun `ai-collab deploy` on the host once fixed.
+- **Deploy failed.** `main` was pushed. Read the `temmo deploy` line and rerun `temmo deploy` on the host once fixed.
 
 To land other work by hand, use a worktree:
 
@@ -202,7 +202,7 @@ pnpm build    # sync docs, check theme contrast, build, check every internal lin
 
 ## Releases
 
-Every push to `main` runs the **Prepare release** workflow (`.github/workflows/prepare-release.yml`) and cuts a release when the commits since the last tag hold a releasable one; a push of only docs, `chore` or the release commit itself skips. Run it by hand on `main` to release now (tick `dry_run` to preview); a manual run with nothing releasable fails. git-cliff (`cliff.toml`) computes the next version from the commits since the last tag: `feat` bumps the minor version, `fix` the patch, and `!` or `BREAKING CHANGE` the minor version below 1.0.0. The workflow writes that version into `package.json`, `package-lock.json`, and the three `*-plugin/plugin.json` manifests, commits `chore(release): vX.Y.Z`, tags it, and dispatches **Release**, which checks the manifests against the tag, re-runs tests and build, publishes a GitHub Release with git-cliff notes, and publishes the package to npm. The npm job uses npm trusted publishing: npm accepts the OIDC token of `release.yml` on `bcmyguest/ai-collab`, so the repository holds no npm token.
+Every push to `main` runs the **Prepare release** workflow (`.github/workflows/prepare-release.yml`) and cuts a release when the commits since the last tag hold a releasable one; a push of only docs, `chore` or the release commit itself skips. Run it by hand on `main` to release now (tick `dry_run` to preview); a manual run with nothing releasable fails. git-cliff (`cliff.toml`) computes the next version from the commits since the last tag: `feat` bumps the minor version, `fix` the patch, and `!` or `BREAKING CHANGE` the minor version below 1.0.0. The workflow writes that version into `package.json`, `package-lock.json`, and the three `*-plugin/plugin.json` manifests, commits `chore(release): vX.Y.Z`, tags it, and dispatches **Release**, which checks the manifests against the tag, re-runs tests and build, publishes a GitHub Release with git-cliff notes, and publishes the package to npm. The npm job uses npm trusted publishing: npm accepts the OIDC token of `release.yml` on `bcmyguest/temmo`, so the repository holds no npm token.
 
 ## Re-record the demo
 
@@ -211,6 +211,6 @@ npm ci
 npm run demo                  # next build web, then scripts/demo/record.mjs → docs/demo.gif
 ```
 
-`scripts/demo/record.mjs` runs the built UI against the in-process bus (`test/helpers/fake-ntfy.mjs`, with a per-run operator token so the approval tap counts as operator-verified) with a throwaway `HOME` and XDG directories and project `calc-demo`, so it touches no real topic, config, task store or session; sessions report the fixed working directory `/work/calc-demo`. Real hook processes (`scripts/ai-collab-hook.mjs` with fake payloads), `sendMessage`, a `fix-and-review` pattern run with stubbed role starts (`lib/pattern-runs.ts`) and a seeded task store drive `scripts/demo/scenario.mjs`: chat with two sessions, one session's tool calls, the run's role graph, a task-board decision, a push banner with an inline screenshot, an approval card and the Threads list. A screenshot loop records a 390×844 dark phone viewport at 2×, and `scripts/demo/encode.mjs` adds captions and 3× fast-forward (12× for the queued-ping wait); beats show the full screen, with no zoom or highlight, and writes the GIF (8 fps, only pixels that changed by more than 12 per channel, re-encoded 2 fps lower while it is over 3 MB). Beats the UI lacks are skipped and listed. Options: `node scripts/demo/record.mjs --out /tmp/demo.gif --keep` keeps the frames; `node scripts/demo/encode.mjs <frames-dir> out.gif --stills 5,12` re-encodes them and writes PNG stills to check. Set `DEMO_CHROME` to pick a Chromium binary; by default it uses `~/.cache/ms-playwright/chromium-*`.
+`scripts/demo/record.mjs` runs the built UI against the in-process bus (`test/helpers/fake-ntfy.mjs`, with a per-run operator token so the approval tap counts as operator-verified) with a throwaway `HOME` and XDG directories and project `calc-demo`, so it touches no real topic, config, task store or session; sessions report the fixed working directory `/work/calc-demo`. Real hook processes (`scripts/temmo-hook.mjs` with fake payloads), `sendMessage`, a `fix-and-review` pattern run with stubbed role starts (`lib/pattern-runs.ts`) and a seeded task store drive `scripts/demo/scenario.mjs`: chat with two sessions, one session's tool calls, the run's role graph, a task-board decision, a push banner with an inline screenshot, an approval card and the Threads list. A screenshot loop records a 390×844 dark phone viewport at 2×, and `scripts/demo/encode.mjs` adds captions and 3× fast-forward (12× for the queued-ping wait); beats show the full screen, with no zoom or highlight, and writes the GIF (8 fps, only pixels that changed by more than 12 per channel, re-encoded 2 fps lower while it is over 3 MB). Beats the UI lacks are skipped and listed. Options: `node scripts/demo/record.mjs --out /tmp/demo.gif --keep` keeps the frames; `node scripts/demo/encode.mjs <frames-dir> out.gif --stills 5,12` re-encodes them and writes PNG stills to check. Set `DEMO_CHROME` to pick a Chromium binary; by default it uses `~/.cache/ms-playwright/chromium-*`.
 
 Re-record after a UI change that moves a label the scenario selects by (`Send · …`, **Tasks** and **Threads** in the Sections bar, the **Needs your decision** region, **Allow**): the run fails at the first missing element and keeps its frames, so the last frame shows where it stopped. In a git worktree, Turbopack cannot resolve `next` through a symlinked `node_modules`; use a real or hard-linked copy (`cp -al`).

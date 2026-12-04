@@ -5,12 +5,12 @@ description: Land a finished branch when the user says "land it", "finish the br
 
 # Land a branch
 
-`ai-collab land` pushes a branch and opens its PR into main; merging stays a separate, checked step.
+`temmo land` pushes a branch and opens its PR into main; merging stays a separate, checked step.
 
 ## Finish your own branch (usual case)
 
 ```
-ai-collab land finish <branch> --proof /tmp/proof.txt --title "<what and why>" --description /tmp/pr.md
+temmo land finish <branch> --proof /tmp/proof.txt --title "<what and why>" --description /tmp/pr.md
 ```
 
 - `--proof <file>`: what you actually ran — commands and result lines (tests, typecheck, manual checks). Required unless `--landing branch`.
@@ -20,7 +20,7 @@ ai-collab land finish <branch> --proof /tmp/proof.txt --title "<what and why>" -
 ## Open a ready PR (operator asked for the PR of a thread's branch)
 
 ```
-ai-collab land request <branch> [--proof <file>] [--title "<text>"] [--description <file>]
+temmo land request <branch> [--proof <file>] [--title "<text>"] [--description <file>]
 ```
 
 Pushes the branch and opens (or reuses) its PR, ready for review; prints the URL. Without the flags GitHub fills title and body from the commits — pass the author's text when you have it.

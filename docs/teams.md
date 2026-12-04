@@ -75,7 +75,7 @@ Does not load (the file shows `invalid` with the line):
 - `cap`: a handoff that would exceed `cap` suspends the run and notifies the operator. Each advance that fires the handoff counts once.
 - `overflow`: past the cap, the run fires the named event instead of suspending, as if the role had sent it. The target event cannot overflow again.
 - `max_visits`: a handoff that would exceed `max_visits` for a role instance suspends the run and notifies the operator. The entry role counts as its first visit.
-- `permission`: the permission mode for this team's roles. A run's Claude start takes the value, else `auto`. A runner-owned Codex, OpenCode or Cursor role takes the runner mode the value names (`default` is `supervised`, `acceptEdits` is `accept-edits`, `auto`, `bypassPermissions` is `full-access`) when the harness has it, else `auto` where offered, else `supervised`. A run in OpenShell always runs `full-access`. `bypassPermissions` starts only in OpenShell or with `AI_COLLAB_ALLOW_HOST_AGENT=1`. `/team-permission <team> <mode>` in a session chat asks the operator to Apply or Cancel on a phone card, and rewrites this attribute only on Apply. `ai-collab team start <team> <member> --permission <mode> "<task>"` sets one launch of a plain (non-`team.dot`) team's member; a `team.dot` team refuses it.
+- `permission`: the permission mode for this team's roles. A run's Claude start takes the value, else `auto`. A runner-owned Codex, OpenCode or Cursor role takes the runner mode the value names (`default` is `supervised`, `acceptEdits` is `accept-edits`, `auto`, `bypassPermissions` is `full-access`) when the harness has it, else `auto` where offered, else `supervised`. A run in OpenShell always runs `full-access`. `bypassPermissions` starts only in OpenShell or with `TEMMO_ALLOW_HOST_AGENT=1`. `/team-permission <team> <mode>` in a session chat asks the operator to Apply or Cancel on a phone card, and rewrites this attribute only on Apply. `temmo team start <team> <member> --permission <mode> "<task>"` sets one launch of a plain (non-`team.dot`) team's member; a `team.dot` team refuses it.
 - In a suspended run, the operator can confirm the pending handoff in the run view. The confirmation applies to that handoff only and is recorded with the operator’s login.
 - `fallback`: the first `harness:model` the role continues on when its session fails, ahead of the graph's `fallbacks`, else `defaults.json` `fallbacks`. The role does not ask the operator to switch. The runner (`failoverRole` in `lib/pattern-runs.ts`) starts the next model of that chain for the same role instance, with the role's brief, its last handoff note and a takeover line, when the session cannot start, its turn ends in an error or a usage limit, or its session is gone (ended or missing) for `patternOfflineMinutes` (default 10). The run records each move in `failovers` (role, instance, from, to, reason) and closes the replaced session. A model already tried for the instance is skipped.
 - `fallbacks` (graph): replaces `defaults.json` `fallbacks` for every role of this team; a role's own model is skipped, so `fallbacks="claude:claude-opus-5-5,claude:claude-haiku-5-5"` moves an Opus role to Haiku and a Haiku role to Opus and never leaves Claude. The factory, feature, blitz and release templates set it. Other teams keep `defaults.json` `fallbacks`.
@@ -94,7 +94,7 @@ Does not load (the file shows `invalid` with the line):
 A member never pushes `main`. When its work is on a branch, it finishes with:
 
 ```sh
-ai-collab land finish <branch> --proof <file> [--landing pr|packet|branch] [--task <id>]
+temmo land finish <branch> --proof <file> [--landing pr|packet|branch] [--task <id>]
 ```
 
 `--proof` names a file with the commands the member ran and their output. The graph attribute `landing` picks the policy, and a local run's role brief names the matching command (`--landing <policy>` only when the team sets one):
@@ -117,7 +117,7 @@ The attribute is parsed by `lib/catalog/dot.ts`, carried on the pattern by `with
 
 ### Finishing from an OpenShell sandbox
 
-A member in an OpenShell sandbox has no `ai-collab` CLI, no host git and no network beyond its harness API and the host's bus, so it cannot run `land finish`. Its brief tells it to put this line last in its reply, or just before the `PATTERN_ADVANCE` line:
+A member in an OpenShell sandbox has no `temmo` CLI, no host git and no network beyond its harness API and the host's bus, so it cannot run `land finish`. Its brief tells it to put this line last in its reply, or just before the `PATTERN_ADVANCE` line:
 
 ```text
 LAND_FINISH {"proof":"<commands you ran and their output>"}
@@ -139,7 +139,7 @@ A role with `count` N runs N live instances; each has its own session and its br
 - `broadcast`: the handoff activates every instance of the target.
 - `fan-in`: the handoff waits until every instance of the source role advances on this event, then activates the target.
 
-`pattern start <name> "<task>"` creates a run with the entry role live and starts its sessions with the task and its allowed events. `pattern advance <run> "<event>" ["note"]` takes the handoff named by the event from the calling live instance. The next role receives an ai-collab message; a role with no session yet starts one.
+`pattern start <name> "<task>"` creates a run with the entry role live and starts its sessions with the task and its allowed events. `pattern advance <run> "<event>" ["note"]` takes the handoff named by the event from the calling live instance. The next role receives a temmo message; a role with no session yet starts one.
 
 DOT patterns start through the local runner. It checkpoints the compiled graph and queues advances in its durable log. A run waiting for an event resumes after a restart. If a restart interrupts a start or handoff, the run fails when repeating the operation could duplicate an agent launch or a message.
 
@@ -206,7 +206,7 @@ The policy is a repo file, `.ai-collab/factory/merge-policy.json`, read from `or
 | `only` | globs every changed path must match to merge without a tap; empty means any | `[]` |
 | `never` | `{glob, reason}` paths that always need a tap | the policy, CI, `.oncebitten/`, goldens, `runner/`, the bus, approval and sandbox code, config defaults, `.harness/` |
 
-To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.config/temmo/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
 
 ### Factory config per repo
 
@@ -240,7 +240,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 ## Storage
 
 - Project team: `<project root>/.ai-collab/teams/<name>/team.dot`.
-- Global team: `<config dir>/ai-collab/teams/<name>/team.dot`.
+- Global team: `<config dir>/temmo/teams/<name>/team.dot`.
 - A project file overrides a global file of the same name. A team file overrides a JSON pattern of the same name.
 - Converted once: each `patterns.json` entry in the config directory became a global `team.dot`. The names it converted are recorded in `teams/.migrated.json`, so an edited file is never overwritten. `patterns.json` stays as a backup and is still read for names without a team file.
 - Built-in: `lib/team-templates/fix-and-review/team.dot`. A saved file with the same name overrides it.
@@ -250,7 +250,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 
 ## Surfaces
 
-- CLI: `ai-collab pattern list|show|create|delete|start|runs|status|advance`. `pattern start` is for the operator's shell.
+- CLI: `temmo pattern list|show|create|delete|start|runs|status|advance`. `pattern start` is for the operator's shell.
 - MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only).
 - Chat: `@<pattern> <task>` starts a run; the text after the tag is the task.
 - Web, Patterns page (the project's **Teams** view in the rail or the phone's bottom bar):
@@ -268,9 +268,9 @@ A writing agent turns a plain-language request into one `team.dot`; the operator
 - The brief carries the `team.dot` rules, the name and scope, the current team, and the operator's messages. It is one start prompt, so it has the same 4000-character cap; the oldest history is dropped first, then the current team is cut, then the request.
 - The writing agent answers with one fenced ```dot block. The reply is checked by `checkTeamText`, the same parse and validate a save uses; the draft shows its graph, roles and DOT, and nothing is written.
 - The name is what you typed, else the team being refined, else the digraph the agent wrote. A name typed after the draft renames the digraph on save, as the editor does. A name already in use needs the confirm, which replaces it (`authorReplace`).
-- Nothing is saved until "Save team". A project save goes through `saveTeamText`; a global save writes `<config dir>/ai-collab/teams/<name>/team.dot`. A built-in name, a legacy team name, and a save into the other scope are refused, so one file never silently shadows another.
+- Nothing is saved until "Save team". A project save goes through `saveTeamText`; a global save writes `<config dir>/temmo/teams/<name>/team.dot`. A built-in name, a legacy team name, and a save into the other scope are refused, so one file never silently shadows another.
 - "Open in DOT editor" carries the name to the editor, where the text stays editable by hand.
-- The composer picks the writing harness and model. The prefill is `AI_COLLAB_TEAM_AUTHOR_MODEL` (default `cursor:deepseek-v41-flash-1017-high`). It runs once with the brief as one argv element. When the project cannot run that harness and the operator has not picked one, another installed one writes instead (cursor, claude, codex, opencode), with no model. A failed answer includes the harness's stderr (a usage limit is printed there), and nothing is written.
+- The composer picks the writing harness and model. The prefill is `TEMMO_TEAM_AUTHOR_MODEL` (default `cursor:deepseek-v41-flash-1017-high`). It runs once with the brief as one argv element. When the project cannot run that harness and the operator has not picked one, another installed one writes instead (cursor, claude, codex, opencode), with no model. A failed answer includes the harness's stderr (a usage limit is printed there), and nothing is written.
 - Requests go through the `pattern` POST action (`authorRequest` for a draft, `authorDot` to save), with the same same-origin, JSON and sign-in checks as other actions.
 
 ## Limits
@@ -296,11 +296,11 @@ Lock order: `projects.json` first, then a team file.
 
 ## Legacy team roster in the UI
 
-Open a legacy team in the project's **Teams** view to see its member roster. For a project team, **Edit roster** lets you save one harness or harness:model per line. Global rosters are read-only in the UI. Teams also work through `ai-collab team create|list|delete|start|status`, the MCP `team_*` tools, and `@team` chats. Create new coordination as a pattern.
+Open a legacy team in the project's **Teams** view to see its member roster. For a project team, **Edit roster** lets you save one harness or harness:model per line. Global rosters are read-only in the UI. Teams also work through `temmo team create|list|delete|start|status`, the MCP `team_*` tools, and `@team` chats. Create new coordination as a pattern.
 
 ## Strategist/Architect
 
-Start the project pattern with `ai-collab pattern start architect "#<task-id> <objective>"` from the host shell. The entry role registers the session identity tag `role:architect`, which you can find with `ai-collab agents --tag role:architect`.
+Start the project pattern with `temmo pattern start architect "#<task-id> <objective>"` from the host shell. The entry role registers the session identity tag `role:architect`, which you can find with `temmo agents --tag role:architect`.
 
 From the host session, check the [task board](tasks.md#decisions) and include the answer in the run brief. If the decision is pending, keep the run at the Architect role and relay the answer to that session when the operator responds. Builder task snapshots cannot observe host board updates.
 

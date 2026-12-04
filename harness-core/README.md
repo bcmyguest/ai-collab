@@ -13,7 +13,7 @@ harness stage commit
 harness stage --command "git commit -m x"
 ```
 
-Stages: `commit` (`git commit`), `push` (`git push`), `pr` (`ai-collab land`).
+Stages: `commit` (`git commit`), `push` (`git push`), `pr` (`temmo land`).
 
 Exit codes: 0 printed a stage; 1 no stage matched, because the name is unknown, the
 command triggers no stage, or no layer holds a file for it.

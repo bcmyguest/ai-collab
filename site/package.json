@@ -1,7 +1,7 @@
 {
-  "name": "ai-collab-site",
+  "name": "temmo-site",
   "version": "0.0.0",
-  "description": "Docs site for AI Collab (Astro + Starlight).",
+  "description": "Docs site for Temmo (Astro + Starlight).",
   "private": true,
   "type": "module",
   "scripts": {

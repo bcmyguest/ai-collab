@@ -4,7 +4,7 @@
 
 An adversarial check of `owned-sessions.md` against local sources: the T3 clone, the Codex source and schema, OpenCode, and this repo.
 
-## Why Codex marks the AI Collab hooks "Failed"
+## Why Codex marks the Temmo hooks "Failed"
 
 Both causes are hook or packaging bugs. Neither needs owned sessions.
 
@@ -12,7 +12,7 @@ Both causes are hook or packaging bugs. Neither needs owned sessions.
 - Before running a plugin hook, Codex hashes the whole plugin root, bounded by the hook's own `timeout`. On timeout it returns "hook timed out" and never runs the hook (`codex-rs/hooks/src/engine/command_runner.rs:230-247`, `plugin_fingerprint.rs:15-80`).
 - A content change returns "plugin contents changed; hook approval required" (`plugin_trust.rs:40-43`).
 - The cached plugin 0.9.0 was 9.1 GB in 304,621 files, 8.2 GB of it `.claude/worktrees`, because the marketplace pointed at the working checkout.
-- Fixed: the marketplace now points at a clean `npm pack` copy (876 KB) in `~/.local/share/ai-collab/codex-plugin`, and `.claude/worktrees/` is gitignored.
+- Fixed: the marketplace now points at a clean `npm pack` copy (876 KB) in `~/.local/share/temmo/codex-plugin`, and `.claude/worktrees/` is gitignored.
 
 **B. An extra key breaks the context hooks.**
 - Codex hook output structs use `#[serde(deny_unknown_fields)]` (`hooks/src/schema.rs:88-100, 129-141, 386-394, 428-440`), so a top-level `additional_context` makes the output invalid (`output_parser.rs:347-358`, `session_start.rs:288-297`, `user_prompt_submit.rs:212-216`).
@@ -59,7 +59,7 @@ Both causes are hook or packaging bugs. Neither needs owned sessions.
 
 ## Suggested settlement of the remaining decisions
 
-- **Codex transport:** a separate `codex app-server` child per runner, with `-c thread_unload_delay_secs=0` and `AI_COLLAB_OWNED`.
+- **Codex transport:** a separate `codex app-server` child per runner, with `-c thread_unload_delay_secs=0` and `TEMMO_OWNED`.
 - **Cursor:** `cursor-agent acp` via `openshell sandbox exec --no-tty` with `--force`. Fall back to `-p --force --resume` per turn.
 - **Event path:** ntfy envelopes for completed items, approvals and push, plus a direct runner→UI SSE stream for deltas. Defer the SSE until the adapters work.
 - **Hook stand-down:** a registry file keyed by the native session id, plus an env var where the runner spawns the process.
