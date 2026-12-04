@@ -6,7 +6,7 @@ import { PLUGIN_COPY_MAX_BYTES, packPluginCopy, setup } from "../lib/setup.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function harness(bins) {
-  const home = tempDir({ after }, "ai-collab-setup-");
+  const home = tempDir({ after }, "temmo-setup-");
   const calls = [];
   const run = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
@@ -21,16 +21,16 @@ function harness(bins) {
 test("setup installs the bus service, stores a private token, writes defaults.json, and installs plugins per harness", async () => {
   const h = harness(["systemctl", "claude", "codex"]);
   assert.equal(await setup(["--no-ui"], h.opts), 0);
-  const tokenFile = path.join(h.home, ".config", "ai-collab", "bus-token");
+  const tokenFile = path.join(h.home, ".config", "temmo", "bus-token");
   const token = readFileSync(tokenFile, "utf8");
   assert.match(token, /^tk_[a-z0-9]{29}\n$/);
   assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
-  const defaults = JSON.parse(readFileSync(path.join(h.home, ".config", "ai-collab", "defaults.json"), "utf8"));
+  const defaults = JSON.parse(readFileSync(path.join(h.home, ".config", "temmo", "defaults.json"), "utf8"));
   assert.deepEqual(defaults, { url: "http://127.0.0.1:8794", tokenFile, peers: "claude,codex" });
-  const unit = readFileSync(path.join(h.home, ".config", "systemd", "user", "ai-collab-bus.service"), "utf8");
-  assert.match(unit, /ExecStart=\S+ .*scripts\/ai-collab-bus\.mjs/);
-  assert.match(unit, /Environment=AI_COLLAB_BUS_PORT=8794/);
-  assert.ok(h.calls.includes("systemctl --user enable --now ai-collab-bus"));
+  const unit = readFileSync(path.join(h.home, ".config", "systemd", "user", "temmo-bus.service"), "utf8");
+  assert.match(unit, /ExecStart=\S+ .*scripts\/temmo-bus\.mjs/);
+  assert.match(unit, /Environment=TEMMO_BUS_PORT=8794/);
+  assert.ok(h.calls.includes("systemctl --user enable --now temmo-bus"));
   assert.ok(h.calls.includes("claude plugin install ai-collab@ai-collab"));
   assert.ok(h.calls.includes("codex plugin add ai-collab@ai-collab"));
   assert.doesNotMatch(h.text(), new RegExp(token.trim()));
@@ -49,7 +49,7 @@ test("a rerun reuses defaults.json and starts nothing new", async () => {
 test("without systemd the bus step prints the manual command and setup continues", async () => {
   const h = harness([]);
   assert.equal(await setup(["--no-ui"], h.opts), 0);
-  assert.match(h.text(), /bus: no systemd: run `node .*scripts\/ai-collab-bus\.mjs` in the background/);
+  assert.match(h.text(), /bus: no systemd: run `node .*scripts\/temmo-bus\.mjs` in the background/);
 });
 
 test("--agent picks the harnesses; claude without its CLI is skipped with a note; unknown names fail", async () => {
@@ -65,12 +65,12 @@ test("--agent picks the harnesses; claude without its CLI is skipped with a note
 
 test("run from the npx cache, setup copies itself to a stable folder and reruns from there", async () => {
   const h = harness(["systemctl"]);
-  const cache = path.join(h.home, ".npm", "_npx", "abc", "node_modules", "ai-collab");
+  const cache = path.join(h.home, ".npm", "_npx", "abc", "node_modules", "temmo");
   mkdirSync(path.join(cache, "scripts"), { recursive: true });
   mkdirSync(path.join(cache, "node_modules", "next"), { recursive: true });
   writeFileSync(path.join(cache, "package.json"), "{}");
   assert.equal(await setup(["--agent", "cursor"], { ...h.opts, root: cache }), 0);
-  const app = path.join(h.home, ".local", "share", "ai-collab", "app");
+  const app = path.join(h.home, ".local", "share", "temmo", "app");
   assert.ok(existsSync(path.join(app, "package.json")));
   assert.ok(!existsSync(path.join(app, "node_modules")), "dependencies are installed fresh, not copied");
   assert.deepEqual(h.calls.map(c => c.replace(process.execPath, "node")), ["npm install --omit=dev --no-audit --no-fund", `node ${path.join(app, "scripts", "ai-collab.mjs")} setup --agent cursor`]);
@@ -79,7 +79,7 @@ test("run from the npx cache, setup copies itself to a stable folder and reruns 
 test("setup adds a clean plugin copy as the Claude and Codex marketplace, never the checkout itself", async () => {
   const h = harness(["systemctl", "claude", "codex"]);
   assert.equal(await setup(["--no-ui"], h.opts), 0);
-  const share = path.join(h.home, ".local", "share", "ai-collab");
+  const share = path.join(h.home, ".local", "share", "temmo");
   assert.ok(h.calls.includes(`claude plugin marketplace add ${path.join(share, "claude-plugin")}`));
   assert.ok(h.calls.includes(`codex plugin marketplace add ${path.join(share, "codex-plugin")}`));
   const root = path.resolve(new URL("..", import.meta.url).pathname);
@@ -88,7 +88,7 @@ test("setup adds a clean plugin copy as the Claude and Codex marketplace, never 
 
 test("packPluginCopy copies only the package files list: no node_modules, worktrees or build output", (t) => {
   const root = path.resolve(new URL("..", import.meta.url).pathname);
-  const dest = path.join(tempDir(t, "ai-collab-pack-"), "claude-plugin");
+  const dest = path.join(tempDir(t, "temmo-pack-"), "claude-plugin");
   const { bytes } = packPluginCopy(root, dest);
   for (const file of [".claude-plugin/plugin.json", ".mcp.json", "package.json", "scripts/ai-collab-code-mcp.mjs", "hooks/hooks.json"]) {
     assert.ok(existsSync(path.join(dest, file)), file);

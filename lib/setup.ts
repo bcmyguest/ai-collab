@@ -12,6 +12,8 @@ import { productionDistDir } from "./ui-build-output.ts";
 import { configDir } from "./config.ts";
 import { ensureOperatorToken, operatorTokenFile } from "./operator-token.ts";
 import { pgReachable } from "./postgres.ts";
+import { inFlight } from "./deploy-tree.ts";
+import { legacyUnitsInstalled, migrateDirs, migrateUnits } from "./rename-migration.ts";
 import { readJson } from "./store.ts";
 import { PLUGIN_COPY_MAX_BYTES, packPluginCopy, pluginUpdateCommands } from "./plugin-copy.ts";
 
@@ -26,17 +28,17 @@ interface RunOptions { env?: NodeJS.ProcessEnv; cwd?: string; stdio?: "inherit" 
 type Run = (cmd: string, args: string[], opts?: RunOptions) => RunResult
 type Which = (bin: string, env: NodeJS.ProcessEnv) => string
 interface Defaults { url?: string; tokenFile?: string; peers?: string }
-interface Flags { port?: string; "no-ui"?: boolean; agent?: string[] }
-interface SetupOptions { env?: NodeJS.ProcessEnv; home?: string; out?: NodeJS.WritableStream; run?: Run; which?: Which; root?: string }
+interface Flags { port?: string; "no-ui"?: boolean; agent?: string[]; force?: boolean }
+interface SetupOptions { env?: NodeJS.ProcessEnv; home?: string; out?: NodeJS.WritableStream; run?: Run; which?: Which; root?: string; turns?: (env: NodeJS.ProcessEnv) => Promise<string[]> }
 
 const BUS_PORT = 8794;
 const UI_PORT = 8795;
 // npx unpacks into a cache that npm may delete; setup moves itself here so plugins and the UI keep a stable path.
-const APP_DIR = [".local", "share", "ai-collab", "app"];
+const APP_DIR = [".local", "share", "temmo", "app"];
 // Claude and Codex copy their marketplace folder; a checkout with worktrees once made a 42 GB plugin cache.
-const SHARE_DIR = [".local", "share", "ai-collab"];
+const SHARE_DIR = [".local", "share", "temmo"];
 const SKIP_COPY = new Set(["node_modules", ".git", path.join("web", ".next"), path.join("web", ".next-demo"), path.join("web", ".next-builds"), "site"]);
-const OPTIONS = { port: { type: "string" }, "no-ui": { type: "boolean" }, agent: { type: "string", multiple: true } } as const;
+const OPTIONS = { port: { type: "string" }, "no-ui": { type: "boolean" }, agent: { type: "string", multiple: true }, force: { type: "boolean" } } as const;
 const HARNESSES = [
   { peer: "claude", bin: "claude" },
   { peer: "codex", bin: "codex" },
@@ -81,12 +83,12 @@ function busToken(): string {
 function busUnit(root: string, port: number): string {
   // No start limit: a bus that exits while Postgres restarts keeps retrying every RestartSec until Postgres is back.
   return `[Unit]
-Description=AI Collab message bus
+Description=Temmo message bus
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=${process.execPath} ${path.join(root, "scripts", "ai-collab-bus.mjs")}
-Environment=AI_COLLAB_BUS_PORT=${port}
+ExecStart=${process.execPath} ${path.join(root, "scripts", "temmo-bus.mjs")}
+Environment=TEMMO_BUS_PORT=${port}
 Restart=on-failure
 RestartSec=2
 UMask=0077
@@ -98,13 +100,13 @@ WantedBy=default.target
 
 // Installs and starts the bus user service; an existing unit is left alone.
 function installBus({ root, home, run, which, env, port }: { root: string; home: string; run: Run; which: Which; env: NodeJS.ProcessEnv; port: number }): string {
-  const unit = path.join(home, ".config", "systemd", "user", "ai-collab-bus.service");
+  const unit = path.join(home, ".config", "systemd", "user", "temmo-bus.service");
   if (fs.existsSync(unit)) return `kept ${unit}`;
-  if (!which("systemctl", env)) return `no systemd: run \`node ${path.join(root, "scripts", "ai-collab-bus.mjs")}\` in the background`;
+  if (!which("systemctl", env)) return `no systemd: run \`node ${path.join(root, "scripts", "temmo-bus.mjs")}\` in the background`;
   fs.mkdirSync(path.dirname(unit), { recursive: true });
   fs.writeFileSync(unit, busUnit(root, port));
   run("systemctl", ["--user", "daemon-reload"]);
-  const r = run("systemctl", ["--user", "enable", "--now", "ai-collab-bus"]);
+  const r = run("systemctl", ["--user", "enable", "--now", "temmo-bus"]);
   return r.code === 0 ? `running on http://127.0.0.1:${port}` : `systemctl enable failed: ${r.stderr.trim()}`;
 }
 
@@ -205,12 +207,12 @@ function piNote(h: Harness, { env, run, which }: { env: NodeJS.ProcessEnv; run: 
 function uiUnit(root: string): string {
   const next = path.join(root, "node_modules", "next", "dist", "bin", "next");
   return `[Unit]
-Description=AI Collab UI
+Description=Temmo UI
 
 [Service]
 WorkingDirectory=${root}
 Environment=NODE_ENV=production
-# Environment=AI_COLLAB_UI_ORIGIN=https://<host>.<tailnet>.ts.net
+# Environment=TEMMO_UI_ORIGIN=https://<host>.<tailnet>.ts.net
 ExecStart=${process.execPath} ${next} start ${path.join(root, "web")} -H 127.0.0.1 -p ${UI_PORT}
 Restart=on-failure
 RestartSec=2
@@ -223,7 +225,7 @@ WantedBy=default.target
 
 // Builds the UI if needed and installs a systemd user unit; an existing unit is left alone.
 function installUi({ root, home, run, which, env }: { root: string; home: string; run: Run; which: Which; env: NodeJS.ProcessEnv }): string {
-  const unit = path.join(home, ".config", "systemd", "user", "ai-collab-ui.service");
+  const unit = path.join(home, ".config", "systemd", "user", "temmo-ui.service");
   if (fs.existsSync(unit)) return `kept ${unit}`;
   if (!which("systemctl", env)) return `no systemd: run \`npm run ui\` in ${root}`;
   if (!fs.existsSync(path.join(root, "web", productionDistDir(path.join(root, "web")), "BUILD_ID"))) {
@@ -233,7 +235,7 @@ function installUi({ root, home, run, which, env }: { root: string; home: string
   fs.mkdirSync(path.dirname(unit), { recursive: true });
   fs.writeFileSync(unit, uiUnit(root));
   run("systemctl", ["--user", "daemon-reload"]);
-  const r = run("systemctl", ["--user", "enable", "--now", "ai-collab-ui"]);
+  const r = run("systemctl", ["--user", "enable", "--now", "temmo-ui"]);
   return r.code === 0 ? `running on http://127.0.0.1:${UI_PORT}` : `systemctl enable failed: ${r.stderr.trim()}`;
 }
 
@@ -260,11 +262,20 @@ function chosenHarnesses(agents: string[] | undefined, env: NodeJS.ProcessEnv, w
 }
 
 /** Runs setup and returns an exit code; run, which and root are injectable for tests. */
-export async function setup(argv: string[] = [], { env = process.env, home = env.HOME || os.homedir(), out = process.stdout, run = defaultRun, which = defaultWhich, root = packageRoot(import.meta.url) as string }: SetupOptions = {}): Promise<number> {
+export async function setup(argv: string[] = [], { env = process.env, home = env.HOME || os.homedir(), out = process.stdout, run = defaultRun, which = defaultWhich, root = packageRoot(import.meta.url) as string, turns = inFlight }: SetupOptions = {}): Promise<number> {
   const say = (line: string) => out.write(`${line}\n`);
   let flags: Flags;
   try { flags = parseArgs({ args: argv, options: OPTIONS, strict: true }).values; } catch (err) { say(`setup: ${(err as Error).message}`); return 2; }
+  // The rename moves the old dirs first, so the npx relocation below already lands in the new share dir.
+  const homeEnv = { ...env, HOME: home };
+  for (const note of migrateDirs(homeEnv)) say(`rename: ${note}`);
   if (root.split(path.sep).includes("_npx")) return relocate(root, home, argv, { run, say });
+  if (legacyUnitsInstalled(homeEnv) && which("systemctl", env)) {
+    // Stopping the old runner kills its agents mid-turn, so the unit swap waits for an idle runner.
+    const busy = flags.force ? [] : await turns(homeEnv);
+    if (busy.length) say(`rename: ${busy.length} runner turn(s) in flight (${busy.join(", ")}); the old units stay until a rerun when idle, or --force`);
+    else for (const note of migrateUnits({ env: homeEnv, run })) say(`rename: ${note}`);
+  }
   let found;
   try { found = chosenHarnesses(flags.agent, env, which); } catch (err) { say(`setup: ${(err as Error).message}`); return 2; }
   const defaultsFile = path.join(configDir({ ...env, HOME: home }), "defaults.json");
@@ -279,7 +290,7 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
     defaults = { url: `http://127.0.0.1:${port}`, tokenFile, peers: found.map(h => h.peer).join(",") };
     writePrivate(defaultsFile, `${JSON.stringify(defaults, null, 2)}\n`);
     say(`bus: ${installBus({ root, home, run, which, env, port })}; token in ${tokenFile}`);
-    if (!(await pgReachable(env))) say("bus: stores events in Postgres, which is not running: run `ai-collab postgres up`, then `systemctl --user restart ai-collab-bus`");
+    if (!(await pgReachable(env))) say("bus: stores events in Postgres, which is not running: run `temmo postgres up`, then `systemctl --user restart temmo-bus`");
   }
   // The UI server's own credential; agents never get it (docs/security.md#operator-verified-messages).
   ensureOperatorToken({ ...env, HOME: home });
@@ -300,8 +311,8 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
 Phone access (setup changes nothing on your network):
   1. Install Tailscale on this machine and your phone, both signed in to one tailnet.
   2. tailscale serve --bg --https=443 http://127.0.0.1:${UI_PORT}
-  3. Set AI_COLLAB_UI_ORIGIN to the printed https URL in ~/.config/systemd/user/ai-collab-ui.service,
-     then: systemctl --user restart ai-collab-ui
+  3. Set TEMMO_UI_ORIGIN to the printed https URL in ~/.config/systemd/user/temmo-ui.service,
+     then: systemctl --user restart temmo-ui
   4. Open that URL on your phone and add it to the home screen.`);
   return 0;
 }
