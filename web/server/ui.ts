@@ -16,6 +16,9 @@ import { MAX_BODY_CHARS, autoDefaults, loadConfig, loadProjects, activityTopic, 
 import { ACTIVITY_TYPES } from "../../lib/activity.ts";
 import { stripControl } from "../../lib/format.ts";
 import { withOperatorToken } from "../../lib/operator-token.ts";
+import { ensureApprovalKey, signApproval } from "../../lib/approval-signer.ts";
+import { approvalInputHash } from "../../lib/signed-approval.ts";
+import { signedSummary } from "../../lib/approval-request.ts";
 import { MESSAGE_MAX_BYTES, latestStatuses, changeQueuedMessage, queuedMessage, markUrgent, parseEnvelope, sendMessage } from "../../lib/messaging.ts";
 import { ATTACHMENT_MAX_BYTES, imageAttachment } from "../../lib/attachment.ts";
 import { IMAGE_FILE, TEXT_FILE, attachmentOf, ensureAttachment, cachedAttachment, readAttachmentFile } from "../../lib/attachment-cache.ts";
@@ -284,11 +287,19 @@ function approvalEntry({ id, time }: { id: string; time: number }, e: Json): Jso
   }
   const questions = e.questions === undefined ? undefined : cleanQuestions(e.questions);
   if (questions === null) return null;
+  // A signed-approval card (lib/approval-request.ts): the UI hashes and summarises the exact input itself, never trusting the agent's summary.
+  if (e.signed !== undefined) {
+    const input = e.signed?.input;
+    if (questions || e.kind !== "approval" || !e.session || typeof e.tool !== "string" || cleanText(e.tool, ACTIVITY_NAME_MAX) !== e.tool
+      || !input || typeof input !== "object" || Array.isArray(input)) return null;
+    e = { ...e, summary: signedSummary(e.reason, input), signedFor: { session: e.session, inputHash: approvalInputHash(e.tool, input) } };
+  }
   const approval = {
     id: e.id, harness: cleanText(e.harness, 10) || "other", tool: cleanText(e.tool, ACTIVITY_NAME_MAX) || "tool",
     summary: cleanText(e.summary, 300) || "", expiresAt: Number.isSafeInteger(e.expiresAt) ? e.expiresAt : 0,
     ...(questions ? { questions } : {}), ...(e.kind === "approval-view" ? { terminal: true } : {}), ...(e.owned === true ? { owned: true } : {}),
     ...(typeof e.switchTo === "string" && CLAUDE_SWITCH_MODES.has(e.switchTo) ? { switchTo: e.switchTo } : {}),
+    ...(e.signedFor ? { signed: e.signedFor } : {}),
   };
   return { id, time, kind: "Approval", sender, from: sender, body: approval.summary, approval };
 }
@@ -1244,6 +1255,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     }
     if (approval.tool === LIMIT_TOOL) return answerLimit(project, approval, answer);
     if (approval.tool === SANDBOX_CHANGE_TOOL) return answerSandboxChange(project, id, decision, by);
+    if (approval.signed) return answerSigned(project, approval, answer, by);
     await publishDecision(project, id, `reply ${id} ${answer}`, by, value => replyDecision(approval, value));
     return { sent: true, status: approval.questions ? "Answer sent" : decision === "allow" ? "Allow sent" : decision === "always" ? "Allow for this session sent" : "Deny sent" };
   }
@@ -1322,6 +1334,17 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   }
 
   // A limit card's pick: "Wait for reset" acknowledges; a replacement starts a session (lib/limit-alert.ts chooseLimit). No bus reply: no hook waits.
+  // A signed-approval card: Allow publishes an Ed25519 approval bound to this card, session, tool and input hash (lib/approval-signer.ts).
+  async function answerSigned(project: Json, approval: Json, answer: Json, by: string | undefined) {
+    if (answer !== "allow" && answer !== "deny") reject(400, "Decision must be allow or deny");
+    if (answer === "allow" && hosted) reject(403, "Sign approvals on the agent machine");
+    const reply = answer === "allow"
+      ? `allow ${signApproval(ensureApprovalKey(env), { session: approval.signed.session, tool: approval.tool, inputHash: approval.signed.inputHash, requestId: approval.id, ...(isGithubLogin(by) ? { by } : {}) })}`
+      : "deny";
+    await publishDecision(project, approval.id, `reply ${approval.id} ${reply}`, by, (value: string) => replyDecision(approval, value));
+    return { sent: true, status: answer === "allow" ? "Signed allow sent" : "Deny sent" };
+  }
+
   async function answerLimit(project: Json, approval: Json, answer: Json) {
     if (hosted) reject(403, "Handle usage limits on the agent machine");
     const label = Object.values(parseChoice(approval.questions, answer) ?? {})[0];

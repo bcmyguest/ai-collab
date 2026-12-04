@@ -34,7 +34,7 @@ In AFK mode `on` or `quiet`, a permission prompt becomes a card in the UI and a 
 
 OpenCode runs `evaluate` before it shows its prompt, so while the phone wait lasts (AFK `on` or `quiet` only) the terminal shows no prompt; after `AI_COLLAB_APPROVAL_S` it shows OpenCode's own.
 
-The hook publishes an approval card in the project’s [wire format](ag-ui.md) to the broadcast topic (titled with the session, tool, and summary; priority 4) and holds one streaming subscription. **Allow** or **Deny** in the UI posts `reply <id> allow|deny`; a choice posts `reply <id> {"<question>":"<answer>",…}`. From a phone post, send `reply <id> allow` (also `yes`, `ok`) or `reply <id> deny` (`no`); a single-question choice accepts a label or free text. The hook reads the first usable reply, publishes a read receipt for it, and closes the request with an approval-end record carrying the card ID and reason (priority 1), where reason is `allowed`, `denied`, `answered`, `timeout`, `afk-off`, `cancelled`, `terminal`, or `skipped`.
+The hook publishes an approval card in the project’s [wire format](ag-ui.md) to the broadcast topic (titled with the session, tool, and summary; priority 4) and holds one streaming subscription. **Allow** or **Deny** in the UI posts `reply <id> allow|deny`; a choice posts `reply <id> {"<question>":"<answer>",…}`. Only a reply the bus stamped operator-verified (posted by the UI server with the operator token) counts; `reply <id> allow` from the ntfy app or another bus client is ignored. The hook reads the first usable verified reply, publishes a read receipt for it, and closes the request with an approval-end record carrying the card ID and reason (priority 1), where reason is `allowed`, `denied`, `answered`, `timeout`, `afk-off`, `cancelled`, `terminal`, or `skipped`.
 
 The wait ends with no decision when `AI_COLLAB_APPROVAL_S` (540 s) passes, when the operator turns AFK mode off, when the operator taps **Skip** (an `approval-end` with reason `skipped` from `operator`; the hook publishes no second end), or when the harness kills the hook. The hook never allows or denies on its own; any failure is no decision. The UI shows closed requests as "Timed out: the terminal prompt took over" or "Closed: answered in the terminal or the agent stopped".
 
@@ -57,7 +57,7 @@ A later hook event of the same session publishes `approval-end` with reason `ter
 
 `PreToolUse` and `Notification` close nothing: both can fire while the prompt still shows. A denied prompt whose tool reports no failure stays open until the turn ends. A card no event closes expires after `AI_COLLAB_APPROVAL_S`. Cursor and OpenCode publish no view-only card.
 
-**Trust.** Any client that can write the broadcast topic can approve, exactly as it can answer a question. Protect the topic with the bus token. See [Security model](security.md).
+**Trust.** Only an operator-verified reply approves; any bus client can still post a reply, which grants nothing. To allow one exact call that auto mode or a rule blocked, an agent calls `request_approval` and the UI signs it. See [Security model](security.md#signed-approvals).
 
 ### Unverified
 

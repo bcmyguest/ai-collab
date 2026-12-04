@@ -26,6 +26,8 @@
  * Its read gate also shows the Harness² stage file (harness-core/) when a Bash call is about to git commit, git push or land,
  * or when the request_pr tool is called (docs/harness2-v2.md step 1b).
  * Cursor events also feed the run's OTLP trace (lib/cursor-trace.ts); its export waits at most 1.5 s after the output.
+ * The Claude --read-gate also allows a call that a stored signed approval is bound to, once (lib/signed-approval.ts);
+ * --approval-gate runs only that check and otherwise prints {}.
  * Every message handed to the agent gets a read receipt, published in the background like activity.
  */
 import fs from "node:fs";
@@ -138,6 +140,14 @@ async function main() {
     const denied = managedDenial(host, key, msg, env, { cwd, host, session });
     if (denied) return emit(denied);
   }
+  // A signed phone approval allows the one call it is bound to, once (lib/signed-approval.ts); after the denials above.
+  const approvalGate = argv.includes("--approval-gate");
+  if ((approvalGate || argv.includes("--read-gate")) && host === "claude" && key === "pretooluse" && typeof msg.tool_name === "string" && session) {
+    const sa = await import("../lib/signed-approval.ts");
+    const verdict = sa.takeApproval(sa.approvalsDir(env), { session, tool: msg.tool_name, input: msg.tool_input ?? {} }, { keys: sa.trustedApprovalKeys(env) });
+    if (verdict.ok || approvalGate) return emit(sa.claudePreToolUse(verdict));
+  }
+  if (approvalGate) return emit({});
   // An operator session's first Claude Agent/Task call gets the spawn_agent hint as context; the call goes ahead.
   if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse" && CLAUDE_SUBAGENT_TOOLS.includes(msg.tool_name)
       && !(typeof msg.agent_id === "string" && msg.agent_id)) {
