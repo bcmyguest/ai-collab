@@ -28,8 +28,9 @@ export const TextFieldImpl = createComponentImplementation(basicCatalog.componen
       "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring")}/>;
 });
 
-/** A short tag: a question's header, or a status; accent marks something the agent waits on. */
+/** A short tag: a question's header, or a status; accent marks something the agent waits on, danger a failure. */
 export const ChipImpl = createComponentImplementation(ChipApi, ({ props }) => {
   return <Badge variant={props.tone === "muted" ? "outline" : "secondary"}
-    className={cn("h-5 max-w-full px-2 text-xs font-medium", props.tone === "accent" ? "border-primary/40 bg-primary/10 text-primary" : "text-muted-foreground")}>{props.text}</Badge>;
+    className={cn("h-5 max-w-full px-2 text-xs font-medium", props.tone === "accent" ? "border-primary/40 bg-primary/10 text-primary"
+      : props.tone === "danger" ? "bg-destructive/10 text-destructive dark:bg-destructive/20" : "text-muted-foreground")}>{props.text}</Badge>;
 });

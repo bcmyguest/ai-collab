@@ -28,7 +28,7 @@ export const OptionPickerApi = {
 // A short tag, such as a question's header or a status badge.
 export const ChipApi = {
   name: "Chip",
-  schema: z.object({ text: z.string(), tone: z.enum(["default", "muted", "accent"]).optional() }),
+  schema: z.object({ text: z.string(), tone: z.enum(["default", "muted", "accent", "danger"]).optional() }),
 };
 
 /** A catalog of the basic components and the given custom ones (API objects or React implementations). */

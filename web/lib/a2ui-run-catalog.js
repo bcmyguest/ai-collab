@@ -11,5 +11,9 @@ export const ScriptApi = {
     sha256: z.string().optional(),
     shown: DynamicStringSchema.optional(),
     collapsed: z.boolean().optional(),
+    // Output: the card's preview shows the last lines and the full view opens at the end.
+    follow: z.boolean().optional(),
+    // One truncated line that wraps when tapped, for a path.
+    inline: z.boolean().optional(),
   }),
 };
