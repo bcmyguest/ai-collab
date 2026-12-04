@@ -94,6 +94,13 @@ export const PAGES = [
     description: 'Known limits, exit codes, and fixes for common failures.',
   },
   {
+    slug: 'rename',
+    source: 'docs/rename.md',
+    group: 'Reference',
+    title: 'Rename from ai-collab',
+    description: 'The new names, the aliases kept for old installs, and what setup migrates.',
+  },
+  {
     slug: 'development',
     source: 'docs/development.md',
     group: 'Reference',
