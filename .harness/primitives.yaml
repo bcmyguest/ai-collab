@@ -68,7 +68,7 @@
 - name: teams-patterns
   summary: A pattern is a graph of roles and handoffs in DOT stored as team.dot; a team is a legacy pattern, one role per member, no handoffs.
   roots: [lib/catalog/**, lib/team-templates/**, lib/pattern-*.ts]
-  adrs: [docs/adr/0003-factory-calls-child-patterns.md]
+  adrs: [docs/adr/0003-factory-calls-child-patterns.md, docs/adr/0004-factory-merge-policy-from-main.md]
 
 - name: builder
   summary: A builder is one agent that implements one task on its own branch, each new builder inside its own OpenShell sandbox.
