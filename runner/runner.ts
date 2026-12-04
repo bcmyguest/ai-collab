@@ -19,7 +19,7 @@ import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { fetchOriginEnd } from "../lib/fetch-origin.ts";
 import { formatInbox } from "../lib/format.ts";
 import { attachmentOf, cacheAttachmentsWithin, localizedAttachment } from "../lib/attachment-cache.ts";
-import { streamEvents } from "../lib/messaging.ts";
+import { operatorVerified, streamEvents } from "../lib/messaging.ts";
 import { handedOff, handOff } from "../lib/stop.ts";
 import { listSessions, recordSession } from "../lib/sessions/registry.ts";
 import { claudeConfirmedSince, claudeSnapshot, claudeWindowMs } from "../lib/claude-socket.ts";
@@ -1900,6 +1900,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       id: ev.id, from: sender ? `${m.from}#${sender}` : m.from, to: s.record.address, ts: typeof m.ts === "string" ? m.ts : "", body: m.body,
       ...(m.operatorThread === true && m.from === "operator" ? { operatorThread: true } : {}),
       ...(m.from === "operator" && m.system === true ? { system: true } : {}),
+      ...(operatorVerified(ev, m) ? { verified: true } : {}),
       ...(m.from === "operator" && broadcast ? { operatorBroadcast: true } : {}),
       ...(m.urgent === true ? { urgent: true } : {}),
       ...(m.priority === "fyi" ? { priority: "fyi" } : {}),
@@ -1928,7 +1929,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (!text || parseQuestionText(text)) return;
     for (const s of sessions.values()) {
       if (!mentionsAgent(text, { peer: s.record.harness, session: s.record.label })) continue;
-      await deliver(cfg, s, { id: ev.id, from: "ntfy", to: "all", ts: "", body: text.slice(0, MAX_BODY_CHARS), operatorBroadcast: true }, false, "ntfy", "", true);
+      await deliver(cfg, s, { id: ev.id, from: "ntfy", to: "all", ts: "", body: text.slice(0, MAX_BODY_CHARS), operatorBroadcast: true, ...(operatorVerified(ev, null) ? { verified: true } : {}) }, false, "ntfy", "", true);
     }
   }
 

@@ -29,6 +29,8 @@ claude --plugin-dir /path/to/ai-collab
 
 The hook file is `hooks/hooks.json`, and it uses `${CLAUDE_PLUGIN_ROOT}`.
 
+Auto mode ignores phone approvals unless it knows they are authenticated. Add the line in [Operator-verified messages](security.md#operator-verified-messages) to `autoMode.environment` in `~/.claude/settings.json` by hand; setup does not edit Claude settings.
+
 ## Codex
 
 ```sh

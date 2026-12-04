@@ -4,7 +4,7 @@
  * and re-applies the change to live sandboxes (docs/sandbox-proposals.md).
  * The card is approval-shaped on the wire (tool "sandbox_change", the lib/approvals.ts envelope) but no hook reads it
  * and nothing here reads a bus reply: a `reply <id> allow` on the broadcast topic is forgeable by any bus client,
- * exactly like an ask_question answer (source: "unverified channel broadcast"). The only paths to applySandboxChange
+ * exactly like an unverified ask_question answer (lib/operator-token.ts stamps only UI posts). The only paths to applySandboxChange
  * are the UI server's authenticated approve route (web/server/ui.ts, GitHub sign-in + same-origin, like
  * lib/run-terminal.ts's decideRun) and the operator's own terminal (lib/sandbox-cli.ts).
  */

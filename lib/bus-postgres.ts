@@ -23,7 +23,7 @@ const FILE_EXT = /\.(png|jpe?g|gif|webp|txt)$/i;
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime file extension
 const FILE_TYPES: Record<string, string | undefined> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8" };
 
-type EventRow = { id: string; topic: string; time: string; message: string; title: string; attachment: string | null };
+type EventRow = { id: string; topic: string; time: string; message: string; title: string; attachment: string | null; verified?: boolean };
 type FileRow = { id: string; name: string; type: string; size: string; created: string };
 type Stream = { topics: string[]; send: (ev: BusEvent) => void; cursor: string; busy: boolean; dirty: boolean };
 export type PostgresBusOptions = { url: string; filesDir?: string; retentionMs?: number; schema?: string; applicationName?: string; log?: (line: string) => void };
@@ -41,6 +41,7 @@ const rowEvent = (row: EventRow): BusEvent => ({
   message: row.message,
   title: row.title,
   ...(row.attachment ? { attachment: JSON.parse(row.attachment) } : {}),
+  ...(row.verified === true ? { verified: true as const } : {}),
 });
 
 /**
@@ -78,6 +79,8 @@ export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAUL
         title TEXT NOT NULL DEFAULT '',
         attachment TEXT
       )`);
+      // Set only by the bus when the publish carried the operator token (lib/operator-token.ts).
+      await client.query(`ALTER TABLE ${schema}.events ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT false`);
       await client.query(`CREATE INDEX IF NOT EXISTS events_topic_id ON ${schema}.events(topic, id)`);
       await client.query(`CREATE INDEX IF NOT EXISTS events_time ON ${schema}.events(time)`);
       await client.query(`CREATE TABLE IF NOT EXISTS ${schema}.files (
@@ -151,7 +154,7 @@ export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAUL
     kind: "postgres",
     threads: createThreadStore({ pool, schema }),
     threadChannels: createThreadChannelStore({ pool, schema }),
-    async publish({ topic, message, title = "", attachment = null, threadId = null }: Omit<PublishInput, "threadId"> & { threadId?: string | null }): Promise<BusEvent> {
+    async publish({ topic, message, title = "", attachment = null, threadId = null, verified = false }: Omit<PublishInput, "threadId"> & { threadId?: string | null }): Promise<BusEvent> {
       const time = Math.floor(Date.now() / 1000);
       const client = await pool.connect();
       let id: string;
@@ -159,8 +162,8 @@ export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAUL
         await client.query("BEGIN");
         await client.query("SELECT pg_advisory_xact_lock($1)", [PUBLISH_LOCK]);
         const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO ${schema}.events(topic, time, message, title, attachment, thread_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-          [topic, time, message, title, attachment ? JSON.stringify(attachment) : null, THREAD_ID.test(threadId ?? "") ? threadId : null],
+          `INSERT INTO ${schema}.events(topic, time, message, title, attachment, thread_id, verified) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+          [topic, time, message, title, attachment ? JSON.stringify(attachment) : null, THREAD_ID.test(threadId ?? "") ? threadId : null, verified === true],
         );
         id = String(rows[0].id);
         await client.query("SELECT pg_notify($1, $2)", [channel, id]);
@@ -171,7 +174,7 @@ export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAUL
       } finally {
         client.release();
       }
-      return { id, time, event: "message", topic, message, title, ...(attachment ? { attachment } : {}) };
+      return { id, time, event: "message", topic, message, title, ...(attachment ? { attachment } : {}), ...(verified ? { verified: true as const } : {}) };
     },
     async resolve(topics: string[], since: string) {
       const s = parseSince(since);

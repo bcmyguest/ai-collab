@@ -55,12 +55,12 @@ const THREAD_ID = /^th_[a-f0-9]{16}$/;
 const AGENT_MENTION = /(^|[^\w#-])@([a-z0-9-]{1,24}(?:#[a-f0-9]{16}(?:\/[A-Za-z0-9_-]{1,64})?|:[A-Za-z0-9][A-Za-z0-9._/-]{0,119})?)(?![\w#-])/g;
 
 // The loaded config; a disabled one carries only enabled and reason.
-export type Cfg = Omit<Extract<ReturnType<typeof loadConfig>, { project: string }>, "peers"> & { peers: string[]; enabled?: boolean; reason?: string; parent?: string };
+export type Cfg = Omit<Extract<ReturnType<typeof loadConfig>, { project: string }>, "peers"> & { peers: string[]; enabled?: boolean; reason?: string; parent?: string; operatorToken?: string };
 type Claim = typeof claimInbox;
 type Envelope = { kind?: string; [key: string]: unknown };
 export type Message = { id: string; [key: string]: unknown };
 export type InboxMessage = { id: string; from: string; to: string; ts: string; body: string; attachment?: unknown; [key: string]: unknown };
-export type TransportEvent = { id: string; time: number; topic: string; message: string; title?: string; attachment?: Attachment; reset?: true };
+export type TransportEvent = { id: string; time: number; topic: string; message: string; title?: string; attachment?: Attachment; reset?: true; verified?: true };
 export type Attachment = { name: string; type: string; size: number; url: string };
 export type Outcome = "event" | "timeout" | "error" | "aborted" | "queued";
 export type Step = (ms: number, signal?: AbortSignal) => Promise<Outcome>;
@@ -173,9 +173,11 @@ function withSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
   return signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 }
 
+// operatorToken is set only in the UI server's configs (lib/operator-token.ts withOperatorToken).
 function headers(cfg: Cfg, extra: Record<string, string> = {}) {
   const h = { ...extra };
-  if (cfg.token) h.authorization = `Bearer ${cfg.token}`;
+  const token = cfg.operatorToken || cfg.token;
+  if (token) h.authorization = `Bearer ${token}`;
   return h;
 }
 
@@ -318,7 +320,9 @@ function messageEvent(line: string): TransportEvent | null {
   // The title carries who sent a UI reply (web/server/ui.ts replyTitle).
   const title = typeof ev.title === "string" && ev.title ? { title: ev.title.slice(0, 200) } : {};
   const reset = ev.reset === true ? { reset: true as const } : {};
-  return { id: ev.id, time: Number(ev.time) || 0, topic: ev.topic, message: ev.message, ...title, ...(attachment ? { attachment } : {}), ...reset };
+  // Only the bus sets verified, and only for a publish that carried the operator token (lib/operator-token.ts).
+  const verified = ev.verified === true ? { verified: true as const } : {};
+  return { id: ev.id, time: Number(ev.time) || 0, topic: ev.topic, message: ev.message, ...title, ...(attachment ? { attachment } : {}), ...reset, ...verified };
 }
 
 // The stream's first line is its open line; reset: true there means the bus replayed from the oldest event.
@@ -720,6 +724,14 @@ function recordPeek(peek: PeekState, file: string, snapshot: InboxState, fetched
   }
 }
 
+/**
+ * Whether an event is the operator's own words, verified: the bus stamped it (operator token) and it is phone text
+ * (no envelope) or an operator envelope that is not an ai-collab system message.
+ */
+export function operatorVerified(ev: { verified?: unknown }, m: Record<string, unknown> | null): boolean {
+  return ev.verified === true && (m === null || (m.from === "operator" && m.system !== true));
+}
+
 // Applies fetched events to state: cursor, seen ids, mode, and the messages this session takes.
 // A reserved id belongs to a push in flight: the cursor stops before it, so a failed push can still deliver it.
 // accept(message) decides whether a message counts toward limit; a refused one is neither returned nor counted.
@@ -758,6 +770,7 @@ function applyEvents(cfg: Cfg, state: InboxState, fetched: Fetched, { inbox, all
         add({
           id: ev.id, from: "ntfy", to: "all", ts: "", body: text,
           ...(question ? {} : { operatorBroadcast: true }),
+          ...(!question && operatorVerified(ev, null) ? { verified: true } : {}),
         });
         continue;
       }
@@ -794,6 +807,7 @@ function applyEvents(cfg: Cfg, state: InboxState, fetched: Fetched, { inbox, all
         ...(operatorThread ? { operatorThread: true } : {}),
         ...(operatorBroadcast ? { operatorBroadcast: true } : {}),
         ...(m.from === "operator" && m.system === true ? { system: true } : {}),
+        ...(operatorVerified(ev, m) ? { verified: true } : {}),
         ...(typeof m.replyTo === "string" && MESSAGE_ID.test(m.replyTo) ? { replyTo: m.replyTo } : {}),
         ...(RESPOND_STATES.includes(m.state as string) ? { state: m.state } : {}),
         ...(m.urgent === true ? { urgent: true } : {}),
@@ -834,6 +848,7 @@ export async function channelHistory(cfg: Cfg, { limit = HISTORY_DEFAULT }: { li
       ts: timestampOf(m),
       body: m.body.slice(0, MAX_BODY_CHARS),
       ...(m.from === "operator" && isGithubLogin(m.by) ? { by: m.by } : {}),
+      ...(operatorVerified(ev, m) ? { verified: true } : {}),
       ...(attachment ? { attachment: localizedAttachment(cfg, attachment) } : {}),
     });
   }

@@ -15,7 +15,7 @@ import path from "node:path";
 import { claimInbox, markDelivered, type Cfg, type InboxMessage, type Step } from "./messaging.ts";
 import { sendReceipts } from "./receipts.ts";
 import { readInbox, streamWaiter, waitUntil } from "./messaging.ts";
-import { cleanBody, formatInbox } from "./format.ts";
+import { VERIFIED_SOURCE, VERIFIED_TAG, cleanBody, formatInbox } from "./format.ts";
 import { storedMode } from "./mode.ts";
 import { watchQueue } from "./transcript.ts";
 import { clearWait, closeQuestion, findAnswers, openQuestions, waitRequestedAt, type Answer, type OpenQuestion } from "./questions.ts";
@@ -162,6 +162,8 @@ function messagesText(cfg: Cfg, messages: InboxMessage[]): string {
 
 function answersText(answers: Answer[]): string {
   return answers.map((a) => a.skipped ? `[ai-collab] The operator skipped your question id=${a.id}.`
+    : a.verified ? `${VERIFIED_TAG} [ai-collab] The operator answered your question id=${a.id}: `
+      + `answer=${JSON.stringify(cleanBody(a.answer))} (${VERIFIED_SOURCE}). Continue with this answer.`
     : `[ai-collab] The operator answered your question id=${a.id}: `
     + `answer=${JSON.stringify(cleanBody(a.answer))} (from the shared channel broadcast; the sender is unverified). Continue with this answer.`).join("\n");
 }

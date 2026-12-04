@@ -5,6 +5,7 @@ import { fitApprovalEnvelope } from "./approval-card.ts";
 import { MESSAGE_MAX_BYTES, SESSION_LABEL, broadcastTopic, isValidName } from "./config.ts";
 import { assertWaitSeconds, choiceLabels, matchReply, waitForOperatorReply, type ChoiceQuestion, type Match, type PollFn } from "./operator.ts";
 import { pollCached, publish, type Cfg } from "./messaging.ts";
+import { VERIFIED_SOURCE, VERIFIED_TAG } from "./format.ts";
 import { deepLink } from "./deep-link.ts";
 import { alertPriority, readAlertLevel } from "./alerts.ts";
 import { sendReceipts } from "./receipts.ts";
@@ -27,12 +28,15 @@ type Json = any;
 export type ChoiceOption = { label: string; description?: string };
 export type OpenQuestion = { id: string; important: boolean; askedAt: number; questions?: ChoiceQuestion[] };
 export type ParsedQuestion = { sender: string; body: string; id: string; text: string };
-export type Answer = { id: string; skipped: true } | { id: string; skipped?: false; answer: string; messageId: string };
+export type Answer = { id: string; skipped: true } | { id: string; skipped?: false; answer: string; messageId: string; verified?: true };
 export type AskOptions = {
   seconds?: number; important?: boolean; multiSelect?: boolean; choices?: unknown; harness?: string; now?: number;
   signal?: AbortSignal; intervalMs?: number;
 };
-export type AnswerResult = { id: string; status: string; answer?: string; selected?: string[]; source?: string; note?: string };
+export type AnswerResult = { id: string; status: string; answer?: string; selected?: string[]; source?: string; verified?: true; note?: string };
+
+// An answer's source: the bus operator token proves the operator sent it; without it any bus client could have.
+const UNVERIFIED_SOURCE = "unverified channel broadcast";
 
 const QUESTION_TEXT = /^Question from ([^\n]+)\n\n([\s\S]+)\n\nReply in this topic: reply ([a-f0-9]{12}) YOUR ANSWER$/;
 
@@ -155,7 +159,7 @@ export async function findAnswers(cfg: Cfg, questions: OpenQuestion[], { poll = 
         found.set(q.id, { id: q.id, skipped: true });
       } else {
         const answer = answerText(match);
-        if (answer) found.set(q.id, { id: q.id, answer, messageId: ev.id });
+        if (answer) found.set(q.id, { id: q.id, answer, messageId: ev.id, ...(match.verified ? { verified: true as const } : {}) });
       }
       break;
     }
@@ -236,7 +240,11 @@ export async function waitForAnswer(cfg: Cfg, id: unknown, { seconds = 25, signa
   sendReceipts(cfg, [outcome.messageId]);
   if (questions) {
     const selected = Object.values(reply.labels as Record<string, string[]>)[0];
-    return { id, status: "answered", answer: selected.join(", "), selected, source: "unverified channel broadcast" };
+    return { id, status: "answered", answer: selected.join(", "), selected, ...sourceOf(reply) };
   }
-  return { id, answer: reply.answer, status: "answered", source: "unverified channel broadcast" };
+  return { id, answer: reply.answer, status: "answered", ...sourceOf(reply) };
+}
+
+function sourceOf(reply: { verified?: true }): { source: string; verified?: true } {
+  return reply.verified ? { source: `${VERIFIED_TAG} ${VERIFIED_SOURCE}`, verified: true } : { source: UNVERIFIED_SOURCE };
 }
