@@ -126,7 +126,7 @@ export async function listWorktrees(run: GitRun, root: string, { query = "", lim
   const matches = q === "" ? rows : rows.filter((row) => row.path.toLowerCase().includes(q) || (row.branch ?? "").toLowerCase().includes(q));
   const worktrees = matches.slice(0, limit);
   await Promise.all(worktrees.map(async (row) => {
-    const status = await run(["status", "--porcelain", "--ignore-submodules=dirty"], row.path);
+    const status = await run(["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=dirty"], row.path);
     row.dirty = status.code === 0 && status.stdout.trim() !== "";
   }));
   return { worktrees, truncated: matches.length > limit };

@@ -131,8 +131,9 @@ export const USAGE = `usage: ai-collab <command>
   builder list [--all]        live builders: unit, task, sandbox, phase, unit state
   builder stop <id>           stop a builder's unit and delete its sandbox
   builder clean               delete oldest finished, then failed, then stopped builders past 50
-  prune [--apply] [--older-than 7d] [--json]
-                              dry run by default: remove builder copies and worktrees older than the cutoff, at least 24h (docs/builders.md)
+  prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]
+                              dry run by default: remove builder copies and worktrees older than the cutoff, at least 24h;
+                              worktrees merged into origin go after the merged cutoff, at least 30m; --repo adds a repo (docs/builders.md)
   reflect [run [--limit N] | show [harness]]
                               reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
                               run does one sweep now (the runner does it on a schedule), show prints what is stored
