@@ -38,7 +38,7 @@ const HIDDEN = /(?![\t\n ])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}]/u;
 // More blanks in a row than this can push the rest of a wrapped line out of the card's view.
 const BLANK_RUN = /[ \t]{65}/;
 // The UI server's own variables; a script gets the rest of its environment.
-const SERVER_ENV = /^(AI_COLLAB_|NEXT_|__NEXT|NODE_ENV$|NODE_OPTIONS$)/;
+const SERVER_ENV = /^(TEMMO_|NEXT_|__NEXT|NODE_ENV$|NODE_OPTIONS$)/;
 // The request fields the card shows; a stored request that no longer matches what was shown cannot run.
 export const SHOWN = ["session", "cwd", "reason", "script", "sha256", "timeoutS", "createdAt", "expiresAt"];
 export const FINAL = ["done", "lost", "rejected", "expired", "refused"];
@@ -47,15 +47,15 @@ export const FINAL = ["done", "lost", "rejected", "expired", "refused"];
 const WRAPPER = 'bash --noprofile --norc -c "$1"; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"; '
   + 'if [ "$code" -gt 128 ]; then trap - "$((code - 128))" 2>/dev/null; kill -s "$((code - 128))" $$; fi; exit "$code"';
 
-/** On when AI_COLLAB_RUN_IN_TERMINAL=1, or defaults.json sets "runInTerminal": true and the variable is not 0. */
+/** On when TEMMO_RUN_IN_TERMINAL=1, or defaults.json sets "runInTerminal": true and the variable is not 0. */
 export function runInTerminalEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.AI_COLLAB_RUN_IN_TERMINAL === "1") return true;
-  if (env.AI_COLLAB_RUN_IN_TERMINAL === "0") return false;
+  if (env.TEMMO_RUN_IN_TERMINAL === "1") return true;
+  if (env.TEMMO_RUN_IN_TERMINAL === "0") return false;
   return autoDefaults(env)?.runInTerminal === true;
 }
 
 /** False inside an OpenShell sandbox or a builder, where the tool is never offered. */
-export const onHost = (env: NodeJS.ProcessEnv): boolean => !env.OPENSHELL_SANDBOX && !env.AI_COLLAB_BUILDER && !env.AI_COLLAB_SANDBOX_OUT;
+export const onHost = (env: NodeJS.ProcessEnv): boolean => !env.OPENSHELL_SANDBOX && !env.TEMMO_BUILDER && !env.TEMMO_SANDBOX_OUT;
 
 export const sha256 = (script: string): string => createHash("sha256").update(script, "utf8").digest("hex");
 
@@ -95,8 +95,8 @@ export function createRunRequest(cfg: RunCfg, { script, cwd, reason, timeoutS }:
   const timeout = timeoutS === undefined ? TIMEOUT_DEFAULT_S : timeoutS;
   if (!Number.isInteger(timeout) || (timeout as number) < 1 || (timeout as number) > TIMEOUT_MAX_S) throw new Error(`timeout_s must be 1 to ${TIMEOUT_MAX_S}`);
   const session = `${cfg.peer}#${cfg.session}`;
-  if (!ADDRESS.test(session)) throw new Error("Pass the session label supplied by the ai-collab hook");
-  const ttl = Math.min(Number(env.AI_COLLAB_RUN_TTL_S) || TTL_DEFAULT_S, TTL_MAX_S);
+  if (!ADDRESS.test(session)) throw new Error("Pass the session label supplied by the temmo hook");
+  const ttl = Math.min(Number(env.TEMMO_RUN_TTL_S) || TTL_DEFAULT_S, TTL_MAX_S);
   const id = randomBytes(12).toString("hex");
   const request: RunRequest = { id, project: cfg.project, session, script, cwd, reason: reason.trim(), sha256: sha256(script), timeoutS: timeout as number, createdAt: now, expiresAt: now + ttl * 1000 };
   writeFileAtomic(path.join(dirOf(cfg.stateDir, cfg.project, id), "request.json"), `${JSON.stringify(request)}\n`);
@@ -284,13 +284,13 @@ function alive(pid: unknown, id: string): boolean {
 
 /**
  * The command that starts the wrapper. Under systemd the run gets its own transient scope, so a restart of the UI
- * service (which kills the service's control group) leaves it running; AI_COLLAB_RUN_SCOPE=0 turns that off.
+ * service (which kills the service's control group) leaves it running; TEMMO_RUN_SCOPE=0 turns that off.
  */
 function launcher(stateDir: string, request: RunRequest, env: NodeJS.ProcessEnv) {
-  const args = ["--noprofile", "--norc", "-c", WRAPPER, "ai-collab-run", request.script, exitFile(stateDir, request)];
-  const systemdRun = env.INVOCATION_ID && env.AI_COLLAB_RUN_SCOPE !== "0" ? findOnPath("systemd-run", env.PATH) : "";
+  const args = ["--noprofile", "--norc", "-c", WRAPPER, "temmo-run", request.script, exitFile(stateDir, request)];
+  const systemdRun = env.INVOCATION_ID && env.TEMMO_RUN_SCOPE !== "0" ? findOnPath("systemd-run", env.PATH) : "";
   if (!systemdRun) return { file: "bash", args, unit: undefined };
-  const unit = `ai-collab-run-${request.id}`;
+  const unit = `temmo-run-${request.id}`;
   return { file: systemdRun, args: ["--user", "--scope", "--quiet", "--collect", `--unit=${unit}`, "--", "bash", ...args], unit };
 }
 
@@ -304,7 +304,7 @@ function findOnPath(name: string, pathEnv: string | undefined): string {
 
 /**
  * The script's environment: the server's minus its own variables, with this node's folder and ~/.local/bin put in
- * front of PATH when missing, because the UI service unit sets no PATH and a script calling node or ai-collab exits 127.
+ * front of PATH when missing, because the UI service unit sets no PATH and a script calling node or temmo exits 127.
  */
 export function scriptEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out = Object.fromEntries(Object.entries(env).filter(([name]) => !SERVER_ENV.test(name)));

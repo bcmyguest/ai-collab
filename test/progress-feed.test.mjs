@@ -24,12 +24,12 @@ const nextSecond = () => new Promise(resolve => setTimeout(resolve, 1100));
 test("progress=1 on the home stream lists milestone posts newest first and leaves out other chat posts", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-progress-");
+  const home = tempDir({ after }, "temmo-progress-");
   const root = path.join(home, "project");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
-  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
+  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state") };
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });

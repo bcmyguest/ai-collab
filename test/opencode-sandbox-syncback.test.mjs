@@ -15,7 +15,7 @@ const SERVE = path.join(HERE, "helpers", "fake-opencode-serve.mjs");
 for (const file of [OPENSHELL, SERVE, path.join(HERE, "helpers", "fake-openshell.mjs")]) chmodSync(file, 0o755);
 
 test("OpenCode syncBack checks the sandbox worktree with the uploaded git, then lands its commits", async () => {
-  const home = tempDir({ after }, "ai-collab-opencode-syncback-");
+  const home = tempDir({ after }, "temmo-opencode-syncback-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "host.txt"), "host\n");
@@ -26,7 +26,7 @@ test("OpenCode syncBack checks the sandbox worktree with the uploaded git, then 
   mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), "{}");
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE,
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_OPENCODE_BIN: SERVE,
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   const ctx = { emit() {}, log() {}, signal: new AbortController().signal };

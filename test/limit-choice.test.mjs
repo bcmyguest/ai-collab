@@ -140,9 +140,9 @@ test("a limit leaves a timeline row, and a pick links the original and the repla
 
 test("defaults.json limitFallback is the first replacement when the role has none", async (t) => {
   const { sessionCfg, env } = await setup(t);
-  const config = tempDir({ after }, "ai-collab-lf-");
-  mkdirSync(path.join(config, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(config, "ai-collab", "defaults.json"), JSON.stringify({ limitFallback: "opencode:opencode/deepseek-v4.1-flash-free" }));
+  const config = tempDir({ after }, "temmo-lf-");
+  mkdirSync(path.join(config, "temmo"), { recursive: true });
+  writeFileSync(path.join(config, "temmo", "defaults.json"), JSON.stringify({ limitFallback: "opencode:opencode/deepseek-v4.1-flash-free" }));
   const sent = await alertLimit(sessionCfg, { harness: "codex", limit: LIMIT, env: { ...env, XDG_CONFIG_HOME: config }, listed: async () => LISTED, available: () => ["claude", "opencode"], send: async () => {} });
   assert.equal(sent.options[0], "opencode:opencode/deepseek-v4.1-flash-free");
 });

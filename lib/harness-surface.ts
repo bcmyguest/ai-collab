@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./store.ts";
 
-export const SURFACE_TAG = "ai-collab-harness";
+export const SURFACE_TAG = "temmo-harness";
 export const ALWAYS_ON = ["AGENTS.local.md", "memory/index.md", "tool-guidance.md"] as const;
 export type AlwaysOnFile = (typeof ALWAYS_ON)[number];
 
@@ -33,7 +33,7 @@ const STUBS = {
 // The surface is project knowledge: commit it. Runtime artifacts stay local, in these defaults.
 // surface-log.jsonl is ignored because the reflector appends to it on the deployed host: a tracked,
 // always-dirty file would make auto-deploy skip its pull.
-const GITIGNORE_DEFAULT = "# ai-collab surface defaults: runtime history and the edit log stay local; the rest is project knowledge — commit it.\n.history/\nsurface-log.jsonl\n";
+const GITIGNORE_DEFAULT = "# temmo surface defaults: runtime history and the edit log stay local; the rest is project knowledge — commit it.\n.history/\nsurface-log.jsonl\n";
 
 /**
  * The surface edit log (MemPro's evaluation log, docs/harness-improvement.md): one JSON line per

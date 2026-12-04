@@ -18,8 +18,8 @@ test("mentionedNames keeps the @session/run form of a subagent tag", () => {
 test("a message for a subagent run reaches its parent session with for_subagent", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const operator = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,operator" }));
-  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,operator" })), session: "28d7fa484e39f900" };
+  const operator = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,operator" }));
+  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,operator" })), session: "28d7fa484e39f900" };
   await assert.rejects(sendMessage(operator, `claude#${claude.session}`, "x", { operatorThread: true, forSubagent: "bad run!" }), /invalid forSubagent/);
   await sendMessage(operator, `claude#${claude.session}`, "check the tests", { operatorThread: true, mentionedIn: "all", forSubagent: "ab0564f9df3a90bd4" });
   const [message] = await claimInbox(claude);

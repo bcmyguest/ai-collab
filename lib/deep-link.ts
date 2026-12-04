@@ -1,6 +1,6 @@
-// UI deep links: the hash parameters web/lib/selection.js reads, on the base URL in AI_COLLAB_UI_URL.
+// UI deep links: the hash parameters web/lib/selection.js reads, on the base URL in TEMMO_UI_URL.
 export function uiBase(env: NodeJS.ProcessEnv = process.env): string {
-  const value = String(env.AI_COLLAB_UI_URL || "").trim().replace(/\/+$/, "");
+  const value = String(env.TEMMO_UI_URL || "").trim().replace(/\/+$/, "");
   return /^https?:\/\/[^\s/]+(\/\S*)?$/.test(value) ? value : "";
 }
 

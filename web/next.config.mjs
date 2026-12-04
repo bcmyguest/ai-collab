@@ -17,15 +17,15 @@ export default (phase) => ({
   turbopack: { root },
   outputFileTracingRoot: root,
   env: {
-    AI_COLLAB_UI_SERVER: server,
-    AI_COLLAB_BUILD: build,
-    NEXT_PUBLIC_AI_COLLAB_TEST_BRIDGE: process.env.NEXT_PUBLIC_AI_COLLAB_TEST_BRIDGE === "1" ? "1" : "0",
+    TEMMO_UI_SERVER: server,
+    TEMMO_BUILD: build,
+    NEXT_PUBLIC_TEMMO_TEST_BRIDGE: process.env.NEXT_PUBLIC_TEMMO_TEST_BRIDGE === "1" ? "1" : "0",
   },
   generateBuildId: () => build,
   // Pin the actual directory for this server process, even when Next loads config more than once.
   distDir: phase === PHASE_PRODUCTION_SERVER
     ? (serverDistDir ??= productionDistDir())
-    : process.env.AI_COLLAB_NEXT_DIST || ".next",
+    : process.env.TEMMO_NEXT_DIST || ".next",
   poweredByHeader: false,
   async headers() {
     return [

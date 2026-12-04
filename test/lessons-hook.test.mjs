@@ -11,7 +11,7 @@ import { loadConfig, sessionLabel } from "../lib/config.ts";
 import { lessonsDir, NOTE_TAG, storeLessons } from "../lib/lessons.ts";
 import { writeOwned } from "../lib/sessions/registry.ts";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const SESSION_ID = "s-lessons-1";
 const CWD = "/srv/demo";
 
@@ -35,7 +35,7 @@ async function setup(t, extra = {}) {
   // A node built outside the default loader path needs LD_LIBRARY_PATH in the hook child's minimal env.
   const env = peerEnv(fake, { peer: "operator", ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}), ...extra });
   for (const harness of ["claude", "codex", "opencode", "pi"]) {
-    storeLessons(lessonsDir(env.AI_COLLAB_STATE_DIR, "demo", harness), harness, [
+    storeLessons(lessonsDir(env.TEMMO_STATE_DIR, "demo", harness), harness, [
       { cue: "running the Python tests", lesson: "use uv run pytest", evidence: "bare pytest was missing" },
     ]);
   }
@@ -88,8 +88,8 @@ test("an owned session still gets the note: the runner cannot inject system cont
   assert.match(opencode.lessons ?? "", /- When running the Python tests: use uv run pytest/);
 });
 
-test("AI_COLLAB_LESSONS=off sends no note on either channel", async (t) => {
-  const { env } = await setup(t, { AI_COLLAB_LESSONS: "off" });
+test("TEMMO_LESSONS=off sends no note on either channel", async (t) => {
+  const { env } = await setup(t, { TEMMO_LESSONS: "off" });
   const claude = await output(["--host", "claude"], start(), env);
   assert.ok(!contextOf(claude).includes(NOTE_TAG));
   const opencode = await output(["--host", "opencode"], start(), env);

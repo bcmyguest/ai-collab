@@ -38,12 +38,12 @@ function cliEnv(socket) {
     env: {
       PATH: process.env.PATH,
       HOME: os.tmpdir(),
-      AI_COLLAB_URL: "http://127.0.0.1:9",
-      AI_COLLAB_PROJECT: "demo",
-      AI_COLLAB_PEER: "operator",
-      AI_COLLAB_PEERS: "operator",
-      AI_COLLAB_STATE_DIR: stateDir,
-      AI_COLLAB_RUNNER_SOCKET: socket,
+      TEMMO_URL: "http://127.0.0.1:9",
+      TEMMO_PROJECT: "demo",
+      TEMMO_PEER: "operator",
+      TEMMO_PEERS: "operator",
+      TEMMO_STATE_DIR: stateDir,
+      TEMMO_RUNNER_SOCKET: socket,
     },
     cfg: { stateDir, project: "demo", peer: "operator", peers: [] },
   };

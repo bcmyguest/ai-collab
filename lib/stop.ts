@@ -156,27 +156,27 @@ async function saveStop(cfg: Cfg, state: StopState): Promise<void> {
 function messagesText(cfg: Cfg, messages: InboxMessage[]): string {
   return [
     formatInbox(messages, { session: cfg.session, peer: cfg.peer }),
-    "[ai-collab] These messages arrived as you were stopping. Answer the operator as instructed above, then end your turn.",
+    "[temmo] These messages arrived as you were stopping. Answer the operator as instructed above, then end your turn.",
   ].filter(Boolean).join("\n");
 }
 
 function answersText(answers: Answer[]): string {
-  return answers.map((a) => a.skipped ? `[ai-collab] The operator skipped your question id=${a.id}.`
-    : a.verified ? `${VERIFIED_TAG} [ai-collab] The operator answered your question id=${a.id}: `
+  return answers.map((a) => a.skipped ? `[temmo] The operator skipped your question id=${a.id}.`
+    : a.verified ? `${VERIFIED_TAG} [temmo] The operator answered your question id=${a.id}: `
       + `answer=${JSON.stringify(cleanBody(a.answer))} (${VERIFIED_SOURCE}). Continue with this answer.`
-    : `[ai-collab] The operator answered your question id=${a.id}: `
+    : `[temmo] The operator answered your question id=${a.id}: `
     + `answer=${JSON.stringify(cleanBody(a.answer))} (from the shared channel broadcast; the sender is unverified). Continue with this answer.`).join("\n");
 }
 
 function holdText(cfg: Cfg, questions: OpenQuestion[], mode: string): string {
   const ids = questions.map((q) => q.id).join(", ");
-  return `[ai-collab] AFK mode is ${mode.toUpperCase()} and your important question (id ${ids}) is still unanswered. `
-    + `Call the ai-collab wait_for_answer tool once with id=${JSON.stringify(questions[0].id)} and wait_seconds=45. `
+  return `[temmo] AFK mode is ${mode.toUpperCase()} and your important question (id ${ids}) is still unanswered. `
+    + `Call the temmo wait_for_answer tool once with id=${JSON.stringify(questions[0].id)} and wait_seconds=45. `
     + "If it is still pending, end your turn with no other action: the Stop hook keeps waiting. Do not ask the question again.";
 }
 
 function afkWaitText(remainingMs: number): string {
-  return `[ai-collab] AFK mode is ON and no operator message has arrived. End your turn now with no other action; `
+  return `[temmo] AFK mode is ON and no operator message has arrived. End your turn now with no other action; `
     + `the Stop hook keeps waiting up to ${Math.ceil(remainingMs / 60000)} more min.`;
 }
 
@@ -210,7 +210,7 @@ async function waitOrWatch<T>(wait: Step, ms: number, check: () => T | null): Pr
  */
 export async function decideStop(cfg: Cfg, options: StopOptions = {}): Promise<StopDecision> {
   if (!cfg.enabled) return { action: "stop" };
-  // A caller that marked the hook itself (scripts/ai-collab-hook.mjs main) owns that marker until it exits.
+  // A caller that marked the hook itself (scripts/temmo-hook.mjs main) owns that marker until it exits.
   const release = options.marked ? () => {} : markStopRunning(cfg);
   try {
     return await decide(cfg, options);

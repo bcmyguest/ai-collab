@@ -15,7 +15,7 @@ const OPENCODE_ID = "ses_0123456789abcdefghijABCDEFGH";
 test("an OpenCode session with a running turn gets no redelivery of an unanswered expect_reply message", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,opencode" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,opencode" });
   const cfg = loadConfig(env);
   const address = `opencode#${sessionLabel(OPENCODE_ID)}`;
   const registry = join(cfg.stateDir, cfg.project, "registry");
@@ -23,7 +23,7 @@ test("an OpenCode session with a running turn gets no redelivery of an unanswere
   writeState(join(registry, `${address}.json`), {
     id: address, sessionId: OPENCODE_ID, cwd: "/tmp", harness: "opencode", event: "Stop", seenAt: Date.now(), pid: process.pid, pidStart: processStart(process.pid),
   });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
   const clock = { t: Date.now() };
   const prompts = [];
   let working = false;

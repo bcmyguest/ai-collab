@@ -11,7 +11,7 @@ import { dbosTestDb } from "./helpers/dbos-env.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const ROOT = "/repo/demo";
-const TREE = `${ROOT}/.claude/worktrees/ai-collab-codex-1`;
+const TREE = `${ROOT}/.claude/worktrees/temmo-codex-1`;
 const pgUp = await dbosTestDb();
 const skip = !pgUp && "Postgres not reachable";
 const address = (peer, n) => `${peer}#${String(n).padStart(16, "0")}`;
@@ -19,7 +19,7 @@ const address = (peer, n) => `${peer}#${String(n).padStart(16, "0")}`;
 async function withStore(fn) {
   const { default: pg } = await import("pg");
   const schema = `bus_tt_${randomBytes(4).toString("hex")}`;
-  const dir = tempDir({ after }, "ai-collab-titles-");
+  const dir = tempDir({ after }, "temmo-titles-");
   const store = await openPostgresBusStore({ url: pgUrl(process.env), filesDir: path.join(dir, "files"), schema });
   const pool = new pg.Pool({ connectionString: pgUrl(process.env), max: 1 });
   try {
@@ -45,11 +45,11 @@ test("nextTitle follows an auto title, keeps an operator rename, and fixes only 
   assert.equal(nextTitle({ title: "Mine", titleSource: "operator", worktree: TREE }, lead, ROOT), null);
   assert.equal(nextTitle({ title: "From a start", titleSource: null, worktree: ROOT }, lead, ROOT), null);
   assert.equal(nextTitle({ title: address("claude", 1), titleSource: null, worktree: ROOT }, lead, ROOT), "Review PR 12");
-  assert.equal(nextTitle({ title: "ai-collab-codex-1", titleSource: null, worktree: TREE }, { prompt: "Ship it" }, ROOT), "Ship it");
+  assert.equal(nextTitle({ title: "temmo-codex-1", titleSource: null, worktree: TREE }, { prompt: "Ship it" }, ROOT), "Ship it");
   // Without a title of the session's own: its name, else the folder, else Untitled; never the address.
   assert.equal(nextTitle({ title: address("claude", 1), titleSource: null, worktree: ROOT }, { name: "planner" }, ROOT), "planner");
   assert.equal(nextTitle({ title: address("claude", 1), titleSource: null, worktree: ROOT }, { name: address("claude", 1) }, ROOT), "Untitled");
-  assert.equal(nextTitle({ title: "ai-collab-codex-1", titleSource: "auto", worktree: TREE }, {}, ROOT), null);
+  assert.equal(nextTitle({ title: "temmo-codex-1", titleSource: "auto", worktree: TREE }, {}, ROOT), null);
   // An auto title the session no longer backs (its prompt left memory) stays.
   assert.equal(nextTitle({ title: "Ship it", titleSource: "auto", worktree: TREE }, { name: "planner" }, ROOT), null);
 });
@@ -57,7 +57,7 @@ test("nextTitle follows an auto title, keeps an operator rename, and fixes only 
 test("the first prompt names a thread at once and a later prompt never replaces it; the activity line still does", () => {
   const first = "Fix the   flaky\nbus test today please, it fails on CI often";
   assert.equal(nextTitle({ title: "Untitled", titleSource: "auto", worktree: ROOT }, { prompt: first }, ROOT), "Fix the flaky");
-  assert.equal(nextTitle({ title: "ai-collab-codex-1", titleSource: "auto", worktree: TREE }, { prompt: first }, ROOT), "Fix the flaky");
+  assert.equal(nextTitle({ title: "temmo-codex-1", titleSource: "auto", worktree: TREE }, { prompt: first }, ROOT), "Fix the flaky");
   assert.equal(nextTitle({ title: "run r_1", titleSource: "auto", worktree: TREE }, { prompt: first }, ROOT), "Fix the flaky");
   // A UI start's title cut from the same prompt becomes its first line.
   assert.equal(nextTitle({ title: "Fix the flaky bus test today please, it", titleSource: "auto", worktree: ROOT }, { prompt: first }, ROOT), "Fix the flaky");
@@ -69,7 +69,7 @@ test("the first prompt names a thread at once and a later prompt never replaces 
 
 test("threadPlace names the main checkout main and a worktree by its folder", () => {
   assert.equal(threadPlace(ROOT, ROOT), "main");
-  assert.equal(threadPlace(TREE, ROOT), "ai-collab-codex-1");
+  assert.equal(threadPlace(TREE, ROOT), "temmo-codex-1");
   assert.equal(threadPlace("", ROOT), "");
 });
 

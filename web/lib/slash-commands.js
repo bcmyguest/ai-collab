@@ -27,7 +27,7 @@ const unsupported = (reason) => ({ status: "unsupported", reason });
 export const SUPPORT = {
   claude: {
     compact: partial("A runner-owned session compacts in place: /compact on its live query. A terminal session compacts through the Agent SDK when saved, or gets a request to finish its step, then /compact in its terminal."),
-    model: partial("Runner-owned sessions only: the runner switches the live session's model (Claude's list; a bare name such as sonnet, or anthropic/<model>). A terminal session refuses: start it from ai-collab to switch models."),
+    model: partial("Runner-owned sessions only: the runner switches the live session's model (Claude's list; a bare name such as sonnet, or anthropic/<model>). A terminal session refuses: start it from temmo to switch models."),
     permission: supported("Runner modes (supervised, accept-edits, auto, full-access) or auto-afk; Claude's default, acceptEdits and bypassPermissions map onto them. A runner-owned session changes now, as /mode does; a terminal session stores the mode for its next start or wake (--permission-mode). full-access runs only in OpenShell unless the host allows it."),
     mode: partial("Runner-owned sessions only: the runner changes the live session's mode (supervised, accept-edits, auto, full-access; Claude names map)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
@@ -60,7 +60,7 @@ export const SUPPORT = {
     model: partial("Runner-owned sessions only: the runner switches the model with the rpc set_model command (provider/model). A terminal pi session has no route to its model."),
     clear: unsupported("rpc new_session gives the session a new id; this session keeps its id."),
     permission: partial("Runner-owned sessions only: the mode changes now, as /mode does (supervised, accept-edits, full-access, or auto-afk; Claude's names map). A terminal pi session has no stored mode."),
-    mode: partial("Runner-owned sessions only: the runner changes which tools the ai-collab extension asks about (supervised, accept-edits, full-access)."),
+    mode: partial("Runner-owned sessions only: the runner changes which tools the temmo extension asks about (supervised, accept-edits, full-access)."),
     "team-permission": supported("Asks the operator to Apply or Cancel on a phone card; Apply rewrites team.dot."),
     passthrough: unsupported("Not wired: rpc prompt runs a /command, but the phone sends no command to a runner-owned pi session."),
   },

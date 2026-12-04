@@ -1,6 +1,6 @@
 Third-party notices
 
-ai-collab includes code reimplemented from t3code (https://github.com/pingdotgg/t3code),
+temmo includes code reimplemented from t3code (https://github.com/pingdotgg/t3code),
 commit 452d8f0:
 
 - lib/acp/sessionConfig.ts, from packages/provider-acp/src/server/sessionConfig.ts

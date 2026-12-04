@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MCP server "ai-collab-code": tools that run a JavaScript program in an OpenShell sandbox (lib/code-run.ts).
+// MCP server "temmo-code": tools that run a JavaScript program in an OpenShell sandbox (lib/code-run.ts).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { toolClient } from "../lib/tool-api.ts";
@@ -7,8 +7,8 @@ import { BOOTSTRAP, RUN_CODE, RUN_READ_CODE, TIMEOUT_DEFAULT_MS, TIMEOUT_MAX_MS,
 import { serveMcp } from "../lib/surfaces/render-mcp.ts";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-const INSTRUCTIONS = "run_code runs one JavaScript program in an OpenShell sandbox with an `ai` client for the ai-collab tools; "
-  + "use it when a task needs many ai-collab calls (list, filter, join) and only the answer should come back. Use run_read_code to gather evidence through the read-only ai API.";
+const INSTRUCTIONS = "run_code runs one JavaScript program in an OpenShell sandbox with an `ai` client for the temmo tools; "
+  + "use it when a task needs many temmo calls (list, filter, join) and only the answer should come back. Use run_read_code to gather evidence through the read-only ai API.";
 const SESSION = /^[a-f0-9]{16}$/;
 const builder = process.argv[2] === "--builder-local";
 const workdir = process.argv[3];
@@ -29,7 +29,7 @@ async function runCode(args, signal, readOnly) {
     const run = await runProgram({ argv, code, env: process.env, cwd: workdir, timeoutMs, signal, builder });
     return { text: formatRun(run), isError: !run.ok };
   }
-  if (typeof session !== "string" || !SESSION.test(session)) throw new Error("Pass the session label supplied by the ai-collab hook");
+  if (typeof session !== "string" || !SESSION.test(session)) throw new Error("Pass the session label supplied by the temmo hook");
   const sandbox = codeSandbox(process.env, { readOnly });
   try {
     await prepareSandbox({ sandbox });
@@ -46,7 +46,7 @@ async function runCode(args, signal, readOnly) {
 }
 
 serveMcp({
-  name: "ai-collab-code",
+  name: "temmo-code",
   version: VERSION,
   instructions: builder ? "Batch related worktree operations with run_code." : INSTRUCTIONS,
   listTools: () => {

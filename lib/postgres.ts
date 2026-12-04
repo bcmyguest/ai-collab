@@ -1,7 +1,7 @@
 /**
  * Local Postgres for the message bus (schema bus) and the DBOS workflow engine. The container is defined in
- * deploy/postgres/compose.yaml and bound to loopback only; the password lives in ~/.config/ai-collab/pg-password
- * (0600) and the data under ~/.local/state/ai-collab/postgres, both owned by the user.
+ * deploy/postgres/compose.yaml and bound to loopback only; the password lives in ~/.config/temmo/pg-password
+ * (0600) and the data under ~/.local/state/temmo/postgres, both owned by the user.
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -18,9 +18,9 @@ export type RunResult = { code: number; stdout: string; stderr: string };
 export type PgPassword = { file: string; password: string; created: boolean };
 type Run = (cmd: string, args: string[]) => RunResult;
 
-/** The password file path: AI_COLLAB_PG_PASSWORD_FILE, else <config dir>/pg-password. */
+/** The password file path: TEMMO_PG_PASSWORD_FILE, else <config dir>/pg-password. */
 export function pgPasswordFile(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.AI_COLLAB_PG_PASSWORD_FILE) return env.AI_COLLAB_PG_PASSWORD_FILE;
+  if (env.TEMMO_PG_PASSWORD_FILE) return env.TEMMO_PG_PASSWORD_FILE;
   return path.join(configDir(env), "pg-password");
 }
 
@@ -41,24 +41,24 @@ export function ensurePgPassword({ env = process.env }: { env?: NodeJS.ProcessEn
 }
 
 /** The DBOS system database URL: loopback, user ai_collab, password from the file, database from
- * AI_COLLAB_PG_DATABASE (default ai_collab; tests use ai_collab_test). */
+ * TEMMO_PG_DATABASE (default ai_collab; tests use ai_collab_test). */
 export function pgUrl(env: NodeJS.ProcessEnv = process.env): string {
   const { password } = ensurePgPassword({ env });
-  const database = env.AI_COLLAB_PG_DATABASE || "ai_collab";
-  return `postgres://ai_collab:${password}@${env.AI_COLLAB_PG_HOST || "127.0.0.1"}:${env.AI_COLLAB_PG_PORT || "5432"}/${database}`;
+  const database = env.TEMMO_PG_DATABASE || "ai_collab";
+  return `postgres://ai_collab:${password}@${env.TEMMO_PG_HOST || "127.0.0.1"}:${env.TEMMO_PG_PORT || "5432"}/${database}`;
 }
 
 /**
- * Creates the AI_COLLAB_PG_DATABASE database when missing, through the "postgres" maintenance database.
+ * Creates the TEMMO_PG_DATABASE database when missing, through the "postgres" maintenance database.
  * Idempotent, so parallel test files may all call it. Returns the database name.
  * pg is imported lazily: lib/*.mjs must import only builtins at load time (test/plugin-no-deps).
  */
 export async function ensureDatabase(env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const database = env.AI_COLLAB_PG_DATABASE || "ai_collab";
+  const database = env.TEMMO_PG_DATABASE || "ai_collab";
   if (!/^[a-z_][a-z0-9_]*$/.test(database)) throw new Error(`postgres: invalid database name ${database}`);
   const { password } = ensurePgPassword({ env });
   const { default: pg } = await import("pg");
-  const admin = new pg.Pool({ connectionString: `postgres://ai_collab:${password}@${env.AI_COLLAB_PG_HOST || "127.0.0.1"}:${env.AI_COLLAB_PG_PORT || "5432"}/postgres`, connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS });
+  const admin = new pg.Pool({ connectionString: `postgres://ai_collab:${password}@${env.TEMMO_PG_HOST || "127.0.0.1"}:${env.TEMMO_PG_PORT || "5432"}/postgres`, connectionTimeoutMillis: PG_CONNECT_TIMEOUT_MS });
   try {
     const { rows } = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [database]);
     if (!rows.length) {
@@ -74,8 +74,8 @@ export async function ensureDatabase(env: NodeJS.ProcessEnv = process.env): Prom
 /** Postgres reachable? Exits non-zero when the container is down or the port is closed.
  * Probes host:port only: a check must never create the password file pgUrl would read. */
 export function pgReachable(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  const host = env.AI_COLLAB_PG_HOST || "127.0.0.1";
-  const port = Number(env.AI_COLLAB_PG_PORT || "5432");
+  const host = env.TEMMO_PG_HOST || "127.0.0.1";
+  const port = Number(env.TEMMO_PG_PORT || "5432");
   return new Promise<boolean>((resolve) => {
     const sock = net.connect({ host, port });
     const done = (ok: boolean) => { sock.destroy(); resolve(ok); };
@@ -87,7 +87,7 @@ export function pgReachable(env: NodeJS.ProcessEnv = process.env): Promise<boole
 }
 
 /**
- * `ai-collab postgres <up|down|status>`: drives docker compose on deploy/postgres/compose.yaml.
+ * `temmo postgres <up|down|status>`: drives docker compose on deploy/postgres/compose.yaml.
  * run and composeFile are injectable for tests. Returns an exit code.
  */
 export function postgresCommand(argv: string[] = [], { env = process.env, run = defaultRun, composeFile = defaultComposeFile() }: { env?: NodeJS.ProcessEnv; run?: Run; composeFile?: string } = {}): number {

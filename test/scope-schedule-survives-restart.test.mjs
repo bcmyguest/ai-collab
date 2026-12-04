@@ -8,7 +8,7 @@ import { resetScopeProbe, scopeAvailable, systemdRunOnPath } from "../lib/sessio
 import { runCommand } from "../runner/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const tmp = () => tempDir({ after }, "ai-collab-sched-scope-");
+const tmp = () => tempDir({ after }, "temmo-sched-scope-");
 
 // The stand-in for systemd-run: records its argv, then runs the command after `--` with the caller's stdio and exit
 // code, which is what the real one does in a scope. It also reports the PID it saw, which an exec keeps.
@@ -58,11 +58,11 @@ async function eventually(check, ms = 15000) {
 test("a scheduled command runs in its own scope, keeping its exit code and output", async () => {
   const { env, calls, dir } = binDir();
   resetScopeProbe();
-  const scope = { env, label: "pm", description: "AI Collab schedule pm" };
+  const scope = { env, label: "pm", description: "Temmo schedule pm" };
   const result = await runCommand([process.execPath, "-e", "console.log('tick ran'); process.exit(3)"], { cwd: dir, env, timeoutMs: 10_000, scope });
   assert.deepEqual([result.ok, result.exitCode], [false, 3], "the command's own exit code comes through systemd-run");
   assert.match(result.tail, /tick ran/);
-  const call = calls().find((run) => run.argv.some((arg) => arg.startsWith("--unit=ai-collab-schedule-pm-")));
+  const call = calls().find((run) => run.argv.some((arg) => arg.startsWith("--unit=temmo-schedule-pm-")));
   assert.ok(call, "the command is launched through systemd-run");
   assert.deepEqual(call.argv.slice(0, 4), ["--user", "--scope", "--quiet", "--collect"]);
   // The timeout goes to systemd too: a scoped command must not outlive its deadline when the runner dies first.
@@ -94,7 +94,7 @@ test("a timeout still cuts a scoped command through its process group", async ()
 // stopping the runner's cgroup leaves it running. Skips where no scope can be made.
 test("a scheduled agent outlives a stop of the unit that started it, on real systemd", async (t) => {
   resetScopeProbe();
-  const real = { ...process.env, AI_COLLAB_SCOPE: "on" };
+  const real = { ...process.env, TEMMO_SCOPE: "on" };
   if (!scopeAvailable({ env: real }).ok) {
     t.skip("systemd-run cannot make a scope here");
     return;
@@ -108,12 +108,12 @@ test("a scheduled agent outlives a stop of the unit that started it, on real sys
 import { runCommand } from ${JSON.stringify(new URL("../runner/schedules.ts", import.meta.url).href)};
 const env = process.env;
 await runCommand([process.execPath, "-e", "require('node:fs').writeFileSync(process.env.PID_FILE, String(process.pid)); setTimeout(() => {}, 120000)"], {
-  cwd: process.env.RUN_DIR, env, timeoutMs: 180_000, scope: { env, label: "pm", description: "AI Collab schedule pm" },
+  cwd: process.env.RUN_DIR, env, timeoutMs: 180_000, scope: { env, label: "pm", description: "Temmo schedule pm" },
 });
 setTimeout(() => {}, 120000);
 `);
-  const unit = `ai-collab-test-runner-${process.pid}-${Date.now()}`;
-  const vars = { HOME: dir, PATH: real.PATH, PID_FILE: pidFile, RUN_DIR: dir, AI_COLLAB_SCOPE: "on" };
+  const unit = `temmo-test-runner-${process.pid}-${Date.now()}`;
+  const vars = { HOME: dir, PATH: real.PATH, PID_FILE: pidFile, RUN_DIR: dir, TEMMO_SCOPE: "on" };
   // A service unit inherits nothing from the caller, so its environment goes on the command line.
   const setenv = Object.entries(vars).flatMap(([key, value]) => [`--setenv=${key}=${value}`]);
   const runner = spawn(realSystemdRun, ["--user", "--quiet", "--unit", unit, ...setenv, "--", process.execPath, script], { stdio: "ignore", detached: true });
@@ -124,7 +124,7 @@ setTimeout(() => {}, 120000);
   t.after(() => { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   assert.ok(alive(pid), "the scheduled agent runs");
   const agentCgroup = readFileSync(`/proc/${pid}/cgroup`, "utf8");
-  assert.match(agentCgroup, /ai-collab-schedule-pm-/, "the agent runs in its own transient scope");
+  assert.match(agentCgroup, /temmo-schedule-pm-/, "the agent runs in its own transient scope");
   assert.doesNotMatch(agentCgroup, new RegExp(unit), "the agent is not in the runner unit's cgroup");
   // The deploy: the runner unit is restarted, which kills its cgroup. The agent is outside it and keeps working.
   execFileSync("systemctl", ["--user", "stop", unit], { env: real, stdio: "ignore" });

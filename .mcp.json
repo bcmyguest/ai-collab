@@ -1,16 +1,16 @@
 {
   "mcpServers": {
-    "ai-collab": {
+    "temmo": {
       "command": "node",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/scripts/ai-collab-mcp.mjs",
+        "${CLAUDE_PLUGIN_ROOT}/scripts/temmo-mcp.mjs",
         "claude"
       ]
     },
-    "ai-collab-code": {
+    "temmo-code": {
       "command": "node",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/scripts/ai-collab-code-mcp.mjs",
+        "${CLAUDE_PLUGIN_ROOT}/scripts/temmo-code-mcp.mjs",
         "claude"
       ]
     }

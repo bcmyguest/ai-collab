@@ -1,5 +1,5 @@
 /**
- * Data sources for `ai-collab analyze run-code`. A source is {name, load({since, until}) -> {turns?, scheduleRuns?,
+ * Data sources for `temmo analyze run-code`. A source is {name, load({since, until}) -> {turns?, scheduleRuns?,
  * tasks?, notes?}}; a Phoenix source can implement the same interface later. A turn is one model response:
  * {harness, native, cwd, sub, model, ts (ms), tok: {input, cw5, cw1, cacheRead, output} | null, calls: [call]}
  * and a call is {name, path, refused, failed}. `input` is uncached input; cache writes are separate.
@@ -14,11 +14,11 @@ import { commandSegments, isStoreBypass } from "./store-read.ts";
 
 export const READ_PATHS = ["mcp_read", "cli_read", "run_code", "run_read_code"];
 
-// CLI read commands that `ai-collab` answers through run_code once readsThroughRunCode is on (see readProgram in cli.mjs).
-const CLI_READ = /^(?:\S*\/)?ai-collab\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
-const CLI_READ_LOOSE = /(?:^|[\s"'`;&|(])(?:\S*\/)?ai-collab\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
+// CLI read commands that `temmo` answers through run_code once readsThroughRunCode is on (see readProgram in cli.mjs).
+const CLI_READ = /^(?:\S*\/)?temmo\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
+const CLI_READ_LOOSE = /(?:^|[\s"'`;&|(])(?:\S*\/)?temmo\s+(?:task\s+(?:list|show)|agents|sessions|history|peers|team\s+status|pattern\s+list|status)\b/;
 const REFUSAL = /through run_code|reads go through run_code/;
-const MCP_NAME = /^(?:mcp__)?(?:plugin_ai-collab_)?(ai-collab-code|ai-collab)(?:__|_)(.+)$/;
+const MCP_NAME = /^(?:mcp__)?(?:plugin_temmo_)?(temmo-code|temmo)(?:__|_)(.+)$/;
 
 const text = (value: unknown): string => typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
 const str = (value: unknown): string => Array.isArray(value) ? value.join(" ") : text(value);
@@ -92,12 +92,12 @@ export interface Source {
 type JsonObj = Record<string, unknown>;
 type Json = string | number | boolean | null | Json[] | JsonObj;
 
-/** The ai-collab read path a tool call used, or null: {path, tool}. */
+/** The temmo read path a tool call used, or null: {path, tool}. */
 export function classifyCall({ name = "", input, loose = false }: { name?: string; input?: unknown; loose?: boolean }): CallResult {
   const mcp = MCP_NAME.exec(name);
   if (mcp) {
     const [, server, tool] = mcp;
-    if (server === "ai-collab-code") return { path: tool === "run_read_code" ? "run_read_code" : tool === "run_code" ? "run_code" : null, tool };
+    if (server === "temmo-code") return { path: tool === "run_read_code" ? "run_read_code" : tool === "run_code" ? "run_code" : null, tool };
     return { path: READ_TOOLS.includes(tool) ? "mcp_read" : null, tool };
   }
   const command = typeof input === "string" ? input : str((input as JsonObj)?.command ?? (input as JsonObj)?.cmd);
@@ -332,7 +332,7 @@ export function cursorSource({ home = homedir() }: { home?: string } = {}): Sour
 /** Runner schedule log lines `<name>: ok|failed[ (<reason>)] in <ms> ms` from the user journal. `run` returns journalctl JSON lines. */
 export function journalSource({ run }: { run?: (win: SourceWindow) => string } = {}): Source {
   const exec = run || ((win: SourceWindow): string => {
-    const args: string[] = ["--user", "-u", "ai-collab-runner", "-o", "json", "--no-pager", "-g", "(ok|failed)( \\(.*\\))? in [0-9]+ ms"];
+    const args: string[] = ["--user", "-u", "temmo-runner", "-o", "json", "--no-pager", "-g", "(ok|failed)( \\(.*\\))? in [0-9]+ ms"];
     if (win.since != null) args.push("--since", new Date(win.since).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     if (win.until != null) args.push("--until", new Date(win.until).toISOString().replace("T", " ").slice(0, 19) + " UTC");
     return execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -361,7 +361,7 @@ export function taskStoreSource({ home = homedir() }: { home?: string } = {}): S
     name: "task-store",
     async load(): Promise<SourceResult> {
       const tasks: TaskItem[] = [];
-      for (const file of files(home, ".local/share/ai-collab/tasks/*.json")) {
+      for (const file of files(home, ".local/share/temmo/tasks/*.json")) {
         const d = parse(readFileSync(file, "utf8")) as JsonObj | null;
         const taskList = Array.isArray((d as JsonObj)?.tasks) ? (d as JsonObj).tasks as JsonObj[] : [];
         for (const t of taskList) tasks.push({ id: (t).id as string, status: (t).status as string, updated: (t).updated as string | number, created: (t).created as string | number, progress: (((t).progress || []) as unknown[]).length });

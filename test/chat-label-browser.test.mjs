@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 test("a raw channel post renders under the operator, not under ntfy", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 30_000,
 }, async (t) => {
   const fixture = await phoneFixture({ peers: "claude" });

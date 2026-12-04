@@ -15,14 +15,14 @@ const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deeps
 const execFileAsync = promisify(execFile);
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-team-editor-");
+  const home = tempDir({ after }, "temmo-team-editor-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
   return { env, cfg: loadConfig(env), root };
 }
 
@@ -105,7 +105,7 @@ test("an edit save keeps the operator's comments and removes the JSON pattern it
   const text = `// hand-written note\n${TEXT}`;
   await saveTeamText(cfg, "pipe", text, env, MODELS);
   assert.equal(readFileSync(path.join(root, ".ai-collab", "teams", "pipe", "team.dot"), "utf8"), text);
-  const projects = JSON.parse(readFileSync(path.join(env.HOME, ".config", "ai-collab", "projects.json"), "utf8"));
+  const projects = JSON.parse(readFileSync(path.join(env.HOME, ".config", "temmo", "projects.json"), "utf8"));
   assert.equal(projects[0].patterns?.pipe, undefined, "the JSON entry is gone");
 });
 
@@ -116,7 +116,7 @@ test("a team save whose team file stays locked fails busy within a second and re
   const started = Date.now();
   await assert.rejects(saveTeamText(cfg, "pipe", TEXT, env, MODELS), /busy/);
   assert.ok(Date.now() - started < 1000, `waited ${Date.now() - started} ms`);
-  assert.equal(existsSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json.lock")), false, "the projects.json lock is released");
+  assert.equal(existsSync(path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json.lock")), false, "the projects.json lock is released");
   rmSync(`${file}.lock`, { recursive: true, force: true });
 });
 

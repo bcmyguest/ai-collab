@@ -5,7 +5,7 @@ import path from "node:path";
 import { runCommand } from "../runner/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const tmp = () => tempDir({ after }, "ai-collab-killgrp-");
+const tmp = () => tempDir({ after }, "temmo-killgrp-");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const node = (code, ...args) => [process.execPath, "-e", code, ...args];
 

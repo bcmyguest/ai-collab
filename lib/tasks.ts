@@ -1,5 +1,5 @@
 /**
- * Project task list. The default backend is a file outside git: <XDG_DATA_HOME or ~/.local/share>/ai-collab/tasks/<project>.json
+ * Project task list. The default backend is a file outside git: <XDG_DATA_HOME or ~/.local/share>/temmo/tasks/<project>.json
  * ({"v": 1, "tasks": [...]}), shared by every checkout. docs/feature-requests.md is a committed snapshot rendered from it.
  * A missing file reads as no tasks; an invalid file throws. Writes lock, validate, then rename a temp file over the store.
  */
@@ -55,7 +55,7 @@ const DOC_PROSE = `# Feature requests
 
 Operator requests from chat and the terminal, newest last. Status: ${STATUSES.join(", ")} (the UI shows decided as Ready). Priority: ${TASK_PRIORITIES.join(", ")}; a missing priority is ${TASK_PRIORITY_DEFAULT}. Rows are sorted by priority, then status, then most recently updated.
 
-Generated from the task store by \`ai-collab task render\`. Change tasks with \`ai-collab task\`, not this file.
+Generated from the task store by \`temmo task render\`. Change tasks with \`temmo task\`, not this file.
 
 `;
 const TABLE_HEAD = "| Request | Priority | Status |\n|---|---|---|\n";

@@ -94,10 +94,10 @@ test("default modes follow the operator decisions; OpenShell defaults every harn
   }
 });
 
-test("the approval timeout is AI_COLLAB_APPROVAL_TIMEOUT_MIN minutes, default 30, at most 12 h", () => {
+test("the approval timeout is TEMMO_APPROVAL_TIMEOUT_MIN minutes, default 30, at most 12 h", () => {
   assert.equal(approvalTimeoutMs({}), 30 * 60_000);
-  assert.equal(approvalTimeoutMs({ AI_COLLAB_APPROVAL_TIMEOUT_MIN: "5" }), 5 * 60_000);
-  assert.equal(approvalTimeoutMs({ AI_COLLAB_APPROVAL_TIMEOUT_MIN: "0" }), 30 * 60_000);
-  assert.equal(approvalTimeoutMs({ AI_COLLAB_APPROVAL_TIMEOUT_MIN: "x" }), 30 * 60_000);
-  assert.equal(approvalTimeoutMs({ AI_COLLAB_APPROVAL_TIMEOUT_MIN: "9999" }), 720 * 60_000);
+  assert.equal(approvalTimeoutMs({ TEMMO_APPROVAL_TIMEOUT_MIN: "5" }), 5 * 60_000);
+  assert.equal(approvalTimeoutMs({ TEMMO_APPROVAL_TIMEOUT_MIN: "0" }), 30 * 60_000);
+  assert.equal(approvalTimeoutMs({ TEMMO_APPROVAL_TIMEOUT_MIN: "x" }), 30 * 60_000);
+  assert.equal(approvalTimeoutMs({ TEMMO_APPROVAL_TIMEOUT_MIN: "9999" }), 720 * 60_000);
 });

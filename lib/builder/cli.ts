@@ -1,4 +1,4 @@
-// `ai-collab builder ...`: start, run, list, stop and clean.
+// `temmo builder ...`: start, run, list, stop and clean.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "../config.ts";
@@ -19,7 +19,7 @@ const USAGE = {
 };
 
 export async function builder([sub, ...rest]: string[], { env, cfg, out, err }: { env: Env; cfg: BuilderCfg; out: Writer; err: Writer }) {
-  const fail = (key: keyof typeof USAGE) => { err.write(`ai-collab: ${USAGE[key]}\n`); return 1; };
+  const fail = (key: keyof typeof USAGE) => { err.write(`temmo: ${USAGE[key]}\n`); return 1; };
   try {
     if (sub === "start") {
       const flags = parseStart(rest);
@@ -37,10 +37,10 @@ export async function builder([sub, ...rest]: string[], { env, cfg, out, err }: 
       return 0;
     }
   } catch (error) {
-    err.write(`ai-collab: builder ${sub}: ${(error as Error).message}\n`);
+    err.write(`temmo: builder ${sub}: ${(error as Error).message}\n`);
     return 1;
   }
-  err.write(`ai-collab: ${Object.values(USAGE).join("\n  ")}\n`);
+  err.write(`temmo: ${Object.values(USAGE).join("\n  ")}\n`);
   return 1;
 }
 

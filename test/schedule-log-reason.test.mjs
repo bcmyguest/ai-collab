@@ -7,8 +7,8 @@ import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
 const logged = async (wf, command = ["true"]) => {
   const lines = [];
-  const cwd = tempDir(fileEnd, "ai-collab-tick-log-");
-  await tickFn({ name: "auto-deploy", cwd, command, timeoutMs: 2000 }, { env: { AI_COLLAB_SCOPE: "off", PATH: process.env.PATH }, log: (line) => lines.push(line), projects: [] })(new Date(0), new Date(0), wf);
+  const cwd = tempDir(fileEnd, "temmo-tick-log-");
+  await tickFn({ name: "auto-deploy", cwd, command, timeoutMs: 2000 }, { env: { TEMMO_SCOPE: "off", PATH: process.env.PATH }, log: (line) => lines.push(line), projects: [] })(new Date(0), new Date(0), wf);
   return lines;
 };
 
@@ -33,7 +33,7 @@ test("a command that exits non-zero logs its exit code and its error line", asyn
 });
 
 test("the journal analyzer counts failures that carry a reason and skips cut ticks", async () => {
-  const line = (message, ms) => JSON.stringify({ __REALTIME_TIMESTAMP: String(ms * 1000), MESSAGE: `ai-collab-runner: ${message}` });
+  const line = (message, ms) => JSON.stringify({ __REALTIME_TIMESTAMP: String(ms * 1000), MESSAGE: `temmo-runner: ${message}` });
   const raw = [
     line("auto-deploy: ok in 700 ms", 1000),
     line("pm: failed (timed out) in 900000 ms", 2000),

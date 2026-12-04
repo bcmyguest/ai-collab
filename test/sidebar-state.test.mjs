@@ -18,12 +18,12 @@ const self = () => {
 test("the sidebar's agents carry the set_identity name, apart from a harness title", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-named-");
+  const stateDir = tempDir(t, "temmo-named-");
   const pmId = "named-pm-session";
   const plainId = "named-plain-session";
   const env = peerEnv(fake, { peer: "operator", stateDir });
-  const pm = loadConfig(peerEnv(fake, { peer: "alice", stateDir, AI_COLLAB_SESSION: sessionLabel(pmId) }));
-  const plain = loadConfig(peerEnv(fake, { peer: "alice", stateDir, AI_COLLAB_SESSION: sessionLabel(plainId) }));
+  const pm = loadConfig(peerEnv(fake, { peer: "alice", stateDir, TEMMO_SESSION: sessionLabel(pmId) }));
+  const plain = loadConfig(peerEnv(fake, { peer: "alice", stateDir, TEMMO_SESSION: sessionLabel(plainId) }));
   await recordSession(pm, { id: pmId, cwd: "/tmp", harness: "claude", event: "SessionStart", proc: self() });
   await setIdentity(pm, { name: "PM", activity: "watching builders", tags: ["role:pm"] });
   await recordSession(plain, { id: plainId, cwd: "/tmp", harness: "claude", event: "SessionStart", proc: self(), name: "Fix the login test" });

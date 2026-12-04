@@ -96,8 +96,8 @@ test("writeStore writes atomically and round-trips through readStore", () => {
 });
 
 test("the store lives under XDG_DATA_HOME, then ~/.local/share, one file per project", () => {
-  assert.equal(taskStoreFile("demo", { XDG_DATA_HOME: "/x/data" }), "/x/data/ai-collab/tasks/demo.json");
-  assert.equal(taskStoreFile("demo", { HOME: "/h" }), "/h/.local/share/ai-collab/tasks/demo.json");
+  assert.equal(taskStoreFile("demo", { XDG_DATA_HOME: "/x/data" }), "/x/data/temmo/tasks/demo.json");
+  assert.equal(taskStoreFile("demo", { HOME: "/h" }), "/h/.local/share/temmo/tasks/demo.json");
 });
 
 test("file backend: add, get, update and addProgress each write the store", async () => {

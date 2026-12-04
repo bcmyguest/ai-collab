@@ -13,7 +13,7 @@ const ALL = "ai-collab-demo--to--all";
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: SESSION, AI_COLLAB_STOP_POLL_MS: "5000", ...extra });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_SESSION: SESSION, TEMMO_STOP_POLL_MS: "5000", ...extra });
   const cfg = loadConfig(env);
   const operator = loadConfig(peerEnv(fake, { peer: "operator" }));
   // Injected clock: wait(ms) jumps to the next scheduled event (like a stream wake-up) or to the deadline.
@@ -45,13 +45,13 @@ test("off mode: Stop delivers a waiting operator broadcast with reply instructio
   const r = await decideStop(cfg, { host: "claude", input: { stop_hook_active: false }, ...deps });
   assert.equal(r.action, "continue");
   assert.equal(r.why, "messages");
-  assert.match(r.text, /body="@alice#aabbccddeeff0123 Where are we\?" This is an operator broadcast\. Answer it in the shared channel with the ai-collab send_to_all tool \(reply_to="\d+", session="aabbccddeeff0123"/);
+  assert.match(r.text, /body="@alice#aabbccddeeff0123 Where are we\?" This is an operator broadcast\. Answer it in the shared channel with the temmo send_to_all tool \(reply_to="\d+", session="aabbccddeeff0123"/);
   assert.doesNotMatch(r.text, /Your sender identity is/);
   assert.equal(clock.slept, 0, "off mode never waits");
 });
 
 test("loop guard: at most stopCap consecutive message continuations, then a forced stop resets the chain", async (t) => {
-  const { cfg, operator, deps } = await setup(t, { AI_COLLAB_STOP_CAP: "2" });
+  const { cfg, operator, deps } = await setup(t, { TEMMO_STOP_CAP: "2" });
   const stop = (active) => decideStop(cfg, { host: "codex", input: { stop_hook_active: active }, ...deps });
   await sendMessage(operator, "all", `@alice#${SESSION} one`);
   assert.equal((await stop(false)).action, "continue");
@@ -76,7 +76,7 @@ test("afk on: after wait_for_operator, Stop waits for an operator message and co
 });
 
 test("afk on: the wait is bounded by the configured time, then the agent stops", async (t) => {
-  const { fake, cfg, clock, deps } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "120" });
+  const { fake, cfg, clock, deps } = await setup(t, { TEMMO_AFK_WAIT_S: "120" });
   await setMode(fake, cfg, "on");
   await requestWait(cfg);
   assert.deepEqual(await decideStop(cfg, { host: "cursor", input: { status: "completed", loop_count: 0 }, ...deps }), { action: "stop" });
@@ -84,7 +84,7 @@ test("afk on: the wait is bounded by the configured time, then the agent stops",
 });
 
 test("afk on: a wait longer than one hook slice continues the turn and resumes the same deadline", async (t) => {
-  const { fake, cfg, clock, deps } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "900" });
+  const { fake, cfg, clock, deps } = await setup(t, { TEMMO_AFK_WAIT_S: "900" });
   await setMode(fake, cfg, "on");
   await requestWait(cfg);
   const first = await decideStop(cfg, { host: "claude", input: { stop_hook_active: false }, ...deps, sliceMaxS: 600 });
@@ -103,7 +103,7 @@ test("afk on: a Stop the agent did not ask to wait ends at once", async (t) => {
 });
 
 test("afk on: onHold runs once when the Stop waits, and never for a Stop that ends at once", async (t) => {
-  const { fake, cfg, deps } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "60" });
+  const { fake, cfg, deps } = await setup(t, { TEMMO_AFK_WAIT_S: "60" });
   await setMode(fake, cfg, "on");
   let holds = 0;
   const onHold = () => { holds += 1; };
@@ -115,7 +115,7 @@ test("afk on: onHold runs once when the Stop waits, and never for a Stop that en
 });
 
 test("afk on: the stop consumes the wait request, so the next Stop ends at once", async (t) => {
-  const { fake, cfg, clock, deps } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "60" });
+  const { fake, cfg, clock, deps } = await setup(t, { TEMMO_AFK_WAIT_S: "60" });
   await setMode(fake, cfg, "on");
   await requestWait(cfg);
   assert.deepEqual(await decideStop(cfg, { host: "claude", input: { stop_hook_active: false }, ...deps }), { action: "stop" });
@@ -151,7 +151,7 @@ test("off mode: Stop delivers a board answer once without waiting", async (t) =>
 });
 
 test("afk on: an important question holds the session past the AFK wait until it is answered", async (t) => {
-  const { fake, cfg, clock, deps } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "60" });
+  const { fake, cfg, clock, deps } = await setup(t, { TEMMO_AFK_WAIT_S: "60" });
   await setMode(fake, cfg, "on");
   const q = await askQuestion(cfg, "Drop the old table?", { seconds: 0, important: true });
   assert.equal(q.status, "pending");
@@ -182,7 +182,7 @@ test("quiet: no idle wait, but an important question still holds; off ignores it
 });
 
 test("the real wait holds one streaming subscription and wakes on the first event instead of polling", { timeout: 10000 }, async (t) => {
-  const { fake, cfg, operator } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "30" });
+  const { fake, cfg, operator } = await setup(t, { TEMMO_AFK_WAIT_S: "30" });
   await setMode(fake, cfg, "on");
   await requestWait(cfg);
   const polls = fake.state.polls.length;
@@ -200,7 +200,7 @@ test("the real wait holds one streaming subscription and wakes on the first even
 });
 
 test("a failing stream backs off exponentially instead of hammering ntfy", { timeout: 10000 }, async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_AFK_WAIT_S: "3", AI_COLLAB_STOP_POLL_MS: "200" });
+  const { fake, cfg } = await setup(t, { TEMMO_AFK_WAIT_S: "3", TEMMO_STOP_POLL_MS: "200" });
   await setMode(fake, cfg, "on");
   const before = fake.state.requests;
   fake.state.failNext = 1000;

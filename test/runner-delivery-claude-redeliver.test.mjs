@@ -9,13 +9,13 @@ import { deliveryWorkflow } from "../runner/delivery.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 test("an unanswered expect-reply message to Claude gets attempts 2 to 5 pushed", async () => {
-  const dir = tempDir({ after }, "ai-collab-bug-redeliver-");
+  const dir = tempDir({ after }, "temmo-bug-redeliver-");
   const transcript = path.join(dir, "t.jsonl");
   writeFileSync(transcript, "{}\n");
   const SESSION = { id: "claude#abc", harness: "claude", sessionId: "s1", online: true, peer: "claude", session: "abc" };
   const pushes = [];
   // The real harness: an admitted push shows in the transcript as a queue-operation enqueue line.
-  const land = (text) => appendFileSync(transcript, JSON.stringify({ type: "queue-operation", operation: "enqueue", content: `<cross-session-message from-name="ai-collab">id=m1 ${text}</cross-session-message>` }) + "\n");
+  const land = (text) => appendFileSync(transcript, JSON.stringify({ type: "queue-operation", operation: "enqueue", content: `<cross-session-message from-name="temmo">id=m1 ${text}</cross-session-message>` }) + "\n");
   const deps = {
     now: () => Date.now(),
     scfgOf: () => ({ project: "demo", peer: "claude", session: "abc" }),

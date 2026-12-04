@@ -5,5 +5,5 @@ import { factoryTick } from "../lib/factory-tick.ts";
 import { runnerClient } from "./client.ts";
 
 const cfg = loadConfig(process.env, { cwd: process.cwd(), host: "operator" });
-if (!cfg.enabled) throw Error(`AI Collab project registration is unavailable: ${cfg.reason ?? process.cwd()}`);
+if (!cfg.enabled) throw Error(`Temmo project registration is unavailable: ${cfg.reason ?? process.cwd()}`);
 for (const line of await factoryTick({ cfg, root: process.cwd(), runner: runnerClient({ timeoutMs: 300_000 }) })) console.log(line);

@@ -179,11 +179,11 @@ export function Console({ account }) {
   const markDecisionSeen = key => setSeenDecisions(seen => new Set(seen).add(key));
   const [inactiveOpen, setInactiveOpen] = useState(false);
   useEffect(() => {
-    try { setInactiveOpen(localStorage.getItem("ai-collab:show-inactive") === "true"); } catch {}
+    try { setInactiveOpen(localStorage.getItem("temmo:show-inactive") === "true"); } catch {}
   }, []);
   function rememberInactive(open) {
     setInactiveOpen(open);
-    try { localStorage.setItem("ai-collab:show-inactive", String(open)); } catch {}
+    try { localStorage.setItem("temmo:show-inactive", String(open)); } catch {}
   }
   function rememberDead(open) {
     if (Boolean(views.get(memoryKey, {}).dead) === open) return;

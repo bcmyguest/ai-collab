@@ -12,14 +12,14 @@ const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deeps
 const NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty"];
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-pattern-names-");
+  const home = tempDir({ after }, "temmo-pattern-names-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
   return { env, cfg: loadConfig(env) };
 }
 

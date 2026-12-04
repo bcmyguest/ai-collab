@@ -39,17 +39,17 @@ function fakeAuthor(home, { answer = `\`\`\`dot\n${DOT}\`\`\``, fail = false, na
 }
 
 function setup({ answer, fail, name, peers = "claude,codex,cursor" } = {}) {
-  const home = tempDir({ after }, "ai-collab-team-author-ui-");
+  const home = tempDir({ after }, "temmo-team-author-ui-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers },
   ]));
   const bin = fakeAuthor(home, { answer, fail, name });
   const env = {
     HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PATH: bin,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: peers, AI_COLLAB_URL: "http://127.0.0.1:9",
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: peers, TEMMO_URL: "http://127.0.0.1:9",
   };
   return { home, root, env, cfg: loadConfig(env) };
 }
@@ -58,7 +58,7 @@ async function ui(t, { answer, fail, name, peers } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const made = setup({ answer, fail, name, peers });
-  const cfg = loadConfig({ ...made.env, AI_COLLAB_URL: fake.url });
+  const cfg = loadConfig({ ...made.env, TEMMO_URL: fake.url });
   const server = createUi({ cfg, env: made.env, models: async () => ({ claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high", "grok-4.7-high"] }) });
   t.after(() => server.close());
   const post = (body) => server.handle(new Request(`${base}/api/pattern`, {
@@ -176,7 +176,7 @@ test("a name typed after the draft saves under that name, and a taken name needs
 
 test("the Patterns page action edits only an existing project roster", async (t) => {
   const { post, home } = await ui(t);
-  const config = path.join(home, ".config", "ai-collab");
+  const config = path.join(home, ".config", "temmo");
   const projectsFile = path.join(config, "projects.json");
   const [project] = JSON.parse(readFileSync(projectsFile, "utf8"));
   writeFileSync(projectsFile, JSON.stringify([{ ...project, teams: { local: ["codex"] } }]));

@@ -1,5 +1,5 @@
 /**
- * Personal sandbox web hosts: `~/.config/ai-collab/sandbox-hosts.json`. Policy generation
+ * Personal sandbox web hosts: `~/.config/temmo/sandbox-hosts.json`. Policy generation
  * merges these into every sandbox policy as a `personal` network rule; regenerating policy never
  * writes this file, so operator edits stay until they change the file (or the CLI).
  */

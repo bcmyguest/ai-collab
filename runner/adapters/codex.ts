@@ -56,7 +56,7 @@ const text = (value: Json) => (typeof value === "string" ? value : "");
 
 function startServer(pool: Json, env: Json) {
   const { file, args } = pool.command;
-  const child = spawn(file, args, { env: { ...env, AI_COLLAB_OWNED: "codex" }, stdio: ["pipe", "pipe", "ignore"], shell: false });
+  const child = spawn(file, args, { env: { ...env, TEMMO_OWNED: "codex" }, stdio: ["pipe", "pipe", "ignore"], shell: false });
   child.stdin.on("error", () => {});
   const server: Json = { child, pool, nextId: 0, pending: new Map(), sessions: new Map(), exited: false };
   server.write = (message: Json) => child.stdin.write(`${JSON.stringify(message)}\n`);
@@ -305,7 +305,7 @@ function onServerRequest(server: Json, message: Json) {
   const tool = APPROVAL_TOOL[message.method as keyof typeof APPROVAL_TOOL];
   if (!session || !tool) {
     // Requests the runner does not answer yet (user input, MCP elicitation, dynamic tools, auth refresh) get an error, never silence.
-    server.fail(message.id, `ai-collab does not answer ${message.method} yet`);
+    server.fail(message.id, `temmo does not answer ${message.method} yet`);
     session?.ctx.emit({ type: EventType.CUSTOM, name: NOTICE, value: `codex asked for ${message.method}; the runner does not answer it yet` });
     return;
   }
@@ -476,7 +476,7 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
   env?: NodeJS.ProcessEnv; command?: Json; requestMs?: number; sandbox?: CliSandbox | null;
 } = {}) {
   const pool: Json = { command, requestMs, server: null, starting: null, booting: null };
-  // Managed sessions share a second app-server with native subagents off and AI_COLLAB_MANAGED in its env (spec answer 5).
+  // Managed sessions share a second app-server with native subagents off and TEMMO_MANAGED in its env (spec answer 5).
   const managedPool: Json = { command: { ...command, args: [...command.args, ...CODEX_NO_SUBAGENT_ARGS] }, requestMs, server: null, starting: null, booting: null };
   // The argv tail a managed session's own launcher gets, so an OpenShell child runs without subagents too.
   const launcherArgs = (args: Json, managed: Json) => (managed ? [...args, ...CODEX_NO_SUBAGENT_ARGS] : args);

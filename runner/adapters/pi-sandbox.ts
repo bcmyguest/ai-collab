@@ -1,5 +1,5 @@
 // pi in OpenShell: the host's pi package tree uploaded into a per-project sandbox and run under the staged node over
-// `openshell sandbox exec`, its agent dir holding the ai-collab mcp.json (lib/sandbox-app.ts), models.json and auth.json.
+// `openshell sandbox exec`, its agent dir holding the temmo mcp.json (lib/sandbox-app.ts), models.json and auth.json.
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -19,8 +19,8 @@ type Json = any;
 export const PI_EXTENSION_IN = `${APP_IN}/lib/pi-extension.mjs`;
 // Host addresses a provider baseUrl may name; inside the sandbox they become host.openshell.internal.
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)$/;
-// ai-collab variables a sandboxed pi keeps from the session env; secrets never.
-const PI_PASS = /^AI_COLLAB_(PARENT|PROJECT)$/;
+// temmo variables a sandboxed pi keeps from the session env; secrets never.
+const PI_PASS = /^TEMMO_(PARENT|PROJECT)$/;
 const LABEL = "pi";
 const TRAILER = "Assisted-by: pi:pi";
 
@@ -34,9 +34,9 @@ function packageOf(file: string) {
 
 const real = (file: string) => { try { return file ? realpathSync(file) : ""; } catch { return ""; } };
 
-/** The host pi package tree: AI_COLLAB_PI_TREE, else the package holding the `pi` on PATH, else the global one beside this node. */
+/** The host pi package tree: TEMMO_PI_TREE, else the package holding the `pi` on PATH, else the global one beside this node. */
 export function piTree(env: NodeJS.ProcessEnv) {
-  if (env.AI_COLLAB_PI_TREE) return env.AI_COLLAB_PI_TREE;
+  if (env.TEMMO_PI_TREE) return env.TEMMO_PI_TREE;
   // A version manager's shim (mise, asdf) resolves outside the package, so the global node_modules of the runner's node is next.
   return packageOf(real(findExecutable("pi", env.PATH ?? ""))) || [join(dirname(dirname(real(process.execPath))), "lib", "node_modules", PI_PACKAGE)].find((dir) => existsSync(join(dir, "package.json"))) || "";
 }
@@ -47,7 +47,7 @@ export function piInstall(env: NodeJS.ProcessEnv): Install {
   let pkg: Json = null;
   try { pkg = JSON.parse(readFileSync(join(tree, "package.json"), "utf8")); } catch { /* none */ }
   const binRel = typeof pkg?.bin === "string" ? pkg.bin : pkg?.bin?.pi;
-  if (!tree || !binRel) throw new Error(`no pi install to upload into OpenShell; ${PI_INSTALL}, or set AI_COLLAB_PI_TREE to the package dir`);
+  if (!tree || !binRel) throw new Error(`no pi install to upload into OpenShell; ${PI_INSTALL}, or set TEMMO_PI_TREE to the package dir`);
   // A version per dir: an upgraded host pi lands beside the old one instead of being skipped.
   const dir = `${PI_DIR}/${pkg.version}`;
   const bin = `${dir}/${tree.split("/").pop()}/${binRel}`;
@@ -95,7 +95,7 @@ export function piSandboxEnv(sessionEnv: Record<string, string | undefined>, { a
   const kept = Object.entries(sessionEnv ?? {}).filter((pair): pair is [string, string] => typeof pair[1] === "string" && PI_PASS.test(pair[0]));
   return {
     ...Object.fromEntries(kept), HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, TMPDIR: "/tmp", PI_CODING_AGENT_DIR: PI_AGENT_IN, PI_OFFLINE: "1",
-    AI_COLLAB_OWNED: "pi", [approvals]: "1", ...(managed ? { [MANAGED_ENV]: "1" } : {}),
+    TEMMO_OWNED: "pi", [approvals]: "1", ...(managed ? { [MANAGED_ENV]: "1" } : {}),
   };
 }
 
@@ -106,10 +106,10 @@ export function createPiSandbox({ env = process.env, install = piInstall }: { en
     policy: (_inst, home) => piPolicy(sandboxPiModels(hostPiModels(env, home))),
     // models.json may hold API keys, so it goes in as a secret; auth.json comes with the harness logins.
     stage: async (sandbox, home) => {
-      const dir = mkdtempSync(join(tmpdir(), "ai-collab-pi-stage-"));
+      const dir = mkdtempSync(join(tmpdir(), "temmo-pi-stage-"));
       try {
         writeFileSync(join(dir, "models.json"), `${JSON.stringify(sandboxPiModels(hostPiModels(env, home)).models, null, 2)}\n`, { mode: 0o600 });
-        await uploadSecret({ openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, sandbox, file: join(dir, "models.json"), remoteDir: PI_AGENT_IN, tmpPrefix: "ai-collab-pi-secret-" });
+        await uploadSecret({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, sandbox, file: join(dir, "models.json"), remoteDir: PI_AGENT_IN, tmpPrefix: "temmo-pi-secret-" });
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -55,7 +55,7 @@ export async function validateMember(member: string, cfg: CatalogConfig, env: No
   const split = normalized.indexOf(":");
   const harness = split < 0 ? normalized : normalized.slice(0, split);
   const model = split < 0 ? undefined : normalized.slice(split + 1);
-  if (cfg.peers.length && !cfg.peers.includes(harness)) throw new Error(`harness "${harness}" is not in AI_COLLAB_PEERS`);
+  if (cfg.peers.length && !cfg.peers.includes(harness)) throw new Error(`harness "${harness}" is not in TEMMO_PEERS`);
   if (model) {
     const lists: Models = models ?? await listModels(cfg.stateDir, env, { peers: cfg.peers });
     if (!lists[harness]?.includes(model)) throw new Error(`unknown model "${model}" for ${harness}`);

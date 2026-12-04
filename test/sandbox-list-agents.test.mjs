@@ -13,10 +13,10 @@ const TOKEN = "tok";
 
 async function hostBus(t, { directory = true } = {}) {
   const root = tempDir(t, "sandbox-agents-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_STATE_DIR: join(root, "state") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: join(root, "proj"), project: "proj" }]));
-  const registry = join(env.AI_COLLAB_STATE_DIR, "proj", "registry");
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), TEMMO_STATE_DIR: join(root, "state") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: join(root, "proj"), project: "proj" }]));
+  const registry = join(env.TEMMO_STATE_DIR, "proj", "registry");
   mkdirSync(registry, { recursive: true });
   const write = (native, tags) => {
     const id = `claude#${sessionLabel(native)}`;

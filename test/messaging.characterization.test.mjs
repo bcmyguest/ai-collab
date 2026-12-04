@@ -26,9 +26,9 @@ const pause = async () => { await delay(20); return "event"; };
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: "alice,bob" });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,bob" });
   const alice = loadConfig(env);
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: alice.stateDir }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: alice.stateDir }));
   return { fake, env, alice, bob };
 }
 
@@ -143,7 +143,7 @@ test("stop: a message that arrives as the AFK wait times out is delivered with o
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const session = "aabbccddeeff0123";
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: session, AI_COLLAB_STOP_POLL_MS: "5000", AI_COLLAB_AFK_WAIT_S: "120" });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_SESSION: session, TEMMO_STOP_POLL_MS: "5000", TEMMO_AFK_WAIT_S: "120" });
   const cfg = loadConfig(env);
   const operator = loadConfig(peerEnv(fake, { peer: "operator" }));
   fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));

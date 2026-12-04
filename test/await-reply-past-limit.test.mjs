@@ -12,10 +12,10 @@ const idleWait = async () => "timeout";
 test("await_reply finds a reply that arrived behind a full claim of other unread messages", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: "alice,bob,carol" });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,bob,carol" });
   const alice = loadConfig(env);
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: alice.stateDir }));
-  const carol = loadConfig(peerEnv(fake, { peer: "carol", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: alice.stateDir }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: alice.stateDir }));
+  const carol = loadConfig(peerEnv(fake, { peer: "carol", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: alice.stateDir }));
 
   const asked = await sendMessage(alice, "bob", "question", { expectReply: true });
   for (let i = 0; i < MAX_PER_CLAIM; i++) await sendMessage(carol, "alice", `status ${i}`);

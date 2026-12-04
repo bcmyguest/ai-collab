@@ -12,7 +12,7 @@ const INSTALL = "npm i -g @earendil-works/pi-coding-agent@^1.7";
 
 // A pi stand-in that prints version and exits.
 function oldPi(version) {
-  const dir = tempDir({ after }, "ai-collab-pi-version-");
+  const dir = tempDir({ after }, "temmo-pi-version-");
   const bin = path.join(dir, "pi");
   writeFileSync(bin, `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
   return { dir, bin };
@@ -45,7 +45,7 @@ test("the adapter reports an older pi as unavailable and refuses to start it", a
 });
 
 function setupHarness(bins, version) {
-  const home = tempDir({ after }, "ai-collab-setup-pi-");
+  const home = tempDir({ after }, "temmo-setup-pi-");
   let text = "";
   const run = (cmd) => ({ code: 0, stdout: cmd === "pi" ? `${version}\n` : "", stderr: "" });
   const which = (bin) => (bins.includes(bin) ? `/bin/${bin}` : "");
@@ -61,5 +61,5 @@ test("setup checks pi's version and installs nothing", async () => {
   assert.ok(missing.text().includes(`pi: pi is not installed (no pi on PATH); install pi 1.7 or later: ${INSTALL}`));
   const current = setupHarness(["pi"], "1.7.0");
   assert.equal(await setup(["--no-ui", "--agent", "pi"], current.opts), 0);
-  assert.match(current.text(), /pi: nothing to install; the runner loads the ai-collab extension with -e and pi's built-in MCP serves the tools/);
+  assert.match(current.text(), /pi: nothing to install; the runner loads the temmo extension with -e and pi's built-in MCP serves the tools/);
 });

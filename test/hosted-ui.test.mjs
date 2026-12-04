@@ -24,7 +24,7 @@ function request(path, login, body) {
 test("hosted UI scopes default and explicit project routes, archives, attachments and broadcast", async t => {
   const broker = await startFakeNtfy();
   t.after(() => broker.close());
-  const stateDir = tempDir(t, "ai-collab-hosted-");
+  const stateDir = tempDir(t, "temmo-hosted-");
   const projects = ["alice", "bob"].map(owner => ({
     owner, project: owner + "-repo", token: owner + "-token",
     enabled: true, peers: ["codex"], url: broker.url, timeoutMs: 2000, stateDir,

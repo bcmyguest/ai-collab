@@ -48,7 +48,7 @@ test("an invalid instance or team setting is refused, and other harnesses get no
 
 test("bypassPermissions is refused outside OpenShell, unless the host agent is allowed", () => {
   const refused = claudePermissionFor("claude", cfg, {}, { setting: "bypassPermissions" });
-  assert.match(refused.error, /bypassPermissions runs only in openshell; set AI_COLLAB_ALLOW_HOST_AGENT=1/);
+  assert.match(refused.error, /bypassPermissions runs only in openshell; set TEMMO_ALLOW_HOST_AGENT=1/);
   assert.deepEqual(claudePermissionFor("claude", cfg, {}, { setting: "bypassPermissions", sandboxed: true }), { flag: "bypassPermissions" });
-  assert.deepEqual(claudePermissionFor("claude", cfg, { AI_COLLAB_ALLOW_HOST_AGENT: "1" }, { setting: "bypassPermissions" }), { flag: "bypassPermissions" });
+  assert.deepEqual(claudePermissionFor("claude", cfg, { TEMMO_ALLOW_HOST_AGENT: "1" }, { setting: "bypassPermissions" }), { flag: "bypassPermissions" });
 });

@@ -1,4 +1,4 @@
-// OpenShell sandboxes carry ai-collab labels: creates pass them, and the cap and cleanup select by them, not by name.
+// OpenShell sandboxes carry temmo labels: creates pass them, and the cap and cleanup select by them, not by name.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -24,10 +24,10 @@ const managed = (project, kind, owner) => ({
 
 // A home whose fake openshell holds the given sandbox records, a git project "demo", and a cursor tree.
 function lab(records = []) {
-  const home = tempDir({ after }, "ai-collab-labels-");
+  const home = tempDir({ after }, "temmo-labels-");
   const root = path.join(home, "demo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.25-fake");
-  for (const dir of [root, version, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [root, version, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   execFileSync("git", ["-C", root, ...ID, "commit", "--quiet", "--allow-empty", "-m", "init"]);
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -35,7 +35,7 @@ function lab(records = []) {
   const state = path.join(home, "openshell.json");
   writeFileSync(state, JSON.stringify({ sandboxes: records }));
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: state, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };
@@ -58,7 +58,7 @@ test("ensureSandbox passes the full label set on create", async () => {
   }]);
 });
 
-test("the cap counts only real ai-collab name shapes among unlabelled sandboxes", async () => {
+test("the cap counts only real temmo name shapes among unlabelled sandboxes", async () => {
   const mine = [1, 2, 3, 4, 5].map((n) => record(`m-${n}`, managed("demo", "builder", `b${n}`)));
   const l = lab([...mine, record("s-scratch", {}), record("b-notes", {})]);
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env: l.env, name: "new" }), "", "a user's own s- and b- names are not counted");
@@ -74,7 +74,7 @@ test("the cap pages through every sandbox on the gateway", async () => {
 
 test("the cap is machine-wide: sandboxes of two projects together reach it; unmanaged and run_code ones do not count", async () => {
   const unmanaged = record("b-zz-000001", { "ai-collab.owner": "someone" });
-  const codeSandbox = record("ai-collab-code", { "ai-collab.managed": "true", "ai-collab.kind": "code" });
+  const codeSandbox = record("temmo-code", { "ai-collab.managed": "true", "ai-collab.kind": "code" });
   const below = lab([...[1, 2, 3].map((n) => record(`a-${n}`, managed("alpha", "builder", `b${n}`))), ...[1, 2].map((n) => record(`c-${n}`, managed("beta", "builder", `b${n}`))), unmanaged, codeSandbox]);
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env: below.env, name: "new" }), "", "five counted sandboxes leave one slot");
 
@@ -138,8 +138,8 @@ test("a fake cursor agent left idle with its stdin open exits 1 and says why", {
 });
 
 test("removing one run_code read sandbox leaves the shared code sandbox and the other read sandboxes", async () => {
-  const all = ["ai-collab-code", "aic-ro-aaaaaaaaaaaa", "aic-ro-bbbbbbbbbbbb"];
+  const all = ["temmo-code", "aic-ro-aaaaaaaaaaaa", "aic-ro-bbbbbbbbbbbb"];
   const l = lab(all.map((name) => record(name, sandbox.sandboxLabels({ project: "run_code", kind: "code", owner: name }))));
   await removeCodeSandbox({ openshell: OPENSHELL, name: "aic-ro-aaaaaaaaaaaa" }, l.env);
-  assert.deepEqual(stored(l).map((s) => s.name), ["ai-collab-code", "aic-ro-bbbbbbbbbbbb"]);
+  assert.deepEqual(stored(l).map((s) => s.name), ["temmo-code", "aic-ro-bbbbbbbbbbbb"]);
 });

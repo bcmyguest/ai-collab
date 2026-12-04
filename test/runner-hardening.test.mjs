@@ -12,7 +12,7 @@ import { loadSchedules, registerSchedules, runCommand } from "../runner/schedule
 import { acquireLock } from "../runner/lock.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const tmp = () => tempDir({ after }, "ai-collab-harden-");
+const tmp = () => tempDir({ after }, "temmo-harden-");
 const dbFile = () => path.join(tmp(), "runner.db");
 const iso = (ms) => new Date(ms).toISOString();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,12 +82,12 @@ test("loadSchedules reports unreadable, non-JSON and non-array files without thr
   const dir = tmp();
   const file = path.join(dir, "schedules.json");
   writeFileSync(file, "{not json");
-  let loaded = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  let loaded = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.deepEqual(loaded.entries, []);
   assert.match(loaded.errors[0], /is not valid JSON/);
 
   writeFileSync(file, JSON.stringify({ name: "pm" }));
-  loaded = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  loaded = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.match(loaded.errors[0], /must hold a JSON array/);
 });
 
@@ -101,7 +101,7 @@ test("loadSchedules keeps the valid entries and reports each invalid one", () =>
     { name: "timeout-too-long", everyMinutes: 1, cwd: dir, command: ["x"], timeoutSec: 60 },
   ];
   writeFileSync(file, JSON.stringify([good, ...bad]));
-  const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.deepEqual(entries.map((e) => e.name), ["pm"]);
   assert.equal(errors.length, 3);
   assert.match(errors[0], /is not a directory/);
@@ -254,9 +254,9 @@ test("a runner whose socket bind fails starts no schedule, leaves no lock, and e
   const env = {
     PATH: process.env.PATH,
     HOME: dir,
-    AI_COLLAB_RUNNER_DB: path.join(dir, "state", "runner.db"),
-    AI_COLLAB_RUNNER_SOCKET: socket,
-    AI_COLLAB_SCHEDULES: schedules,
+    TEMMO_RUNNER_DB: path.join(dir, "state", "runner.db"),
+    TEMMO_RUNNER_SOCKET: socket,
+    TEMMO_SCHEDULES: schedules,
   };
   const result = await new Promise((resolve) => {
     execFile(process.execPath, [path.join(REPO, "runner", "main.mjs")], { env, timeout: 20_000 }, (error, stdout, stderr) => {

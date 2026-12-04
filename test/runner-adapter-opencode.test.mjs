@@ -26,7 +26,7 @@ async function until(check, what, ms = 4000) {
 
 // A loopback OpenCode service: scripted REST answers, a recorded call log, and an SSE stream the test writes to.
 async function fakeService() {
-  const state = tempDir({ after }, "ai-collab-opencode-svc-");
+  const state = tempDir({ after }, "temmo-opencode-svc-");
   const calls = [];
   const streams = [];
   const permissions = new Map();
@@ -104,7 +104,7 @@ test("opencode sseData yields one payload per event across split chunks", async 
 test("opencode available reports a missing service without a request, then a reachable one", async () => {
   const svc = await fakeService();
   try {
-    const adapter = createOpenCodeAdapter({ env: { XDG_STATE_HOME: path.join(os.tmpdir(), "ai-collab-no-such-state") } });
+    const adapter = createOpenCodeAdapter({ env: { XDG_STATE_HOME: path.join(os.tmpdir(), "temmo-no-such-state") } });
     assert.equal((await adapter.available()).ok, false);
     const live = createOpenCodeAdapter({ env: svc.env });
     assert.deepEqual(await live.available(), { ok: true });

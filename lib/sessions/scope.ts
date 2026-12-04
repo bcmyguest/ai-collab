@@ -8,7 +8,7 @@ import type { Command } from "../harness.ts";
 type ScopeVerdict = { ok: boolean; why: string; at?: number };
 type LaunchStart = { file: string; args: string[]; scoped: boolean; unit: string; why: string };
 
-const SCOPE_ENV = "AI_COLLAB_SCOPE";
+const SCOPE_ENV = "TEMMO_SCOPE";
 const UNIT_CHARS = /[^a-zA-Z0-9]/g;
 const SCOPE_LABEL_MAX = 40;
 const PROBE_TIMEOUT_MS = 5000;
@@ -26,10 +26,10 @@ export function systemdRunOnPath(path = ""): string {
   return findExecutable("systemd-run", path);
 }
 
-/** A transient unit name: ai-collab-<kind>-<label>-<UTC stamp>-<random>, legal for systemd and unique per start. */
+/** A transient unit name: temmo-<kind>-<label>-<UTC stamp>-<random>, legal for systemd and unique per start. */
 export function scopeUnitName(kind: string, at: number, label = "", random: () => string = () => randomBytes(3).toString("hex")): string {
   const slug = String(label).toLowerCase().replace(UNIT_CHARS, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, SCOPE_LABEL_MAX);
-  return ["ai-collab", kind, slug, utcStamp(at), random()].filter(Boolean).join("-");
+  return ["temmo", kind, slug, utcStamp(at), random()].filter(Boolean).join("-");
 }
 
 /** Whether a scope may be tried: systemd-run installed, a systemd parent to leave, a user manager; {ok, why}. */

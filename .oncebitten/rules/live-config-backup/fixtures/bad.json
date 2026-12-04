@@ -1,1 +1,1 @@
-{"event": "tool", "tool": "Bash", "command": "jq '.autoDeploy = false' ~/.config/ai-collab/defaults.json > /tmp/d && mv /tmp/d ~/.config/ai-collab/defaults.json"}
+{"event": "tool", "tool": "Bash", "command": "jq '.autoDeploy = false' ~/.config/temmo/defaults.json > /tmp/d && mv /tmp/d ~/.config/temmo/defaults.json"}

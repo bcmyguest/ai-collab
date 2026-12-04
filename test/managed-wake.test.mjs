@@ -14,7 +14,7 @@ const host = { runner: { kind: "host" } };
 
 test("a managed wake keeps native subagents off in argv and env; an unmanaged wake does not", async (t) => {
   // The wake env comes from process.env, so its start ticket lands under this temp state home.
-  const state = tempDir(t, "ai-collab-wake-state-");
+  const state = tempDir(t, "temmo-wake-state-");
   const saved = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = state;
   t.after(() => { if (saved === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = saved; rmSync(state, { recursive: true, force: true }); });
@@ -38,7 +38,7 @@ test("the registry keeps managed across later hook writes", async (t) => {
   const dir = tempDir(t, "managed-registry-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const label = sessionLabel(sessionId);
-  const cfg = loadConfig({ AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_STATE_DIR: dir, HOME: dir }, { session: label });
+  const cfg = loadConfig({ TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_URL: "http://127.0.0.1:9", TEMMO_STATE_DIR: dir, HOME: dir }, { session: label });
   await recordSession(cfg, { id: sessionId, cwd: "/tmp", harness: "claude", event: "SessionStart", managed: true });
   await recordSession(cfg, { id: sessionId, cwd: "/tmp", harness: "claude", event: "Stop" });
   const entry = JSON.parse(readFileSync(path.join(dir, "demo", "registry", `claude#${label}.json`), "utf8"));

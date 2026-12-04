@@ -16,7 +16,7 @@ test("Send now on a queued message marks it urgent for that session's next hook"
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   // Peers on one machine share a state dir; the marker lives there.
-  const stateDir = tempDir(t, "ai-collab-state-");
+  const stateDir = tempDir(t, "temmo-state-");
   const cfg = loadConfig(peerEnv(fake, { peer: "alice", stateDir }));
   const bob = { ...loadConfig(peerEnv(fake, { peer: "bob", stateDir })), session: "0000000000000001" };
   await publishStatus(bob, { event: "start", harness: "codex" });
@@ -36,7 +36,7 @@ test("Send now on a queued message marks it urgent for that session's next hook"
 test("queue actions change one pending message and respect delivery reservations", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-state-");
+  const stateDir = tempDir(t, "temmo-state-");
   const cfg = loadConfig(peerEnv(fake, { peer: "alice", stateDir }));
   const operator = { ...cfg, peer: "operator" };
   const bob = { ...cfg, peer: "bob", session: sessionLabel("test-session") };

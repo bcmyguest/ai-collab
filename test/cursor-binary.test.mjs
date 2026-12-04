@@ -12,7 +12,7 @@ const bin = (dir, name) => { mkdirSync(dir, { recursive: true }); writeFileSync(
 
 /** A home holding Cursor version trees: <home>/.local/share/cursor-agent/versions/<v>/{cursor-agent|agent,node}. */
 function homeWithTrees(t, ...versions) {
-  const home = mkdtempSync(join(tmpdir(), "ai-collab-cursor-home-"));
+  const home = mkdtempSync(join(tmpdir(), "temmo-cursor-home-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const trees = {};
   for (const v of versions) {
@@ -26,7 +26,7 @@ function homeWithTrees(t, ...versions) {
 
 /** A directory of Grok Build lookalikes: one standalone binary symlinked under both launcher names. */
 function grokLookalikes(t) {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-grok-bin-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-grok-bin-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   bin(dir, "agent-host-2.0.6-linux-x86_64");
   for (const name of ["agent", "cursor-agent", "grok"]) symlinkSync(join(dir, "agent-host-2.0.6-linux-x86_64"), join(dir, name));
@@ -48,7 +48,7 @@ test("the newest version tree wins", (t) => {
 
 test("a symlink into a version tree on PATH is the CLI and keeps its bare name", (t) => {
   const { home, trees } = homeWithTrees(t, "2026.12.01-bbb");
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-launcher-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-launcher-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   symlinkSync(join(trees["2026.12.01-bbb"], "cursor-agent"), join(dir, "agent"));
   assert.equal(cursorBinary(dir, home), "agent");
@@ -56,7 +56,7 @@ test("a symlink into a version tree on PATH is the CLI and keeps its bare name",
 
 test("a plain wrapper on PATH still counts, and nothing installed names the first binary", (t) => {
   const { home } = homeWithTrees(t);
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-wrapper-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-wrapper-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   bin(dir, "cursor-agent");
   assert.equal(cursorBinary(dir, home), "cursor-agent");
@@ -64,7 +64,7 @@ test("a plain wrapper on PATH still counts, and nothing installed names the firs
 });
 
 test("findExecutable takes an absolute name as itself", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-abs-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-abs-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   bin(dir, "cursor-agent");
   assert.equal(findExecutable(join(dir, "cursor-agent"), ""), join(dir, "cursor-agent"));

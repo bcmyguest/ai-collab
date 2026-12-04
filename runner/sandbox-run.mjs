@@ -2,7 +2,7 @@
 // Runs one agent harness command inside a fresh OpenShell sandbox and lands its commits on the host; schedules.json
 // entries with "sandbox": true run through it. Usage: sandbox-run.mjs --name N --cwd DIR [--project P] -- <argv...>
 //
-// Staging follows lib/builder.ts: a clone of cwd's branch, node, git, the ai-collab CLI and the harness install go
+// Staging follows lib/builder.ts: a clone of cwd's branch, node, git, the temmo CLI and the harness install go
 // in by upload; the bus is reachable at host.openshell.internal:8794; the clone comes back by download, uncommitted work
 // becomes one commit, and new commits land on branch sandbox/<name>-<stamp> in cwd's repository. The sandbox is
 // deleted at the end, also after a timeout (SIGTERM from the schedule).
@@ -20,8 +20,8 @@ import { stageToolchain } from "../lib/sandbox-tools.ts";
 import { destroyOwnedSandboxes, execArgv, executables, gitIn, HOME_IN, hostTokenFile, labelArgs, landBranch, must, NTFY_TOKEN_IN, OUT, runTool, sandboxCapRefusal, sandboxLabels, SANDBOX, stageAndUpload, TOOLS, UPLOAD_TIMEOUT_MS, WORK } from "../lib/sandbox.ts";
 
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const CLI = join(APP_ROOT, "scripts", "ai-collab.mjs");
-const APP_IN = `${TOOLS}/ai-collab`;
+const CLI = join(APP_ROOT, "scripts", "temmo.mjs");
+const APP_IN = `${TOOLS}/temmo`;
 const SANDBOX_PATH = `${TOOLS}/bin:${TOOLS}/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
 const NAME_PREFIX_MAX = 8;
 // Per harness: where its install goes, the launcher inside it, and where its login lives in the sandbox home.
@@ -37,11 +37,11 @@ const HARNESS_ENV = { cursor: { CURSOR_AGENT_ALLOW_PROCESS_INSPECTION: "1" } };
 const CLI_SHIM = `#!/bin/sh
 case "$1 $2" in
   "task list"|"task show"|"task outcomes") ;;
-  task\\ *) d="\${AI_COLLAB_SANDBOX_OUT:-${OUT}}/ai-collab"; mkdir -p "$d" || exit 1; printf '%s\\0' "$@" > "$d/$(date +%s%N)-$$"
-    echo "ai-collab: recorded; the host applies supported task commands when this run ends"; exit 0 ;;
-  builder\\ *) echo "ai-collab: builder commands work on the host only" >&2; exit 2 ;;
+  task\\ *) d="\${TEMMO_SANDBOX_OUT:-${OUT}}/temmo"; mkdir -p "$d" || exit 1; printf '%s\\0' "$@" > "$d/$(date +%s%N)-$$"
+    echo "temmo: recorded; the host applies supported task commands when this run ends"; exit 0 ;;
+  builder\\ *) echo "temmo: builder commands work on the host only" >&2; exit 2 ;;
 esac
-exec ${NODE_IN} ${APP_IN}/scripts/ai-collab.mjs "$@"
+exec ${NODE_IN} ${APP_IN}/scripts/temmo.mjs "$@"
 `;
 
 const git = (cwd, args, env) => gitIn(env)(cwd, args);
@@ -88,10 +88,10 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const layout = LAYOUTS[harness];
   const tree = layout.tree(src);
   if (!tree) throw new Error(`no ${harness} install found on the host`);
-  if (!src.node) throw new Error("no node found on the host for the ai-collab CLI");
+  if (!src.node) throw new Error("no node found on the host for the temmo CLI");
   const tools = join(dir, "tools");
   mkdirSync(join(tools, "bin"), { recursive: true });
-  writeFileSync(join(tools, "bin", "ai-collab"), CLI_SHIM, { mode: 0o755 });
+  writeFileSync(join(tools, "bin", "temmo"), CLI_SHIM, { mode: 0o755 });
   // The common toolchain as every sandbox stages it (lib/sandbox-tools.ts).
   const toolchain = await stageToolchain(dir, env, log);
   stageApp(tools);
@@ -102,19 +102,19 @@ export async function stage({ cwd, project, harness, dir, env, log }) {
   const home = join(dir, "home");
   const token = hostTokenFile(env);
   stageBusConfig(home, { project, root: workdir, token: Boolean(token) });
-  // The ai-collab MCP server, so set_identity, send_to_all and ask_question reach the operator over the bus.
+  // The temmo MCP server, so set_identity, send_to_all and ask_question reach the operator over the bus.
   const mcp = busMcpServer({ project, peer: harness });
-  if (harness === "cursor") { mkdirSync(join(home, ".cursor"), { recursive: true }); writeFileSync(join(home, ".cursor", "mcp.json"), `${JSON.stringify({ mcpServers: { "ai-collab": mcp } }, null, 2)}\n`); }
-  if (harness === "claude") writeFileSync(join(home, ".claude.json"), `${JSON.stringify({ mcpServers: { "ai-collab": { type: "stdio", ...mcp } } }, null, 2)}\n`);
-  // A snapshot of the project's tasks, so `ai-collab task list|show` answer from the host's state as of the start.
-  const tasks = join(env.XDG_DATA_HOME || join(env.HOME || "", ".local", "share"), "ai-collab", "tasks", `${project}.json`);
-  if (project && existsSync(tasks)) { mkdirSync(join(home, ".local", "share", "ai-collab", "tasks"), { recursive: true }); copyFileSync(tasks, join(home, ".local", "share", "ai-collab", "tasks", basename(tasks))); }
+  if (harness === "cursor") { mkdirSync(join(home, ".cursor"), { recursive: true }); writeFileSync(join(home, ".cursor", "mcp.json"), `${JSON.stringify({ mcpServers: { "temmo": mcp } }, null, 2)}\n`); }
+  if (harness === "claude") writeFileSync(join(home, ".claude.json"), `${JSON.stringify({ mcpServers: { "temmo": { type: "stdio", ...mcp } } }, null, 2)}\n`);
+  // A snapshot of the project's tasks, so `temmo task list|show` answer from the host's state as of the start.
+  const tasks = join(env.XDG_DATA_HOME || join(env.HOME || "", ".local", "share"), "temmo", "tasks", `${project}.json`);
+  if (project && existsSync(tasks)) { mkdirSync(join(home, ".local", "share", "temmo", "tasks"), { recursive: true }); copyFileSync(tasks, join(home, ".local", "share", "temmo", "tasks", basename(tasks))); }
   const binaries = layout.file ? [inTree] : executables(harness === "codex" ? join(tree, "bin") : tree).map((f) => `${inTree}${harness === "codex" ? "/bin" : ""}/${f}`);
   const policy = join(dir, "policy.yaml");
   writeFileSync(policy, `${JSON.stringify(builderPolicy({ harness, binaries, ntfyBinaries: [NODE_IN] }), null, 2)}\n`);
   const execEnv = {
     HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`,
-    CODEX_HOME: `${HOME_IN}/.codex`, PATH: SANDBOX_PATH, TMPDIR: "/tmp", AI_COLLAB_SANDBOX_OUT: OUT, ...(project ? { AI_COLLAB_PROJECT: project } : {}),
+    CODEX_HOME: `${HOME_IN}/.codex`, PATH: SANDBOX_PATH, TMPDIR: "/tmp", TEMMO_SANDBOX_OUT: OUT, ...(project ? { TEMMO_PROJECT: project } : {}),
     ...(src.gitCore ? { GIT_EXEC_PATH: `${TOOLS}/git-core` } : {}), ...(toolchain.libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
     ...(HARNESS_ENV[harness] ?? {}),
   };
@@ -134,14 +134,14 @@ function uploadLayout(staged) {
 
 /** Replays supported task calls through the host CLI; others are logged and dropped. */
 export async function replayTasks({ dir, project, env, log, name }) {
-  const recorded = join(dir, "out", "ai-collab");
+  const recorded = join(dir, "out", "temmo");
   if (!existsSync(recorded)) return 0;
   let count = 0;
   for (const file of readdirSync(recorded).sort()) {
     const argv = parseRecordedCall(readFileSync(join(recorded, file), "utf8"));
     const outcome = name === "pm" && argv[0] === "task" && ["propose-outcome", "report-outcome"].includes(argv[1]);
     if (!outcome && !replayable(argv)) { log(`dropped recorded call: ${argv.slice(0, 2).join(" ")}`); continue; }
-    const out = await runTool(process.execPath, [CLI, ...argv], { env: { ...env, AI_COLLAB_PROJECT: project } });
+    const out = await runTool(process.execPath, [CLI, ...argv], { env: { ...env, TEMMO_PROJECT: project } });
     if (out.code === 0) count += 1; else log(`recorded call failed: ${(out.stderr || "").trim()}`);
   }
   return count;
@@ -152,7 +152,7 @@ export async function sandboxRun({ name, cwd, project, command }, { env = proces
   const harness = agentHarness(command);
   const inner = sandboxCommand(command);
   if (!existsSync(join(cwd, ".git"))) throw new Error(`${cwd} is not a git work tree; a sandboxed run needs one to land its commits`);
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
   const proj = project || projectOfFolder(cwd, listProjects(env));
   // Over the cap a tick is skipped, not failed: the next tick tries again.
   const capped = await sandboxCapRefusal({ openshell, env, log });
@@ -174,7 +174,7 @@ export async function sandboxRun({ name, cwd, project, command }, { env = proces
     log(`sandbox ${sandbox} created`);
     await stageAndUpload({
       openshell, env, sandbox, log, staged: uploadPaths(staged), layout: uploadLayout(staged),
-      style: { errorPrefix: "", stdoutFallback: true }, authMissing: `no host ${harness} login found; the harness will ask to log in`, secretTmp: "ai-collab-sandbox-run-auth-",
+      style: { errorPrefix: "", stdoutFallback: true }, authMissing: `no host ${harness} login found; the harness will ask to log in`, secretTmp: "temmo-sandbox-run-auth-",
       logins: { home: env.HOME, remoteHome: HOME_IN },
     });
     let code = 143;

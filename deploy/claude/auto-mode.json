@@ -10,10 +10,10 @@
       "**Default / protected branches**: None configured",
       "**CI/CD deploy targets**: None configured",
       "**Network posture**: None configured",
-      "**Source control**: the GitHub org bcmyguest, the user's own repos (ai-collab, personal-skills, oncebitten, wteam, template-*).",
+      "**Source control**: the GitHub org bcmyguest, the user's own repos (temmo, personal-skills, oncebitten, wteam, template-*).",
       "**Trusted internal domains**: None configured",
       "**Trusted cloud buckets**: None configured",
-      "**Key internal services**: the ai-collab bus, UI and runner (loopback, systemd --user units); the Halogen model server on localhost:8731; lemonade on localhost:13305. Restarting the ai-collab units stays blocked (it kills running agents); Halogen start/stop is routine.",
+      "**Key internal services**: the temmo bus, UI and runner (loopback, systemd --user units); the Halogen model server on localhost:8731; lemonade on localhost:13305. Restarting the temmo units stays blocked (it kills running agents); Halogen start/stop is routine.",
       "**Internal package registry**: None configured",
       "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar",
       "**Data retention / declassification**: None configured",
@@ -22,9 +22,9 @@
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
       "### User-specific",
       "**Primary use of Claude Code**: software development",
-      "**Trusted repo**: /home/b/ai-collab and its git worktrees (~/ai-collab-wt-*, ~/ai-collab/.claude/worktrees/*), remote github.com/bcmyguest/ai-collab. Pushing a non-main branch there and opening a PR is routine; only the operator pushes main.",
+      "**Trusted repo**: /home/b/ai-collab and its git worktrees (~/ai-collab-wt-*, ~/ai-collab/.claude/worktrees/*), remote github.com/bcmyguest/temmo. Pushing a non-main branch there and opening a PR is routine; only the operator pushes main.",
       "**Org-specific CLIs**: None configured",
-      "**Agent sandboxes**: OpenShell sandboxes named aic-* or ai-collab-* are the agents' own isolated workspaces. `openshell sandbox exec|upload|download|start|stop|list` on them is local work inside the trust boundary. Changing their network policy or egress hosts is not: the operator does that.",
+      "**Agent sandboxes**: OpenShell sandboxes named aic-* or temmo-* are the agents' own isolated workspaces. `openshell sandbox exec|upload|download|start|stop|list` on them is local work inside the trust boundary. Changing their network policy or egress hosts is not: the operator does that.",
       "**Scratch space**: /tmp/h2v2, /tmp/fh, /tmp/dbg and $CLAUDE_JOB_DIR are agent scratch directories inside project scope."
     ]
   }

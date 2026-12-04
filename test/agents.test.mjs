@@ -16,9 +16,9 @@ const A = sessionLabel("session-a");
 const B = sessionLabel("session-b");
 
 function pair(fake) {
-  const stateDir = peerEnv(fake).AI_COLLAB_STATE_DIR;
-  const envA = peerEnv(fake, { peer: "alice", stateDir, AI_COLLAB_SESSION: A });
-  const envB = peerEnv(fake, { peer: "bob", stateDir, AI_COLLAB_SESSION: B });
+  const stateDir = peerEnv(fake).TEMMO_STATE_DIR;
+  const envA = peerEnv(fake, { peer: "alice", stateDir, TEMMO_SESSION: A });
+  const envB = peerEnv(fake, { peer: "bob", stateDir, TEMMO_SESSION: B });
   return { envA, envB, alice: loadConfig(envA), bob: loadConfig(envB) };
 }
 
@@ -116,8 +116,8 @@ test("MCP set_identity, list_agents, send and inbox", { timeout: 10000 }, async 
   const fake = await startFakeNtfy();
   const { envA, bob } = pair(fake);
   await recordSession(loadConfig(envA), { id: "session-a", cwd: "/tmp", harness: "claude", event: "SessionStart" });
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
-  const { AI_COLLAB_SESSION, ...env } = envA;
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
+  const { TEMMO_SESSION, ...env } = envA;
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

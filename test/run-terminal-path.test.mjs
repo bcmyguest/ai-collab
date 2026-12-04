@@ -14,15 +14,15 @@ test("scriptEnv puts node's folder and ~/.local/bin in front of PATH only when m
   assert.equal(scriptEnv({ HOME: "/home/x" }).PATH, `${NODE_DIR}:/home/x/.local/bin`);
   const kept = `/usr/bin:${NODE_DIR}:/home/x/.local/bin`;
   assert.equal(scriptEnv({ PATH: kept, HOME: "/home/x" }).PATH, kept);
-  const stripped = scriptEnv({ PATH: "/bin", HOME: "/h", AI_COLLAB_TOKEN: "t", NODE_OPTIONS: "--x" });
-  assert.equal(stripped.AI_COLLAB_TOKEN, undefined);
+  const stripped = scriptEnv({ PATH: "/bin", HOME: "/h", TEMMO_TOKEN: "t", NODE_OPTIONS: "--x" });
+  assert.equal(stripped.TEMMO_TOKEN, undefined);
   assert.equal(stripped.NODE_OPTIONS, undefined);
 });
 
 test("a script run with PATH=/usr/bin:/bin can call node", async () => {
-  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), AI_COLLAB_RUN_IN_TERMINAL: "1", PATH: "/usr/bin:/bin" };
+  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), TEMMO_RUN_IN_TERMINAL: "1", PATH: "/usr/bin:/bin" };
   const cfg = loadConfig(env, { session: "0123456789abcdef" });
-  const cwd = tempDir({ after }, "ai-collab-run-path-");
+  const cwd = tempDir({ after }, "temmo-run-path-");
   const script = "node -e 'console.log(process.execPath)'\n";
   const { id } = createRunRequest(cfg, { script, cwd, reason: "node on PATH" }, env);
   decideRun({ stateDir: cfg.stateDir, project: cfg.project, id, decision: "run", sha256: sha256(script), env });

@@ -10,10 +10,10 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 test("an OpenCode session on the shared server is reflected once its last Stop goes offline", async (t) => {
   const root = tempDir(t, "reflect-oc-end-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), AI_COLLAB_STATE_DIR: join(root, "state") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: "/repo", project: "proj" }]));
-  const registry = join(env.AI_COLLAB_STATE_DIR, "proj", "registry");
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), TEMMO_STATE_DIR: join(root, "state") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: "/repo", project: "proj" }]));
+  const registry = join(env.TEMMO_STATE_DIR, "proj", "registry");
   mkdirSync(registry, { recursive: true });
   const service = { pid: process.pid, pidStart: processStart(process.pid) };
   const now = Date.now();
@@ -29,6 +29,6 @@ test("an OpenCode session on the shared server is reflected once its last Stop g
 
   const result = await reflectSweep({ env, now: () => now, run: async () => ({ code: 0, stdout: "[]", stderr: "" }) });
   assert.equal(result.reflected, 1);
-  const markers = JSON.parse(readFileSync(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "reflected.json"), "utf8"));
+  const markers = JSON.parse(readFileSync(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "reflected.json"), "utf8"));
   assert.deepEqual(Object.keys(markers), [finished]);
 });

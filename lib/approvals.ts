@@ -42,7 +42,7 @@ const ALWAYS = /^always$/i;
 const ALLOW = /^(allow|approve|yes|y|ok|allow\s+signed:\S+)$/i;
 const DENY = /^(deny|reject|no|n)$/i;
 const END_TIMEOUT_MS = 1500;
-const DENY_MESSAGE = "The operator denied this from the AI Collab phone UI.";
+const DENY_MESSAGE = "The operator denied this from the Temmo phone UI.";
 // Claude modes an allowed PermissionRequest may switch a terminal session to (updatedPermissions setMode).
 export const CLAUDE_SWITCH_MODES = new Set(["default", "acceptEdits", "auto", "bypassPermissions"]);
 
@@ -123,8 +123,8 @@ export function approvalOutput(host: string | undefined, decision: Decision | nu
   if (host === "cursor") {
     if (!decision) return { permission: "ask" };
     return decision.behavior === "allow"
-      ? { permission: "allow", user_message: "Allowed from the AI Collab phone UI.", agent_message: "The operator allowed this from their phone." }
-      : { permission: "deny", user_message: "Denied from the AI Collab phone UI.", agent_message: DENY_MESSAGE };
+      ? { permission: "allow", user_message: "Allowed from the Temmo phone UI.", agent_message: "The operator allowed this from their phone." }
+      : { permission: "deny", user_message: "Denied from the Temmo phone UI.", agent_message: DENY_MESSAGE };
   }
   if (!decision) return {};
   let body: HookDecision = decision.behavior === "allow" ? { behavior: "allow" } : { behavior: "deny", message: DENY_MESSAGE };
@@ -196,7 +196,7 @@ export async function closeTerminalCards(cfg: Cfg, { host, key, input = {}, send
     return open.filter((c) => c !== hit);
   }).catch((): TerminalCard[] => []);
   await Promise.all(closed.map((c) => send(cfg, broadcastTopic(cfg.project), endMessage(cfg, c.id, "terminal"),
-    { title: "ai-collab approval terminal", priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {})));
+    { title: "temmo approval terminal", priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {})));
   return closed.map((c) => c.id);
 }
 
@@ -246,7 +246,7 @@ async function phoneRound(cfg: Cfg, host: string, req: ApprovalRequest, { now, s
   if (decision) sendReceipts(cfg, [(outcome as { messageId: string }).messageId]);
   const reason = decision ? (req.questions ? "answered" : decision.behavior === "allow" ? "allowed" : "denied") : outcome.status;
   // The operator's Skip already closed the card.
-  if (reason !== "skipped") await send(cfg, broadcastTopic(cfg.project), endMessage(cfg, id, reason), { title: `ai-collab approval ${reason}`, priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {});
+  if (reason !== "skipped") await send(cfg, broadcastTopic(cfg.project), endMessage(cfg, id, reason), { title: `temmo approval ${reason}`, priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {});
   return decision ? { decision } : null;
 }
 

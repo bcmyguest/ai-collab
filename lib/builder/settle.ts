@@ -112,7 +112,7 @@ export async function publishSettlement(state: BuilderState, paths: BuilderPaths
 async function replayCaptures(state: BuilderState, paths: BuilderPaths, env: Env, log: (text: string) => void) {
   const dir = join(paths.out, "oncebitten");
   if (!existsSync(dir)) return 0;
-  const bin = env.AI_COLLAB_ONCEBITTEN_BIN || findOncebitten(env);
+  const bin = env.TEMMO_ONCEBITTEN_BIN || findOncebitten(env);
   if (!bin) { log("oncebitten is not installed on the host; captures dropped"); return 0; }
   const workdir = `${WORK}/${basename(state.worktree)}`;
   let count = 0;
@@ -128,7 +128,7 @@ async function replayCaptures(state: BuilderState, paths: BuilderPaths, env: Env
 
 // Own-task status assignments are requests. Replay other fields and progress as usual.
 async function replayCalls(state: BuilderState, paths: BuilderPaths, env: Env, log: (text: string) => void) {
-  const dir = join(paths.out, "ai-collab");
+  const dir = join(paths.out, "temmo");
   let requested = "";
   if (!existsSync(dir)) return requested;
   for (const file of readdirSync(dir).sort()) {
@@ -155,7 +155,7 @@ async function replayCalls(state: BuilderState, paths: BuilderPaths, env: Env, l
 }
 
 async function oncebittenCheck(state: BuilderState, env: Env) {
-  const bin = env.AI_COLLAB_ONCEBITTEN_BIN || findOncebitten(env);
+  const bin = env.TEMMO_ONCEBITTEN_BIN || findOncebitten(env);
   if (!bin) {
     const lock = join(state.worktree, ".oncebitten", "rules.lock");
     const local = join(dirname(lock), "rules.local");
@@ -166,10 +166,10 @@ async function oncebittenCheck(state: BuilderState, env: Env) {
   return { code: res.code, text: oneLine(`${res.stdout} ${res.stderr}`).slice(0, 300) };
 }
 
-// Runs `ai-collab task ...` in-process; throws with its stderr on a non-zero exit.
+// Runs `temmo task ...` in-process; throws with its stderr on a non-zero exit.
 async function taskCli(argv: string[], env: Env) {
   let errText = "";
   const sink = { write: () => true };
   const code = await task(argv.slice(1), { env, cfg: loadConfig(env), out: sink, err: { write: (s: string) => { errText += s; return true; } } });
-  if (code !== 0) throw new Error(oneLine(errText) || `ai-collab ${argv.join(" ")} exited ${code}`);
+  if (code !== 0) throw new Error(oneLine(errText) || `temmo ${argv.join(" ")} exited ${code}`);
 }

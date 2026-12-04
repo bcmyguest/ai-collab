@@ -14,11 +14,11 @@ const LABEL = "aabbccddeeff0123";
 
 test("task_list and task_update read and change the store through MCP", { timeout: 15000 }, async (t) => {
   const fake = await startFakeNtfy();
-  const home = tempDir(t, "ai-collab-mcp-tasks-");
+  const home = tempDir(t, "temmo-mcp-tasks-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, "config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, "config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  mkdirSync(path.join(home, "config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, "config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
   const env = { ...peerEnv(fake, { peer: "claude", stateDir: path.join(home, "state") }), XDG_CONFIG_HOME: path.join(home, "config"), XDG_DATA_HOME: path.join(home, "data"), HOME: home };
   const store = taskStoreFile("demo", env);
   const doc = { v: 1, tasks: [] };
@@ -26,7 +26,7 @@ test("task_list and task_update read and change the store through MCP", { timeou
   addTask(doc, { id: "beta", title: "Beta", status: "done" }, 1);
   writeStore(store, doc);
 
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

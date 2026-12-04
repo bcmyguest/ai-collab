@@ -21,7 +21,7 @@ import type { Decision, SessionContext, UserInput } from "../types.d.ts";
 type Json = any;
 
 // Env marker on the CLI child; hooks stand down by the owned record, this names the harness that spawned the child.
-export const OWNED_ENV = "AI_COLLAB_OWNED";
+export const OWNED_ENV = "TEMMO_OWNED";
 const ASK_QUESTION = "AskUserQuestion";
 const HANDSHAKE_MS = 60_000;
 const COMPACT_MS = 5 * 60_000;
@@ -82,13 +82,13 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
     prompt: inputs,
     options: {
       cwd,
-      env: { ...env, [OWNED_ENV]: "claude", AI_COLLAB_PARENT: threadId },
+      env: { ...env, [OWNED_ENV]: "claude", TEMMO_PARENT: threadId },
       permissionMode: permission.permissionMode,
       // The SDK refuses a later setPermissionMode("bypassPermissions") unless the query opened with this.
       ...(allowFullAccess ? { allowDangerouslySkipPermissions: true } : {}),
       canUseTool: (toolName: string, input: UserInput, extra: Json) => canUseTool(toolName, input, extra),
       ...(model ? { model } : {}),
-      // A managed session has no native subagents (ai-collab spawn_agent replaces them); a boxed one drops the lean deny list too.
+      // A managed session has no native subagents (temmo spawn_agent replaces them); a boxed one drops the lean deny list too.
       ...(managed || lean ? { disallowedTools: [...(managed ? CLAUDE_SUBAGENT_TOOLS : []), ...(lean?.disallowedTools ?? [])] } : {}),
       // Flag settings are the only layer a headless Claude reads code mode from (lib/code-mode.ts); a boxed one adds the lean keys.
       ...(typeof codeMode === "boolean" || lean ? { settings: { ...lean?.settings, ...(typeof codeMode === "boolean" ? claudeCodeModeSettings(codeMode) : {}) } } : {}),
@@ -329,10 +329,10 @@ async function probe(query: Json, options: Json, read: Json) {
   }
 }
 
-/** A boxed session's MCP servers: the staged ai-collab pair only, so the repo's .mcp.json (a plugin-root path) never loads there. */
+/** A boxed session's MCP servers: the staged temmo pair only, so the repo's .mcp.json (a plugin-root path) never loads there. */
 export function boxedMcpServers(project: string) {
   const code = codeMcpServer({ project, peer: "claude", host: "claude" });
-  return { "ai-collab": { type: "stdio", ...busMcpServer({ project, peer: "claude", host: "claude" }) }, ...(code ? { "ai-collab-code": { type: "stdio", ...code } } : {}) };
+  return { "temmo": { type: "stdio", ...busMcpServer({ project, peer: "claude", host: "claude" }) }, ...(code ? { "temmo-code": { type: "stdio", ...code } } : {}) };
 }
 
 /** What every sandboxed Claude session turns off: the builders' lean settings and the tools a sandbox never uses. */

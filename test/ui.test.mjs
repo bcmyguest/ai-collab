@@ -23,7 +23,7 @@ test("UI streams state, sends directly, rejects cross-origin posts, and answers 
   const bob = { ...loadConfig(peerEnv(fake, { peer: "bob" })), session: "0000000000000001" };
   const otherBob = { ...bob, session: "0000000000000002" };
   await publishStatus(bob, { event: "start", harness: "codex" });
-  const allowedOrigin = "https://ai-collab-ui.example.test";
+  const allowedOrigin = "https://temmo-ui.example.test";
   const ui = createUi({ cfg, allowedOrigin });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
@@ -109,7 +109,7 @@ test("UI shares one ntfy subscription across projects and fetches each topic's h
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const cfg = loadConfig(peerEnv(fake, { peer: "alice" }));
-  const other = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_PROJECT: "second", AI_COLLAB_PEERS: "dave" }));
+  const other = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_PROJECT: "second", TEMMO_PEERS: "dave" }));
   const topic = broadcastTopic(cfg.project);
   fake.inject(topic, "Existing topic history");
   const ui = createUi({ projects: [cfg, other] });
@@ -149,14 +149,14 @@ test("UI shares one ntfy subscription across projects and fetches each topic's h
 });
 
 test("loadProjects reads every projects.json entry with its own settings", (t) => {
-  const home = tempDir(t, "ai-collab-projects-");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  const home = tempDir(t, "temmo-projects-");
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root: "/srv/one", project: "one", url: "http://127.0.0.1:9001", peers: "claude,codex" },
     { root: "/srv/two", project: "two", url: "http://127.0.0.1:9002", peers: "cursor" },
     { root: "relative", project: "skipped" },
   ]));
-  const list = loadProjects({ HOME: home, AI_COLLAB_PROJECT: "ignored", AI_COLLAB_PEERS: "x" }, { host: "operator" });
+  const list = loadProjects({ HOME: home, TEMMO_PROJECT: "ignored", TEMMO_PEERS: "x" }, { host: "operator" });
   assert.deepEqual(list.map(cfg => [cfg.project, cfg.url, cfg.peers, cfg.peer]), [
     ["one", "http://127.0.0.1:9001", ["claude", "codex"], "operator"],
     ["two", "http://127.0.0.1:9002", ["cursor"], "operator"],
@@ -167,8 +167,8 @@ test("AFK mode publishes to every project, streams the latest mode, and stays ou
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const cfg = loadConfig(peerEnv(fake, { peer: "alice" }));
-  const other = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_PROJECT: "second", AI_COLLAB_PEERS: "dave" }));
-  const allowedOrigin = "https://ai-collab-ui.example.test";
+  const other = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_PROJECT: "second", TEMMO_PEERS: "dave" }));
+  const allowedOrigin = "https://temmo-ui.example.test";
   const ui = createUi({ projects: [cfg, other], allowedOrigin });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });

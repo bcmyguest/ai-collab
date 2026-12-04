@@ -6,7 +6,7 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 import { buildActivity } from "../lib/activity.ts";
 import { activityTopic } from "../lib/config.ts";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 const BODY = "Heads up:\n\n- zebra-one\n- **zebra-two**";
 
 // Records every distinct markup of the elements holding "zebra-one" from now on.

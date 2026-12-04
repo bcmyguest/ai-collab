@@ -55,7 +55,7 @@ async function startRole(t, { tokens = () => 1500, patternRole = "engineer", thr
   const ctx = setup(fake);
   gitRepo(ctx.root);
   t.after(() => rmSync(ctx.home, { recursive: true, force: true }));
-  ctx.env.AI_COLLAB_PAD_RESTART_TOKENS = threshold;
+  ctx.env.TEMMO_PAD_RESTART_TOKENS = threshold;
   const adapter = tokenAdapter({ tokens });
   const logs = [];
   const runner = createRunner({

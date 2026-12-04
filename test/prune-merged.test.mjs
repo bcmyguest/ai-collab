@@ -8,7 +8,7 @@ import { isAllowedIgnored, parsePruneArgs, pruneRepo, worktreeDecision } from ".
 import { gitRunner, listWorktrees } from "../lib/sessions/git-refs.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const CLI = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -37,13 +37,13 @@ function publish(repo) {
 
 // A repo with a bare origin, a fake gh on PATH that prints $FAKE_GH_JSON, and common excludes for build output and .env.
 function scene(t, { origin = true } = {}) {
-  const home = tempDir({ after }, "ai-collab-prune-merged-");
+  const home = tempDir({ after }, "temmo-prune-merged-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "gh"), "#!/bin/sh\nprintf '%s' \"${FAKE_GH_JSON:-[]}\"\n");
   chmodSync(path.join(bin, "gh"), 0o755);
-  const env = { ...gitEnv(), HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state"), PATH: `${bin}${delimiter}${process.env.PATH}` };
+  const env = { ...gitEnv(), HOME: home, TEMMO_STATE_DIR: path.join(home, "state"), PATH: `${bin}${delimiter}${process.env.PATH}` };
   const repo = path.join(home, "repo");
   mkdirSync(repo);
   git(repo, ["init", "-q", "-b", "main"]);
@@ -233,8 +233,8 @@ test("prune --repo handles a second repo's worktrees and leaves its own project 
   commit(done, "done.txt", "x\n", { GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" });
   git(other.repo, ["merge", "-q", "--ff-only", "done"]);
   publish(other.repo);
-  mkdirSync(path.join(s.home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(s.home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ project: "fixture", root: s.repo }]));
+  mkdirSync(path.join(s.home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(s.home, ".config", "temmo", "projects.json"), JSON.stringify([{ project: "fixture", root: s.repo }]));
   const run = spawnSync(process.execPath, [CLI, "prune", "--json", "--merged-older-than", "30m", "--repo", other.repo], { cwd: s.repo, env: { ...s.env, XDG_CONFIG_HOME: path.join(s.home, ".config") }, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   const summary = JSON.parse(run.stdout);

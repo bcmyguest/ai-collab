@@ -29,12 +29,12 @@ async function bootRunner(extraEnv = {}) {
   const home = tempDir(fileEnd, "pm-defaults-");
   const root = path.join(home, "demo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,cursor,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_TIMEOUT_MS: "2000", ...extraEnv,
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,cursor,operator,runner",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_TIMEOUT_MS: "2000", ...extraEnv,
   };
   const adapters = new Map([
     ["claude", createFakeAdapter({ harness: "claude" })],
@@ -101,7 +101,7 @@ test("/mode changes a live session's mode through the runner and takes the Claud
   assert.equal(cursor.status, "unsupported");
 });
 
-test("ai-collab mode posts to the runner's mode route and prints the new mode", async () => {
+test("temmo mode posts to the runner's mode route and prints the new mode", async () => {
   const socket = path.join(tempDir({ after }, "pm-sock-"), "runner.sock");
   const seen = [];
   const server = http.createServer((req, res) => {
@@ -116,14 +116,14 @@ test("ai-collab mode posts to the runner's mode route and prints the new mode", 
   });
   await new Promise((resolve) => server.listen(socket, resolve));
   after(() => new Promise((resolve) => server.close(resolve)));
-  const io = (agent = false) => { const out = []; const err = []; return { out, err, agent, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) }, env: { AI_COLLAB_RUNNER_SOCKET: socket } }; };
+  const io = (agent = false) => { const out = []; const err = []; return { out, err, agent, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) }, env: { TEMMO_RUNNER_SOCKET: socket } }; };
   const ok = io();
   assert.equal(await runCli(["mode", "codex#00000000000000aa", "auto"], ok), 0);
   assert.deepEqual(ok.out, ["codex#00000000000000aa\tauto\n"]);
   assert.deepEqual(seen[0], ["POST", "/v1/sessions/codex/00000000000000aa/mode", { mode: "auto" }]);
   const bad = io();
   assert.equal(await runCli(["mode", "codex#00000000000000aa", "full-access"], bad), 1);
-  assert.deepEqual(bad.err, ["ai-collab: mode: full-access runs only in openshell\n"]);
+  assert.deepEqual(bad.err, ["temmo: mode: full-access runs only in openshell\n"]);
   const usage = io();
   assert.equal(await runCli(["mode", "codex#00000000000000aa"], usage), 1);
   assert.match(usage.err.join(""), /usage: mode <peer#session> <mode>/);

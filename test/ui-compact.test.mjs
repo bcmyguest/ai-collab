@@ -27,7 +27,7 @@ const post = (ui, path) => (body) => ui.handle(new Request(`${base}/api/${path}`
 test("Compact on an owned session asks the runner for real compaction, not a message", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,claude" }));
   const address = registered(cfg, "claude", CLAUDE_ID);
   const runnerCalls = [];
   const controlCalls = [];
@@ -45,7 +45,7 @@ test("Compact on an owned session asks the runner for real compaction, not a mes
 test("Compact falls back to the control path when the runner does not own the session", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,claude" }));
   const address = registered(cfg, "claude", CLAUDE_ID);
   const controlCalls = [];
   const runner = () => ({ compact: async () => { throw new Error("connect ENOENT"); } });
@@ -61,7 +61,7 @@ test("Compact falls back to the control path when the runner does not own the se
 test("/compact typed in a session's composer reaches the runner's real compaction", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,claude" }));
   const address = registered(cfg, "claude", CLAUDE_ID);
   const runnerCalls = [];
   const controlCalls = [];
@@ -79,7 +79,7 @@ test("/compact typed in a session's composer reaches the runner's real compactio
 test("the runner's mid-turn refusal is reported, not hidden behind a message request", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,claude" }));
   const address = registered(cfg, "claude", CLAUDE_ID);
   const controlCalls = [];
   const runner = () => ({ compact: async () => ({ status: 409, body: { error: "The session is mid-turn; compact it once the turn ends" } }) });

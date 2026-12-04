@@ -13,7 +13,7 @@ const origin = "http://127.0.0.1:8795";
 
 test("the phone sends image bytes to the agent and rejects an invalid image before publishing", async t => {
   const fake = await startFakeNtfy();
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude" });
   const cfg = loadConfig(env);
   const ui = createUi({ cfg, env });
   t.after(async () => { ui.close(); await fake.close(); });

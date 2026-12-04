@@ -27,7 +27,7 @@ export function projectUiEvents() {
       items = [];
       return { type: event.type, event: "activity", data };
     }
-    const meta = event.metadata?.aiCollabUi;
+    const meta = event.metadata?.temmoUi;
     if (!meta) return null;
     const row = projectEvent(event);
     if (row?.kind !== "activity") return null;

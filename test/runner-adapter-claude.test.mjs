@@ -147,8 +147,8 @@ test("open chooses the native id, marks the child, and sends no prompt", async (
   assert.equal(query.options.permissionMode, "auto");
   assert.equal(query.options.cwd, "/tmp/demo");
   const label = sessionLabel(handle.nativeId);
-  assert.equal(query.options.env.AI_COLLAB_OWNED, "claude");
-  assert.equal(query.options.env.AI_COLLAB_PARENT, `claude#${label}`);
+  assert.equal(query.options.env.TEMMO_OWNED, "claude");
+  assert.equal(query.options.env.TEMMO_PARENT, `claude#${label}`);
   assert.equal(query.options.env.PATH, "/usr/bin");
   assert.equal(query.seen.length, 0);
   assert.deepEqual(events, []);
@@ -359,7 +359,7 @@ test("resume reattaches by native id and maps the record's mode", async () => {
   assert.equal(query.options.sessionId, undefined);
   assert.equal(query.options.permissionMode, "default");
   assert.equal(query.options.model, "opus");
-  assert.equal(query.options.env.AI_COLLAB_PARENT, `claude#${sessionLabel(record.nativeId)}`);
+  assert.equal(query.options.env.TEMMO_PARENT, `claude#${sessionLabel(record.nativeId)}`);
   await handle.close();
 });
 

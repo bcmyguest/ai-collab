@@ -1,4 +1,4 @@
-/** Team files: one team.dot per team, in <root>/.ai-collab/teams/<name>/ or <config>/ai-collab/teams/<name>/. The folder name is the team name. */
+/** Team files: one team.dot per team, in <root>/.ai-collab/teams/<name>/ or <config>/temmo/teams/<name>/. The folder name is the team name. */
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { configDir, isValidName } from "../config.ts";

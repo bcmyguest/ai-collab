@@ -1,5 +1,5 @@
 /**
- * Native code mode for sessions ai-collab starts: the model writes one program that calls many tools, and only its
+ * Native code mode for sessions temmo starts: the model writes one program that calls many tools, and only its
  * result returns. Default ON; defaults.json "codeMode" sets it globally, a start or a team.dot role overrides it.
  *
  * Verified on 2026-11-22 against the installed CLIs (docs/code-mode.md):

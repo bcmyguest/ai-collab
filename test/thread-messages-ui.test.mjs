@@ -42,11 +42,11 @@ function storeWithPosts(events) {
 test("op messages answers the thread's posts as chat rows, oldest first, and forwards since and limit", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-thread-posts-root-");
-  const xdg = tempDir(t, "ai-collab-thread-posts-xdg-");
+  const root = tempDir(t, "temmo-thread-posts-root-");
+  const xdg = tempDir(t, "temmo-thread-posts-xdg-");
   const env = { ...peerEnv(fake, { peer: "operator" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const events = [
     post("10", "operator", null, "Merge once the build is green"),
     { id: "11", time: 1700000011, topic: threadTopic("demo", THREAD), message: JSON.stringify({ v: 1, kind: "status", from: "claude", event: "start" }) },
@@ -87,11 +87,11 @@ test("op messages answers the thread's posts as chat rows, oldest first, and for
 test("the stream of a thread selection answers with the thread's posts as the feed", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-thread-feed-root-");
-  const xdg = tempDir(t, "ai-collab-thread-feed-xdg-");
+  const root = tempDir(t, "temmo-thread-feed-root-");
+  const xdg = tempDir(t, "temmo-thread-feed-xdg-");
   const env = { ...peerEnv(fake, { peer: "operator" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const store = storeWithPosts([]);
   const ui = createUi({ cfg: loadConfig(env), env, threadClient: () => store });
   t.after(() => ui.close());

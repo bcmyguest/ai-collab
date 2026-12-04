@@ -1,4 +1,4 @@
-// Golden record of the sandbox staging and upload per harness, for `ai-collab builder` and runner/sandbox-run.mjs.
+// Golden record of the sandbox staging and upload per harness, for `temmo builder` and runner/sandbox-run.mjs.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GOLDEN = path.join(HERE, "golden", "sandbox-staging.json");
-const RECORD = process.env.AI_COLLAB_GOLDEN_RECORD === "1";
+const RECORD = process.env.TEMMO_GOLDEN_RECORD === "1";
 const OPENSHELL = path.join(HERE, "helpers", "fake-openshell.mjs");
 const SYSTEMD = path.join(HERE, "helpers", "fake-systemd-run.mjs");
 const AGENT = path.join(HERE, "helpers", "fake-builder-agent.mjs");
@@ -33,10 +33,10 @@ const readJsonLines = (file) => (existsSync(file) ? readFileSync(file, "utf8").t
 
 // One host: a repo registered as project "demo", a ntfy token, fake openshell, systemd and node, and the harness's install.
 function lab(harness) {
-  const home = tempDir({ after }, "ai-collab-golden-");
+  const home = tempDir({ after }, "temmo-golden-");
   const root = path.join(home, "repo");
   const bin = path.join(home, "bin");
-  const cfg = path.join(home, ".config", "ai-collab");
+  const cfg = path.join(home, ".config", "temmo");
   for (const dir of [root, bin, cfg, path.join(home, ".claude"), path.join(home, ".config", "cursor"), path.join(home, "codex-release", "bin")]) mkdirSync(dir, { recursive: true });
   symlinkSync(SYSTEMD, path.join(bin, "systemd-run"));
   symlinkSync(SYSTEMD, path.join(bin, "systemctl"));
@@ -71,10 +71,10 @@ function lab(harness) {
   writeFileSync(agent, SCHEDULE_AGENT, { mode: 0o755 });
   const env = {
     PATH: `${bin}:${process.env.PATH}`, HOME: home, CODEX_HOME: path.join(home, ".codex"), XDG_DATA_HOME: path.join(home, "data"), XDG_CONFIG_HOME: path.join(home, ".config"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: harness, AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_BUILDER_WORKTREES: home,
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: tree, AI_COLLAB_CODEX_TREE: path.join(home, "codex-release"),
-    AI_COLLAB_CLAUDE_BIN: claudeBin, AI_COLLAB_ONCEBITTEN_BIN: ONCEBITTEN, AI_COLLAB_BUILDER_NODE: node,
-    AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none", AI_COLLAB_BUILDER_GIT_CORE: "none", AI_COLLAB_BUILDER_ONCEBITTEN: "none",
+    TEMMO_PROJECT: "demo", TEMMO_PEER: harness, TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_BUILDER_WORKTREES: home,
+    TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: tree, TEMMO_CODEX_TREE: path.join(home, "codex-release"),
+    TEMMO_CLAUDE_BIN: claudeBin, TEMMO_ONCEBITTEN_BIN: ONCEBITTEN, TEMMO_BUILDER_NODE: node,
+    TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none", TEMMO_BUILDER_GIT_CORE: "none", TEMMO_BUILDER_ONCEBITTEN: "none",
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_SANDBOX_CURSOR_BIN: agent, FAKE_BUILDER_LOG: path.join(home, "agent.log"), FAKE_BUILDER_TASK: "smoke-task",
     FAKE_SYSTEMD_LOG: path.join(home, "systemd.log"), FAKE_SYSTEMD_UNIT_LOG: path.join(home, "unit.log"), FAKE_ONCEBITTEN_LOG: path.join(home, "oncebitten.log"),
@@ -82,7 +82,7 @@ function lab(harness) {
   return { home, root, env, git };
 }
 
-// The sandbox tree as paths, modes and link targets; the ai-collab copy is recorded by name only.
+// The sandbox tree as paths, modes and link targets; the temmo copy is recorded by name only.
 function walk(dir, rel = "", out = []) {
   for (const name of readdirSync(dir).sort()) {
     const here = path.join(dir, name);
@@ -91,7 +91,7 @@ function walk(dir, rel = "", out = []) {
     const st = lstatSync(here);
     if (st.isSymbolicLink()) { out.push([next, "link", readlinkSync(here)]); continue; }
     if (st.isDirectory()) {
-      if (next.endsWith("tools/ai-collab")) { out.push([next, "dir", "(app copy)"]); continue; }
+      if (next.endsWith("tools/temmo")) { out.push([next, "dir", "(app copy)"]); continue; }
       out.push([next, "dir", (st.mode & 0o777).toString(8)]);
       walk(here, next, out);
       continue;
@@ -107,9 +107,9 @@ function normalize(value, home) {
     .split(home).join("<HOME>")
     .split(os.tmpdir()).join("<TMP>")
     .replace(/\/tmp\b/g, "<TMP>")
-    .replace(/(ai-collab-(sandbox-run-auth|builder-auth|sandbox-secret|golden)-|sandbox-run-|download-)[A-Za-z0-9]{6}/g, "$1<R>")
+    .replace(/(temmo-(sandbox-run-auth|builder-auth|sandbox-secret|golden)-|sandbox-run-|download-)[A-Za-z0-9]{6}/g, "$1<R>")
     .replace(/s-pm-[0-9a-f]{6}/g, "s-pm-<H>")
-    .replace(/ai-collab\.version=[0-9][0-9A-Za-z.+-]*/g, "ai-collab.version=<V>")
+    .replace(/temmo\.version=[0-9][0-9A-Za-z.+-]*/g, "ai-collab.version=<V>")
     .replace(/sandbox\/pm-\d{8}T\d{6}Z/g, "sandbox/pm-<STAMP>")
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<UUID>");
   return JSON.parse(text);

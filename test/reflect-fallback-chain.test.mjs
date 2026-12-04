@@ -15,10 +15,10 @@ const OUT_OF_USAGE = "ActionRequiredError: You're out of usage. Switch to Auto, 
 
 function fakeEnv(t, defaults) {
   const root = tempDir(t, "reflect-chain-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), TEMMO_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify(defaults));
   const dir = join(env.CLAUDE_CONFIG_DIR, "projects", CWD.replace(/[^a-zA-Z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${NATIVE}.jsonl`), [
@@ -37,11 +37,11 @@ test("Cursor out of usage retries on the first read-only fallback, skipping harn
     if (file === "cursor-agent") return { code: 1, stdout: "", stderr: OUT_OF_USAGE };
     return { code: 0, stdout: JSON.stringify([LESSON]), stderr: "" };
   };
-  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run });
+  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run });
   assert.equal(result.status, "stored");
   assert.deepEqual(asked, [["cursor-agent", true], ["opencode", true]]);
   assert.match(result.detail, /^cursor:auto failed \(cursor-agent exited 1: ActionRequiredError.*\); answered by opencode:opencode\/deepseek-v4\.1-flash-free$/);
-  assert.equal(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
+  assert.equal(readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
 });
 
 test("a local reflectModel still falls back to Cursor first; a chain without a read-only harness gives none", (t) => {

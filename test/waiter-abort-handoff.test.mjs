@@ -18,9 +18,9 @@ function handoff(cfg) {
 test("a waiter aborted mid-settle hands off once the Stop hook marks itself 200 ms after the abort", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,bob" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,bob" });
   const cfg = loadConfig(env, { session: LABEL });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: "claude,bob", AI_COLLAB_STATE_DIR: env.AI_COLLAB_STATE_DIR }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: "claude,bob", TEMMO_STATE_DIR: env.TEMMO_STATE_DIR }));
   await claimInbox(cfg);
   await sendMessage(bob, `claude#${LABEL}`, "settling");
   const ac = new AbortController();

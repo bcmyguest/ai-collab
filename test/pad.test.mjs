@@ -14,7 +14,7 @@ const LABEL = "aabbccddeeff0123";
 const OTHER = "0011223344556677";
 
 function setup(t) {
-  const stateDir = tempDir(t, "ai-collab-pad-");
+  const stateDir = tempDir(t, "temmo-pad-");
   return { stateDir, project: "demo", peer: "claude", session: LABEL };
 }
 
@@ -76,8 +76,8 @@ test("another session's pad is refused", (t) => {
 function mcp(t) {
   const { stateDir } = setup(t);
   const env = {
-    PATH: process.env.PATH, HOME: os.tmpdir(), AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo",
-    AI_COLLAB_PEER: "claude", AI_COLLAB_STATE_DIR: stateDir,
+    PATH: process.env.PATH, HOME: os.tmpdir(), TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo",
+    TEMMO_PEER: "claude", TEMMO_STATE_DIR: stateDir,
   };
   return { stateDir, client: toolClient({ env, cwd: os.tmpdir(), host: "" }) };
 }

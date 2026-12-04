@@ -1,4 +1,4 @@
-// While `ai-collab deploy --from` serves another tree, the snapshot carries its ref and every screen shows a banner.
+// While `temmo deploy --from` serves another tree, the snapshot carries its ref and every screen shows a banner.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,7 +36,7 @@ test("the header renders the banner from the snapshot", () => {
 
 test("the snapshot field carries a non-main ref from deploy-last.json", (t) => {
   const stateDir = tempDir(t, "deployed-banner-");
-  const env = { AI_COLLAB_STATE_DIR: stateDir };
+  const env = { TEMMO_STATE_DIR: stateDir };
   assert.deepEqual(deployedField(env), {});
   const write = (record) => writeFileSync(join(stateDir, "deploy-last.json"), JSON.stringify(record));
   write({ status: "deployed", ref: "feat/x" });

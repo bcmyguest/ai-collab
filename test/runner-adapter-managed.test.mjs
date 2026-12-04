@@ -22,7 +22,7 @@ const lines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().sp
 
 // A loopback OpenCode service that records every call and answers the session routes the adapter uses.
 async function opencodeService(t) {
-  const state = tempDir({ after }, "ai-collab-opencode-managed-");
+  const state = tempDir({ after }, "temmo-opencode-managed-");
   const calls = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];

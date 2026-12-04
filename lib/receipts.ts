@@ -38,7 +38,7 @@ export function sendReceipts(cfg: Cfg | null | undefined, ids: unknown[]): void 
   if (!cfg?.enabled || !valid.length) return;
   const signal = AbortSignal.timeout(RECEIPT_TIMEOUT_MS);
   const task = Promise.all(receiptMessages(cfg, valid).map((message) =>
-    publish(cfg, receiptsTopic(cfg.project), message, { title: "ai-collab receipt", signal, priority: alertPriority(readAlertLevel(), "other") }))).catch(() => {});
+    publish(cfg, receiptsTopic(cfg.project), message, { title: "temmo receipt", signal, priority: alertPriority(readAlertLevel(), "other") }))).catch(() => {});
   pending.add(task);
   void task.finally(() => pending.delete(task));
 }

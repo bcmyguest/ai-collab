@@ -105,7 +105,7 @@ type Landing = { running: boolean; receipts: Receipt[]; error?: string; finished
 
 export { mentionedNames, mentionedTeams, startOnlyMentions };
 
-const INSTANCE = Symbol.for("ai-collab.ui");
+const INSTANCE = Symbol.for("temmo.ui");
 const shared = globalThis as typeof globalThis & { [INSTANCE]?: Json };
 const ACTIONS = ["history", "messages", "send", "reply", "nudge", "queue", "compact", "model", "wake", "afk", "alerts", "close", "reopen", "delete","approve", "a2ui", "start", "models", "dispose", "team", "interrupt", "end", "command", "pattern", "decide", "move-task", "continue-builder", "recover-builder", "project-pause", "land-reviews", "land", "create-pr", "review", "skip", "request-outcome", "approve-outcome", "accept-outcome", "thread"];
 const HOSTED_ACTIONS = new Set(["history", "messages", "send", "reply", "afk", "approve", "a2ui", "skip"]);
@@ -226,7 +226,7 @@ function activityFrame(source: Json) {
     v: 1, kind: "activity", from, session, ts: time * 1000, ...fields,
     ...(subagent ? { agent: subagent } : {}),
   }, { id: original?.type === EventType.TOOL_CALL_RESULT ? original.messageId : id, run });
-  cached.frame = { ...event, metadata: { ...event.metadata, aiCollabUi: { id, time, attachment } } };
+  cached.frame = { ...event, metadata: { ...event.metadata, temmoUi: { id, time, attachment } } };
   return cached.frame;
 }
 
@@ -490,10 +490,10 @@ function originalOf(quote: Json) {
 }
 
 export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOrigin = "", control = controlSession, interrupt = interruptSession, setMode = publishMode, env = process.env, start: launch = startSession, runnerStarts = false, models = listModels, push: notifier = null, auth = null, runner = runnerClient, hasDraft = terminalHasDraft, hosted = false, landingCheckout = HOST_CHECKOUT, runMergeReview = mergeReview, land = hostLand, threadClient: threadClientOf }: UiOptions) {
-  if (!configs.length) throw new Error("No ai-collab project is configured");
+  if (!configs.length) throw new Error("No temmo project is configured");
   for (const item of configs) if (!item.enabled) throw new Error(item.reason);
   if (allowedOrigin && (!allowedOrigin.startsWith("https://") || new URL(allowedOrigin).origin !== allowedOrigin)) {
-    throw new Error("AI_COLLAB_UI_ORIGIN must be a single HTTPS origin without a trailing slash");
+    throw new Error("TEMMO_UI_ORIGIN must be a single HTTPS origin without a trailing slash");
   }
   const clients = new Set<Json>();
   const hubs = new Map();
@@ -613,7 +613,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     } else if ([...project.inboxes.values()].includes(topic)) {
       for (const event of fresh) {
         const item = baseEntry(event);
-        // A system message is ai-collab's own machinery, not the operator's words, so it sends no phone push.
+        // A system message is temmo's own machinery, not the operator's words, so it sends no phone push.
         if (item?.kind === "Message" && item.to === "operator" && item.thread && item.from !== "operator" && !item.system) send(event.id, { kind: "message", sender: item.from, text: item.body });
       }
     }
@@ -717,7 +717,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return notes;
   }
 
-  // Posts ai-collab's own system message in the chat the operator wrote in, so a refused tag start is visible there and not only
+  // Posts temmo's own system message in the chat the operator wrote in, so a refused tag start is visible there and not only
   // in the small per-message note. It rides the operator address as a system message (the same as a pattern-run failure notice).
   // In the project chat it is startOnly, so no running agent is woken by it. Best effort: a failed post leaves the note.
   async function refuseStart(project: Json, target: Json, tag: string, reason: Json) {
@@ -1401,7 +1401,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         }
       } else if (replies.length) reject(409, "This question has closed");
       const end = encodeEnvelope("approval-end", { from: "operator", id, reason: "skipped", ...(by ? { by } : {}), ts: new Date().toISOString() }, project.cfg.wire);
-      await publish(project.cfg, project.topic, end, { title: "ai-collab approval skipped", priority: 1, onPublished: project.hub.record });
+      await publish(project.cfg, project.topic, end, { title: "temmo approval skipped", priority: 1, onPublished: project.hub.record });
     });
     return { status: "Skipped" };
   }
@@ -1546,13 +1546,13 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agentsOf(item))),
       ...((scope === "home" ? shown.some(canLand) : canLand(project)) ? { landing } : {}),
       ...(hosted ? { hosted: true } : {}),
-      // A tree other than main serves this UI (`ai-collab deploy --from`); the header shows a banner.
+      // A tree other than main serves this UI (`temmo deploy --from`); the header shows a banner.
       ...(hosted ? {} : deployedField(env)),
       startable: startable(project),
       threads: project.threads?.list() || [],
       // The new-session default (defaults.json startDefault, else cursor on deepseek); the form prefills it when available.
       startDefault: startDefaultSetting(env),
-      // The describe-a-team writer (AI_COLLAB_TEAM_AUTHOR_MODEL, else cursor deepseek); the composer prefills it and can override it.
+      // The describe-a-team writer (TEMMO_TEAM_AUTHOR_MODEL, else cursor deepseek); the composer prefills it and can override it.
       authorDefault: authorModel(env),
       // Native code mode for new starts (defaults.json codeMode, default on); the composer prefills its toggle.
       codeModeDefault: codeModeDefault(env),
@@ -2367,7 +2367,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         };
         // /model switches a runner-owned session's model through the runner; a terminal session has no route to its model.
         const setSessionModel = async (peer: Json, model: string) => {
-          if (!ownedRecord(cfg, peer.id)) throw new Error(`This ${peer.harness} session runs outside ai-collab; start it from ai-collab to switch models`);
+          if (!ownedRecord(cfg, peer.id)) throw new Error(`This ${peer.harness} session runs outside temmo; start it from temmo to switch models`);
           const result = await runner({ socket: runnerSocket(env) }).setModel(peer.id, model).catch(() => { throw new Error("The session runner is unavailable"); });
           if (result.status !== 200) throw new Error(result.body?.error || "The runner refused the model switch");
           broadcast();
@@ -2506,7 +2506,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (typeof endpoint !== "string" || !endpoint) reject(400, "Endpoint required");
       if (action === "subscribe") return json(200, { removed: notifier.unsubscribe(endpoint) });
       if (!notifier.subscriptions().some((item: Json) => item.endpoint === endpoint)) reject(404, "This browser is not subscribed");
-      const result = await notifier.send({ title: "AI Collab test", body: "Notifications reach this device.", tag: "test", url: "/", important: false } as Notice, { endpoint });
+      const result = await notifier.send({ title: "Temmo test", body: "Notifications reach this device.", tag: "test", url: "/", important: false } as Notice, { endpoint });
       return json(result.sent ? 201 : 502, result.sent ? { sent: true } : { error: "The push service did not accept the test" });
     } catch (err: Json) {
       const { status, message } = failure(err);
@@ -2615,27 +2615,27 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
 // Process-wide instance shared by every route bundle; tests may install their own first.
 export function ui() {
   if (!shared[INSTANCE]) {
-    const auth = createAuth({ dir: configDir(process.env), stateDir: stateDir(process.env), origin: process.env.AI_COLLAB_UI_ORIGIN });
+    const auth = createAuth({ dir: configDir(process.env), stateDir: stateDir(process.env), origin: process.env.TEMMO_UI_ORIGIN });
     if (auth?.hosted) {
       shared[INSTANCE] = createHostedUi({
         auth, projects: loadProjects(process.env, { host: "operator" }),
-        stateDir: stateDir(process.env), origin: process.env.AI_COLLAB_UI_ORIGIN, createUi,
+        stateDir: stateDir(process.env), origin: process.env.TEMMO_UI_ORIGIN, createUi,
       });
       return shared[INSTANCE];
     }
     // The UI posts with the operator token, so the bus stamps the operator's messages verified (lib/operator-token.ts).
     const listed = withOperatorToken(loadProjects(process.env, { host: "operator" }));
     const projects: Json[] = listed.length ? listed
-      : withOperatorToken([loadConfig(process.env, { cwd: process.env.AI_COLLAB_UI_WORKSPACE || process.cwd(), host: "operator" })]);
+      : withOperatorToken([loadConfig(process.env, { cwd: process.env.TEMMO_UI_WORKSPACE || process.cwd(), host: "operator" })]);
     // VAPID subject: the UI's HTTPS origin, or a mailto: placeholder without one.
-    const push = createPush({ dir: join(projects[0].stateDir, "push"), subject: process.env.AI_COLLAB_UI_ORIGIN || "mailto:ai-collab@localhost.invalid" });
-    const instance = createUi({ projects, allowedOrigin: process.env.AI_COLLAB_UI_ORIGIN, push, auth, runnerStarts: true });
+    const push = createPush({ dir: join(projects[0].stateDir, "push"), subject: process.env.TEMMO_UI_ORIGIN || "mailto:temmo@localhost.invalid" });
+    const instance = createUi({ projects, allowedOrigin: process.env.TEMMO_UI_ORIGIN, push, auth, runnerStarts: true });
     // Repos that auto-join after start-up appear within one refresh interval.
     setInterval(() => instance.refresh(withOperatorToken(loadProjects(process.env, { host: "operator" }))), REFRESH_MS).unref();
     shared[INSTANCE] = instance;
     // Pushes direct messages into Codex, OpenCode and Claude sessions; it stands down while the runner delivers.
-    // AI_COLLAB_DISPATCH=off turns it off.
-    if (process.env.AI_COLLAB_DISPATCH !== "off") {
+    // TEMMO_DISPATCH=off turns it off.
+    if (process.env.TEMMO_DISPATCH !== "off") {
       const dispatcher = createDispatcher({ projects: () => loadProjects(process.env, { host: "operator" }).filter(item => item.enabled), skip: runnerUp });
       dispatcher.start();
     }

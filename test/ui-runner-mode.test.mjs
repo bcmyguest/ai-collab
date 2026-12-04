@@ -16,7 +16,7 @@ const ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a71";
 test("the snapshot gives a runner-held session its mode and place, and a terminal session none", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "operator,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "operator,claude" }));
   const ui = createUi({ cfg, runner: () => ({}) });
   t.after(() => ui.close());
   const label = sessionLabel(ID);

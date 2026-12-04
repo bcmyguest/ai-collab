@@ -24,13 +24,13 @@ const CODEX_INBOX = inboxTopic("demo", "codex");
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-still-asked-");
+  const home = tempDir({ after }, "temmo-still-asked-");
   const root = path.join(home, "project");
   const stateDir = path.join(home, "state");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
-  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: stateDir };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
+  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: stateDir };
   const projects = loadProjects(env, { host: "operator" });
   const ui = createUi({ projects, env });
   const ctrl = new AbortController();

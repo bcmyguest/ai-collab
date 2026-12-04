@@ -1,4 +1,4 @@
-/** `ai-collab pattern ...`: list, show, create, delete, start, runs, status, advance. */
+/** `temmo pattern ...`: list, show, create, delete, start, runs, status, advance. */
 import { readFileSync } from "node:fs";
 import { listModels } from "./models.ts";
 import { createPattern, deletePattern, getPattern, listPatterns } from "./catalog/patterns.ts";
@@ -27,11 +27,11 @@ async function readText(file: string | undefined, io: Io): Promise<string> {
 
 export async function pattern([sub, ...rest]: string[], { env, cfg, out, err, io }: { env: NodeJS.ProcessEnv; cfg: Cfg; out: Writer; err: Writer; io: Io }): Promise<number> {
   if (!cfg.enabled) {
-    err.write(`ai-collab: disabled: ${cfg.reason}\n`);
+    err.write(`temmo: disabled: ${cfg.reason}\n`);
     return 2;
   }
   const models = () => listModels(cfg.stateDir, env, { peers: cfg.peers });
-  const fail = (key: keyof typeof USAGE) => { err.write(`ai-collab: ${USAGE[key]}\n`); return 1; };
+  const fail = (key: keyof typeof USAGE) => { err.write(`temmo: ${USAGE[key]}\n`); return 1; };
   try {
     if (sub === undefined || sub === "list") {
       if (rest.length) return fail("list");
@@ -68,7 +68,7 @@ export async function pattern([sub, ...rest]: string[], { env, cfg, out, err, io
       const [name, ...words] = rest;
       if (!name) return fail("start");
       const task = words.join(" ") || String(await readText("", io) || "").trim();
-      if (!task) { err.write("ai-collab: pattern start: missing task\n"); return 1; }
+      if (!task) { err.write("temmo: pattern start: missing task\n"); return 1; }
       const result = await startRun(cfg, name, task, env, passJs({ models: await models() }));
       out.write(`${result.id}\t${result.status}\t${result.active}\t${result.session || "-"}\t${result.detail || ""}\n`);
       return result.status === "failed" ? 1 : 0;
@@ -101,10 +101,10 @@ export async function pattern([sub, ...rest]: string[], { env, cfg, out, err, io
       out.write(`${result.id}\t${result.status}\t${result.active}\t${result.detail || ""}\n`);
       return result.status === "failed" ? 1 : 0;
     }
-    err.write(`ai-collab: unknown pattern command "${sub}"\n`);
+    err.write(`temmo: unknown pattern command "${sub}"\n`);
     return 1;
   } catch (e) {
-    err.write(`ai-collab: pattern: ${(e as Error).message}\n`);
+    err.write(`temmo: pattern: ${(e as Error).message}\n`);
     return 1;
   }
 }

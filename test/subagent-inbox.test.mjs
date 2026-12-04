@@ -7,7 +7,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { loadConfig } from "../lib/config.ts";
 import { sendMessage } from "../lib/messaging.ts";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(input, env) {
   return new Promise((resolve) => {

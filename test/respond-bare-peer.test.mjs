@@ -9,10 +9,10 @@ import { respond } from "../lib/agents.ts";
 test("respond refuses a message from a bare peer name instead of replying to every session of that peer", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = peerEnv(fake).AI_COLLAB_STATE_DIR;
+  const stateDir = peerEnv(fake).TEMMO_STATE_DIR;
   const B = sessionLabel("session-b");
-  const bare = loadConfig(peerEnv(fake, { peer: "opencode", stateDir, AI_COLLAB_SESSION: "" }));
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", stateDir, AI_COLLAB_SESSION: B }));
+  const bare = loadConfig(peerEnv(fake, { peer: "opencode", stateDir, TEMMO_SESSION: "" }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", stateDir, TEMMO_SESSION: B }));
   await sendMessage(bare, `bob#${B}`, "don't restart the runner");
   const [m] = await claimInbox(bob);
   assert.equal(m.from, "opencode");

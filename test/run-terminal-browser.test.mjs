@@ -13,8 +13,8 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 const WEB = fileURLToPath(new URL("../web/", import.meta.url));
 // Without a production build phoneFixture fails in prepare() and leaves its fake bus open, so the run would hang.
 const built = existsSync(join(WEB, productionDistDir(WEB), "BUILD_ID"));
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 60_000 };
-const ENV = { AI_COLLAB_RUN_IN_TERMINAL: "1" };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 60_000 };
+const ENV = { TEMMO_RUN_IN_TERMINAL: "1" };
 const HEIGHT = 844;
 
 async function open(t) {
@@ -25,7 +25,7 @@ async function open(t) {
   const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, isMobile: true, hasTouch: true });
   const [peer, session] = fixture.address.split("#");
   const request = (script) => createRunRequest({ peer, session, project: fixture.project, stateDir: fixture.stateDir },
-    { script, cwd: mkdtempSync(join(tmpdir(), "ai-collab-run-cwd-")), reason: "Start the smoke run" }, { ...process.env, ...ENV });
+    { script, cwd: mkdtempSync(join(tmpdir(), "temmo-run-cwd-")), reason: "Start the smoke run" }, { ...process.env, ...ENV });
   return { fixture, page, request };
 }
 
@@ -50,7 +50,7 @@ test("a decided run sits behind the summary line as one row; expanded, it stays 
   const line = await row.boundingBox();
   assert.ok(line && line.height <= 48, `the decided row is ${line?.height}px tall`);
   assert.equal(await cards.getByText("Script · 41 lines").isVisible(), false, "the card stays folded until tapped");
-  if (process.env.AI_COLLAB_SHOT_DIR) await page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, "run-card-folded-390x844.png") });
+  if (process.env.TEMMO_SHOT_DIR) await page.screenshot({ path: join(process.env.TEMMO_SHOT_DIR, "run-card-folded-390x844.png") });
   await row.click();
   await cards.getByText("Script · 41 lines").waitFor();
   const box = await cards.boundingBox();
@@ -59,7 +59,7 @@ test("a decided run sits behind the summary line as one row; expanded, it stays 
   await cards.evaluate(node => { node.scrollTop = node.scrollHeight; });
   const chat = await page.locator("[role=log]").first().boundingBox();
   assert.ok(chat && chat.y >= box.y + box.height && chat.height >= 150, `the chat below the cards is ${chat?.height}px tall`);
-  if (process.env.AI_COLLAB_SHOT_DIR) await page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, "run-card-done-390x844.png") });
+  if (process.env.TEMMO_SHOT_DIR) await page.screenshot({ path: join(process.env.TEMMO_SHOT_DIR, "run-card-done-390x844.png") });
 });
 
 test("Run shows running at once and reverts when the server refuses", browserTest, async (t) => {
@@ -84,5 +84,5 @@ test("Run shows running at once and reverts when the server refuses", browserTes
   await summary.getByText("Running 1", { exact: true }).waitFor({ timeout: 1000 });
   await summary.click();
   await cards.locator("[data-run-decided] > button").getByText("Running · operator").waitFor({ timeout: 5000 });
-  if (process.env.AI_COLLAB_SHOT_DIR) await page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, "run-card-running-390x844.png") });
+  if (process.env.TEMMO_SHOT_DIR) await page.screenshot({ path: join(process.env.TEMMO_SHOT_DIR, "run-card-running-390x844.png") });
 });

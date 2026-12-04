@@ -72,7 +72,7 @@ export async function requestSignedApproval(cfg: Cfg, { tool, input, reason = ""
   if (decision) sendReceipts(cfg, [(outcome as { messageId: string }).messageId]);
   const end = decision === "allow" ? "allowed" : decision === "deny" ? "denied" : outcome.status;
   if (end !== "skipped") {
-    await send(cfg, broadcastTopic(cfg.project), approvalEnd(cfg, id, end, { session: cfg.session }), { title: `ai-collab approval ${end}`, priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {});
+    await send(cfg, broadcastTopic(cfg.project), approvalEnd(cfg, id, end, { session: cfg.session }), { title: `temmo approval ${end}`, priority: 1, signal: AbortSignal.timeout(END_TIMEOUT_MS) }).catch(() => {});
   }
   if (decision === "allow") return { status: "approved", id, expiresAt, note: "Retry the identical call now: the PreToolUse gate allows it once within 10 minutes." };
   return { status: decision === "deny" ? "denied" : (outcome.status as "timeout" | "skipped" | "cancelled" | "afk-off"), id };

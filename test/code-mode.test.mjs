@@ -28,10 +28,10 @@ const FAKE_CODEX = fileURLToPath(new URL("./helpers/fake-codex-app-server.mjs", 
 const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 function configHome(t, defaults) {
-  const home = tempDir({ after }, "ai-collab-code-mode-");
+  const home = tempDir({ after }, "temmo-code-mode-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  mkdirSync(join(home, ".config", "ai-collab"), { recursive: true });
-  if (defaults) writeFileSync(join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  mkdirSync(join(home, ".config", "temmo"), { recursive: true });
+  if (defaults) writeFileSync(join(home, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   return { HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
 }
 
@@ -87,7 +87,7 @@ test("the Claude adapter passes code mode as SDK flag settings on open and resum
 });
 
 test("the Codex adapter sends features.code_mode in thread/start and thread/resume config", async (t) => {
-  const dir = tempDir(t, "ai-collab-code-mode-codex-");
+  const dir = tempDir(t, "temmo-code-mode-codex-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const logFile = join(dir, "fake.log");
   const adapter = codexAdapter({ command: { file: process.execPath, args: [FAKE_CODEX, ...APP_SERVER_ARGS], version: [FAKE_CODEX, "--version"] } });
@@ -135,7 +135,7 @@ test("the runner resolves code mode per start, records it, and hands it to the a
   try {
     const first = await runner.start({ project: "demo", harness: "claude", prompt: "hello" });
     const second = await runner.start({ project: "demo", harness: "claude", prompt: "hello", codeMode: false });
-    writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ codeMode: false }));
+    writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ codeMode: false }));
     await runner.start({ project: "demo", harness: "claude", prompt: "hello" });
     assert.deepEqual(opened, [true, false, false]);
     assert.equal(readOwned(ctx.cfg, sessionLabel(first.nativeId)).codeMode, true);
@@ -165,8 +165,8 @@ test("team.dot code_mode=on|off parses, round-trips, rejects other values, and r
   const env = configHome(t);
   const root = join(env.HOME, "repo");
   mkdirSync(root);
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" }]));
-  Object.assign(env, { AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" }]));
+  Object.assign(env, { TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" });
   const cfg = loadConfig(env);
   const checked = checkTeamText(cfg, "duo", TEAM);
   assert.equal(checked.ok, true, checked.error);

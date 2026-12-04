@@ -15,8 +15,8 @@ const peer = { sessionId, cwd: "/tmp", id: "peer#" + sessionLabel(sessionId), ..
 const host = { runner: { kind: "host" } };
 
 test("wake of an exited session resumes it once and permits retry after failure", async (t) => {
-  process.env.AI_COLLAB_TOKEN = "secret";
-  t.after(() => { delete process.env.AI_COLLAB_TOKEN; });
+  process.env.TEMMO_TOKEN = "secret";
+  t.after(() => { delete process.env.TEMMO_TOKEN; });
   for (const [harness, binary] of [["claude", "claude"], ["codex", "codex"], ["cursor", cursorBinary(process.env.PATH)]]) {
     let calls = 0;
     const execute = async (file, args, { cwd, env }) => {
@@ -24,8 +24,8 @@ test("wake of an exited session resumes it once and permits retry after failure"
       assert.ok(args.includes(sessionId));
       assert.equal(cwd, peer.cwd);
       // Only the wake marker crosses over; tokens and project settings never do.
-      assert.deepEqual(Object.keys(env).filter(key => key.startsWith("AI_COLLAB_")), ["AI_COLLAB_WAKE"]);
-      assert.equal(env.AI_COLLAB_WAKE, "1");
+      assert.deepEqual(Object.keys(env).filter(key => key.startsWith("TEMMO_")), ["TEMMO_WAKE"]);
+      assert.equal(env.TEMMO_WAKE, "1");
       return ++calls === 1 ? 1 : 0;
     };
     const wake = () => controlSession("wake", { ...peer, harness }, { ...host, execute });
@@ -38,7 +38,7 @@ test("wake of an exited session resumes it once and permits retry after failure"
 });
 
 test("the cursor wake command uses the Cursor binary on the given PATH", (t) => {
-  const dir = tempDir(t, "ai-collab-cursor-");
+  const dir = tempDir(t, "temmo-cursor-");
   writeFileSync(path.join(dir, "cursor-agent"), "#!/bin/sh\n", { mode: 0o755 });
   assert.equal(harnessCommand("wake", "cursor", sessionId, false, { path: dir })[0], "cursor-agent");
   writeFileSync(path.join(dir, "agent"), "#!/bin/sh\n", { mode: 0o755 });
@@ -46,7 +46,7 @@ test("the cursor wake command uses the Cursor binary on the given PATH", (t) => 
 });
 
 test("start and wake run the Cursor binary cursorBinary finds on their own PATH", (t) => {
-  const home = tempDir(t, "ai-collab-cursor-");
+  const home = tempDir(t, "temmo-cursor-");
   const dir = path.join(home, "bin");
   mkdirSync(dir);
   writeFileSync(path.join(dir, "agent"), "#!/bin/sh\n", { mode: 0o755 });
@@ -105,7 +105,7 @@ test("claude compaction runs /compact through the Agent SDK and reports its boun
 });
 
 test("openshell runner wraps the harness command in sandbox exec", async () => {
-  const runner = runnerFromEnv({ AI_COLLAB_WAKE_RUNNER: "openshell", AI_COLLAB_OPENSHELL_SANDBOX: "agents" });
+  const runner = runnerFromEnv({ TEMMO_WAKE_RUNNER: "openshell", TEMMO_OPENSHELL_SANDBOX: "agents" });
   const execute = async (file, args) => {
     assert.equal(file, "openshell");
     assert.deepEqual(args.slice(0, 9), ["sandbox", "exec", "--name", "agents", "--workdir", "/tmp", "--no-tty", "--no-login-shell", "--"]);
@@ -113,8 +113,8 @@ test("openshell runner wraps the harness command in sandbox exec", async () => {
     return 0;
   };
   assert.equal((await controlSession("wake", { ...peer, harness: "claude" }, { runner, execute })).status, "succeeded");
-  assert.equal(runnerFromEnv({ AI_COLLAB_WAKE_RUNNER: "openshell" }).kind, "invalid");
-  assert.equal(runnerFromEnv({ AI_COLLAB_WAKE_RUNNER: "docker" }).kind, "invalid");
+  assert.equal(runnerFromEnv({ TEMMO_WAKE_RUNNER: "openshell" }).kind, "invalid");
+  assert.equal(runnerFromEnv({ TEMMO_WAKE_RUNNER: "docker" }).kind, "invalid");
 });
 
 test("wake and compact on one session do not share results", async () => {
@@ -133,7 +133,7 @@ test("codex compaction runs thread/compact/start over app-server for an exited s
     assert.equal(id, sessionId);
     assert.equal(cwd, "/tmp");
     assert.deepEqual(command, ["codex", ["app-server"]]);
-    assert.ok(!Object.keys(env).some(key => key.startsWith("AI_COLLAB_")));
+    assert.ok(!Object.keys(env).some(key => key.startsWith("TEMMO_")));
     return { compacted: true };
   };
   assert.deepEqual(await controlSession("compact", record, { ...host, codex }),

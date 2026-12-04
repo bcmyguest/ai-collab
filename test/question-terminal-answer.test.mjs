@@ -9,7 +9,7 @@ import { askQuestion, openQuestions } from "../lib/questions.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(input, env) {
   return new Promise((resolve) => {
@@ -23,8 +23,8 @@ test("a typed terminal prompt closes the session's open questions; a wake prompt
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const id = "terminal-answer-session";
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_POLL_INTERVAL_MS: "0" });
-  const cfg = loadConfig({ ...env, AI_COLLAB_SESSION: sessionLabel(id) });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_POLL_INTERVAL_MS: "0" });
+  const cfg = loadConfig({ ...env, TEMMO_SESSION: sessionLabel(id) });
   await askQuestion(cfg, "Approve the patch?", { seconds: 0, important: true });
   assert.equal(openQuestions(cfg).length, 1);
   const prompt = (text) => runHook({ hook_event_name: "UserPromptSubmit", session_id: id, cwd: "/tmp", prompt: text }, env);

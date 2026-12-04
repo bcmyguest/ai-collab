@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fake sandboxed builder agent: edits, commits, fires the capture hook and records `ai-collab task set`, per FAKE_BUILDER_MODE.
+// Fake sandboxed builder agent: edits, commits, fires the capture hook and records `temmo task set`, per FAKE_BUILDER_MODE.
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -63,7 +63,7 @@ if (mode === "commit") {
 }
 if (mode === "commit" || mode === "empty" || mode === "restart") {
   const task = process.env.FAKE_BUILDER_TASK;
-  execFileSync(join(sandbox, "tools", "bin", "ai-collab"), ["task", "progress", task, "half way"]);
-  execFileSync(join(sandbox, "tools", "bin", "ai-collab"), ["task", "set", task, "status=done"]);
+  execFileSync(join(sandbox, "tools", "bin", "temmo"), ["task", "progress", task, "half way"]);
+  execFileSync(join(sandbox, "tools", "bin", "temmo"), ["task", "set", task, "status=done"]);
 }
 process.exit(0);

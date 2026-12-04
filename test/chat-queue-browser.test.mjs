@@ -5,7 +5,7 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 
 test("phone chat routes mentions and urgent messages, preserves drafts, and edits or cancels queued sends", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 60_000,
 }, async (t) => {
   const fixture = await phoneFixture();

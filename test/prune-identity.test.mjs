@@ -26,12 +26,12 @@ function git(cwd, args, env) {
 }
 
 test("prune archives a dirty builder clone on a host with no git identity", async (t) => {
-  const home = tempDir(t, "ai-collab-prune-ident-");
+  const home = tempDir(t, "temmo-prune-ident-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const systemctl = path.join(home, "fake-systemctl");
   writeFileSync(systemctl, "#!/bin/sh\necho inactive\n");
   chmodSync(systemctl, 0o755);
-  const env = { ...noIdentityEnv(home), AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SYSTEMCTL_BIN: systemctl };
+  const env = { ...noIdentityEnv(home), TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SYSTEMCTL_BIN: systemctl };
   const setup = { ...env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com",
     GIT_AUTHOR_DATE: OLD_ISO, GIT_COMMITTER_DATE: OLD_ISO };
   assert.throws(() => git(home, ["var", "GIT_COMMITTER_IDENT"], env), "the fixture env must leave git without an identity");
@@ -60,5 +60,5 @@ test("prune archives a dirty builder clone on a host with no git identity", asyn
   const archived = git(repo, ["rev-parse", "refs/ai-collab/archive/b1/HEAD"], setup);
   assert.equal(git(repo, ["cat-file", "-p", `${archived}:uncommitted.txt`], setup), "x");
   assert.equal(git(repo, ["rev-list", "--count", `${workSha}..${archived}`], setup), "1");
-  assert.equal(git(repo, ["log", "-1", "--format=%cn <%ce>", archived], setup), "ai-collab <ai-collab@localhost>");
+  assert.equal(git(repo, ["log", "-1", "--format=%cn <%ce>", archived], setup), "temmo <temmo@localhost>");
 });

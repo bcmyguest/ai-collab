@@ -12,16 +12,16 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { firstUpdate } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const ORIGIN = "https://ai-collab-ui.example.test";
+const ORIGIN = "https://temmo-ui.example.test";
 const SECRET = Buffer.alloc(32, 7);
 
 // A config dir with github.json and a client secret file, plus an empty state dir.
 function setup(users = ["Octocat"]) {
-  const dir = tempDir({ after }, "ai-collab-auth-");
+  const dir = tempDir({ after }, "temmo-auth-");
   const secretFile = path.join(dir, "client-secret");
   writeFileSync(secretFile, "shh-client-secret\n");
   writeFileSync(path.join(dir, "github.json"), JSON.stringify({ clientId: "Iv1.test", clientSecretFile: secretFile, users }));
-  return { dir, stateDir: tempDir({ after }, "ai-collab-auth-state-") };
+  return { dir, stateDir: tempDir({ after }, "temmo-auth-state-") };
 }
 
 // Stands in for GitHub: records each call and answers the token and user endpoints.
@@ -65,10 +65,10 @@ test("session cookies verify, and reject tampering, another key and expiry", () 
 });
 
 test("sign-in is off without github.json and needs the UI origin with it", (t) => {
-  const dir = tempDir(t, "ai-collab-auth-");
+  const dir = tempDir(t, "temmo-auth-");
   assert.equal(createAuth({ dir, stateDir: dir, origin: ORIGIN }), null);
   const { dir: configured, stateDir } = setup();
-  assert.throws(() => createAuth({ dir: configured, stateDir, origin: "" }), /AI_COLLAB_UI_ORIGIN/);
+  assert.throws(() => createAuth({ dir: configured, stateDir, origin: "" }), /TEMMO_UI_ORIGIN/);
 });
 
 test("login redirects to GitHub with a state cookie; callback signs in an allowlisted user and drops the token", async () => {
@@ -98,7 +98,7 @@ test("login redirects to GitHub with a state cookie; callback signs in an allowl
   const [token, user] = github.calls;
   assert.equal(token.init.method, "POST");
   assert.equal(token.init.headers.accept, "application/json");
-  assert.equal(token.init.headers["user-agent"], "ai-collab");
+  assert.equal(token.init.headers["user-agent"], "temmo");
   assert.equal(token.init.body.get("client_secret"), "shh-client-secret");
   assert.equal(token.init.body.get("redirect_uri"), ORIGIN + "/api/auth/callback");
   assert.equal(user.init.headers.authorization, "Bearer gho_test");

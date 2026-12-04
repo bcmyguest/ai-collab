@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packPluginCopy } from "./plugin-copy.ts";
 
-export const PLUGIN_NAME = "ai-collab";
+export const PLUGIN_NAME = "temmo";
 
 export interface CursorInstall {
   ok: boolean;
@@ -24,7 +24,7 @@ type HookEntry = { command?: string; [key: string]: unknown };
 
 
 // Our entries in ~/.cursor/hooks.json are recognised by this path fragment, so reinstalling replaces them.
-const OWN_HOOK = /\/plugins\/local\/ai-collab\/scripts\/ai-collab-hook/;
+const OWN_HOOK = /\/plugins\/local\/temmo\/scripts\/temmo-hook/;
 
 // The package files only (lib/plugin-copy.ts); hooks/ is dropped because Cursor would also run the Claude hooks in it.
 function cleanCopy(src: string, dest: string): void {
@@ -93,7 +93,7 @@ export function refreshCursorPlugin(root: string, home: string): boolean {
 
 /**
  * Cursor's CLI runs only some plugin hooks (sessionStart, stop) but every hook in ~/.cursor/hooks.json, so ours go
- * there: hooks/cursor-hooks.json with the plugin root resolved, replacing earlier ai-collab entries, keeping all others.
+ * there: hooks/cursor-hooks.json with the plugin root resolved, replacing earlier temmo entries, keeping all others.
  */
 export function installCursorHooks({ home = os.homedir(), src, dest = cursorPluginDest(home) }: { home?: string; src: string; dest?: string }): CursorHooksResult {
   const file = path.join(home, ".cursor", "hooks.json");
@@ -112,7 +112,7 @@ export function installCursorHooks({ home = os.homedir(), src, dest = cursorPlug
       merged[event] = [...(merged[event] || []), ...resolved];
     }
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.ai-collab-${process.pid}`;
+    const tmp = `${file}.temmo-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify({ ...current, version: current.version ?? 1, hooks: merged }, null, 2) + "\n");
     fs.renameSync(tmp, file);
     return { ok: true, file };

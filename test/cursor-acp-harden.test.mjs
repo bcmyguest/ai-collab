@@ -16,10 +16,10 @@ const AGENT = path.join(HERE, "helpers", "fake-acp-agent.mjs");
 chmodSync(AGENT, 0o755);
 
 function setup(caps) {
-  const home = tempDir({ after }, "ai-collab-acp-");
+  const home = tempDir({ after }, "temmo-acp-");
   const root = path.join(home, "demo");
   mkdirSync(root);
-  const env = { PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: AGENT, FAKE_ACP_LOG: path.join(home, "acp.log"), AI_COLLAB_TOKEN: "secret", ...(caps ? { FAKE_ACP_CAPS: JSON.stringify(caps) } : {}) };
+  const env = { PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: AGENT, FAKE_ACP_LOG: path.join(home, "acp.log"), TEMMO_TOKEN: "secret", ...(caps ? { FAKE_ACP_CAPS: JSON.stringify(caps) } : {}) };
   return { home, root, env };
 }
 
@@ -68,16 +68,16 @@ test("session/new and session/load send the bus MCP server and configured ones",
   const [created] = rpcs(t, "session/new");
   const names = created.params.mcpServers.map((s) => s.name);
   // sse is dropped: the fake advertises mcpCapabilities.http only.
-  assert.deepEqual(names, ["ai-collab", "docs", "local"]);
+  assert.deepEqual(names, ["temmo", "docs", "local"]);
   const bus = created.params.mcpServers[0];
   assert.equal(bus.command, process.execPath);
-  assert.match(bus.args[0], /scripts\/ai-collab-mcp\.mjs$/);
+  assert.match(bus.args[0], /scripts\/temmo-mcp\.mjs$/);
   assert.deepEqual(bus.args.slice(1), ["cursor"]);
   const env = Object.fromEntries(bus.env.map(({ name, value }) => [name, value]));
-  assert.equal(env.AI_COLLAB_PEER, "cursor");
-  assert.equal(env.AI_COLLAB_PROJECT, "demo");
+  assert.equal(env.TEMMO_PEER, "cursor");
+  assert.equal(env.TEMMO_PROJECT, "demo");
   assert.equal(env.HOME, t.home);
-  assert.equal(env.AI_COLLAB_TOKEN, undefined);
+  assert.equal(env.TEMMO_TOKEN, undefined);
   assert.deepEqual(created.params.mcpServers[1], { type: "http", name: "docs", url: "http://127.0.0.1:9/mcp", headers: [{ name: "A", value: "1" }] });
   assert.deepEqual(created.params.mcpServers[2], { name: "local", command: "tool", args: ["--x"], env: [{ name: "B", value: "2" }] });
   const resume = handle.resumeData();
@@ -87,23 +87,23 @@ test("session/new and session/load send the bus MCP server and configured ones",
   assert.deepEqual(loaded.params.mcpServers, created.params.mcpServers);
   await again.close();
   await adapter.shutdown();
-  assert.deepEqual(sessionMcpServers({ place: "openshell", configured: [{ name: "x", command: "y", args: [], env: [] }] }).map((s) => s.name), ["ai-collab", "x"]);
+  assert.deepEqual(sessionMcpServers({ place: "openshell", configured: [{ name: "x", command: "y", args: [], env: [] }] }).map((s) => s.name), ["temmo", "x"]);
 });
 
 test("a sandboxed session's bus server runs the staged node and script, env as name/value pairs", () => {
   const [bus] = sessionMcpServers({ place: "openshell", project: "demo" });
-  assert.equal(bus.name, "ai-collab");
+  assert.equal(bus.name, "temmo");
   assert.equal(bus.command, "/sandbox/tools/node/bin/node");
-  assert.deepEqual(bus.args, ["/sandbox/tools/ai-collab/scripts/ai-collab-mcp.mjs", "cursor"]);
+  assert.deepEqual(bus.args, ["/sandbox/tools/temmo/scripts/temmo-mcp.mjs", "cursor"]);
   assert.ok(bus.env.every((pair) => typeof pair.name === "string" && typeof pair.value === "string"));
-  assert.ok(bus.env.some((pair) => pair.name === "AI_COLLAB_PROJECT" && pair.value === "demo"));
+  assert.ok(bus.env.some((pair) => pair.name === "TEMMO_PROJECT" && pair.value === "demo"));
 });
 
 test("a host session's bus server still runs this checkout's script", () => {
   const [bus] = sessionMcpServers({ place: "host", project: "demo", env: {} });
-  assert.equal(bus.name, "ai-collab");
+  assert.equal(bus.name, "temmo");
   assert.equal(bus.command, process.execPath);
-  assert.match(bus.args[0], /ai-collab-mcp\.mjs$/);
+  assert.match(bus.args[0], /temmo-mcp\.mjs$/);
 });
 
 test("resume uses session/resume when advertised, and never replays", async () => {

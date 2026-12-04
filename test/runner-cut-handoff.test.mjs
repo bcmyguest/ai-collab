@@ -62,7 +62,7 @@ function depsWith(log, scfg) {
 }
 
 test("a runner killed after the hand-off but before the push checkpoint marks the message instead of releasing it", async (t) => {
-  const dir = tempDir(t, "ai-collab-cut-handoff-");
+  const dir = tempDir(t, "temmo-cut-handoff-");
   const scfg = { stateDir: dir, project: "demo", peer: "claude", session: "abc" };
   mkdirSync(path.join(dir, "demo", "sessions", "claude"), { recursive: true });
   const file = path.join(dir, "runner.db");

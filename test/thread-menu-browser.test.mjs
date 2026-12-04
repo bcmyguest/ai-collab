@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 // Screenshots go where the operator asked when set, else nowhere.
-const SHOTS = process.env.AI_COLLAB_SHOTS_DIR || "";
+const SHOTS = process.env.TEMMO_SHOTS_DIR || "";
 
 test("a thread row's menu renames, pins and archives it, and Archive inactive asks with the count", browserTest, async (t) => {
   // 25 old threads: the oldest few are past 24 h with every session gone, so Archive inactive finds them.

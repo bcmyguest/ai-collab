@@ -4,7 +4,7 @@
  * Events: SessionStart (status start + current AFK mode + inbox + the harness's learned lessons), UserPromptSubmit / PostToolUse (inbox, throttled),
  * Stop (deliver waiting messages, AFK wait, important-question hold; see lib/stop.ts), SessionEnd (status stop).
  * Every event also publishes activity (prompts, tool calls and results, assistant text; never thinking) to the
- * project's activity topic unless AI_COLLAB_ACTIVITY=off; that publish runs alongside delivery under a 1.5 s cap.
+ * project's activity topic unless TEMMO_ACTIVITY=off; that publish runs alongside delivery under a 1.5 s cap.
  * --rewake marks the Claude asyncRewake registration (lib/waiter.ts): it prints no JSON; it exits 2 with the messages on stderr.
  * --activity marks a registration that only publishes activity and returns the neutral output; SessionStart after a compaction adds the session's pad.
  * A Stop hold publishes status "hold"; the hold's message or answer, or the session's next prompt or tool call, publishes "start".
@@ -169,7 +169,7 @@ async function main() {
   // Harness² ship-time disclosure (docs/harness2-v2.md step 1b): an agent about to commit, push or land
   // gets the stage file for that moment, resolved by the portable core (harness-core/, docs/adr/0001).
   if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse"
-      && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_ai-collab_ai-collab__request_pr")) {
+      && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_temmo_temmo__request_pr")) {
     try {
       const { resolveStage, stageForCommand } = await harnessCore();
       const stage = msg.tool_name === "Bash" ? stageForCommand(msg.tool_input?.command) : "pr";

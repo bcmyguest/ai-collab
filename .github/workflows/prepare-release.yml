@@ -91,7 +91,7 @@ jobs:
             git add package.json package-lock.json .claude-plugin/plugin.json .codex-plugin/plugin.json .cursor-plugin/plugin.json
             git commit -m "chore(release): $TAG"
           fi
-          git tag -a "$TAG" -m "ai-collab $TAG"
+          git tag -a "$TAG" -m "temmo $TAG"
           # One atomic push: a separate tag push right after the branch push was rejected with "missing necessary objects".
           git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/$TAG"
 

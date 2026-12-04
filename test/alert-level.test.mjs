@@ -11,7 +11,7 @@ import { sse } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const base = "http://127.0.0.1:8795";
-const tmp = () => tempDir({ after }, "ai-collab-alert-");
+const tmp = () => tempDir({ after }, "temmo-alert-");
 
 // The next state frame, or a plain failure: a level that is never pushed should fail the test, not hang it.
 async function nextState(stream, ms = 3000) {

@@ -10,10 +10,10 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 function fakeEnv(t) {
   const root = tempDir(t, "verdict-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), AI_COLLAB_STATE_DIR: join(root, "state") };
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), TEMMO_STATE_DIR: join(root, "state") };
   const proj = join(root, "proj");
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: proj, project: "proj" }]));
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: proj, project: "proj" }]));
   mkdirSync(join(proj, ".ai-collab"), { recursive: true });
   return { env, proj };
 }
@@ -45,7 +45,7 @@ test(`a surface path with ${SURFACE_RECURRED_AT} recurred verdicts is proposed o
 
 test("verdict promotion respects the promote switch", async (t) => {
   const { env, proj } = fakeEnv(t);
-  env.AI_COLLAB_PROMOTE = "off";
+  env.TEMMO_PROMOTE = "off";
   logSurfaceEdit(proj, { t: 1, op: "verdict", path: "memory/x.md", verdict: "recurred", evidence: "a" });
   logSurfaceEdit(proj, { t: 2, op: "verdict", path: "memory/x.md", verdict: "recurred", evidence: "b" });
   assert.equal(await promoteSurfaceVerdicts({ env }), 0);

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const HOOK = join(ROOT, "scripts/ai-collab-hook.mjs");
+const HOOK = join(ROOT, "scripts/temmo-hook.mjs");
 const HARNESS = join(ROOT, "scripts/demo/harness.mjs");
 const CALCULATOR = join(ROOT, "scripts/demo/calculator.html");
 const PROJECT = "calc-demo";
@@ -33,17 +33,17 @@ const RUN_MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["d
 const { values: args } = parseArgs({ options: { out: { type: "string", default: join(ROOT, "docs/demo.gif") }, keep: { type: "boolean", default: false } } });
 
 const PLAYWRIGHT_CACHE = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), ".cache/ms-playwright");
-// Isolate this process before any ai-collab module reads the environment: a throwaway HOME, the in-process bus, no real project.
-// Keep the build directory choice before the AI_COLLAB_* scrub below; next() reads it when the UI starts.
-const NEXT_DIST = process.env.AI_COLLAB_NEXT_DIST || ".next";
+// Isolate this process before any temmo module reads the environment: a throwaway HOME, the in-process bus, no real project.
+// Keep the build directory choice before the TEMMO_* scrub below; next() reads it when the UI starts.
+const NEXT_DIST = process.env.TEMMO_NEXT_DIST || ".next";
 const work = mkdtempSync(join(tmpdir(), "calc-demo-"));
 const home = join(work, "home");
 mkdirSync(join(home, ".codex"), { recursive: true });
-for (const key of Object.keys(process.env)) if (key.startsWith("AI_COLLAB_") || key.startsWith("CODEX_") || key.startsWith("CLAUDE")) delete process.env[key];
+for (const key of Object.keys(process.env)) if (key.startsWith("TEMMO_") || key.startsWith("CODEX_") || key.startsWith("CLAUDE")) delete process.env[key];
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 for (const [key, dir] of [["XDG_DATA_HOME", ".local/share"], ["XDG_CONFIG_HOME", ".config"], ["XDG_STATE_HOME", ".local/state"], ["XDG_CACHE_HOME", ".cache"]]) process.env[key] = join(home, dir);
-process.env.AI_COLLAB_NEXT_DIST = NEXT_DIST;
+process.env.TEMMO_NEXT_DIST = NEXT_DIST;
 
 const { chromium } = await import("playwright-core");
 const { startFakeNtfy } = await import(join(ROOT, "test/helpers/fake-ntfy.mjs"));
@@ -80,7 +80,7 @@ function banner({ payload, ms }) {
   text.style.cssText = "min-width:0;flex:1";
   const head = document.createElement("div");
   head.style.cssText = "display:flex;justify-content:space-between;color:#a1a1aa;font-size:11px";
-  head.append(Object.assign(document.createElement("span"), { textContent: "AI Collab · " + payload.project }), Object.assign(document.createElement("span"), { textContent: "now" }));
+  head.append(Object.assign(document.createElement("span"), { textContent: "Temmo · " + payload.project }), Object.assign(document.createElement("span"), { textContent: "now" }));
   const title = Object.assign(document.createElement("div"), { textContent: payload.title });
   title.style.cssText = "font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
   const body = Object.assign(document.createElement("div"), { textContent: payload.body });
@@ -100,8 +100,8 @@ function agent(env, host, sessionId) {
   let n = 0;
   createInterface({ input: proc.stdout }).on("line", (line) => { const r = JSON.parse(line); waiting.get(r.n)?.(r); waiting.delete(r.n); });
   const label = sessionLabel(sessionId);
-  const cfg = loadConfig({ ...env, AI_COLLAB_PEER: host, AI_COLLAB_SESSION: label });
-  const request = (input, activityOnly) => ({ args: [...(activityOnly ? ["--activity"] : []), "--host", host], env: { ...env, AI_COLLAB_PEER: host }, input: { cwd: CWD, session_id: sessionId, ...input } });
+  const cfg = loadConfig({ ...env, TEMMO_PEER: host, TEMMO_SESSION: label });
+  const request = (input, activityOnly) => ({ args: [...(activityOnly ? ["--activity"] : []), "--host", host], env: { ...env, TEMMO_PEER: host }, input: { cwd: CWD, session_id: sessionId, ...input } });
   return {
     id: host + "#" + label,
     run: (input, activityOnly = false) => new Promise((resolve) => {
@@ -206,8 +206,8 @@ async function renderCards(browser, dir, captions) {
     <div style="font-weight:800;font-size:46px;letter-spacing:-.02em">${head}</div>
     <div style="font-size:22px;color:#c7d2fe;line-height:1.35">${sub}</div>
     <div style="margin-top:18px;font-size:15px;color:#94a3b8">${foot}</div></div>`;
-  const title = await shot(card("AI Collab", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
-  const end = await shot(card("AI Collab", "chat · activity · patterns<br>tasks · decisions", "self-hosted over a local message bus"), "end.png");
+  const title = await shot(card("Temmo", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
+  const end = await shot(card("Temmo", "chat · activity · patterns<br>tasks · decisions", "self-hosted over a local message bus"), "end.png");
   await page.close();
   return { title, end };
 }
@@ -219,9 +219,9 @@ mkdirSync(join(work, PROJECT), { recursive: true });
 // The UI posts with an operator token, so the bus marks the Allow tap operator-verified and the hook accepts it.
 const operatorToken = "op_demo_" + randomBytes(12).toString("hex");
 const fake = await startFakeNtfy({ operatorToken });
-const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: join(home, ".codex"), XDG_DATA_HOME: process.env.XDG_DATA_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: PROJECT, AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_STATE_DIR: join(work, "state"), AI_COLLAB_POLL_INTERVAL_MS: "0" };
+const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: join(home, ".codex"), XDG_DATA_HOME: process.env.XDG_DATA_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, TEMMO_URL: fake.url, TEMMO_PROJECT: PROJECT, TEMMO_PEERS: "claude,codex,cursor", TEMMO_STATE_DIR: join(work, "state"), TEMMO_POLL_INTERVAL_MS: "0" };
 Object.assign(process.env, env);
-const operator = { ...loadConfig({ ...env, AI_COLLAB_PEER: "operator" }), operatorToken };
+const operator = { ...loadConfig({ ...env, TEMMO_PEER: "operator" }), operatorToken };
 const refuse = async () => { throw new Error("disabled in the demo"); };
 // The UI's real push payloads (web/server/push.ts notice) drawn as a phone notification banner instead of sent.
 const pings = { show: async () => {}, shown: [] };

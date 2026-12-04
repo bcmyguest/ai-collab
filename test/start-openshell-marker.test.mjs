@@ -17,11 +17,11 @@ function setup(t) {
   const root = tempDir(t, "start-marker-root-");
   const home = tempDir(t, "start-marker-home-");
   const bin = tempDir(t, "start-marker-bin-");
-  mkdirSync(join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude" }]));
+  mkdirSync(join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude" }]));
   for (const name of ["claude", "openshell"]) writeFileSync(join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
-  const env = { HOME: home, PATH: `${bin}:${process.env.PATH}`, AI_COLLAB_STATE_DIR: join(home, "state"), AI_COLLAB_OPENSHELL_SANDBOX: "box" };
-  const cfg = { project: "demo", stateDir: env.AI_COLLAB_STATE_DIR, peers: ["claude"], root };
+  const env = { HOME: home, PATH: `${bin}:${process.env.PATH}`, TEMMO_STATE_DIR: join(home, "state"), TEMMO_OPENSHELL_SANDBOX: "box" };
+  const cfg = { project: "demo", stateDir: env.TEMMO_STATE_DIR, peers: ["claude"], root };
   // The harness prints its session id to the log the start waits on.
   const run = (_file, _args, opts) => {
     writeSync(opts.stdio[1], `{"type":"system","subtype":"init","session_id":"${UUID}"}\n`);
@@ -29,7 +29,7 @@ function setup(t) {
     child.unref = () => {};
     return child;
   };
-  const registry = () => JSON.parse(readFileSync(join(env.AI_COLLAB_STATE_DIR, "demo", "registry", `claude#${sessionLabel(UUID)}.json`), "utf8"));
+  const registry = () => JSON.parse(readFileSync(join(env.TEMMO_STATE_DIR, "demo", "registry", `claude#${sessionLabel(UUID)}.json`), "utf8"));
   return { cfg, env, run, root, registry };
 }
 
@@ -52,7 +52,7 @@ test("an OpenShell start records the sandbox marker, and a later hook write keep
 
 test("a host start carries no marker", async (t) => {
   const { cfg, env, run, registry } = setup(t);
-  const result = await startSession(cfg, { harness: "claude", prompt: "continue", place: "folder", env: { ...env, AI_COLLAB_ALLOW_HOST_AGENT: "1" }, run, waitMs: 2000 });
+  const result = await startSession(cfg, { harness: "claude", prompt: "continue", place: "folder", env: { ...env, TEMMO_ALLOW_HOST_AGENT: "1" }, run, waitMs: 2000 });
   assert.equal(result.status, "started", result.detail);
   assert.throws(() => registry(), /ENOENT/, "nothing is recorded before the harness's own hook reports");
 });

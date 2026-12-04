@@ -46,7 +46,7 @@ test("runner on the dbos engine: session start, live message, close, wake delive
     },
   });
   // A per-run application version: parallel dbos test files must not recover each other's stragglers.
-  const durable = await openWorkflows({ engine: "dbos", pgUrl: pgUrl(), applicationVersion: `ai-collab-test-${Date.now()}` });
+  const durable = await openWorkflows({ engine: "dbos", pgUrl: pgUrl(), applicationVersion: `temmo-test-${Date.now()}` });
   const runner = createRunner({ projects: [ctx.cfg], adapters: new Map([["codex", adapter], ["claude", claude]]), durable, env: ctx.env, startGapMs: 0, watch: true, pumpMs: 0 });
   await runner.boot();
   try {

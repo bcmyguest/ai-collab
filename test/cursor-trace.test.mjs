@@ -25,10 +25,10 @@ const byKind = (spans, kind) => spans.filter((s) => s.attrs["openinference.span.
 function configEnv(defaults) {
   const home = tempDir({ after }, "cursor-trace-");
   if (defaults) {
-    mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-    writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+    mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+    writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   }
-  return { HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  return { HOME: home, TEMMO_STATE_DIR: path.join(home, "state") };
 }
 
 // A receiver that records each POST; `hang` never answers.
@@ -51,8 +51,8 @@ test("otlpEndpoint: default with a defaults.json, its otlpEndpoint, off, env ove
   assert.equal(otlpEndpoint(configEnv({ otlpEndpoint: "http://h:1/v1/traces" })), "http://h:1/v1/traces");
   assert.equal(otlpEndpoint(configEnv({ otlpEndpoint: "off" })), "");
   assert.equal(otlpEndpoint(configEnv({ otlpEndpoint: false })), "");
-  assert.equal(otlpEndpoint({ ...configEnv({}), AI_COLLAB_OTLP_ENDPOINT: "off" }), "");
-  assert.equal(otlpEndpoint({ ...configEnv({ otlpEndpoint: "off" }), AI_COLLAB_OTLP_ENDPOINT: "http://e/v1/traces" }), "http://e/v1/traces");
+  assert.equal(otlpEndpoint({ ...configEnv({}), TEMMO_OTLP_ENDPOINT: "off" }), "");
+  assert.equal(otlpEndpoint({ ...configEnv({ otlpEndpoint: "off" }), TEMMO_OTLP_ENDPOINT: "http://e/v1/traces" }), "http://e/v1/traces");
   assert.equal(otlpEndpoint(configEnv(null)), "");
 });
 
@@ -66,7 +66,7 @@ test("streamTrace: one trace with an agent root, an LLM span with model and toke
   const [root] = byKind(spans, "AGENT");
   assert.equal(root.parentSpanId, undefined);
   assert.equal(root.attrs["session.id"], `cursor#${sessionLabel(SESSION)}`);
-  assert.equal(root.attrs["ai_collab.role"], "builder");
+  assert.equal(root.attrs["temmo.role"], "builder");
   const [llm] = byKind(spans, "LLM");
   assert.equal(llm.parentSpanId, root.spanId);
   assert.equal(llm.attrs["llm.model_name"], "deepseek-v41-flash-1017-high");
@@ -77,7 +77,7 @@ test("streamTrace: one trace with an agent root, an LLM span with model and toke
   const tools = byKind(spans, "TOOL");
   assert.deepEqual(tools.map((s) => s.attrs["tool.name"]), ["shell", "read"]);
   assert.ok(tools.every((s) => s.parentSpanId === root.spanId && s.endMs >= s.startMs));
-  assert.equal(tools[1].attrs["ai_collab.failed"], true);
+  assert.equal(tools[1].attrs["temmo.failed"], true);
   assert.ok(spans.every((s) => s.endMs <= root.endMs && s.startMs >= root.startMs));
 });
 
@@ -113,7 +113,7 @@ test("exportSpans posts OTLP protobuf; an unreachable or hanging endpoint resolv
 
 test("hookTrace: sessionStart, tool calls, sessionEnd export one trace with model and tools", async () => {
   const sink = await receiver();
-  const env = { ...configEnv({ otlpEndpoint: sink.url }), AI_COLLAB_TRACE_ROLE: "schedule:pm" };
+  const env = { ...configEnv({ otlpEndpoint: sink.url }), TEMMO_TRACE_ROLE: "schedule:pm" };
   const base = { conversation_id: SESSION, session_id: SESSION, cursor_version: "2026.11.22-e9042b2" };
   let t = 5000;
   const now = () => (t += 100);
@@ -128,12 +128,12 @@ test("hookTrace: sessionStart, tool calls, sessionEnd export one trace with mode
   assert.equal(sink.posts.length, 1);
   const [root] = byKind(spans, "AGENT");
   assert.equal(root.attrs["session.id"], `cursor#${sessionLabel(SESSION)}`);
-  assert.equal(root.attrs["ai_collab.role"], "schedule:pm");
+  assert.equal(root.attrs["temmo.role"], "schedule:pm");
   assert.equal(byKind(spans, "LLM")[0].attrs["llm.model_name"], "deepseek-v41-flash-1017-high");
   const tools = byKind(spans, "TOOL");
   assert.deepEqual(tools.map((s) => s.attrs["tool.name"]), ["Shell", "Read"]);
-  assert.equal(tools[1].attrs["ai_collab.failed"], true);
-  assert.equal(readdirSync(path.join(env.AI_COLLAB_STATE_DIR, "cursor-traces")).length, 0);
+  assert.equal(tools[1].attrs["temmo.failed"], true);
+  assert.equal(readdirSync(path.join(env.TEMMO_STATE_DIR, "cursor-traces")).length, 0);
 });
 
 test("hookTrace: a turn ends at stop; a sessionEnd after it exports nothing more", async () => {
@@ -148,9 +148,9 @@ test("hookTrace: a turn ends at stop; a sessionEnd after it exports nothing more
 });
 
 test("hookTrace records nothing for a run its launcher traces, or with export off", async () => {
-  for (const env of [{ ...configEnv({}), [TRACE_ENV]: "launcher" }, { ...configEnv({}), AI_COLLAB_OWNED: "cursor" }, configEnv({ otlpEndpoint: "off" })]) {
+  for (const env of [{ ...configEnv({}), [TRACE_ENV]: "launcher" }, { ...configEnv({}), TEMMO_OWNED: "cursor" }, configEnv({ otlpEndpoint: "off" })]) {
     assert.equal(await hookTrace({ conversation_id: SESSION, hook_event_name: "sessionStart" }, { env }), null);
-    assert.equal(existsSync(path.join(env.AI_COLLAB_STATE_DIR, "cursor-traces")), false);
+    assert.equal(existsSync(path.join(env.TEMMO_STATE_DIR, "cursor-traces")), false);
   }
 });
 
@@ -161,7 +161,7 @@ test("runRecorder: an ACP run's tool calls, model and status; a call left open e
   rec.toolStart("t2", "Shell", { command: "sleep 9" });
   const spans = rec.spans({ status: "cancelled" });
   const [root] = byKind(spans, "AGENT");
-  assert.equal(root.attrs["ai_collab.status"], "cancelled");
+  assert.equal(root.attrs["temmo.status"], "cancelled");
   assert.equal(root.attrs["llm.model_name"], "composer-2.5");
-  assert.deepEqual(byKind(spans, "TOOL").map((s) => [s.attrs["tool.name"], s.attrs["ai_collab.failed"] ?? false]), [["Read file", false], ["Shell", true]]);
+  assert.deepEqual(byKind(spans, "TOOL").map((s) => [s.attrs["tool.name"], s.attrs["temmo.failed"] ?? false]), [["Read file", false], ["Shell", true]]);
 });

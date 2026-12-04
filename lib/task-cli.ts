@@ -1,4 +1,4 @@
-/** `ai-collab task ...`: list, show, add, set, block, progress, ask, own, remove, render, import. Store: lib/tasks.ts. */
+/** `temmo task ...`: list, show, add, set, block, progress, ask, own, remove, render, import. Store: lib/tasks.ts. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { onHost } from "./run-terminal.ts";
@@ -63,7 +63,7 @@ function updateArgs(patch: Patch) {
 
 /** The host store through the bus, as the calling session (docs/tasks.md#sandboxed-sessions). */
 function busStore(cfg: TaskCfg & { project: string }): CliStore {
-  if (!cfg.session || !cfg.peer || !cfg.url) throw new Error("a sandboxed session reaches the task store through the bus: AI_COLLAB_SESSION and the bus url are required");
+  if (!cfg.session || !cfg.peer || !cfg.url) throw new Error("a sandboxed session reaches the task store through the bus: TEMMO_SESSION and the bus url are required");
   const bus = { url: cfg.url, token: cfg.token, project: cfg.project, peer: cfg.peer };
   const call = <Op extends TaskOp>(op: Op, args: Patch) => busTaskCall(bus, op, { ...args, session: cfg.session });
   return {
@@ -79,7 +79,7 @@ function busStore(cfg: TaskCfg & { project: string }): CliStore {
   };
 }
 
-const helpText = () => ["usage: ai-collab task <command>", ...Object.values(USAGE)].join("\n");
+const helpText = () => ["usage: temmo task <command>", ...Object.values(USAGE)].join("\n");
 
 // The address of the calling session (peer#label), else the peer name, else "cli".
 function author(cfg: TaskCfg): string {
@@ -92,19 +92,19 @@ function line(task: TaskLine): string {
 }
 
 export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { env: NodeJS.ProcessEnv; cfg: TaskCfg; out: Writer; err: Writer }): Promise<number> {
-  const fail = (key: keyof typeof USAGE) => { err.write(`ai-collab: ${USAGE[key]}\n`); return 1; };
+  const fail = (key: keyof typeof USAGE) => { err.write(`temmo: ${USAGE[key]}\n`); return 1; };
   // `task --help` and `task <command> --help` print usage instead of treating the flag as an argument.
   if (sub === undefined || sub === "help" || HELP_FLAGS.includes(sub)) { out.write(`${helpText()}\n`); return 0; }
   if (rest.some((a) => HELP_FLAGS.includes(a))) {
-    if (!(sub in USAGE)) { err.write(`ai-collab: task: unknown command "${sub}"\n${helpText()}\n`); return 1; }
-    out.write(`ai-collab: ${USAGE[sub as keyof typeof USAGE]}\n`);
+    if (!(sub in USAGE)) { err.write(`temmo: task: unknown command "${sub}"\n${helpText()}\n`); return 1; }
+    out.write(`temmo: ${USAGE[sub as keyof typeof USAGE]}\n`);
     return 0;
   }
-  if (!cfg.project) { err.write("ai-collab: task: AI_COLLAB_PROJECT is not set and no project matches this folder\n"); return 2; }
+  if (!cfg.project) { err.write("temmo: task: TEMMO_PROJECT is not set and no project matches this folder\n"); return 2; }
   const now = Date.now();
   const sandboxed = !onHost(env);
   if (sandboxed && !BUS_COMMANDS.includes(sub)) {
-    err.write(`ai-collab: task ${sub}: runs on the host only; a sandboxed session has ${BUS_COMMANDS.join(", ")}\n`);
+    err.write(`temmo: task ${sub}: runs on the host only; a sandboxed session has ${BUS_COMMANDS.join(", ")}\n`);
     return 1;
   }
   const project = cfg.project;
@@ -250,7 +250,7 @@ export async function task([sub, ...rest]: string[], { env, cfg, out, err }: { e
       return 0;
     }
   } catch (error) {
-    err.write(`ai-collab: task ${sub}: ${(error as Error).message}\n`);
+    err.write(`temmo: task ${sub}: ${(error as Error).message}\n`);
     return 1;
   }
   err.write(`${Object.values(USAGE).join("\n")}\n`);

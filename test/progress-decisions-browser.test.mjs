@@ -9,9 +9,9 @@ import { encodeEnvelope } from "../lib/agui.ts";
 import { broadcastTopic, inboxTopic } from "../lib/config.ts";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-// Set AI_COLLAB_SCREENSHOTS to a directory to keep the 390px Decisions and Recent progress views.
-const SHOTS = process.env.AI_COLLAB_SCREENSHOTS || "";
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 90_000 };
+// Set TEMMO_SCREENSHOTS to a directory to keep the 390px Decisions and Recent progress views.
+const SHOTS = process.env.TEMMO_SCREENSHOTS || "";
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 90_000 };
 const CARD = "dddddddddddd";
 
 test("an open question stays in Decisions and Recent progress links each milestone to its thread", browserTest, async (t) => {

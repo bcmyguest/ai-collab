@@ -24,20 +24,20 @@ console.log(argv.includes("exec") && argv.includes("--json") ? JSON.stringify({ 
 async function setup(t, { sandbox = "dev-box", git = true, gitExit = 0 } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-places-");
+  const home = tempDir({ after }, "temmo-places-");
   const bin = path.join(home, "bin");
   const root = path.join(home, "project");
   const record = path.join(home, "record");
-  for (const dir of [bin, root, record, path.join(root, ".git"), path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, root, record, path.join(root, ".git"), path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   for (const name of ["claude", "codex", "openshell", ...(git ? ["git"] : [])]) {
     writeFileSync(path.join(bin, name), FAKE(name));
     chmodSync(path.join(bin, name), 0o755);
   }
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
   // PATH holds only the fakes and node's own directory, so a real git or openshell is never found.
   const env = {
     HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, FAKE_GIT_EXIT: String(gitExit), CODEX_HOME: path.join(home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), ...(sandbox ? { AI_COLLAB_OPENSHELL_SANDBOX: sandbox } : {}),
+    TEMMO_STATE_DIR: path.join(home, "state"), ...(sandbox ? { TEMMO_OPENSHELL_SANDBOX: sandbox } : {}),
   };
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env });
   t.after(() => ui.close());
@@ -69,8 +69,8 @@ async function recorded(record, name, count = 1) {
 }
 
 test("worktree names and Claude's own --worktree argv", () => {
-  assert.deepEqual(worktreeNames("codex", Date.UTC(2026, 10, 21, 17, 1, 2, 345)), { name: "ai-collab-codex-20261121T170102Z", branch: "ai-collab/codex-20261121T170102Z" });
-  assert.deepEqual(startCommand("claude", "/r", "hi", { worktree: "ai-collab-claude-x" }), ["claude", ["--bg", "--worktree", "ai-collab-claude-x", "hi"]]);
+  assert.deepEqual(worktreeNames("codex", Date.UTC(2026, 10, 21, 17, 1, 2, 345)), { name: "temmo-codex-20261121T170102Z", branch: "temmo/codex-20261121T170102Z" });
+  assert.deepEqual(startCommand("claude", "/r", "hi", { worktree: "temmo-claude-x" }), ["claude", ["--bg", "--worktree", "temmo-claude-x", "hi"]]);
 });
 
 test("the snapshot offers folder, worktree and openshell only when each is usable", async (t) => {
@@ -79,14 +79,14 @@ test("the snapshot offers folder, worktree and openshell only when each is usabl
   assert.deepEqual((await (await setup(t, { sandbox: "bad name;rm" })).state()).startPlaces, ["folder", "worktree"]);
 });
 
-test("worktree start: Claude gets --worktree; Codex starts in a git worktree on an ai-collab branch", async (t) => {
+test("worktree start: Claude gets --worktree; Codex starts in a git worktree on a temmo branch", async (t) => {
   const { post, root, record } = await setup(t);
   const claude = await (await post({ project: "demo", harness: "claude", prompt: "fix it", place: "worktree" })).json();
   assert.equal(claude.status, "started");
   assert.equal(claude.session, "claude#" + sessionLabel(ID));
   const [run] = await recorded(record, "claude");
   assert.deepEqual(run.argv.slice(0, 2), ["--bg", "--worktree"]);
-  assert.match(run.argv[2], /^ai-collab-claude-\d{8}T\d{6}Z$/);
+  assert.match(run.argv[2], /^temmo-claude-\d{8}T\d{6}Z$/);
   assert.equal(run.argv[5], "fix it");
   assert.equal(run.cwd, root);
   assert.equal(existsSync(path.join(record, "git.jsonl")), false, "Claude makes its own worktree");
@@ -95,9 +95,9 @@ test("worktree start: Claude gets --worktree; Codex starts in a git worktree on 
   const codex = await (await second.post({ project: "demo", harness: "codex", prompt: "add tests", place: "worktree" })).json();
   assert.equal(codex.status, "started");
   const [git] = await recorded(second.record, "git");
-  const name = /ai-collab-codex-\d{8}T\d{6}Z/.exec(git.argv.at(-1))[0];
+  const name = /temmo-codex-\d{8}T\d{6}Z/.exec(git.argv.at(-1))[0];
   const tree = path.join(second.root, ".claude", "worktrees", name);
-  assert.deepEqual(git.argv, ["-C", second.root, "worktree", "add", "-b", "ai-collab/" + name.slice("ai-collab-".length), tree]);
+  assert.deepEqual(git.argv, ["-C", second.root, "worktree", "add", "-b", "temmo/" + name.slice("temmo-".length), tree]);
   const [harness] = await recorded(second.record, "codex");
   assert.deepEqual(harness.argv, ["exec", "--json", "--dangerously-bypass-hook-trust", "-c", "features.code_mode=true", "add tests"]);
   assert.equal(harness.cwd, tree);

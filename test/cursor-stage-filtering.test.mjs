@@ -13,7 +13,7 @@ test("Cursor uploads generated launcher and credentials without Git discovery", 
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const cwd = join(home, "work");
   const cursorTree = join(home, "cursor-fixture");
-  const config = join(home, ".config", "ai-collab");
+  const config = join(home, ".config", "temmo");
   const token = join(home, "fixture-token");
   mkdirSync(cwd);
   mkdirSync(cursorTree);
@@ -31,10 +31,10 @@ test("Cursor uploads generated launcher and credentials without Git discovery", 
   const uploads = readFileSync(env.FAKE_OPENSHELL_LOG, "utf8").trim().split("\n")
     .map(line => JSON.parse(line)).filter(args => args[1] === "upload");
   const stagedPaths = [
-    /ai-collab-sandbox-bin-[^/]+\/bin\/$/,
-    /ai-collab-sandbox-ntfy-[^/]+\/ai-collab\/$/,
-    /ai-collab-sandbox-secret-[^/]+\/ntfy-token$/,
-    /ai-collab-sandbox-auth-[^/]+\/auth\.json$/,
+    /temmo-sandbox-bin-[^/]+\/bin\/$/,
+    /temmo-sandbox-ntfy-[^/]+\/temmo\/$/,
+    /temmo-sandbox-secret-[^/]+\/ntfy-token$/,
+    /temmo-sandbox-auth-[^/]+\/auth\.json$/,
   ];
   for (const stagedPath of stagedPaths) {
     const upload = uploads.find(args => args.some(arg => stagedPath.test(arg)));

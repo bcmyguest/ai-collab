@@ -4,7 +4,7 @@
 import { appendFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
-const APPROVAL_TITLE = "ai-collab:tool_approval";
+const APPROVAL_TITLE = "temmo:tool_approval";
 const log = (value) => { if (process.env.FAKE_PI_LOG) appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(value) + "\n"); };
 const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const argv = process.argv.slice(2);
@@ -19,7 +19,7 @@ const sessionFile = resumed?.endsWith(".jsonl") ? resumed : `/tmp/fake-pi/2026_$
 const dialogs = new Map();
 let running = null;
 
-log({ argv, owned: process.env.AI_COLLAB_OWNED, approvals: process.env.AI_COLLAB_PI_APPROVALS });
+log({ argv, owned: process.env.TEMMO_OWNED, approvals: process.env.TEMMO_PI_APPROVALS });
 
 const assistant = (text, stopReason = "stop") => ({ role: "assistant", content: [{ type: "text", text }], stopReason });
 function end(text, stopReason) {

@@ -55,13 +55,13 @@ function brokenAdapter(harness) {
 test("a pattern takeover's first prompt names the replacement's own address, not the stopped session's", async (t) => {
   const fake = await startFakeNtfy();
   const base = setup(fake);
-  const env = { ...base.env, AI_COLLAB_PEERS: "cursor,claude,operator,runner" };
+  const env = { ...base.env, TEMMO_PEERS: "cursor,claude,operator,runner" };
   const ctx = { ...base, env, cfg: loadConfig(env, { cwd: base.root }) };
   const git = (...args) => execFileSync("git", ["-C", ctx.root, ...args], { env: ctx.env, stdio: "ignore" });
   git("init");
   git("-c", "user.name=Tests", "-c", "user.email=tests@example.test", "commit", "--allow-empty", "-m", "initial");
-  mkdirSync(join(ctx.home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: [] }));
+  mkdirSync(join(ctx.home, ".config", "temmo"), { recursive: true });
+  writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: [] }));
   await saveTeamText(ctx.cfg, "duo", `digraph duo {
     pm [agent=cursor, prompt="Plan", fallback=claude];
     pm -> done [on="planned"];
@@ -136,7 +136,7 @@ for (const managed of [false, true]) {
     const ctx = setup(fake);
     gitRepo(ctx.root);
     t.after(() => rmSync(ctx.home, { recursive: true, force: true }));
-    ctx.env.AI_COLLAB_PAD_RESTART_TOKENS = "1000";
+    ctx.env.TEMMO_PAD_RESTART_TOKENS = "1000";
     const adapter = restartingAdapter();
     const runner = createRunner({
       projects: [ctx.cfg], adapters: new Map([["claude", adapter]]), durable: openDurable(ctx.db), env: ctx.env,

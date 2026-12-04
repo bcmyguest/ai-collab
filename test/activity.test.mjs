@@ -15,12 +15,12 @@ import { activityRows, interleave, summarize } from "../web/lib/activity-rows.js
 import { peerEnv } from "./helpers/env.mjs";
 
 // A wake run's env hides operator prompts from chat; tests run outside it.
-delete process.env.AI_COLLAB_WAKE;
+delete process.env.TEMMO_WAKE;
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const base = "http://127.0.0.1:8795";
 const TOPIC = activityTopic("demo");
 
@@ -122,10 +122,10 @@ test("hooks publish each harness's activity to the activity topic only, and Curs
   const claude = async (input) => JSON.parse((await runHook(["--activity", "--host", "claude"], { session_id: "s-claude", ...input }, env)).out);
   assert.deepEqual(await claude({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "/tmp/a" }, tool_use_id: "toolu_9" }), {});
   assert.deepEqual(await claude({ hook_event_name: "MessageDisplay", message_id: "m", index: 0, final: true, delta: "Reading it." }), {});
-  const cursor = await runHook(["--activity", "--host", "cursor"], { hook_event_name: "beforeSubmitPrompt", conversation_id: "c-1", prompt: "hi" }, { ...env, AI_COLLAB_PEER: "cursor", AI_COLLAB_SYSTEM_PROMPT: "1" });
+  const cursor = await runHook(["--activity", "--host", "cursor"], { hook_event_name: "beforeSubmitPrompt", conversation_id: "c-1", prompt: "hi" }, { ...env, TEMMO_PEER: "cursor", TEMMO_SYSTEM_PROMPT: "1" });
   assert.deepEqual(JSON.parse(cursor.out), { continue: true });
   assert.equal(activity(fake).find(event => event.type === "prompt")?.system, true);
-  const codex = await runHook(["--host", "codex"], { hook_event_name: "Stop", session_id: "s-codex", last_assistant_message: "All done", stop_hook_active: false }, { ...env, AI_COLLAB_PEER: "codex" });
+  const codex = await runHook(["--host", "codex"], { hook_event_name: "Stop", session_id: "s-codex", last_assistant_message: "All done", stop_hook_active: false }, { ...env, TEMMO_PEER: "codex" });
   assert.deepEqual(JSON.parse(codex.out), {});
 
   assert.deepEqual(activity(fake).map((e) => [e.from, e.harness, e.type, e.tool || e.input || e.output]), [
@@ -140,20 +140,20 @@ test("hooks publish each harness's activity to the activity topic only, and Curs
   assert.ok(other.every((p) => !p.message.includes("All done") && !p.message.includes("/tmp/a")));
 });
 
-test("AI_COLLAB_ACTIVITY=off or projects.json activity off publishes nothing", async (t) => {
+test("TEMMO_ACTIVITY=off or projects.json activity off publishes nothing", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const off = peerEnv(fake, { peer: "claude", AI_COLLAB_ACTIVITY: "off" });
+  const off = peerEnv(fake, { peer: "claude", TEMMO_ACTIVITY: "off" });
   await runHook(["--activity", "--host", "claude"], { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_input: {} }, off);
   await runHook(["--host", "claude"], { hook_event_name: "UserPromptSubmit", session_id: "s", prompt: "secret" }, off);
   assert.deepEqual(activity(fake), []);
   assert.equal(loadConfig(peerEnv(fake)).activity, true, "on by default");
 
-  const root = tempDir(t, "ai-collab-activity-");
-  mkdirSync(path.join(root, "ai-collab"));
-  writeFileSync(path.join(root, "ai-collab", "projects.json"), JSON.stringify([{ root: "/srv/p", project: "p", url: fake.url, activity: "off" }]));
+  const root = tempDir(t, "temmo-activity-");
+  mkdirSync(path.join(root, "temmo"));
+  writeFileSync(path.join(root, "temmo", "projects.json"), JSON.stringify([{ root: "/srv/p", project: "p", url: fake.url, activity: "off" }]));
   assert.equal(loadConfig({ XDG_CONFIG_HOME: root }, { cwd: "/srv/p", host: "claude" }).activity, false);
-  assert.equal(loadConfig({ XDG_CONFIG_HOME: root, AI_COLLAB_ACTIVITY: "on" }, { cwd: "/srv/p", host: "claude" }).activity, true, "env overrides");
+  assert.equal(loadConfig({ XDG_CONFIG_HOME: root, TEMMO_ACTIVITY: "on" }, { cwd: "/srv/p", host: "claude" }).activity, true, "env overrides");
   assert.equal(await publishActivity({ ...loadConfig(peerEnv(fake)), activity: false }, "claude", [{ type: "prompt", input: "x" }]), 0);
 });
 
@@ -163,7 +163,7 @@ test("a slow ntfy server delays an activity-only hook by at most the 1.5 s cap",
   await new Promise((resolve) => silent.listen(0, "127.0.0.1", resolve));
   t.after(() => { silent.closeAllConnections(); silent.close(); });
   const r = await runHook(["--activity", "--host", "claude"], { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_input: {} },
-    peerEnv({ url: `http://127.0.0.1:${silent.address().port}` }, { peer: "claude", AI_COLLAB_TIMEOUT_MS: "15000" }));
+    peerEnv({ url: `http://127.0.0.1:${silent.address().port}` }, { peer: "claude", TEMMO_TIMEOUT_MS: "15000" }));
   assert.equal(r.out.trim(), "{}");
   assert.ok(r.ms < 3000, `took ${r.ms}ms`);
 });

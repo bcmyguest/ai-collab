@@ -18,7 +18,7 @@ const timeOf = (state) => (state === "busy" ? { created: 1, updated: 2, busy: 2 
  * holdReplies(true) parks permission reply POSTs until releaseReplies().
  */
 export async function fakeOpencodeService({ status = {}, permissions = {}, parents = {}, messages = {} } = {}) {
-  const state = mkdtempSync(path.join(os.tmpdir(), "ai-collab-opencode-fake-"));
+  const state = mkdtempSync(path.join(os.tmpdir(), "temmo-opencode-fake-"));
   const calls = [];
   const streams = [];
   const held = [];

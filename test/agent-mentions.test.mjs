@@ -13,7 +13,7 @@ async function setup(t) {
   t.after(() => fake.close());
   const env = (peer, extra = {}) => peerEnv(fake, { peer, ...extra });
   const alice = loadConfig(env("alice"));
-  const bob = loadConfig(env("bob", { AI_COLLAB_SESSION: SESSION }));
+  const bob = loadConfig(env("bob", { TEMMO_SESSION: SESSION }));
   const operator = loadConfig(env("operator"));
   return { alice, bob, operator };
 }

@@ -5,7 +5,7 @@ import { test, after } from "node:test";
 import { dropOnDemandFiles, readContext, recordInstructions } from "../lib/usage.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dir = tempDir({ after }, "ai-collab-dropped-");
+const dir = tempDir({ after }, "temmo-dropped-");
 const cfg = { enabled: true, stateDir: join(dir, "state"), project: "demo", peer: "alice", session: "aabbccddeeff0011" };
 
 test("dropOnDemandFiles removes nested and glob loads and keeps the session files", async () => {

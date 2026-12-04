@@ -8,18 +8,18 @@ import { fileURLToPath } from "node:url";
 import { runCodeReadRecipe } from "../lib/store-read.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
-const TASKS = "/home/b/.local/share/ai-collab/tasks/ai-collab.json";
-const STATE = "/home/b/.local/state/ai-collab/sessions/cursor/abc.json";
-const BUILDERS = "/home/b/.local/state/ai-collab/builders/b1/state.json";
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
+const TASKS = "/home/b/.local/share/temmo/tasks/temmo.json";
+const STATE = "/home/b/.local/state/temmo/sessions/cursor/abc.json";
+const BUILDERS = "/home/b/.local/state/temmo/builders/b1/state.json";
 const TASK_RECIPE = runCodeReadRecipe("task_list", {});
 const STATE_RECIPE = runCodeReadRecipe("list_sessions", {});
 
 function gateEnv({ setting = true, openshell = true } = {}) {
-  const home = tempDir({ after }, "ai-collab-srg-");
+  const home = tempDir({ after }, "temmo-srg-");
   const config = path.join(home, ".config");
-  mkdirSync(path.join(config, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(config, "ai-collab", "defaults.json"), JSON.stringify(setting == null ? {} : { readsThroughRunCode: setting }));
+  mkdirSync(path.join(config, "temmo"), { recursive: true });
+  writeFileSync(path.join(config, "temmo", "defaults.json"), JSON.stringify(setting == null ? {} : { readsThroughRunCode: setting }));
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   if (openshell) {
@@ -28,7 +28,7 @@ function gateEnv({ setting = true, openshell = true } = {}) {
   }
   return {
     HOME: home, XDG_CONFIG_HOME: config, PATH: `${bin}:${path.dirname(process.execPath)}`,
-    AI_COLLAB_OPENSHELL_BIN: "",
+    TEMMO_OPENSHELL_BIN: "",
   };
 }
 
@@ -92,7 +92,7 @@ test("builder state, a project file, and an ordinary shell stay allowed when the
   const allowed = [
     [["--read-gate", "--host", "claude"], read(BUILDERS)],
     [["--read-gate", "--host", "claude"], read("/home/b/ai-collab/lib/store-read.mjs")],
-    [["--read-gate", "--host", "claude"], { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ai-collab send all hi" } }],
+    [["--read-gate", "--host", "claude"], { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "temmo send all hi" } }],
     [["--read-gate", "--host", "claude"], { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: `ls ${BUILDERS}` } }],
     [["--read-gate", "--host", "cursor"], { hook_event_name: "beforeReadFile", file_path: BUILDERS }],
     [["--read-gate", "--host", "cursor"], { hook_event_name: "beforeShellExecution", command: "git status" }],

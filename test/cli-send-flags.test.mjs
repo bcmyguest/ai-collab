@@ -13,7 +13,7 @@ function io(env) {
 test("send --reply-to links the post and never lands in the body; an unknown flag is refused", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: "alice,bob" });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,bob" });
   let r = io(env);
   assert.equal(await runCli(["send", "all", "the answer", "--reply-to", "abc123"], r.io), 0);
   const post = fake.state.publishes.map((p) => parseWireEnvelope(p.message)).find((m) => m.body?.startsWith("the answer"));

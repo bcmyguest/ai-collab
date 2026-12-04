@@ -7,9 +7,9 @@ import { chromium } from "playwright-core";
 import { inboxTopic, threadTopic } from "../lib/config.ts";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 // Screenshots go where the operator asked when set, else nowhere.
-const SHOTS = process.env.AI_COLLAB_SHOTS_DIR || "";
+const SHOTS = process.env.TEMMO_SHOTS_DIR || "";
 
 test("the composer in an open thread posts to its listeners, and the bell turns a subagent's listening on", browserTest, async (t) => {
   const fixture = await phoneFixture({ threads: true, peers: "claude,codex,cursor,opencode" });

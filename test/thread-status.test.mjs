@@ -64,7 +64,7 @@ function fakeClient() {
 
 test("a start claims a new thread titled from the prompt, or joins the thread it names", async (t) => {
   const client = fakeClient();
-  const cfg = { project: "demo", stateDir: tempDir(t, "ai-collab-thread-ui-"), peers: [] };
+  const cfg = { project: "demo", stateDir: tempDir(t, "temmo-thread-ui-"), peers: [] };
   const threads = projectThreads(cfg, { env: { HOME: cfg.stateDir }, client });
   const fresh = await threads.claim("codex#0000000000000001", { prompt: "Fix the   flaky\nbus test today please, it fails on CI often" });
   assert.equal(fresh.sessions[0], "codex#0000000000000001");
@@ -78,7 +78,7 @@ test("a start claims a new thread titled from the prompt, or joins the thread it
 
 test("sync posts sessions no thread lists yet, and those of a thread still without a worktree", async (t) => {
   const client = fakeClient();
-  const stateDir = tempDir(t, "ai-collab-thread-sync-");
+  const stateDir = tempDir(t, "temmo-thread-sync-");
   const registry = path.join(stateDir, "demo", "registry");
   mkdirSync(registry, { recursive: true });
   const ids = ["s-1", "s-2"].map((sessionId, i) => ({ id: `${["codex", "claude"][i]}#${sessionLabel(sessionId)}`, sessionId }));

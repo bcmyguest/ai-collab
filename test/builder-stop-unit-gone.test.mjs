@@ -13,19 +13,19 @@ function script(file, body) {
 }
 
 function setup(t, { unitState, collected = true }) {
-  const home = tempDir(t, "ai-collab-builder-stop-");
+  const home = tempDir(t, "temmo-builder-stop-");
   const calls = path.join(home, "calls.log");
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_SYSTEMCTL_BIN: script(path.join(home, "systemctl"), `echo "systemctl $*" >> ${calls}
+    PATH: process.env.PATH, HOME: home, TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_SYSTEMCTL_BIN: script(path.join(home, "systemctl"), `echo "systemctl $*" >> ${calls}
 case "$2" in
   stop) echo "Failed to stop $3.service: Unit $3.service not loaded." >&2; exit 5 ;;
   show) echo ${unitState} ;;
 esac`),
-    AI_COLLAB_OPENSHELL_BIN: "",
+    TEMMO_OPENSHELL_BIN: "",
   };
   const paths = builderPaths("fix-thing", env);
-  env.AI_COLLAB_OPENSHELL_BIN = script(path.join(home, "openshell"), `echo "openshell $*" >> ${calls}
+  env.TEMMO_OPENSHELL_BIN = script(path.join(home, "openshell"), `echo "openshell $*" >> ${calls}
 case "$2" in
   list) echo '{"sandboxes":[{"name":"${paths.sandbox}"}]}' ;;
   delete) exit 0 ;;

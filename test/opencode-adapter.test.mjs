@@ -20,7 +20,7 @@ const peer = { sessionId: ID, cwd: "/tmp", id: "opencode#" + sessionLabel(ID), h
 const host = { runner: { kind: "host" } };
 
 function tempHome() {
-  return tempDir({ after }, "ai-collab-opencode-home-");
+  return tempDir({ after }, "temmo-opencode-home-");
 }
 
 test("opencode start: fixed run argv with --format json, provider/model names, session id from the JSON events", () => {
@@ -38,7 +38,7 @@ test("opencode start: fixed run argv with --format json, provider/model names, s
 test("opencode models: provider/model lines from `opencode models`, cached a day, stale cache on failure", async (t) => {
   assert.deepEqual(parseOpenCodeModels("anthropic/claude-sonnet-4-5\nopenai/gpt-6 (default)\n\nnot a model\n-x/y\nanthropic/claude-sonnet-4-5\n"),
     ["anthropic/claude-sonnet-4-5", "openai/gpt-6"]);
-  const stateDir = tempDir(t, "ai-collab-opencode-models-");
+  const stateDir = tempDir(t, "temmo-opencode-models-");
   const bin = path.join(stateDir, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "opencode"), "", { mode: 0o755 });
@@ -72,7 +72,7 @@ test("opencode wake resumes with `opencode run --session`; compact goes through 
 });
 
 test("opencode session directory lists the resume command", (t) => {
-  const stateDir = tempDir(t, "ai-collab-opencode-sessions-");
+  const stateDir = tempDir(t, "temmo-opencode-sessions-");
   const cfg = { stateDir, project: "demo", peers: [] };
   const dir = path.join(stateDir, "demo", "registry");
   mkdirSync(dir, { recursive: true });
@@ -96,19 +96,19 @@ test("opencode install writes the plugin shim, the MCP server under mcp.servers,
   assert.equal(config.model, "anthropic/x");
   assert.deepEqual(config.plugins, ["other"]);
   assert.deepEqual(config.skills, ["/my/skills", path.join(SRC, "skills")], "the skills path is added once");
-  assert.deepEqual(Object.keys(config.mcp.servers), ["other", "ai-collab", "ai-collab-code"]);
-  assert.deepEqual(config.mcp.servers["ai-collab"], { type: "local", command: ["node", path.join(SRC, "scripts", "ai-collab-mcp.mjs"), "opencode"], cwd: ".", enabled: true });
-  assert.equal(first.plugin, path.join(dir, "plugins", "ai-collab.js"));
+  assert.deepEqual(Object.keys(config.mcp.servers), ["other", "temmo", "temmo-code"]);
+  assert.deepEqual(config.mcp.servers["temmo"], { type: "local", command: ["node", path.join(SRC, "scripts", "temmo-mcp.mjs"), "opencode"], cwd: ".", enabled: true });
+  assert.equal(first.plugin, path.join(dir, "plugins", "temmo.js"));
   assert.equal(readFileSync(first.plugin, "utf8"), pluginShim(SRC));
   // The shim resolves to the real plugin module, and that module loads as OpenCode would load it.
   const loaded = (await import(pathToFileURL(first.plugin).href)).default;
-  assert.deepEqual([loaded.id, typeof loaded.setup], ["ai-collab", "function"]);
+  assert.deepEqual([loaded.id, typeof loaded.setup], ["temmo", "function"]);
   rmSync(home, { recursive: true, force: true });
 });
 
 test("opencode install keeps a flat mcp layout, honours XDG_CONFIG_HOME, and refuses foreign files", () => {
-  assert.deepEqual(mergeMcp({ mcp: { grep: { type: "local", command: ["g"] } } }, { type: "local" }).mcp, { grep: { type: "local", command: ["g"] }, "ai-collab": { type: "local" } });
-  assert.deepEqual(mergeMcp({}, { type: "local" }).mcp, { servers: { "ai-collab": { type: "local" } } });
+  assert.deepEqual(mergeMcp({ mcp: { grep: { type: "local", command: ["g"] } } }, { type: "local" }).mcp, { grep: { type: "local", command: ["g"] }, "temmo": { type: "local" } });
+  assert.deepEqual(mergeMcp({}, { type: "local" }).mcp, { servers: { "temmo": { type: "local" } } });
   const home = tempHome();
   const xdg = path.join(home, "xdg");
   const r = installOpenCode({ home, env: { XDG_CONFIG_HOME: xdg }, importMetaUrl: import.meta.url });
@@ -123,13 +123,13 @@ test("opencode install keeps a flat mcp layout, honours XDG_CONFIG_HOME, and ref
   const unparsable = installOpenCode({ home: bad, importMetaUrl: import.meta.url });
   assert.equal(unparsable.ok, false);
   assert.equal(readFileSync(path.join(dir, "opencode.json"), "utf8"), "{ not json", "a config it cannot parse is left alone");
-  assert.equal(existsSync(path.join(dir, "plugins", "ai-collab.js")), false);
+  assert.equal(existsSync(path.join(dir, "plugins", "temmo.js")), false);
   writeFileSync(path.join(dir, "opencode.json"), "{}");
-  writeFileSync(path.join(dir, "plugins", "ai-collab.js"), "export default {};\n");
+  writeFileSync(path.join(dir, "plugins", "temmo.js"), "export default {};\n");
   const foreign = installOpenCode({ home: bad, importMetaUrl: import.meta.url });
   assert.equal(foreign.ok, false);
-  assert.equal(readFileSync(path.join(dir, "plugins", "ai-collab.js"), "utf8"), "export default {};\n");
-  assert.deepEqual(mcpEntry("/src").command, ["node", "/src/scripts/ai-collab-mcp.mjs", "opencode"]);
+  assert.equal(readFileSync(path.join(dir, "plugins", "temmo.js"), "utf8"), "export default {};\n");
+  assert.deepEqual(mcpEntry("/src").command, ["node", "/src/scripts/temmo-mcp.mjs", "opencode"]);
   for (const h of [home, bad]) rmSync(h, { recursive: true, force: true });
 });
 

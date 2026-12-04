@@ -1,6 +1,6 @@
-// ai-collab's own machinery (a compaction request, a pattern-run notice) travels under the operator's address so the
+// temmo's own machinery (a compaction request, a pattern-run notice) travels under the operator's address so the
 // operator's reply routes still work, but no reader shows it as the operator: the chat shows a system sender, and the
-// hook text says it is from ai-collab and expects no reply.
+// hook text says it is from temmo and expects no reply.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -29,23 +29,23 @@ async function stateWith(ui, query, body) {
 test("a compaction request reaches the session as a system message, never as the operator's own", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor" });
-  const cfg = loadConfig({ ...env, AI_COLLAB_PEER: "operator" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor" });
+  const cfg = loadConfig({ ...env, TEMMO_PEER: "operator" });
   const result = await controlSession("compact", running, { cfg, runner: { kind: "host" } });
   assert.equal(result.status, "requested", result.detail);
 
-  // The wire keeps the operator's address, so the operator's reply routes still work; the flag names ai-collab as author.
+  // The wire keeps the operator's address, so the operator's reply routes still work; the flag names temmo as author.
   const sent = parseEnvelope(fake.state.publishes.at(-1).message);
   assert.deepEqual([sent.from, sent.to, sent.toSession, sent.operatorThread, sent.system, sent.body],
     ["operator", "claude", LABEL, true, true, COMPACT_REQUEST]);
 
-  // The hook text names ai-collab and asks for no operator-style reply.
-  const agent = loadConfig({ ...env, AI_COLLAB_SESSION: LABEL });
+  // The hook text names temmo and asks for no operator-style reply.
+  const agent = loadConfig({ ...env, TEMMO_SESSION: LABEL });
   const [claimed] = await claimInbox(agent, { throttle: false });
   assert.equal(claimed.system, true);
   const text = formatInbox([claimed], { session: LABEL });
-  assert.match(text, /from=operator \(ai-collab system message\)/);
-  assert.match(text, /system message from ai-collab, not from the operator/);
+  assert.match(text, /from=operator \(temmo system message\)/);
+  assert.match(text, /system message from temmo, not from the operator/);
   assert.doesNotMatch(text, /reply_to_operator tool/);
 
   // The session chat shows a system sender; the operator's own name and delivery ticks stay off it.
@@ -62,21 +62,21 @@ test("a compaction request reaches the session as a system message, never as the
 test("a system broadcast (a pattern-run notice) shows as a system sender in the project chat", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,codex,cursor" });
   const operator = loadConfig(env);
-  const agent = loadConfig({ ...env, AI_COLLAB_PEER: "claude", AI_COLLAB_SESSION: LABEL });
+  const agent = loadConfig({ ...env, TEMMO_PEER: "claude", TEMMO_SESSION: LABEL });
   const notice = "@claude Pattern run 4f2c1ab failed: the reviewer could not start.";
 
-  // Only ai-collab itself, from the operator's address, may mark a message as its own; an agent may not impersonate it.
-  await assert.rejects(sendMessage(loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), "all", "from an agent", { system: true }),
-    /system messages are ai-collab's own/);
+  // Only temmo itself, from the operator's address, may mark a message as its own; an agent may not impersonate it.
+  await assert.rejects(sendMessage(loadConfig({ ...env, TEMMO_PEER: "claude" }), "all", "from an agent", { system: true }),
+    /system messages are temmo's own/);
 
   await sendMessage(operator, "all", notice, { system: true });
   const [claimed] = await claimInbox(agent);
   assert.equal(claimed.system, true);
   assert.equal(claimed.operatorBroadcast, true, "the broadcast route is unchanged");
   const text = formatInbox([claimed], { session: LABEL });
-  assert.match(text, /from=operator \(ai-collab system message\) to=all/);
+  assert.match(text, /from=operator \(temmo system message\) to=all/);
   assert.doesNotMatch(text, /send_to_all tool/, "a system notice asks for no channel answer");
 
   const ui = createUi({ cfg: operator, env });

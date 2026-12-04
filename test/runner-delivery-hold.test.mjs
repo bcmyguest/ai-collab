@@ -46,7 +46,7 @@ function deps(log, overrides = {}) {
 }
 
 function durableIn(t) {
-  const dir = tempDir({ after }, "ai-collab-hold-");
+  const dir = tempDir({ after }, "temmo-hold-");
   const durable = openDurable(join(dir, "runner.db"));
   t.after(async () => { await durable.close(); rmSync(dir, { recursive: true, force: true }); });
   return durable;
@@ -56,7 +56,7 @@ function durableIn(t) {
 async function claudeSession(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "runner", AI_COLLAB_PEERS: "claude,runner" });
+  const env = peerEnv(fake, { peer: "runner", TEMMO_PEERS: "claude,runner" });
   const cfg = loadConfig(env);
   const registry = join(cfg.stateDir, cfg.project, "registry");
   mkdirSync(registry, { recursive: true });
@@ -72,7 +72,7 @@ async function claudeSession(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: CLAUDE_ID, status: "idle", cwd: "/tmp", messagingSocketPath: socketPath }));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.k1.key`), "peer-token\n");
-  const target = loadConfig({ ...env, AI_COLLAB_PEER: "claude" }, { session: LABEL });
+  const target = loadConfig({ ...env, TEMMO_PEER: "claude" }, { session: LABEL });
   return { cfg, target, env: { ...env, HOME: cfg.stateDir } };
 }
 

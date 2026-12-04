@@ -11,11 +11,11 @@ import { tempDir } from "./helpers/tmp.mjs";
 test("ensureCodexMcpServers writes a missing config.toml with both servers at the plugin copy", (t) => {
   const home = tempDir(t, "aic-codex-cfg-");
   const file = path.join(home, ".codex", "config.toml");
-  const pluginDir = path.join(home, ".local", "share", "ai-collab", "codex-plugin");
+  const pluginDir = path.join(home, ".local", "share", "temmo", "codex-plugin");
   assert.equal(ensureCodexMcpServers(file, pluginDir), "added");
   const text = readFileSync(file, "utf8");
-  assert.match(text, /\[mcp_servers\.ai-collab\]\ncommand = "node"\nargs = \["[^"]*codex-plugin\/scripts\/ai-collab-mcp\.mjs", "codex"\]/);
-  assert.match(text, /\[mcp_servers\.ai-collab-code\][\s\S]*tool_timeout_sec = 150/);
+  assert.match(text, /\[mcp_servers\.temmo\]\ncommand = "node"\nargs = \["[^"]*codex-plugin\/scripts\/temmo-mcp\.mjs", "codex"\]/);
+  assert.match(text, /\[mcp_servers\.temmo-code\][\s\S]*tool_timeout_sec = 150/);
   assert.equal(ensureCodexMcpServers(file, pluginDir), "kept");
   assert.equal(readFileSync(file, "utf8"), text, "a rerun changes nothing");
 });
@@ -31,9 +31,9 @@ test("the fragment is replaced in place, other config and other managed fragment
   const text = readFileSync(file, "utf8");
   assert.match(text, /keep = true/);
   assert.match(text, /BEGIN OTHER MANAGED FRAGMENT/);
-  assert.match(text, /args = \[.*p2\/scripts\/ai-collab-mcp\.mjs/);
+  assert.match(text, /args = \[.*p2\/scripts\/temmo-mcp\.mjs/);
   assert.ok(!text.includes("p1"), "the old fragment is replaced, not stacked");
-  assert.equal(text.match(/BEGIN AI-COLLAB MANAGED/g).length, 1);
+  assert.equal(text.match(/BEGIN TEMMO MANAGED/g).length, 1);
 });
 
 test("setup installs the codex plugin and declares its MCP servers in the home's config.toml", async (t) => {
@@ -46,8 +46,8 @@ test("setup installs the codex plugin and declares its MCP servers in the home's
     which: (bin) => (bin === "codex" ? "/bin/codex" : ""),
   });
   assert.equal(code, 0);
-  assert.ok(calls.includes("codex plugin add ai-collab@ai-collab"));
+  assert.ok(calls.includes("codex plugin add temmo@temmo"));
   const text = readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
   const share = path.join(home, ".local", "share", "temmo", "codex-plugin");
-  assert.ok(text.includes(path.join(share, "scripts", "ai-collab-mcp.mjs")), "servers point at the marketplace copy");
+  assert.ok(text.includes(path.join(share, "scripts", "temmo-mcp.mjs")), "servers point at the marketplace copy");
 });

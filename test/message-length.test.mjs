@@ -17,8 +17,8 @@ async function startBus(t) {
 
 function peer(url, name) {
   return loadConfig({
-    PATH: process.env.PATH, HOME: os.tmpdir(), AI_COLLAB_URL: url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: name,
-    AI_COLLAB_PEERS: "alice,bob", AI_COLLAB_STATE_DIR: tempDir({ after }, "ai-collab-len-"), AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: os.tmpdir(), TEMMO_URL: url, TEMMO_PROJECT: "demo", TEMMO_PEER: name,
+    TEMMO_PEERS: "alice,bob", TEMMO_STATE_DIR: tempDir({ after }, "temmo-len-"), TEMMO_TIMEOUT_MS: "2000",
   });
 }
 

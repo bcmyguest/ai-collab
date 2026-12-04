@@ -1,6 +1,6 @@
 /**
  * Sandbox change proposals: an agent proposes egress hosts and copied tools, the operator approves on a phone card
- * or from a terminal, and only an approval writes ~/.config/ai-collab/sandbox-hosts.json and sandbox-tools.json
+ * or from a terminal, and only an approval writes ~/.config/temmo/sandbox-hosts.json and sandbox-tools.json
  * and re-applies the change to live sandboxes (docs/sandbox-proposals.md).
  * The card is approval-shaped on the wire (tool "sandbox_change", the lib/approvals.ts envelope) but no hook reads it
  * and nothing here reads a bus reply: a `reply <id> allow` on the broadcast topic is forgeable by any bus client,
@@ -343,7 +343,7 @@ export async function reapplyLive({ env = process.env, toolsChanged = false }: {
 }
 
 /** The toolchain re-upload half of reapplyLive, over every managed sandbox but run_code's. uploadToolchain is mark-gated: an unchanged set uploads nothing. */
-async function uploadToolchainForAll({ env, openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell" }: { env: Env; openshell?: string }): Promise<{ refreshed: string[]; failed: string[] }> {
+async function uploadToolchainForAll({ env, openshell = env.TEMMO_OPENSHELL_BIN || "openshell" }: { env: Env; openshell?: string }): Promise<{ refreshed: string[]; failed: string[] }> {
   const refreshed: string[] = [];
   const failed: string[] = [];
   for (const name of await managedSandboxNames({ env, openshell })) {
@@ -358,7 +358,7 @@ async function uploadToolchainForAll({ env, openshell = env.AI_COLLAB_OPENSHELL_
 }
 
 /** Managed sandbox names on the gateway, run_code's read sandboxes excluded (their policy names no personal hosts). */
-export async function managedSandboxNames({ env = process.env, openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell" }: { env?: Env; openshell?: string } = {}): Promise<string[]> {
+export async function managedSandboxNames({ env = process.env, openshell = env.TEMMO_OPENSHELL_BIN || "openshell" }: { env?: Env; openshell?: string } = {}): Promise<string[]> {
   const list = await listAllSandboxes({ openshell, env });
   if (list.code !== 0) return [];
   return list.records.flatMap((s) => {
@@ -376,7 +376,7 @@ export async function announceChangeDecision(cfg: Cfg, { id, session, reason, de
 }): Promise<void> {
   const topic = broadcastTopic(cfg.project);
   await publish(cfg, topic, approvalEnd(cfg, id, reason, { ...(session ? { session } : {}), ...(detail ? { why: detail.slice(0, 500) } : {}) }),
-    { title: "ai-collab sandbox change", priority: 1, ...(onPublished ? { onPublished } : {}) }).catch(() => {});
+    { title: "temmo sandbox change", priority: 1, ...(onPublished ? { onPublished } : {}) }).catch(() => {});
   const verb = reason === "allowed" ? "applied" : reason === "denied" ? "denied" : reason;
   await sendMessage(cfg, "all", `sandbox change ${id} ${verb}${detail ? `: ${detail.slice(0, 400)}` : ""}`,
     { ...(system ? { system: true } : {}), ...(onPublished ? { onPublished } : {}) }).catch(() => {});

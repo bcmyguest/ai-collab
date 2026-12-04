@@ -150,7 +150,7 @@ export async function publishMode(cfgs: Cfg[], mode: string, { now = Date.now(),
   const fields = { from: "operator", mode, ts: now, ...(by ? { by } : {}) };
   return Promise.all(cfgs.map(async (cfg) => {
     try {
-      await send(cfg, broadcastTopic(cfg.project), encodeEnvelope("mode", fields, cfg.wire), { title: `ai-collab: operator AFK mode ${mode}`, priority: alertPriority(readAlertLevel(), "other") });
+      await send(cfg, broadcastTopic(cfg.project), encodeEnvelope("mode", fields, cfg.wire), { title: `temmo: operator AFK mode ${mode}`, priority: alertPriority(readAlertLevel(), "other") });
       return { project: cfg.project, ok: true };
     } catch (error) {
       return { project: cfg.project, ok: false, error: (error as Error).message };
@@ -161,7 +161,7 @@ export async function publishMode(cfgs: Cfg[], mode: string, { now = Date.now(),
 
 /** Operator configs for every project in projects.json; falls back to the environment's project. */
 export function operatorConfigs(env: NodeJS.ProcessEnv = process.env): Cfg[] {
-  const base = { ...env, AI_COLLAB_PEER: "operator" };
+  const base = { ...env, TEMMO_PEER: "operator" };
   const seen = new Set();
   const cfgs: Cfg[] = [];
   for (const project of listProjects(env)) {
@@ -188,19 +188,19 @@ export function modeNote(mode: string, { session = "", afkWaitS = 600 }: { sessi
   const minutes = Math.round(afkWaitS / 60);
   switch (mode) {
     case "on":
-      return "[ai-collab] Operator AFK mode is ON: the operator is away from the terminal. "
-        + `At each milestone, post a one-line progress note with the ai-collab send_to_all tool (progress=true, ${s}). `
-        + `Ask anything that needs the human with the ai-collab ask_question tool (${s}); set important=true only when you cannot continue without the answer. `
+      return "[temmo] Operator AFK mode is ON: the operator is away from the terminal. "
+        + `At each milestone, post a one-line progress note with the temmo send_to_all tool (progress=true, ${s}). `
+        + `Ask anything that needs the human with the temmo ask_question tool (${s}); set important=true only when you cannot continue without the answer. `
         + `${NATIVE_QUESTION_NOTE} `
-        + `To wait for the operator after your turn, call ask_question or the ai-collab wait_for_operator tool (${s}), then end your turn: the Stop hook waits up to ${minutes} min. `
+        + `To wait for the operator after your turn, call ask_question or the temmo wait_for_operator tool (${s}), then end your turn: the Stop hook waits up to ${minutes} min. `
         + "Otherwise your turn ends at once. An important question holds until it is answered.";
     case "quiet":
-      return "[ai-collab] Operator AFK mode is QUIET: send no progress messages. "
-        + `Use the ai-collab ask_question tool (${s}) only for blocking questions, with important=true; the Stop hook holds until they are answered. `
+      return "[temmo] Operator AFK mode is QUIET: send no progress messages. "
+        + `Use the temmo ask_question tool (${s}) only for blocking questions, with important=true; the Stop hook holds until they are answered. `
         + `${NATIVE_QUESTION_NOTE} `
         + "Context alerts still go out automatically. Still answer operator messages.";
     default:
-      return "[ai-collab] Operator AFK mode is OFF: the operator is at the terminal. Send no progress messages; answer operator messages as instructed.";
+      return "[temmo] Operator AFK mode is OFF: the operator is at the terminal. Send no progress messages; answer operator messages as instructed.";
   }
 }
 

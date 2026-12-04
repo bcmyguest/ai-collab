@@ -12,5 +12,5 @@ if (!pattern || !task) {
   process.exit(2);
 }
 const cfg = loadConfig(process.env, { cwd: process.cwd(), host: "operator" });
-if (!cfg.enabled) throw Error(`AI Collab project registration is unavailable: ${cfg.reason ?? process.cwd()}`);
+if (!cfg.enabled) throw Error(`Temmo project registration is unavailable: ${cfg.reason ?? process.cwd()}`);
 console.log(await patternTick({ cfg, pattern, task, check, runner: runnerClient({ timeoutMs: 300_000 }) }));

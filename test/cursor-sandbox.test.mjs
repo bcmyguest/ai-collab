@@ -17,7 +17,7 @@ chmodSync(OPENSHELL, 0o755);
 
 // A host install tree shaped like the real one: <home>/cursor-agent/versions/<v>/{cursor-agent,node}.
 function lab({ auth = true } = {}) {
-  const home = tempDir({ after }, "ai-collab-cursor-sandbox-");
+  const home = tempDir({ after }, "temmo-cursor-sandbox-");
   const root = path.join(home, "repo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   for (const dir of [root, version]) mkdirSync(dir, { recursive: true });
@@ -31,10 +31,10 @@ function lab({ auth = true } = {}) {
     writeFileSync(authPath, '{"token":"never-print-me"}\n', { mode: 0o600 });
   }
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL,
     LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
     // The real tree layout, since a lone fake binary has no node beside it to upload.
-    AI_COLLAB_CURSOR_TREE: version,
+    TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };
@@ -144,7 +144,7 @@ test("a sandbox prompt streams through exec and finishes the run", async () => {
   const project = "cursor-owned-session-smoke";
   const policy = path.join(t.root, "policy.yaml");
   writeFileSync(policy, "{}\n");
-  const env = { ...t.env, AI_COLLAB_OPENSHELL_POLICY: policy };
+  const env = { ...t.env, TEMMO_OPENSHELL_POLICY: policy };
   const handle = await cursorAdapter({ env }).open({
     project, cwd: t.root, place: "openshell", permissionMode: "full-access", permission: { force: true }, env,
   }, c);

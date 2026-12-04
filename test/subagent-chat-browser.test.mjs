@@ -7,9 +7,9 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 90_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 90_000 };
 // Set to a folder to save a screenshot of each flow per viewport.
-const SHOTS = process.env.AI_COLLAB_SHOTS || "";
+const SHOTS = process.env.TEMMO_SHOTS || "";
 const SIZES = [["desktop", 1440, 900], ["phone", 390, 844]];
 
 async function shot(page, name) {

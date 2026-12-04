@@ -18,7 +18,7 @@ function probeCounter(skip) {
 }
 
 test("the dispatcher stands down while the runner answers its control socket and runs when it is down", async (t) => {
-  const dir = tempDir(t, "ai-collab-gate-");
+  const dir = tempDir(t, "temmo-gate-");
   const socket = path.join(dir, "runner.sock");
   const fakeRunner = { harnesses: async () => [] };
   const up = () => runnerUp({ socket });

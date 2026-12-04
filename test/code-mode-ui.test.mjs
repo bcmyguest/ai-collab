@@ -19,9 +19,9 @@ console.log(JSON.stringify({ type: "thread.started", thread_id: "${ID}" }));
 async function setup(t, defaults, runner) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-code-mode-ui-");
+  const home = tempDir({ after }, "temmo-code-mode-ui-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const [bin, root, record, conf] = ["bin", "project", "record", ".config/ai-collab"].map((dir) => path.join(home, dir));
+  const [bin, root, record, conf] = ["bin", "project", "record", ".config/temmo"].map((dir) => path.join(home, dir));
   for (const dir of [bin, root, record, conf]) mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(bin, "codex"), FAKE);
   chmodSync(path.join(bin, "codex"), 0o755);
@@ -29,7 +29,7 @@ async function setup(t, defaults, runner) {
   writeFileSync(path.join(conf, "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "codex,claude" }]));
   if (defaults) writeFileSync(path.join(conf, "defaults.json"), JSON.stringify(defaults));
   const env = { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: home, PATH: bin + path.delimiter + process.env.PATH, FAKE_RECORD: record, CODEX_HOME: path.join(home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa", AI_COLLAB_PEER: "codex", AI_COLLAB_UI_ORIGIN: "x" };
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SESSION: "aaaaaaaaaaaaaaaa", TEMMO_PEER: "codex", TEMMO_UI_ORIGIN: "x" };
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env, runner, models: async () => ({ codex: ["gpt-5"], claude: ["haiku"] }) });
   t.after(() => ui.close());
   const post = (body) => ui.handle(new Request(`${base}/api/start`, {

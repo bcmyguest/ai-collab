@@ -13,9 +13,9 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 const WEB = fileURLToPath(new URL("../web/", import.meta.url));
 // Without a production build phoneFixture fails in prepare() and leaves its fake bus open, so the run would hang.
 const built = existsSync(join(WEB, productionDistDir(WEB), "BUILD_ID"));
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 60_000 };
-const ENV = { AI_COLLAB_RUN_IN_TERMINAL: "1" };
-const shot = (page, name) => process.env.AI_COLLAB_SHOT_DIR && page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, name), animations: "disabled" });
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 60_000 };
+const ENV = { TEMMO_RUN_IN_TERMINAL: "1" };
+const shot = (page, name) => process.env.TEMMO_SHOT_DIR && page.screenshot({ path: join(process.env.TEMMO_SHOT_DIR, name), animations: "disabled" });
 
 test("finished runs fold into one line; the waiting run keeps Run and Reject in view", browserTest, async (t) => {
   const fixture = await phoneFixture({ env: ENV });
@@ -25,7 +25,7 @@ test("finished runs fold into one line; the waiting run keeps Run and Reject in 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const [peer, session] = fixture.address.split("#");
   const request = (script, reason) => createRunRequest({ peer, session, project: fixture.project, stateDir: fixture.stateDir },
-    { script, cwd: mkdtempSync(join(tmpdir(), "ai-collab-run-cwd-")), reason }, { ...process.env, ...ENV });
+    { script, cwd: mkdtempSync(join(tmpdir(), "temmo-run-cwd-")), reason }, { ...process.env, ...ENV });
   const finish = (id, exitCode, stdoutTail) => {
     const dir = join(runRoot(fixture.stateDir, fixture.project), id);
     mkdirSync(dir, { recursive: true });

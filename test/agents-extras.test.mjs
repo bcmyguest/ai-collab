@@ -18,7 +18,7 @@ import { writeState } from "../lib/state.ts";
 const PEERS = "alice,bob,codex,claude";
 const CODEX_ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const CODEX = `codex#${sessionLabel(CODEX_ID)}`;
-const MCP = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+const MCP = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
 
 function register(cfg, sessionId, harness, extra = {}) {
   const address = `${harness}#${sessionLabel(sessionId)}`;
@@ -33,7 +33,7 @@ function register(cfg, sessionId, harness, extra = {}) {
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: PEERS });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: PEERS });
   return { fake, env, cfg: loadConfig(env) };
 }
 
@@ -134,6 +134,6 @@ test("MCP send takes priority and expect_reply, list_agents takes tags, wait tak
 
   assert.deepEqual((await call("wait", { session, until: `idle:${CODEX}`, seconds: 1 })).data, { status: "idle", address: CODEX });
   assert.equal((await call("wait", { session, seconds: 0 })).data.status, "timeout");
-  const left = await claimInbox(loadConfig({ ...env, AI_COLLAB_PEER: "codex" }, { session: sessionLabel(CODEX_ID) }));
+  const left = await claimInbox(loadConfig({ ...env, TEMMO_PEER: "codex" }, { session: sessionLabel(CODEX_ID) }));
   assert.deepEqual(left.map((m) => [m.priority, m.expectReply]), [["fyi", undefined], [undefined, true]]);
 });

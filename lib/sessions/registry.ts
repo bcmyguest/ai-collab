@@ -21,7 +21,7 @@ export type Session = Identity & {
   seenAt?: number;
   model?: string;
   requireRunCode?: boolean;
-  // A session ai-collab started; a wake keeps its native subagents off.
+  // A session temmo started; a wake keeps its native subagents off.
   managed?: boolean;
   claudePermission?: string;
   pid?: number;
@@ -150,7 +150,7 @@ export async function recordSession(cfg: SessionCfg, { id, cwd, harness, event, 
 
 /** Stores name, activity and tags in this session's registry entry; undefined keeps a field, "" or [] clears it. */
 export async function setIdentity(cfg: SessionCfg, { name, activity, tags }: { name?: string; activity?: string; tags?: string[] } = {}): Promise<Identity> {
-  if (!cfg.session) throw new Error("Pass the session label supplied by the ai-collab hook");
+  if (!cfg.session) throw new Error("Pass the session label supplied by the temmo hook");
   if (name !== undefined && name !== "" && !(typeof name === "string" && NAME.test(name))) throw new Error("name must be 1-40 letters, digits, spaces, or . _ -");
   if (activity !== undefined && (typeof activity !== "string" || activity.length > ACTIVITY_MAX)) throw new Error(`activity must be at most ${ACTIVITY_MAX} characters`);
   if (tags !== undefined && (!Array.isArray(tags) || tags.length > TAGS_MAX || !tags.every((tag) => typeof tag === "string" && TAG.test(tag)))) {

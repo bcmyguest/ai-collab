@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-const storageKey = "ai-collab:shipped-check-in";
+const storageKey = "temmo:shipped-check-in";
 const shipmentKey = ({ project, id, commit }) => JSON.stringify([project, id, commit]);
 
 function readCheckIn() {

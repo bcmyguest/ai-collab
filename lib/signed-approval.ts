@@ -5,7 +5,7 @@
  * The UI server signs an approval record with an Ed25519 private key only it holds (lib/approval-signer.ts). This
  * module holds no private key: it verifies a record against the trusted public keys and the pending call, and burns
  * its nonce so the record allows that call once. It is harness-agnostic; claudePreToolUse adapts a result to
- * Claude Code's PreToolUse output, and `ai-collab approval verify` runs the same check from a shell.
+ * Claude Code's PreToolUse output, and `temmo approval verify` runs the same check from a shell.
  *
  * Token: base64url(JSON claims) "." base64url(Ed25519 signature over the first part).
  */
@@ -185,7 +185,7 @@ export function claudePreToolUse(v: Verdict): ClaudePreToolUseOutput {
   return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse", permissionDecision: "allow",
-      permissionDecisionReason: `ai-collab signed approval ${v.claims.requestId}${by}: allowed once for this exact input.`,
+      permissionDecisionReason: `temmo signed approval ${v.claims.requestId}${by}: allowed once for this exact input.`,
     },
   };
 }

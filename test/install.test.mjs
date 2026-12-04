@@ -6,18 +6,18 @@ import { installCursorPlugin, cursorPluginDest } from "../lib/install-cursor.ts"
 import { tempDir } from "./helpers/tmp.mjs";
 
 test("cursor install copies the plugin into a (temporary) home's local plugin dir", (t) => {
-  const home = tempDir(t, "ai-collab-home-");
+  const home = tempDir(t, "temmo-home-");
   const r = installCursorPlugin({ home, importMetaUrl: import.meta.url, copy: true });
   assert.equal(r.ok, true, r.message);
   assert.equal(r.dest, cursorPluginDest(home));
   assert.ok(fs.existsSync(path.join(r.dest, ".cursor-plugin", "plugin.json")));
   for (const skipped of ["hooks", ".git", ".claude"]) assert.equal(fs.existsSync(path.join(r.dest, skipped)), false, `${skipped} is not copied`);
-  assert.ok(fs.existsSync(path.join(r.dest, "scripts", "ai-collab-hook")));
+  assert.ok(fs.existsSync(path.join(r.dest, "scripts", "temmo-hook")));
   fs.rmSync(home, { recursive: true, force: true });
 });
 
 test("cursor install symlinks by default and replaces an existing install", (t) => {
-  const home = tempDir(t, "ai-collab-home-");
+  const home = tempDir(t, "temmo-home-");
   const first = installCursorPlugin({ home, importMetaUrl: import.meta.url });
   assert.equal(first.ok, true, first.message);
   const second = installCursorPlugin({ home, importMetaUrl: import.meta.url });
@@ -27,26 +27,26 @@ test("cursor install symlinks by default and replaces an existing install", (t) 
 });
 
 test("cursor install writes our hooks into ~/.cursor/hooks.json, keeps other tools' hooks, and stays idempotent", (t) => {
-  const home = tempDir(t, "ai-collab-home-");
+  const home = tempDir(t, "temmo-home-");
   const file = path.join(home, ".cursor", "hooks.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ version: 1, hooks: { postToolUse: [{ command: "other-tool capture" }], preToolUse: [{ command: "rtk hook cursor" }] } }));
   installCursorPlugin({ home, importMetaUrl: import.meta.url, copy: true });
   installCursorPlugin({ home, importMetaUrl: import.meta.url, copy: true });
   const { hooks } = JSON.parse(fs.readFileSync(file, "utf8"));
-  const ours = (event) => hooks[event].filter((h) => h.command.includes("ai-collab-hook"));
+  const ours = (event) => hooks[event].filter((h) => h.command.includes("temmo-hook"));
   assert.equal(hooks.preToolUse[0].command, "rtk hook cursor");
   assert.equal(hooks.postToolUse[0].command, "other-tool capture");
   for (const event of ["sessionStart", "beforeSubmitPrompt", "afterAgentResponse", "postToolUse", "stop", "preToolUse", "beforeReadFile", "beforeShellExecution"]) {
     assert.equal(ours(event).length, 1, `${event} once after two installs`);
-    assert.equal(ours(event)[0].command.startsWith(`"${cursorPluginDest(home)}/scripts/ai-collab-hook"`), true, ours(event)[0].command);
+    assert.equal(ours(event)[0].command.startsWith(`"${cursorPluginDest(home)}/scripts/temmo-hook"`), true, ours(event)[0].command);
   }
   assert.equal(ours("stop")[0].timeout, 660);
   fs.rmSync(home, { recursive: true, force: true });
 });
 
 test("cursor install copies only the package files: no node_modules, test or web build output", (t) => {
-  const home = tempDir(t, "ai-collab-home-");
+  const home = tempDir(t, "temmo-home-");
   const r = installCursorPlugin({ home, importMetaUrl: import.meta.url, copy: true });
   assert.equal(r.ok, true, r.message);
   for (const gone of ["node_modules", "test", "web/.next", "web/node_modules"]) assert.equal(fs.existsSync(path.join(r.dest, gone)), false, `${gone} is not copied`);

@@ -17,7 +17,7 @@ const ctx = () => ({ emit() {}, log() {}, signal: new AbortController().signal }
 
 // A host install tree shaped like the real one, the fake openshell, and an adapter over them.
 function lab(t) {
-  const home = tempDir(t, "ai-collab-cursor-policy-test-");
+  const home = tempDir(t, "temmo-cursor-policy-test-");
   const root = path.join(home, "repo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   for (const dir of [root, version]) mkdirSync(dir, { recursive: true });
@@ -25,8 +25,8 @@ function lab(t) {
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n");
   writeFileSync(path.join(version, "node"), "#!/bin/sh\nexit 0\n");
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
-    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL,
+    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };

@@ -46,7 +46,7 @@ test("historical observations without correlation IDs stay identifiable as activ
   }
 });
 
-test("chat, receipts, approvals, mode, status and alerts retain AI Collab fields", () => {
+test("chat, receipts, approvals, mode, status and alerts retain Temmo fields", () => {
   const examples = [
     ["msg", { to: "operator", operatorThread: true, replyTo: "previous", body: "done" }],
     ["receipt", { ids: ["previous"], state: "read" }],

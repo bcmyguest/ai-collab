@@ -9,11 +9,11 @@ import { tempDir } from "./helpers/tmp.mjs";
 const SESSION_ID = "0123456789abcdef-session";
 
 function home({ defaults = true } = {}) {
-  const dir = tempDir({ after }, "ai-collab-auto-");
+  const dir = tempDir({ after }, "temmo-auto-");
   const token = path.join(dir, "token");
   writeFileSync(token, "tk_test");
-  mkdirSync(path.join(dir, ".config", "ai-collab"), { recursive: true });
-  if (defaults) writeFileSync(path.join(dir, ".config", "ai-collab", "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:9", tokenFile: token, peers: "claude,codex" }));
+  mkdirSync(path.join(dir, ".config", "temmo"), { recursive: true });
+  if (defaults) writeFileSync(path.join(dir, ".config", "temmo", "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:9", tokenFile: token, peers: "claude,codex" }));
   const repo = path.join(dir, "code", "My_Repo.v2");
   mkdirSync(path.join(repo, ".git"), { recursive: true });
   mkdirSync(path.join(repo, "src", "deep"), { recursive: true });
@@ -49,17 +49,17 @@ test("any git repo joins under its folder name when defaults.json exists", () =>
   assert.equal(cfg.auto, true);
 });
 
-test("no defaults.json, a .ai-collab-off file, or a non-repo folder keeps the session out", () => {
+test("no defaults.json, a .temmo-off file, or a non-repo folder keeps the session out", () => {
   assert.equal(loadConfig(home({ defaults: false }).env, { cwd: home({ defaults: false }).repo, host: "claude" }).enabled, false);
   const { env, repo, dir } = home();
   assert.equal(loadConfig(env, { cwd: dir, host: "claude" }).enabled, false);
-  writeFileSync(path.join(repo, ".ai-collab-off"), "");
+  writeFileSync(path.join(repo, ".temmo-off"), "");
   assert.equal(loadConfig(env, { cwd: repo, host: "claude" }).enabled, false);
 });
 
 test("a projects.json entry wins over auto-join for its folder", () => {
   const { env, repo, dir } = home();
-  writeFileSync(path.join(dir, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: repo, project: "named", url: "http://127.0.0.1:9", tokenFile: path.join(dir, "token") }]));
+  writeFileSync(path.join(dir, ".config", "temmo", "projects.json"), JSON.stringify([{ root: repo, project: "named", url: "http://127.0.0.1:9", tokenFile: path.join(dir, "token") }]));
   const cfg = loadConfig(env, { cwd: repo, host: "codex" });
   assert.equal(cfg.project, "named");
   assert.equal(cfg.auto, undefined);

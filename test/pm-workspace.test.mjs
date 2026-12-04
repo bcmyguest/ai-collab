@@ -20,7 +20,7 @@ function git(cwd, ...args) {
 }
 
 function originAndSource() {
-  const root = tempDir({ after }, "ai-collab-pm-src-");
+  const root = tempDir({ after }, "temmo-pm-src-");
   const bare = path.join(root, "bare.git");
   const seed = path.join(root, "seed");
   const source = path.join(root, "source");
@@ -39,18 +39,18 @@ function originAndSource() {
 }
 
 test("a pm tick with workspace runs there and appends that directory's mission, not the host project's", async (t) => {
-  const home = tempDir(t, "ai-collab-pm-tick-");
+  const home = tempDir(t, "temmo-pm-tick-");
   const host = path.join(home, "host");
   const workspace = path.join(home, "workspace");
   mkdirSync(host);
   mkdirSync(workspace);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: host, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: host, project: "demo" }]));
   writeFileSync(path.join(host, "MISSION.md"), mission("HOST PROJECT MISSION"));
   writeFileSync(path.join(workspace, "MISSION.md"), mission("WORKSPACE MISSION"));
   const bin = path.join(host, "cursor-agent");
   writeFileSync(bin, `#!${process.execPath}\nconsole.log(JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2)}));\n`, { mode: 0o755 });
-  const env = { PATH: process.env.PATH, HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SCOPE: "off" };
+  const env = { PATH: process.env.PATH, HOME: home, TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SCOPE: "off" };
   const wf = { step: async (_name, fn) => fn(), signal: undefined };
   const projects = [{ root: host, project: "demo" }];
   const run = (entry) => tickFn(entry, { env, projects, log: () => {} })(new Date(0), new Date(0), wf);
@@ -117,22 +117,22 @@ test("a dirty PM clone is not overwritten", () => {
 });
 
 test("loadSchedules accepts the workspace key", (t) => {
-  const dir = tempDir(t, "ai-collab-pm-sched-");
+  const dir = tempDir(t, "temmo-pm-sched-");
   const file = path.join(dir, "schedules.json");
   const workspace = path.join(dir, "not-created-yet");
   writeFileSync(file, JSON.stringify([{
     name: "pm", everyMinutes: 30, cwd: dir, command: ["cursor-agent", "-p", "tick"], workspace,
   }]));
-  const loaded = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const loaded = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.deepEqual(loaded.errors, []);
   assert.equal(loaded.entries[0].workspace, workspace);
   assert.equal(loaded.entries[0].cwd, dir);
 
   writeFileSync(file, JSON.stringify([{ name: "pm", everyMinutes: 30, cwd: dir, command: ["x"], workspace: "relative" }]));
-  const relative = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const relative = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.match(relative.errors[0], /workspace must be an absolute path/);
 
   writeFileSync(file, JSON.stringify([{ name: "pm", everyMinutes: 30, cwd: dir, command: ["x"], extra: 1 }]));
-  const unknown = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const unknown = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.match(unknown.errors[0], /unknown key extra/);
 });

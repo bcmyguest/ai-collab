@@ -305,7 +305,7 @@ function logNtfyErrorOnce(status: number, body: string): void {
   loggedNtfyErrors.add(key);
   const code = parsed.code ? ` code ${parsed.code}` : "";
   const error = typeof parsed.error === "string" ? `: ${parsed.error}` : "";
-  process.stderr.write(`ai-collab: bus HTTP ${status}${code}${error}\n`);
+  process.stderr.write(`temmo: bus HTTP ${status}${code}${error}\n`);
 }
 
 function messageEvent(line: string): TransportEvent | null {
@@ -406,7 +406,7 @@ export function parseEnvelope(raw: string | undefined): Envelope | null {
 export async function publishStatus(cfg: Cfg, { event, harness }: { event: string; harness: string }): Promise<void> {
   const h = HARNESSES.has(harness) ? harness : "other";
   const msg = envelope(cfg, "status", { event, harness: h, ...(cfg.parent ? { parent: cfg.parent } : {}), ts: new Date().toISOString() });
-  await publish(cfg, statusTopic(cfg.project), msg, { title: "ai-collab status", priority: alertPriority(readAlertLevel(), "other") });
+  await publish(cfg, statusTopic(cfg.project), msg, { title: "temmo status", priority: alertPriority(readAlertLevel(), "other") });
 }
 
 /**
@@ -415,7 +415,7 @@ export async function publishStatus(cfg: Cfg, { event, harness }: { event: strin
  * forSubagent names the subagent run (of the target session) that the message is for.
  * priority is normal, urgent (same as urgent: true) or fyi (queued, never wakes an idle session);
  * expectReply marks a direct message the dispatcher redelivers until the target answers (web/server/dispatch.ts);
- * system marks text ai-collab's own machinery sends (a compaction request, a pattern-run notice) under the operator's
+ * system marks text temmo's own machinery sends (a compaction request, a pattern-run notice) under the operator's
  * address: it reaches the operator's own reply routes, but readers show the sender as "system", not as the operator.
  * startOnly marks a project-chat post that only starts sessions, so no running session takes it.
  * progress marks a project-chat post as a milestone note (send_to_all progress=true), which the phone's Recent progress lists.
@@ -434,7 +434,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
     throw new Error(`invalid peer name "${target}"`);
   }
   if (peer !== "all" && cfg.peers.length && !cfg.peers.includes(peer)) {
-    throw new Error(`peer "${target}" is not in AI_COLLAB_PEERS`);
+    throw new Error(`peer "${target}" is not in TEMMO_PEERS`);
   }
   if (typeof body !== "string" || (!body.trim() && attachment === undefined)) throw new Error("empty message");
   if (body.length > MAX_BODY_CHARS) throw new Error(`message is over ${MAX_BODY_CHARS} characters`);
@@ -444,7 +444,7 @@ export async function sendMessage(cfg: Cfg, target: string, body: string, option
   if (state !== undefined && (!RESPOND_STATES.includes(state) || !replyTo)) throw new Error("state must be working, reply, done or declined, with reply_to");
   if (by !== undefined && (cfg.peer !== "operator" || !isGithubLogin(by))) throw new Error("by must be a GitHub login on an operator message");
   if (system !== undefined && (system !== true || cfg.peer !== "operator")) {
-    throw new Error("system messages are ai-collab's own, sent from the operator address");
+    throw new Error("system messages are temmo's own, sent from the operator address");
   }
   if (mentionedIn !== undefined && !MENTIONED_IN.test(mentionedIn)) throw new Error("invalid mentionedIn chat");
   if (mentionOf !== undefined && (cfg.peer !== "operator" || !MESSAGE_ID.test(mentionOf))) throw new Error("mentionOf must be an operator copy of a message id");
@@ -547,13 +547,13 @@ async function sendEnvelope(cfg: Cfg, topic: string, fields: Record<string, unkn
   // deep-link.mjs infers its parameter type without project; the call passes it.
   const link = { project: cfg.project, session: cfg.session ? from : "" };
   const click = deepLink(link);
-  const id = await publish(cfg, topic, msg, { title: `ai-collab from ${from}`, attach, onPublished, click, priority: alertPriority(readAlertLevel(), "direct"), ...(threadId ? { threadId } : {}) });
+  const id = await publish(cfg, topic, msg, { title: `temmo from ${from}`, attach, onPublished, click, priority: alertPriority(readAlertLevel(), "direct"), ...(threadId ? { threadId } : {}) });
   return { topic, ...(typeof id === "string" ? { id } : {}) };
 }
 
 export async function replyToOperator(cfg: Cfg, id: string, body: string, { attachment, state }: { attachment?: AttachmentInput; state?: string } = {}) {
   if (!cfg.session || typeof id !== "string" || !MESSAGE_ID.test(id)) {
-    throw new Error("Use the session and message ID supplied by the ai-collab hook");
+    throw new Error("Use the session and message ID supplied by the temmo hook");
   }
   if (typeof body !== "string" || !body.trim() || body.length > MAX_BODY_CHARS) {
     throw new Error(`Enter 1–${MAX_BODY_CHARS} characters`);
@@ -631,7 +631,7 @@ export async function claimInbox(cfg: Cfg, opts: ClaimOptions = {}): Promise<Inb
       return out;
     });
     if (!r.locked) {
-      if (strict) throw new Error("another ai-collab process holds the inbox lock; retry");
+      if (strict) throw new Error("another temmo process holds the inbox lock; retry");
       return [];
     }
     // A delivered attachment is cached once for the whole machine, outside the lock and under a short budget,
@@ -699,7 +699,7 @@ async function fetchTopics(cfg: Cfg, state: InboxState, topics: string[], now: n
       let read = poll?.get(key);
       if (!read) {
         read = pollCached(cfg, topic, since).then((events) => {
-          if (events.some((e) => e.reset)) process.stderr.write(`ai-collab: bus replayed ${topic} from the oldest event (unknown cursor)\n`);
+          if (events.some((e) => e.reset)) process.stderr.write(`temmo: bus replayed ${topic} from the oldest event (unknown cursor)\n`);
           return events;
         });
         poll?.set(key, read);
@@ -726,7 +726,7 @@ function recordPeek(peek: PeekState, file: string, snapshot: InboxState, fetched
 
 /**
  * Whether an event is the operator's own words, verified: the bus stamped it (operator token) and it is phone text
- * (no envelope) or an operator envelope that is not an ai-collab system message.
+ * (no envelope) or an operator envelope that is not a temmo system message.
  */
 export function operatorVerified(ev: { verified?: unknown }, m: Record<string, unknown> | null): boolean {
   return ev.verified === true && (m === null || (m.from === "operator" && m.system !== true));

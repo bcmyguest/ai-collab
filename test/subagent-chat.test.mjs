@@ -27,12 +27,12 @@ test("subagent is dropped without a session, outside the session level, or when 
 
 test("spawnedSession reads the child address from spawn_agent's result under any MCP prefix", () => {
   const output = JSON.stringify({ status: "started", session: "codex#799837ddad2d5d4b", harness: "codex" });
-  assert.equal(spawnedSession({ type: "tool_result", tool: "mcp__plugin_ai-collab_ai-collab__spawn_agent", output }), "codex#799837ddad2d5d4b");
+  assert.equal(spawnedSession({ type: "tool_result", tool: "mcp__plugin_temmo_temmo__spawn_agent", output }), "codex#799837ddad2d5d4b");
   assert.equal(spawnedSession({ type: "tool_call", tool: "spawn_agent", result: { output } }), "codex#799837ddad2d5d4b");
   // An MCP content array keeps the result JSON as an escaped string.
-  assert.equal(spawnedSession({ type: "tool_result", tool: "ai-collab.spawn_agent", output: JSON.stringify([{ type: "text", text: output }]) }), "codex#799837ddad2d5d4b");
+  assert.equal(spawnedSession({ type: "tool_result", tool: "temmo.spawn_agent", output: JSON.stringify([{ type: "text", text: output }]) }), "codex#799837ddad2d5d4b");
   assert.equal(spawnedSession({ type: "tool_result", tool: "Bash", output }), "");
-  assert.equal(spawnedSession({ type: "tool_result", tool: "spawn_agent", output: "spawn_agent needs the ai-collab runner" }), "");
+  assert.equal(spawnedSession({ type: "tool_result", tool: "spawn_agent", output: "spawn_agent needs the temmo runner" }), "");
 });
 
 test("subagentThread lays a run's rows out as chat entries, its tool uses grouped between texts", () => {

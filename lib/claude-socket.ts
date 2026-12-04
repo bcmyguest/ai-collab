@@ -294,16 +294,16 @@ function lineConfirms(text: string, header: string, ids: string[]): boolean {
  * "delivered": the transcript shows every id after the write.
  * "unsent": no target, or the write failed. Nothing reached the session.
  * "unconfirmed": written, but not shown within the confirmation window. watch() resolves true if the transcript shows
- * it before the window (confirm plus AI_COLLAB_CLAUDE_WATCH_MS) ends, false otherwise. confirmedSince(id) checks the whole
+ * it before the window (confirm plus TEMMO_CLAUDE_WATCH_MS) ends, false otherwise. confirmedSince(id) checks the whole
  * range written after this push, so a caller re-sends only after it returns false.
  */
-export async function deliverToClaude(session: ClaudeSession, { text, fromName = "ai-collab", ids }: { text: unknown; fromName?: unknown; ids?: unknown }, { env = process.env }: { env?: NodeJS.ProcessEnv } = {}): Promise<ClaudePush> {
+export async function deliverToClaude(session: ClaudeSession, { text, fromName = "temmo", ids }: { text: unknown; fromName?: unknown; ids?: unknown }, { env = process.env }: { env?: NodeJS.ProcessEnv } = {}): Promise<ClaudePush> {
   const target = claudeTarget(session, { env });
   if (!target || !Array.isArray(ids) || !ids.length) return { status: "unsent" };
   const fromSize = fileSize(target.transcript);
   if (!await writeFrames(target, { fromName, text })) return { status: "unsent" };
-  const confirmMs = envMs(env, "AI_COLLAB_CLAUDE_CONFIRM_MS", CONFIRM_MS, 1);
-  const windowEnd = Date.now() + confirmMs + envMs(env, "AI_COLLAB_CLAUDE_WATCH_MS", WATCH_MS, 0);
+  const confirmMs = envMs(env, "TEMMO_CLAUDE_CONFIRM_MS", CONFIRM_MS, 1);
+  const windowEnd = Date.now() + confirmMs + envMs(env, "TEMMO_CLAUDE_WATCH_MS", WATCH_MS, 0);
   const confirmed = (): boolean => transcriptConfirms(target.transcript, fromSize, { ids: ids as string[], fromName });
   const poll = async (until: number): Promise<boolean> => {
     for (;;) {
@@ -319,7 +319,7 @@ export async function deliverToClaude(session: ClaudeSession, { text, fromName =
 
 /** Milliseconds a Claude push is watched for confirmation: the confirm window plus the watch window. */
 export function claudeWindowMs(env: NodeJS.ProcessEnv = process.env): number {
-  return envMs(env, "AI_COLLAB_CLAUDE_CONFIRM_MS", CONFIRM_MS, 1) + envMs(env, "AI_COLLAB_CLAUDE_WATCH_MS", WATCH_MS, 0);
+  return envMs(env, "TEMMO_CLAUDE_CONFIRM_MS", CONFIRM_MS, 1) + envMs(env, "TEMMO_CLAUDE_WATCH_MS", WATCH_MS, 0);
 }
 
 /** The transcript size before a push, for claudeConfirmedSince; null when the session has no transcript. */
@@ -329,7 +329,7 @@ export function claudeSnapshot(session: ClaudeSession, { env = process.env }: { 
 }
 
 /** Whether the transcript shows ids in the range written after snapshot; false without a snapshot. */
-export function claudeConfirmedSince(snapshot: ClaudeSnapshot | null | undefined, ids: string[], fromName: unknown = "ai-collab"): boolean {
+export function claudeConfirmedSince(snapshot: ClaudeSnapshot | null | undefined, ids: string[], fromName: unknown = "temmo"): boolean {
   return snapshot ? transcriptConfirms(snapshot.transcript, snapshot.fromSize, { ids, fromName }) : false;
 }
 

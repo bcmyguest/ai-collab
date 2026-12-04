@@ -13,11 +13,11 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 const WEB = fileURLToPath(new URL("../web/", import.meta.url));
 // Without a production build phoneFixture fails in prepare() and leaves its fake bus open, so the run would hang.
 const built = existsSync(join(WEB, productionDistDir(WEB), "BUILD_ID"));
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 90_000 };
-const ENV = { AI_COLLAB_RUN_IN_TERMINAL: "1" };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1" || (!built && "no production build of web/: run npm run build first"), timeout: 90_000 };
+const ENV = { TEMMO_RUN_IN_TERMINAL: "1" };
 const HEIGHT = 844;
 const BOUND = HEIGHT * 0.4;
-const shot = (page, name) => process.env.AI_COLLAB_SHOT_DIR && page.screenshot({ path: join(process.env.AI_COLLAB_SHOT_DIR, `run-bounds-${name}.png`), animations: "disabled" });
+const shot = (page, name) => process.env.TEMMO_SHOT_DIR && page.screenshot({ path: join(process.env.TEMMO_SHOT_DIR, `run-bounds-${name}.png`), animations: "disabled" });
 const lines = (count, text) => Array.from({ length: count }, (_, i) => `${text} ${i + 1}`).join("\n") + "\n";
 
 async function bounded(page, what) {
@@ -35,7 +35,7 @@ test("a 200-line pending script and a 2000-line output keep the run strip under 
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, isMobile: true, hasTouch: true });
   const [peer, session] = fixture.address.split("#");
-  const request = (script, reason, cwd = mkdtempSync(join(tmpdir(), "ai-collab-run-cwd-"))) =>
+  const request = (script, reason, cwd = mkdtempSync(join(tmpdir(), "temmo-run-cwd-"))) =>
     createRunRequest({ peer, session, project: fixture.project, stateDir: fixture.stateDir }, { script, cwd, reason }, { ...process.env, ...ENV });
   const finish = (id, exitCode, stdoutTail, stderrTail = "") => {
     const dir = join(runRoot(fixture.stateDir, fixture.project), id);
@@ -44,7 +44,7 @@ test("a 200-line pending script and a 2000-line output keep the run strip under 
     writeFileSync(join(dir, "result.json"), JSON.stringify({ status: "done", exitCode, signal: null, timedOut: false, startedAt: Date.now() - 4000,
       finishedAt: Date.now(), durationMs: 4000, stdoutTail, stderrTail }) + "\n");
   };
-  const deep = join(mkdtempSync(join(tmpdir(), "ai-collab-run-cwd-")), "a-rather-long-worktree-name", "packages", "web-console", "src");
+  const deep = join(mkdtempSync(join(tmpdir(), "temmo-run-cwd-")), "a-rather-long-worktree-name", "packages", "web-console", "src");
   mkdirSync(deep, { recursive: true });
   const long = request("npm run build\n", "Build the console bundle and print every module the bundler emitted", deep);
   finish(long.id, 1, lines(2000, "emitted module").trimEnd(), lines(40, "warning: chunk over budget"));

@@ -23,8 +23,8 @@ const ADDRESS = `claude#${LABEL}`;
 async function setup(t, prepare) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-wake-live-");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude,codex" }), HOME: home };
+  const home = tempDir(t, "temmo-wake-live-");
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,codex" }), HOME: home };
   const cfg = loadConfig(env);
   if (prepare) await prepare(cfg);
   const calls = [];

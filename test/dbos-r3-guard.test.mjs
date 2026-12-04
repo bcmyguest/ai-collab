@@ -20,14 +20,14 @@ function run(phase, id, version, env = {}) {
 }
 
 test("dbosTestDb turns the version guard off and keeps the test database", { skip: opts.skip }, () => {
-  assert.equal(process.env.AI_COLLAB_DBOS_VERSION_GUARD, "off");
-  assert.equal(process.env.AI_COLLAB_PG_DATABASE, "ai_collab_test");
+  assert.equal(process.env.TEMMO_DBOS_VERSION_GUARD, "off");
+  assert.equal(process.env.TEMMO_PG_DATABASE, "ai_collab_test");
 });
 
 test("dbosTestDb refuses to run the tests against the ai_collab database", () => {
   const helper = path.join(HERE, "helpers", "dbos-env.mjs");
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", `const { dbosTestDb } = await import(${JSON.stringify(helper)}); await dbosTestDb(); console.log("ran");`],
-    { encoding: "utf8", timeout: 30_000, env: { ...process.env, AI_COLLAB_PG_DATABASE: "ai_collab" } });
+    { encoding: "utf8", timeout: 30_000, env: { ...process.env, TEMMO_PG_DATABASE: "ai_collab" } });
   assert.notEqual(r.status, 0, "the helper must refuse the production database");
   assert.doesNotMatch(r.stdout, /ran/);
   assert.match(r.stderr, /ai_collab/);
@@ -37,11 +37,11 @@ test("the dbos engine refuses by default to boot over foreign-version PENDING ru
   const old = `aic-r3g-old-${stamp}`;
   const ids = Array.from({ length: 6 }, (_, i) => `r3g-${stamp}-${i}`);
   for (const id of ids) assert.equal(run("orphan", id, old).signal, "SIGKILL", "the orphan child must die with its run PENDING");
-  const r = run("check", ids[0], `aic-r3g-new-${stamp}`, { AI_COLLAB_DBOS_VERSION_GUARD: undefined });
+  const r = run("check", ids[0], `aic-r3g-new-${stamp}`, { TEMMO_DBOS_VERSION_GUARD: undefined });
   assert.equal(r.status, 0, r.stderr);
   const { error } = JSON.parse(r.stdout.trim().split("\n").pop());
-  assert.ok(error, "with no AI_COLLAB_DBOS_VERSION_GUARD the dbos engine must refuse");
+  assert.ok(error, "with no TEMMO_DBOS_VERSION_GUARD the dbos engine must refuse");
   for (const id of ids) assert.match(error, new RegExp(id), `the refusal must list ${id}: ${error}`);
   // Leave nothing PENDING for other test files: drain the orphans.
-  assert.equal(run("check", ids[0], `aic-r3g-new-${stamp}`, { AI_COLLAB_DBOS_VERSION_GUARD: "drain" }).status, 0);
+  assert.equal(run("check", ids[0], `aic-r3g-new-${stamp}`, { TEMMO_DBOS_VERSION_GUARD: "drain" }).status, 0);
 });

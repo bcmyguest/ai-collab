@@ -120,14 +120,14 @@ test("a restart replays recorded redelivery steps without probing a busy target"
 async function dispatchSetup(t, { run = async () => 0, idleCalls = { n: 0 } } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,codex" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,codex" });
   const cfg = loadConfig(env);
   const registry = join(cfg.stateDir, cfg.project, "registry");
   mkdirSync(registry, { recursive: true });
   writeState(join(registry, `${ADDRESS}.json`), {
     id: ADDRESS, sessionId: CODEX_ID, cwd: "/tmp", harness: "codex", event: "Stop", seenAt: Date.now(), pid: process.pid, pidStart: processStart(process.pid),
   });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
   const clock = { t: T0 };
   const dispatcher = createDispatcher({
     projects: () => [cfg],

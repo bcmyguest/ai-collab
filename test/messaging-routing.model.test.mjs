@@ -101,7 +101,7 @@ async function runScenario(fake, root, rows, cmds) {
   // A fresh project per run: the bus is shared, and a first claim looks back an hour.
   runs += 1;
   const stateDir = path.join(root, `s${runs}`);
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), AI_COLLAB_PROJECT: `route${runs}`, AI_COLLAB_POLL_INTERVAL_MS: "0" };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), TEMMO_PROJECT: `route${runs}`, TEMMO_POLL_INTERVAL_MS: "0" };
   const base = loadConfig(env);
   const cfgOf = (r) => ({ ...base, peer: r.peer, session: r.session });
   const channel = {
@@ -237,7 +237,7 @@ async function runScenario(fake, root, rows, cmds) {
 test("routing model: every reader takes exactly the messages addressed to it, once (memory bus)", { timeout: 1_800_000 }, async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-routing-model-");
+  const root = tempDir(t, "temmo-routing-model-");
   await fc.assert(fc.asyncProperty(fc.tuple(rowArb, rowArb, rowArb), fc.array(commandArb, { minLength: 1, maxLength: 14 }), async (rows, cmds) => {
     const { expected, got, sentIds, trace } = await runScenario(fake, root, rows, cmds);
     for (let r = 0; r < READERS.length; r += 1) {

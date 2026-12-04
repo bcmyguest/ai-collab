@@ -12,7 +12,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const base = "http://127.0.0.1:8797";
 
 function project() {
-  const home = tempDir({ after }, "ai-collab-pattern-cli-");
+  const home = tempDir({ after }, "temmo-pattern-cli-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   for (const name of ["claude", "codex"]) {
@@ -22,7 +22,7 @@ function project() {
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   return { home, bin, root, stateDir };
 }
 
@@ -30,10 +30,10 @@ test("pattern CLI creates, lists, shows, deletes and reports runs", async (t) =>
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const p = project();
-  writeFileSync(path.join(p.home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  writeFileSync(path.join(p.home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root: p.root, project: "demo", url: fake.url, peers: "claude,codex", teams: { crew: ["codex"] } },
   ]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir: p.stateDir, AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_PROJECT: "demo" }), HOME: p.home, PATH: p.bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir: p.stateDir, TEMMO_PEERS: "claude,codex", TEMMO_PROJECT: "demo" }), HOME: p.home, PATH: p.bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
   const out = [];
   const err = [];
@@ -72,10 +72,10 @@ test("@pattern in a chat starts a run of the saved pattern with the text as its 
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const p = project();
-  writeFileSync(path.join(p.home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  writeFileSync(path.join(p.home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root: p.root, project: "demo", url: fake.url, peers: "claude,codex,cursor" },
   ]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir: p.stateDir, AI_COLLAB_PEERS: "claude,codex,cursor" }), HOME: p.home, PATH: p.bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir: p.stateDir, TEMMO_PEERS: "claude,codex,cursor" }), HOME: p.home, PATH: p.bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
   const starts = [];
   const ui = createUi({

@@ -5,10 +5,10 @@ import { toolClient } from "../lib/tool-api.ts";
 import { addTask, taskStoreFile, writeStore } from "../lib/tasks.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-test("sandbox programs discover and call AI Collab tools in process", async (t) => {
-  const home = tempDir(t, "ai-collab-tool-api-");
+test("sandbox programs discover and call Temmo tools in process", async (t) => {
+  const home = tempDir(t, "temmo-tool-api-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const env = { HOME: home, XDG_DATA_HOME: home, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "builder" };
+  const env = { HOME: home, XDG_DATA_HOME: home, TEMMO_PROJECT: "demo", TEMMO_PEER: "builder" };
   const tools = toolClient({ env, cwd: home });
   const doc = { v: 1, tasks: [] };
   addTask(doc, { id: "alpha", title: "Alpha", status: "open" }, 1);

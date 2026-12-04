@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-// Set AI_COLLAB_SCREENSHOTS to a directory to keep the 360px chat and the desktop sidebar.
-const SHOTS = process.env.AI_COLLAB_SCREENSHOTS || "";
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+// Set TEMMO_SCREENSHOTS to a directory to keep the 360px chat and the desktop sidebar.
+const SHOTS = process.env.TEMMO_SCREENSHOTS || "";
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 
 async function open(t, options, hash) {
   const fixture = await phoneFixture({ peers: "claude" });

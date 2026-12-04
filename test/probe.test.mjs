@@ -17,7 +17,7 @@ function tempRoot(t) {
   return root;
 }
 
-const on = { AI_COLLAB_PROBE: "on" };
+const on = { TEMMO_PROBE: "on" };
 const CANDIDATE = "- poll CI before merging\n- on a single failed run, read the failed log first\n";
 
 // A fake model: answers by prompt role; records every prompt for assertions.
@@ -38,8 +38,8 @@ const args = { project: "proj", harness: "claude", file: "tool-guidance.md", cue
 
 test("phase 4 is off unless named on", () => {
   assert.equal(probeEnabled({}), false);
-  assert.equal(probeEnabled({ AI_COLLAB_PROBE: "on" }), true);
-  assert.equal(probeEnabled({ AI_COLLAB_PROBE: "off" }), false);
+  assert.equal(probeEnabled({ TEMMO_PROBE: "on" }), true);
+  assert.equal(probeEnabled({ TEMMO_PROBE: "off" }), false);
 });
 
 test("a Pareto-clean win adopts: the file is written and the run is audited", async (t) => {

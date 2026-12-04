@@ -37,7 +37,7 @@ postprocessors = [
 
 [remote.github]
 owner = "bcmyguest"
-repo = "ai-collab"
+repo = "temmo"
 
 [git]
 conventional_commits = true

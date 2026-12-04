@@ -30,8 +30,8 @@ function sandbox(t) {
   git(root, "clone", "-q", "origin.git", "seed");
   commit(join(root, "seed"), "shared.txt", "base\n");
   git(join(root, "seed"), "push", "-q", "origin", "main");
-  git(root, "clone", "-q", "origin.git", "ai-collab");
-  const host = join(root, "ai-collab");
+  git(root, "clone", "-q", "origin.git", "temmo");
+  const host = join(root, "temmo");
   // Origin moves after the host cloned, so the branch must be rebased onto origin/main, not local main.
   const originTip = commit(join(root, "seed"), "other.txt", "landed elsewhere\n");
   git(join(root, "seed"), "push", "-q", "origin", "main");
@@ -79,7 +79,7 @@ test("land rebases the branch onto origin/main, gates it, pushes main and deploy
   // A rebase keeps history linear: the landed commit's only parent is the origin tip.
   assert.deepEqual(git(host, "rev-list", "--parents", "-n1", landed).split(" ").slice(1), [originTip]);
   assert.match(run.output, new RegExp(`land: landed ${landed} \\(feat/a\\) on main`));
-  assert.deepEqual(run.deploys.map(({ argv, cwd }) => [argv.slice(-2), cwd]), [[[join(host, "scripts/ai-collab.mjs"), "deploy"], host]]);
+  assert.deepEqual(run.deploys.map(({ argv, cwd }) => [argv.slice(-2), cwd]), [[[join(host, "scripts/temmo.mjs"), "deploy"], host]]);
   assert.deepEqual(worktrees(), []);
 });
 
@@ -110,7 +110,7 @@ test("land refuses a branch that does not rebase cleanly", (t) => {
 
 test("land refuses inside an agent session, off Linux, and for main", (t) => {
   const { originTip, remoteMain, land } = sandbox(t);
-  const session = land(["feat/a"], { extraEnv: { AI_COLLAB_SESSION: "claude#x" } });
+  const session = land(["feat/a"], { extraEnv: { TEMMO_SESSION: "claude#x" } });
   assert.equal(session.status, 1);
   assert.match(session.errors, /not inside an agent session/);
   const mac = land(["feat/a"], { platform: "darwin" });

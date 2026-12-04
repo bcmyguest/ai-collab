@@ -16,7 +16,7 @@ test("a set_identity name survives a later harness title and reaches list_agents
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const id = "named-agents-session";
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", HOME: os.tmpdir(), AI_COLLAB_SESSION: sessionLabel(id) }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", HOME: os.tmpdir(), TEMMO_SESSION: sessionLabel(id) }));
   await recordSession(cfg, { id, cwd: "/tmp", harness: "claude", event: "SessionStart", proc: self() });
   assert.deepEqual(await setIdentity(cfg, { name: "PM", activity: "watching builders" }), { name: "PM", activity: "watching builders" });
   // A later hook reports its own title; the identity name stays, and identityName marks it as the agent's name.
@@ -29,7 +29,7 @@ test("an agent with no set_identity name has no identityName", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const id = "plain-session";
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: sessionLabel(id) }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: sessionLabel(id) }));
   await recordSession(cfg, { id, cwd: "/tmp", harness: "claude", event: "SessionStart", proc: self(), name: "Some title" });
   const [entry] = agentDirectory(cfg, { all: true });
   assert.equal(entry.name, "Some title");

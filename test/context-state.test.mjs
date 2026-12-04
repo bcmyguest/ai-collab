@@ -6,7 +6,7 @@ import { test, after } from "node:test";
 import { contextUsage, readContext, recordInstructions, reportContext } from "../lib/usage.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dir = tempDir({ after }, "ai-collab-context-");
+const dir = tempDir({ after }, "temmo-context-");
 const cfg = { enabled: true, stateDir: join(dir, "state"), project: "demo", peer: "alice", session: "aabbccddeeff0123" };
 const stateFile = join(cfg.stateDir, "demo", "sessions", "alice", "aabbccddeeff0123.context.json");
 const claudeFile = (name) => join(dir, name);

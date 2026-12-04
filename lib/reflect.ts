@@ -3,7 +3,7 @@
  * transcript goes to a cheap model, which posts at most a few lessons per session, each citing its observation.
  * Lessons land in the project's harness lesson library (lib/lessons.ts). Evidence rule: no observation, no
  * lesson; a thin session writes nothing. The runner sweeps ended sessions on a schedule (runner/main.mjs);
- * `ai-collab reflect run` does one sweep by hand.
+ * `temmo reflect run` does one sweep by hand.
  */
 import { execFile } from "node:child_process";
 import { closeSync, globSync, openSync, readFileSync, readdirSync, readSync, statSync } from "node:fs";
@@ -66,9 +66,9 @@ export const DEFAULT_EVERY_MINUTES = 15;
 const truthy = (value: unknown) => /^(1|true|on|yes)$/i.test(String(value ?? "").trim());
 const falsy = (value: unknown) => /^(0|false|off|no)$/i.test(String(value ?? "").trim());
 
-/** The reflector is on unless defaults.json sets reflect false or AI_COLLAB_REFLECT names off. */
+/** The reflector is on unless defaults.json sets reflect false or TEMMO_REFLECT names off. */
 export function reflectEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.AI_COLLAB_REFLECT !== undefined && env.AI_COLLAB_REFLECT !== "") return !falsy(env.AI_COLLAB_REFLECT);
+  if (env.TEMMO_REFLECT !== undefined && env.TEMMO_REFLECT !== "") return !falsy(env.TEMMO_REFLECT);
   return autoDefaults(env)?.reflect !== false;
 }
 
@@ -79,9 +79,9 @@ export function reflectEveryMs(env: NodeJS.ProcessEnv = process.env): number {
   return minutes * 60_000;
 }
 
-/** The reflecting model: AI_COLLAB_REFLECT_MODEL, else defaults.json reflectModel, else the configured Cursor model, else the house cheap default. */
+/** The reflecting model: TEMMO_REFLECT_MODEL, else defaults.json reflectModel, else the configured Cursor model, else the house cheap default. */
 export function reflectModel(env: NodeJS.ProcessEnv = process.env): ReflectModel {
-  const raw = String(env.AI_COLLAB_REFLECT_MODEL || autoDefaults(env)?.reflectModel || formatHarnessModel(cursorReflectModel(env))).trim();
+  const raw = String(env.TEMMO_REFLECT_MODEL || autoDefaults(env)?.reflectModel || formatHarnessModel(cursorReflectModel(env))).trim();
   const [harness] = raw.split(":");
   if (!isHarness(harness)) return { harness: "cursor", model: FALLBACK_MODEL };
   return parseHarnessModel(raw) ?? { harness, model: "" };
@@ -224,8 +224,8 @@ function renderEvents(events: DigestEvent[], maxChars: number): string {
 
 const LESSON_NOTE = new RegExp(`<${NOTE_TAG}>[\\s\\S]*?</${NOTE_TAG}>`, "g");
 // The session-start context a hook or plugin appends to a prompt as plain lines (lib/mode.ts, lib/format.ts,
-// lib/family.ts, lib/blocked.ts). Relayed operator answers and peer messages also start with [ai-collab] and stay.
-const SESSION_CONTEXT = /^\[ai-collab\] (?:Operator AFK mode is|Your sender identity is|To hand work to another agent|Native subagents run|You were started by the agent|When auto mode or a hook blocks)[^\n]*$/gm;
+// lib/family.ts, lib/blocked.ts). Relayed operator answers and peer messages also start with [temmo] and stay.
+const SESSION_CONTEXT = /^\[temmo\] (?:Operator AFK mode is|Your sender identity is|To hand work to another agent|Native subagents run|You were started by the agent|When auto mode or a hook blocks)[^\n]*$/gm;
 // The lesson note a start appended and the session-start context: the reflector reads neither as the operator's words.
 const stripInjected = (text: unknown): string => String(text ?? "").replace(LESSON_NOTE, " ").replace(SESSION_CONTEXT, " ");
 
@@ -735,9 +735,9 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
 /** Lessons seen in at least this many sessions are proposed for a harness file. */
 export const PROMOTE_AT = 3;
 
-/** Proposals are on unless defaults.json sets promoteLessons false or AI_COLLAB_PROMOTE names off. */
+/** Proposals are on unless defaults.json sets promoteLessons false or TEMMO_PROMOTE names off. */
 export function promoteEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.AI_COLLAB_PROMOTE !== undefined && env.AI_COLLAB_PROMOTE !== "") return !falsy(env.AI_COLLAB_PROMOTE);
+  if (env.TEMMO_PROMOTE !== undefined && env.TEMMO_PROMOTE !== "") return !falsy(env.TEMMO_PROMOTE);
   return autoDefaults(env)?.promoteLessons !== false;
 }
 
@@ -791,7 +791,7 @@ function surfaceVerdictTask(path: string, evidences: string[]) {
   const detail = [
     `${evidences.length} sessions judged this surface edit "recurred": the problem it addresses happened again anyway.`,
     ...evidences.map((e) => `Evidence: ${e}`),
-    `Accept: read the file and its history (ai-collab harness-surface history ${path}), then fix it or restore an older version (ai-collab harness-surface restore ${path} <id>) and close this task. Reject: close with a note when the verdicts misread the sessions.`,
+    `Accept: read the file and its history (temmo harness-surface history ${path}), then fix it or restore an older version (temmo harness-surface restore ${path} <id>) and close this task. Reject: close with a note when the verdicts misread the sessions.`,
   ].join(" | ");
   return { title: `Surface edit keeps recurring: ${path}`.slice(0, TITLE_MAX), detail: detail.slice(0, DETAIL_MAX) };
 }
@@ -864,7 +864,7 @@ export function reflectTick({ env = process.env, log = () => {}, now = Date.now 
 
 // ---------- the CLI ----------
 
-/** `ai-collab reflect [run [--limit N] | show [harness]]`: sweep by hand, or print the library. */
+/** `temmo reflect [run [--limit N] | show [harness]]`: sweep by hand, or print the library. */
 export async function reflectCli({ cfg, words, out, err, env = process.env, now = Date.now, run = null }: {
   cfg: Json; words: string[]; out: { write: (s: string) => void }; err: { write: (s: string) => void }; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
 }): Promise<number> {
@@ -884,7 +884,7 @@ export async function reflectCli({ cfg, words, out, err, env = process.env, now 
     return 0;
   }
   if (sub !== "run") {
-    err.write("usage: ai-collab reflect [run [--limit N] | show [harness]]\n");
+    err.write("usage: temmo reflect [run [--limit N] | show [harness]]\n");
     return 2;
   }
   let limit = SWEEP_LIMIT;

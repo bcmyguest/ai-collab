@@ -13,7 +13,7 @@ const UUID = "0b1c2d3e-4f50-4617-8899-aabbccddeeff";
 const DEAD = { pid: 4_194_000, start: "1" };
 
 function fixture() {
-  const stateDir = tempDir({ after }, "ai-collab-place-marker-");
+  const stateDir = tempDir({ after }, "temmo-place-marker-");
   return { stateDir, project: "proj", peer: "claude", peers: [], session: sessionLabel(UUID), auto: false };
 }
 

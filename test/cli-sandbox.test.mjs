@@ -26,7 +26,7 @@ process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), cwd: process.
 
 // A host git worktree, a Claude and a Codex login, a fake Codex release tree, a fake Claude binary, and the fakes' env.
 function lab() {
-  const home = tempDir(fileEnd, "ai-collab-cli-sandbox-");
+  const home = tempDir(fileEnd, "temmo-cli-sandbox-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "host.txt"), "host\n");
@@ -44,7 +44,7 @@ function lab() {
   const claude = path.join(home, "claude-2.1.0");
   writeFileSync(claude, FAKE_CLAUDE, { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CODEX_TREE: tree, AI_COLLAB_CLAUDE_BIN: claude,
+    PATH: process.env.PATH, HOME: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CODEX_TREE: tree, TEMMO_CLAUDE_BIN: claude,
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_CODEX_LOG: path.join(home, "codex.log"),
   };
   return { home, root, env, git };
@@ -105,11 +105,11 @@ test("Claude offers OpenShell only with a sandbox; Codex stages its own only wit
 test("claudeSandboxEnv keeps the SDK's own variables, drops host paths and secrets, and points HOME at the sandbox", () => {
   const env = claudeSandboxEnv({
     PATH: "/usr/bin", HOME: "/home/x", CLAUDE_CODE_ENTRYPOINT: "sdk-ts", CLAUDE_AGENT_SDK_VERSION: "0.3", CLAUDE_CODE_OAUTH_TOKEN: "t", ANTHROPIC_API_KEY: "k",
-    AI_COLLAB_OWNED: "claude", AI_COLLAB_PARENT: "abc", AI_COLLAB_MANAGED: "1", AI_COLLAB_TOKEN: "s",
+    TEMMO_OWNED: "claude", TEMMO_PARENT: "abc", TEMMO_MANAGED: "1", TEMMO_TOKEN: "s",
   });
   assert.deepEqual(Object.keys(env).sort(), [
-    "AI_COLLAB_MANAGED", "AI_COLLAB_OWNED", "AI_COLLAB_PARENT", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_ENTRYPOINT",
-    "DISABLE_AUTOUPDATER", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY", "HOME", "TMPDIR", "XDG_CONFIG_HOME",
+    "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_ENTRYPOINT",
+    "DISABLE_AUTOUPDATER", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY", "HOME", "TEMMO_MANAGED", "TEMMO_OWNED", "TEMMO_PARENT", "TMPDIR", "XDG_CONFIG_HOME",
   ]);
   assert.equal(env.HOME, "/sandbox/home");
 });
@@ -117,10 +117,10 @@ test("claudeSandboxEnv keeps the SDK's own variables, drops host paths and secre
 test("codexInstall names the release tree's launcher inside the sandbox and every binary for the policy", () => {
   const t = lab();
   const inst = codexInstall(t.env);
-  assert.equal(inst.local, t.env.AI_COLLAB_CODEX_TREE);
+  assert.equal(inst.local, t.env.TEMMO_CODEX_TREE);
   assert.equal(inst.bin, "/sandbox/codex/codex-release/bin/codex");
   assert.deepEqual(inst.binaries, ["/sandbox/codex/codex-release/bin/codex"]);
-  assert.throws(() => codexInstall({ PATH: "", AI_COLLAB_CODEX_TREE: t.home }), /AI_COLLAB_CODEX_TREE/);
+  assert.throws(() => codexInstall({ PATH: "", TEMMO_CODEX_TREE: t.home }), /TEMMO_CODEX_TREE/);
 });
 
 test("a Claude OpenShell session runs the CLI in the sandbox, and its close lands the work and deletes the sandbox", async () => {
@@ -149,7 +149,7 @@ test("a Claude OpenShell session runs the CLI in the sandbox, and its close land
   assert.deepEqual(printed.argv, ["--output-format", "stream-json"]);
   assert.equal(printed.cwd, box(t, CLAUDE_BOX, "work", "repo"), "the CLI runs in the sandbox's copy");
   assert.equal(printed.env.HOME, box(t, CLAUDE_BOX, "home"));
-  assert.equal(printed.env.AI_COLLAB_OWNED, "claude");
+  assert.equal(printed.env.TEMMO_OWNED, "claude");
   assert.equal(printed.env.CLAUDE_CODE_ENTRYPOINT, "sdk-ts");
   const exec = lines(t.env.FAKE_OPENSHELL_LOG).find((a) => a[1] === "exec" && a.includes("stream-json"));
   assert.ok(exec.includes("--no-tty"));
@@ -246,7 +246,7 @@ test("a managed Codex OpenShell start runs without native subagents and with the
   try {
     const handle = await adapter.open(codexOptions(t, { managed: true }), ctx());
     const exec = lines(t.env.FAKE_OPENSHELL_LOG).find((a) => a[1] === "exec" && a.includes("app-server"));
-    assert.ok(exec.includes("AI_COLLAB_MANAGED=1"));
+    assert.ok(exec.includes("TEMMO_MANAGED=1"));
     const [start] = lines(t.env.FAKE_CODEX_LOG).filter((e) => e.kind === "start");
     assert.ok(start.argv.length > 3, "the no-subagent args follow the app-server args");
     await handle.close();

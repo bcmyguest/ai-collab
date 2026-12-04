@@ -30,15 +30,15 @@ function clock() {
 async function fixture(t, { patterns } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-pattern-runs-");
+  const home = tempDir({ after }, "temmo-pattern-runs-");
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   const entry = { root, project: "demo", url: fake.url, peers: "claude,codex,cursor", ...(patterns ? { patterns } : {}) };
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([entry]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_PROJECT: "demo" }), HOME: home };
-  return { fake, env, cfg: loadConfig(env), file: path.join(home, ".config", "ai-collab", "projects.json") };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([entry]));
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex,cursor", TEMMO_PROJECT: "demo" }), HOME: home };
+  return { fake, env, cfg: loadConfig(env), file: path.join(home, ".config", "temmo", "projects.json") };
 }
 
 // The session that may advance a run: the active role's session.

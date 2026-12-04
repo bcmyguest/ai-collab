@@ -36,11 +36,11 @@ test("schedules.json accepts wakeOnTasks as a project name", (t) => {
   const dir = tempDir(t, "task-wake-sched-");
   const file = path.join(dir, "schedules.json");
   writeFileSync(file, JSON.stringify([
-    { name: "pm", everyMinutes: 30, cwd: dir, command: ["true"], wakeOnTasks: "ai-collab" },
+    { name: "pm", everyMinutes: 30, cwd: dir, command: ["true"], wakeOnTasks: "temmo" },
     { name: "bad", everyMinutes: 30, cwd: dir, command: ["true"], wakeOnTasks: "../x" },
   ]));
-  const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: file });
-  assert.equal(entries[0].wakeOnTasks, "ai-collab");
+  const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: file });
+  assert.equal(entries[0].wakeOnTasks, "temmo");
   assert.equal(entries.length, 1);
   assert.match(errors[0], /wakeOnTasks/);
 });

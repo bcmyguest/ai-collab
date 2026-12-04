@@ -44,14 +44,14 @@ const KEYS = ["name", "everyMinutes", "cwd", "command", "timeoutSec", "wakeOnTas
 export const SANDBOX_RUN = fileURLToPath(new URL("./sandbox-run.mjs", import.meta.url));
 // Host settings for the sandbox helper, which builds its own environment for the harness.
 const SANDBOX_RUN_KEYS = [
-  "AI_COLLAB_OPENSHELL_BIN", "AI_COLLAB_STATE_DIR",
-  "AI_COLLAB_CURSOR_TREE", "AI_COLLAB_CODEX_TREE", "AI_COLLAB_CLAUDE_BIN", "AI_COLLAB_OPENCODE_BIN",
-  "AI_COLLAB_BUILDER_NODE", "AI_COLLAB_BUILDER_NODE_MODULES", "AI_COLLAB_BUILDER_GIT",
-  "AI_COLLAB_BUILDER_GIT_CORE", "AI_COLLAB_BUILDER_ONCEBITTEN",
+  "TEMMO_OPENSHELL_BIN", "TEMMO_STATE_DIR",
+  "TEMMO_CURSOR_TREE", "TEMMO_CODEX_TREE", "TEMMO_CLAUDE_BIN", "TEMMO_OPENCODE_BIN",
+  "TEMMO_BUILDER_NODE", "TEMMO_BUILDER_NODE_MODULES", "TEMMO_BUILDER_GIT",
+  "TEMMO_BUILDER_GIT_CORE", "TEMMO_BUILDER_ONCEBITTEN",
 ];
 
-/** The schedules file: AI_COLLAB_SCHEDULES, else <config dir>/schedules.json. */
-export const schedulesPath = (env: NodeJS.ProcessEnv = process.env): string => env.AI_COLLAB_SCHEDULES || join(configDir(env), "schedules.json");
+/** The schedules file: TEMMO_SCHEDULES, else <config dir>/schedules.json. */
+export const schedulesPath = (env: NodeJS.ProcessEnv = process.env): string => env.TEMMO_SCHEDULES || join(configDir(env), "schedules.json");
 
 function invalid(index: number, message: string): never {
   throw new Error(`schedules.json entry ${index}: ${message}`);
@@ -231,9 +231,9 @@ export function tickFn(entry: ScheduleEntry, { env = process.env, log = () => {}
     if (entry.name === "pm" && project && harnessOfCommand(command)) {
       command[command.length - 1] += [
         "",
-        "Review project outcomes with ai-collab task outcomes.",
-        'For a requested outcome, run ai-collab task propose-outcome <outcome-id> "<task title>" ["<task title>" ...] with one to three tasks. Wait for operator approval before working on them.',
-        'When every linked task is done, run the acceptance check and record evidence with ai-collab task report-outcome <outcome-id> pass|fail "<evidence>". Leave closure to the operator.',
+        "Review project outcomes with temmo task outcomes.",
+        'For a requested outcome, run temmo task propose-outcome <outcome-id> "<task title>" ["<task title>" ...] with one to three tasks. Wait for operator approval before working on them.',
+        'When every linked task is done, run the acceptance check and record evidence with temmo task report-outcome <outcome-id> pass|fail "<evidence>". Leave closure to the operator.',
       ].join("\n");
     }
     const reviewedCommand = withReview(command, { project });
@@ -247,7 +247,7 @@ export function tickFn(entry: ScheduleEntry, { env = process.env, log = () => {}
       if (refusal) return { ok: false, exitCode: null, signal: null, timedOut: false, durationMs: 0, tail: refusal };
       const run = entry.sandbox ? sandboxRunCommand({ ...entry, cwd: runCwd }, reviewedCommand, project) : reviewedCommand;
       const pass: NodeJS.ProcessEnv = entry.sandbox ? Object.fromEntries(SANDBOX_RUN_KEYS.filter((key) => env[key]).map((key) => [key, env[key]])) : {};
-      return runCommand(run, { cwd: runCwd, env: { ...childEnv(env), ...pass, [SYSTEM_PROMPT_ENV]: "1", [ROLE_ENV]: `schedule:${entry.name}` }, timeoutMs: entry.timeoutMs, signal: wf.signal, graceMs, scope: { env, label: entry.name, description: `AI Collab schedule ${entry.name}` } });
+      return runCommand(run, { cwd: runCwd, env: { ...childEnv(env), ...pass, [SYSTEM_PROMPT_ENV]: "1", [ROLE_ENV]: `schedule:${entry.name}` }, timeoutMs: entry.timeoutMs, signal: wf.signal, graceMs, scope: { env, label: entry.name, description: `Temmo schedule ${entry.name}` } });
     }, {
       onCut: () => ({ ok: false, exitCode: null, signal: null, timedOut: false, durationMs: 0, tail: "", cut: "runner restarted during the run; not re-run" }),
     });

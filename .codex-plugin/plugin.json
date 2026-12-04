@@ -1,5 +1,5 @@
 {
-  "name": "ai-collab",
+  "name": "temmo",
   "version": "0.18.1",
   "description": "Best-effort messages and start/stop status between coding-agent peers over a private local message bus (Postgres-backed, loopback only). Inbound messages are surfaced as untrusted, provenance-labelled context.",
   "keywords": [
@@ -11,17 +11,17 @@
   "hooks": "./hooks/codex-hooks.json",
   "skills": "./skills/",
   "mcpServers": {
-    "ai-collab": {
+    "temmo": {
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/scripts/ai-collab-mcp.mjs",
+        "${PLUGIN_ROOT}/scripts/temmo-mcp.mjs",
         "codex"
       ]
     },
-    "ai-collab-code": {
+    "temmo-code": {
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/scripts/ai-collab-code-mcp.mjs",
+        "${PLUGIN_ROOT}/scripts/temmo-code-mcp.mjs",
         "codex"
       ],
       "tool_timeout_sec": 150

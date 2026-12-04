@@ -50,14 +50,14 @@ function consider(m, item) {
 
 async function openReal() {
   const ntfy = await startFakeNtfy();
-  const root = tempDir(fileEnd, "ai-collab-nm-root-");
-  const xdg = tempDir(fileEnd, "ai-collab-nm-xdg-");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  const root = tempDir(fileEnd, "temmo-nm-root-");
+  const xdg = tempDir(fileEnd, "temmo-nm-xdg-");
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const env = { ...peerEnv(ntfy, { peer: "alice" }), XDG_CONFIG_HOME: xdg };
   const cfg = loadConfig(env);
   const bob = { ...loadConfig({ ...peerEnv(ntfy, { peer: "bob" }), XDG_CONFIG_HOME: xdg }), session: "0000000000000001" };
-  const pushDir = tempDir(fileEnd, "ai-collab-nm-push-");
+  const pushDir = tempDir(fileEnd, "temmo-nm-push-");
   const sends = new Map();
   let current = "";
   const fetch = async (endpoint) => {

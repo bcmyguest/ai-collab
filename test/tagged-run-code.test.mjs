@@ -14,20 +14,20 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const BASE = "http://127.0.0.1:8795";
 const ID = "11111111-2222-4333-8444-555555555555";
-const CLI = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
-const MCP = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
+const MCP = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
 
 for (const tag of ["@codex:gpt-6.2-sol", "@codex"]) {
   test(`${tag} launches with required code reads even when the machine setting is off`, async (t) => {
     const fake = await startFakeNtfy();
-    const home = tempDir(t, "ai-collab-tagged-code-");
-    const config = join(home, "config", "ai-collab");
+    const home = tempDir(t, "temmo-tagged-code-");
+    const config = join(home, "config", "temmo");
     const bin = join(home, "bin");
     mkdirSync(config, { recursive: true });
     mkdirSync(bin);
     const env = {
       HOME: home, XDG_CONFIG_HOME: dirname(config), XDG_STATE_HOME: home, XDG_DATA_HOME: home,
-      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, AI_COLLAB_SCOPE: "off",
+      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, TEMMO_SCOPE: "off",
     };
     const root = join(home, "project");
     mkdirSync(root);
@@ -37,7 +37,7 @@ for (const tag of ["@codex:gpt-6.2-sol", "@codex"]) {
 const { spawnSync } = require("node:child_process");
 const { writeFileSync } = require("node:fs");
 const cli = spawnSync(process.execPath, [${JSON.stringify(CLI)}, "task", "list"], {
-  env: { ...process.env, AI_COLLAB_DIRECT_READS: "1" }, encoding: "utf8",
+  env: { ...process.env, TEMMO_DIRECT_READS: "1" }, encoding: "utf8",
 });
 const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_agents" } };
 const mcp = spawnSync(process.execPath, [${JSON.stringify(MCP)}, "codex"], {
@@ -71,7 +71,7 @@ console.log(JSON.stringify({ type: "thread.started", thread_id: "${ID}" }));
 }
 
 test("waking a registered tag-launched session keeps reads routed through run_code", async (t) => {
-  const stateDir = tempDir(t, "ai-collab-tagged-wake-");
+  const stateDir = tempDir(t, "temmo-tagged-wake-");
   t.after(() => rmSync(stateDir, { force: true, recursive: true }));
   const cfg = { stateDir, project: "demo", peer: "codex", peers: ["codex"], session: sessionLabel(ID) };
   const record = { id: ID, cwd: stateDir, harness: "codex", proc: { pid: -1, start: "1" } };

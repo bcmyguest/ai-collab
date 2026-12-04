@@ -47,8 +47,8 @@ test("spawn_agent is an MCP tool only, never a run_code tool", () => {
 test("the spawn_agent MCP tool posts a spawn for the calling session", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();
   const runner = await fakeRunner(t);
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_RUNNER_SOCKET: runner.socket });
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const env = peerEnv(fake, { peer: "claude", TEMMO_RUNNER_SOCKET: runner.socket });
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -67,11 +67,11 @@ test("the spawn_agent MCP tool posts a spawn for the calling session", { timeout
   assert.deepEqual(runner.seen[0].body, { project: "demo", harness: "codex", prompt: "check the tests", place: "folder", managed: true, parent: `claude#${LABEL}`, spawn: true, system: false, model: "gpt-5" });
 });
 
-test("ai-collab spawn prints the child's address and reads the brief from a file or stdin", async (t) => {
+test("temmo spawn prints the child's address and reads the brief from a file or stdin", async (t) => {
   const runner = await fakeRunner(t);
   const brief = path.join(runner.dir, "brief.md");
   writeFileSync(brief, "from a file\n");
-  const env = { AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_SESSION: LABEL, AI_COLLAB_RUNNER_SOCKET: runner.socket, AI_COLLAB_STATE_DIR: runner.dir, HOME: runner.dir };
+  const env = { TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_SESSION: LABEL, TEMMO_RUNNER_SOCKET: runner.socket, TEMMO_STATE_DIR: runner.dir, HOME: runner.dir };
   const out = sink();
   const err = sink();
   assert.equal(await runCli(["spawn", "codex", "--worktree", "--brief-file", brief], { env, stdout: out, stderr: err }), 0, err.lines.join(""));
@@ -83,9 +83,9 @@ test("ai-collab spawn prints the child's address and reads the brief from a file
   assert.equal(runner.seen[1].body.model, "qwen/qwen3");
 });
 
-test("ai-collab spawn exits 2 on a usage error and 1 when the runner refuses or is down", async (t) => {
+test("temmo spawn exits 2 on a usage error and 1 when the runner refuses or is down", async (t) => {
   const refusing = await fakeRunner(t, { status: 409, body: { error: "spawn depth limit reached" } });
-  const env = { AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_SESSION: LABEL, AI_COLLAB_RUNNER_SOCKET: refusing.socket, AI_COLLAB_STATE_DIR: refusing.dir, HOME: refusing.dir };
+  const env = { TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_SESSION: LABEL, TEMMO_RUNNER_SOCKET: refusing.socket, TEMMO_STATE_DIR: refusing.dir, HOME: refusing.dir };
   assert.equal(await runCli(["spawn", "codex"], { env, stdout: sink(), stderr: sink() }), 2);
   assert.equal(await runCli(["spawn", "codex", "claude", "--brief", "x"], { env, stdout: sink(), stderr: sink() }), 2);
   assert.equal(await runCli(["spawn", "codex", "--brief", "x", "--bogus"], { env, stdout: sink(), stderr: sink() }), 2);
@@ -93,8 +93,8 @@ test("ai-collab spawn exits 2 on a usage error and 1 when the runner refuses or 
   assert.equal(await runCli(["spawn", "codex", "--brief", "x"], { env, stdout: sink(), stderr: err }), 1);
   assert.match(err.lines.join(""), /spawn depth limit reached/);
   const down = sink();
-  assert.equal(await runCli(["spawn", "codex", "--brief", "x"], { env: { ...env, AI_COLLAB_RUNNER_SOCKET: path.join(refusing.dir, "none.sock") }, stdout: sink(), stderr: down }), 1);
-  assert.match(down.lines.join(""), /needs the ai-collab runner/);
+  assert.equal(await runCli(["spawn", "codex", "--brief", "x"], { env: { ...env, TEMMO_RUNNER_SOCKET: path.join(refusing.dir, "none.sock") }, stdout: sink(), stderr: down }), 1);
+  assert.match(down.lines.join(""), /needs the temmo runner/);
 });
 
 test("close_agent is an MCP tool the spawn_agent description names", () => {
@@ -109,8 +109,8 @@ test("close_agent is an MCP tool the spawn_agent description names", () => {
 test("the close_agent MCP tool asks the runner to close a child of the calling session", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();
   const runner = await fakeRunner(t, { status: 200, body: { status: "ended" } });
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_RUNNER_SOCKET: runner.socket });
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const env = peerEnv(fake, { peer: "claude", TEMMO_RUNNER_SOCKET: runner.socket });
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

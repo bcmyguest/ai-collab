@@ -38,7 +38,7 @@ export async function startBuilder(flags: StartFlags, { env, cfg, readBrief }: {
   const harness = flags.harness ?? preferred ?? "codex";
   if (!BUILDER_HARNESSES.includes(harness)) throw new Error("Unknown builder harness");
   if (flags.run !== undefined && !RUN_ID.test(flags.run)) throw new Error("invalid run id");
-  if (!cfg.project) throw new Error("AI_COLLAB_PROJECT is not set and no project matches this folder");
+  if (!cfg.project) throw new Error("TEMMO_PROJECT is not set and no project matches this folder");
   if (isProjectPaused(cfg as Parameters<typeof isProjectPaused>[0])) throw new Error(PROJECT_PAUSED);
   const task = openTasks(cfg.project, env).list().find((t: { id?: string }) => t.id === flags.task);
   if (!task) throw new Error(`no task ${flags.task} in project ${cfg.project}`);
@@ -64,7 +64,7 @@ export async function startBuilder(flags: StartFlags, { env, cfg, readBrief }: {
   if (LIVE_STATES.includes(await unitState(paths.unit, env))) throw new Error(`unit ${paths.unit} is already running`);
   const crowded = builderLiveRefusal(env);
   if (crowded) throw new Error(crowded);
-  const capped = await S.sandboxCapRefusal({ openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, name: paths.sandbox });
+  const capped = await S.sandboxCapRefusal({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, name: paths.sandbox });
   if (capped) throw new Error(capped);
   // One free slot: this start adds a directory, and the count must still end at the cap.
   await cleanBuilders(env, { cap: BUILDER_DIR_CAP - 1 });
@@ -110,7 +110,7 @@ async function dispatchBuilder(paths: BuilderPaths, state: BuilderState, { env, 
     if (status !== 201) throw Object.assign(new Error(body?.error || "runner start returned HTTP " + status), { status });
     return { session: body.session, task, sandbox: paths.sandbox, worktree: paths.worktree, branch };
   }
-  const started = await S.runTool(env.AI_COLLAB_SYSTEMD_RUN_BIN || "systemd-run", unitArgv(paths, project, task, env), { env, timeoutMs: GIT_TIMEOUT_MS });
+  const started = await S.runTool(env.TEMMO_SYSTEMD_RUN_BIN || "systemd-run", unitArgv(paths, project, task, env), { env, timeoutMs: GIT_TIMEOUT_MS });
   if (started.code !== 0) {
     updateState(paths, { phase: "failed", error: `systemd-run: ${(started.stderr || "").trim()}` });
     throw new Error(`systemd-run failed: ${(started.stderr || "").trim() || `exit ${started.code}`}`);
@@ -120,11 +120,11 @@ async function dispatchBuilder(paths: BuilderPaths, state: BuilderState, { env, 
 
 // systemd-run argv: a transient user unit, so a UI or runner restart cannot kill the builder.
 function unitArgv(paths: BuilderPaths, project: string, taskId: string, env: Env) {
-  const pass = Object.entries(env).filter(([k]) => k === "PATH" || k === "HOME" || k === "CARGO_HOME" || k.startsWith("AI_COLLAB_") || k.startsWith("XDG_") || k === "CODEX_HOME");
-  const setenv = [...pass.filter(([k]) => k !== "AI_COLLAB_PROJECT" && k !== "AI_COLLAB_BUILDER_TASK"), ["AI_COLLAB_PROJECT", project], ["AI_COLLAB_BUILDER_TASK", taskId]].map(([k, v]) => `--setenv=${k}=${v}`);
+  const pass = Object.entries(env).filter(([k]) => k === "PATH" || k === "HOME" || k === "CARGO_HOME" || k.startsWith("TEMMO_") || k.startsWith("XDG_") || k === "CODEX_HOME");
+  const setenv = [...pass.filter(([k]) => k !== "TEMMO_PROJECT" && k !== "TEMMO_BUILDER_TASK"), ["TEMMO_PROJECT", project], ["TEMMO_BUILDER_TASK", taskId]].map(([k, v]) => `--setenv=${k}=${v}`);
   return [
     "--user", "--collect", "--quiet", "--property=TimeoutStopSec=40min", "--property=KillMode=mixed", "--property=Restart=on-abnormal", `--unit=${paths.unit}`, `--working-directory=${paths.worktree}`,
-    `--description=ai-collab builder ${basename(paths.dir)} (sandboxed)`, ...setenv,
+    `--description=temmo builder ${basename(paths.dir)} (sandboxed)`, ...setenv,
     process.execPath, CLI_SCRIPT, "builder", "run", basename(paths.dir),
   ];
 }
@@ -135,7 +135,7 @@ export async function runBuilder(id: string, { env, out, err }: { env: Env; cfg?
   const state = readState(paths);
   if (state.owned) throw new Error("This builder is managed by the runner");
   const log = (line: string) => out.write(`builder ${id}: ${line}\n`);
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
   let child: ChildProcess | null = null;
   let stopping = false;
   const onTerm = () => {
@@ -232,7 +232,7 @@ export async function runBuilder(id: string, { env, out, err }: { env: Env; cfg?
 export async function stopBuilder(id: string, { env, out, err }: { env: Env; out: Writer; err: Writer }) {
   const paths = builderPaths(builderId(id), env);
   let state: BuilderState;
-  try { state = readState(paths); } catch { err.write(`ai-collab: builder stop: no builder ${id} started by ai-collab builder start\n`); return 1; }
+  try { state = readState(paths); } catch { err.write(`temmo: builder stop: no builder ${id} started by temmo builder start\n`); return 1; }
   if (state.owned) {
     if (!state.address) throw new Error("builder session has not been claimed");
     const route = state.address.replace("#", "/");
@@ -241,10 +241,10 @@ export async function stopBuilder(id: string, { env, out, err }: { env: Env; out
     out.write([state.address, body.status].join("\t") + "\n");
     return 0;
   }
-  const stopped = await S.runTool(env.AI_COLLAB_SYSTEMCTL_BIN || "systemctl", ["--user", "stop", state.unit], { env, timeoutMs: 41 * 60_000 });
+  const stopped = await S.runTool(env.TEMMO_SYSTEMCTL_BIN || "systemctl", ["--user", "stop", state.unit], { env, timeoutMs: 41 * 60_000 });
   // A unit already gone (exited, or unloaded after a reboot) refuses the stop; its supervisor never ran the sandbox cleanup, so run it here.
   const gone = stopped.code !== 0 && ["inactive", "failed"].includes(await unitState(state.unit, env));
-  if (gone) await cleanupBuilderSandbox(state, paths, { openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, log: (line) => out.write(`${line}\n`) });
+  if (gone) await cleanupBuilderSandbox(state, paths, { openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, log: (line) => out.write(`${line}\n`) });
   const current = readState(paths);
   if (stopped.code === 0 || gone) {
     if (current.started === state.started && !FINAL_PHASES.includes(current.phase)) {
@@ -260,6 +260,6 @@ export async function stopBuilder(id: string, { env, out, err }: { env: Env; out
 }
 
 export async function unitState(unit: string, env: Env) {
-  const res = await S.runTool(env.AI_COLLAB_SYSTEMCTL_BIN || "systemctl", ["--user", "show", "-p", "ActiveState", "--value", unit], { env });
+  const res = await S.runTool(env.TEMMO_SYSTEMCTL_BIN || "systemctl", ["--user", "show", "-p", "ActiveState", "--value", unit], { env });
   return res.code === 0 ? res.stdout.trim() || "unknown" : "unknown";
 }

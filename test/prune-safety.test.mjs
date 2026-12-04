@@ -59,12 +59,12 @@ function fixtureEnv(home) {
   const systemctl = path.join(home, "fake-systemctl");
   writeFileSync(systemctl, "#!/bin/sh\necho inactive\n");
   chmodSync(systemctl, 0o755);
-  return { ...gitEnv(), HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SYSTEMCTL_BIN: systemctl, FAKE_UNITS: units };
+  return { ...gitEnv(), HOME: home, TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SYSTEMCTL_BIN: systemctl, FAKE_UNITS: units };
 }
 
 // A repo whose common info/exclude ignores the paths the safety tests write into worktrees.
 function scene(t) {
-  const home = tempDir({ after }, "ai-collab-prune-safe-");
+  const home = tempDir({ after }, "temmo-prune-safe-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = fixtureEnv(home);
   const repo = path.join(home, "repo");

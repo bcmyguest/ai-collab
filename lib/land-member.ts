@@ -38,7 +38,7 @@ export async function finishMemberBranch({ record, run, root, proof, syncBack, t
   record: MemberRecord; run: MemberRun | null; root: string; proof: string; syncBack: () => Promise<void>; tasks: Tasks;
   finish?: typeof finishBranch; exec?: Run;
 }) {
-  if (record.place !== "openshell") throw new LandRefused("only a sandboxed member finishes through the runner; run ai-collab land finish");
+  if (record.place !== "openshell") throw new LandRefused("only a sandboxed member finishes through the runner; run temmo land finish");
   if (!run || run.id !== record.patternRun) throw new LandRefused("the session is not in this pattern run");
   if (run.status !== "running") throw new LandRefused(`run ${run.id} is ${run.status}`);
   if (!sessionsOfRun(run).includes(record.address)) throw new LandRefused(`${record.address} is not a member of run ${run.id}`);

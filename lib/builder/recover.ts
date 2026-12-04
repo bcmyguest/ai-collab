@@ -67,7 +67,7 @@ export async function recoverBuilder(project: string, id: string, harness: strin
     if (limited) throw new Error(limited);
     if (!state.owned && LIVE_STATES.includes(await unitState(state.unit, env))) throw new Error("The previous builder is still stopping");
     if (!existsSync(state.worktree)) throw new Error("The builder worktree is missing");
-    const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+    const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
     if (state.sandboxCreated) {
       if (recovery.sandboxWorkspace) await downloadWorktree(state, paths, openshell, env);
       const gone = await builderSandboxGone(state, { openshell, env });
@@ -108,7 +108,7 @@ export function markOwnedBuilderFailed(project: string, id: string, address: str
 
 export async function stageOwnedBuilder(state: BuilderState, env: Env, log: (line: string) => void) {
   const paths = builderPaths(state.id, env);
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
   const current = readState(paths);
   updateState(paths, { phase: "staging" });
   const staged = await stage(state, paths, { env, log });
@@ -122,7 +122,7 @@ export async function stageOwnedBuilder(state: BuilderState, env: Env, log: (lin
     layout: { auth: "" },
     argv: S.execArgv({
       openshell, sandbox: state.sandbox, workdir: staged.workdir,
-      env: { ...staged.execEnv, AI_COLLAB_OWNED: "codex" },
+      env: { ...staged.execEnv, TEMMO_OWNED: "codex" },
       command: [`${staged.layout.dir}/${basename(staged.layout.tree)}${staged.layout.launcher}`, "app-server", "-c", "thread_unload_delay_secs=0"],
     }),
   };
@@ -136,8 +136,8 @@ export async function claimOwnedBuilder(state: BuilderState, address: string, en
 
 export async function finishOwnedBuilder(state: BuilderState, staged: BuilderStaged | null, exitCode: number, env: Env, log: (line: string) => void, failure?: string | null, usageLimit = false, signal?: AbortSignal) {
   const paths = builderPaths(state.id, env);
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
-  const taskEnv = { ...env, AI_COLLAB_PROJECT: state.project };
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
+  const taskEnv = { ...env, TEMMO_PROJECT: state.project };
   const current = readState(paths);
   if (!FINAL_PHASES.includes(current.phase)) {
     if (!current.settlement) {

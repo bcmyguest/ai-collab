@@ -38,7 +38,7 @@ async function published(fake, kind) {
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor", ...extra });
   return { fake, env, cfg: { ...loadConfig(env), session: SESSION } };
 }
 
@@ -55,7 +55,7 @@ test("approval stream: a reply names its card; a reply to another id, a blank or
   fake.injectVerified(ALL, `reply ${asked.id} maybe`);
   fake.injectVerified(ALL, `reply ${asked.id.slice(0, 11)} allow`);
   fake.injectVerified(ALL, `reply ${asked.id} deny`);
-  assert.deepEqual(await pending, { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "The operator denied this from the AI Collab phone UI." } } });
+  assert.deepEqual(await pending, { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "The operator denied this from the Temmo phone UI." } } });
   assert.equal(envelopes(fake, "approval-end")[0].reason, "denied");
 });
 
@@ -80,7 +80,7 @@ test("approval stream: a choice card answer returns the chosen labels in updated
 });
 
 test("approval stream: a reconnect resumes from the last event id after the backoff", async (t) => {
-  const { cfg } = await setup(t, { AI_COLLAB_STOP_POLL_MS: "50" });
+  const { cfg } = await setup(t, { TEMMO_STOP_POLL_MS: "50" });
   const sent = [];
   const since = [];
   let cardId = null;
@@ -171,7 +171,7 @@ test("findAnswers: one answer per question in reply order, a skip, the choice la
 });
 
 test("approval end bytes: the stream path closes its card with the session and no owned flag", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_WIRE: "envelope" });
+  const { fake, cfg } = await setup(t, { TEMMO_WIRE: "envelope" });
   const mode = () => ({ mode: "on", ts: 0 });
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: bash, signal: AbortSignal.abort(), mode });
   assert.deepEqual(await pending, {});

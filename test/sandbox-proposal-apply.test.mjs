@@ -21,8 +21,8 @@ const okReapply = async () => ({ detail: "policy refreshed on live sandboxes" })
 
 // A host env: isolated config dir, isolated state dir, and a PATH holding a resolvable "rg".
 function hostEnv(fake, t, peer = "operator") {
-  const env = peerEnv(fake, { peer, XDG_CONFIG_HOME: tempDir(t, "ai-collab-config-") });
-  const bin = tempDir(t, "ai-collab-bin-");
+  const env = peerEnv(fake, { peer, XDG_CONFIG_HOME: tempDir(t, "temmo-config-") });
+  const bin = tempDir(t, "temmo-bin-");
   writeFileSync(join(bin, "rg"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(bin, "rg"), 0o755);
   env.PATH = `${bin}:${env.PATH}`;
@@ -66,8 +66,8 @@ test("apply removes entries and keeps the rest of the shared config", async (t) 
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const { env, cfg } = hostEnv(fake, t);
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "sandbox-hosts.json"),
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "sandbox-hosts.json"),
     JSON.stringify({ hosts: ["keep.example.com", "drop.example.com"] }));
   const out = await applySandboxChange({
     stateDir: cfg.stateDir, project: cfg.project, id: "999999999999",
@@ -109,7 +109,7 @@ test("reapplyLive defers honestly when the runner is not reachable", async (t) =
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const { env } = hostEnv(fake, t);
-  env.AI_COLLAB_RUNNER_SOCKET = join(tempDir(t, "no-socket-"), "runner.sock");
+  env.TEMMO_RUNNER_SOCKET = join(tempDir(t, "no-socket-"), "runner.sock");
   const report = await reapplyLive({ env, toolsChanged: false });
   assert.match(report.detail, /deferred/);
 });

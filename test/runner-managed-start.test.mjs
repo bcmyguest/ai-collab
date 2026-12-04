@@ -14,19 +14,19 @@ import { createRunner, WAKE } from "../runner/runner.ts";
 import { createFakeAdapter } from "../runner/adapters/fake.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-// The state dir is the default one under HOME, so the child's env (which drops AI_COLLAB_*) finds the same records.
+// The state dir is the default one under HOME, so the child's env (which drops TEMMO_*) finds the same records.
 function setup(t, fake) {
-  const home = tempDir({ after }, "ai-collab-managed-start-");
+  const home = tempDir({ after }, "temmo-managed-start-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = path.join(home, "demo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
-  const state = path.join(home, ".local", "state", "ai-collab");
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  const state = path.join(home, ".local", "state", "temmo");
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner",
-    AI_COLLAB_STATE_DIR: state, AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner",
+    TEMMO_STATE_DIR: state, TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   return { root, env, cfg, db: path.join(state, "runner.db") };

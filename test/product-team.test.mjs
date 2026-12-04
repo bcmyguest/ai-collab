@@ -17,13 +17,13 @@ const MODELS = { cursor: ["grok-4.7-high", CURSOR_FALLBACK.model] };
 async function fixture(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-product-team-");
+  const home = tempDir({ after }, "temmo-product-team-");
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "cursor" }]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "cursor", AI_COLLAB_PROJECT: "demo" }), HOME: home };
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "cursor" }]));
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "cursor", TEMMO_PROJECT: "demo" }), HOME: home };
   return { env, cfg: loadConfig(env) };
 }
 

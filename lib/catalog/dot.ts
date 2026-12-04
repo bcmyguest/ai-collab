@@ -1,4 +1,4 @@
-/** team.dot: parses the DOT subset ai-collab reads and serializes the canonical form. Attribute rules: docs/teams.md. */
+/** team.dot: parses the DOT subset temmo reads and serializes the canonical form. Attribute rules: docs/teams.md. */
 import { claudePermissionError, HARNESSES, isHarness, parseHarnessModel } from "../harness.ts";
 
 const DOT_DONE = "done";

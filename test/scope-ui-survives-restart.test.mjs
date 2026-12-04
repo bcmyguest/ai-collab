@@ -19,7 +19,7 @@ const SYSTEMD_RUN = `#!/usr/bin/env node
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const argv = process.argv.slice(2);
-fs.appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, env: { AI_COLLAB_SCOPE: process.env.AI_COLLAB_SCOPE || "" } }) + "\\n");
+fs.appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, env: { TEMMO_SCOPE: process.env.TEMMO_SCOPE || "" } }) + "\\n");
 const at = argv.indexOf("--");
 if (at < 0) process.exit(64); // the real systemd-run refuses a command without the separator
 const [file, ...args] = argv.slice(at + 1);
@@ -44,18 +44,18 @@ function unitEnv(files) {
   return {
     HOME: files.home, PATH: [files.bin, path.dirname(process.execPath)].join(path.delimiter), FAKE_RECORD: files.record,
     XDG_RUNTIME_DIR: runtime, INVOCATION_ID: "0".repeat(32), CODEX_HOME: path.join(files.home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(files.home, "state"), FAKE_HOLD: files.hold,
+    TEMMO_STATE_DIR: path.join(files.home, "state"), FAKE_HOLD: files.hold,
   };
 }
 
 // A directory layout for one test: a bin with an optional systemd-run and a fake claude, a root, and a record file.
 function setupFiles({ systemdRun = true } = {}) {
-  const home = tempDir({ after }, "ai-collab-scope-ui-");
+  const home = tempDir({ after }, "temmo-scope-ui-");
   const bin = path.join(home, "bin");
   const root = path.join(home, "project");
   const record = path.join(home, "record.jsonl");
   const hold = path.join(home, "hold.pid");
-  for (const dir of [bin, root, path.join(home, ".config", "ai-collab"), path.join(home, "state")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, root, path.join(home, ".config", "temmo"), path.join(home, "state")]) mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(bin, "claude"), HARNESS);
   chmodSync(path.join(bin, "claude"), 0o755);
   if (systemdRun) {
@@ -69,7 +69,7 @@ async function setupUi(t, options) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const files = setupFiles(options);
-  writeFileSync(path.join(files.home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: files.root, project: "demo", url: fake.url, peers: "claude" }]));
+  writeFileSync(path.join(files.home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: files.root, project: "demo", url: fake.url, peers: "claude" }]));
   const env = unitEnv(files);
   resetScopeProbe();
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env });
@@ -102,7 +102,7 @@ test("a UI start puts the harness in its own scope, with the same argv, folder a
   assert.equal(result.status, "started");
   assert.equal(result.session, "claude#" + sessionLabel(ID));
 
-  const start = runs(record).find((run) => run.argv.some((arg) => arg.startsWith("--unit=ai-collab-session-claude-")));
+  const start = runs(record).find((run) => run.argv.some((arg) => arg.startsWith("--unit=temmo-session-claude-")));
   assert.ok(start, "the harness is launched through systemd-run");
   assert.deepEqual(start.argv.slice(0, 4), ["--user", "--scope", "--quiet", "--collect"]);
   const at = start.argv.indexOf("--");
@@ -110,8 +110,8 @@ test("a UI start puts the harness in its own scope, with the same argv, folder a
   assert.deepEqual(start.argv.slice(at + 2), ["--bg", "--permission-mode", "auto", "run the tests"], "the harness argv is unchanged inside the scope");
   await eventually(() => seen(record).length > 0);
   assert.match(seen(record)[0].cwd, /project$/, "the harness still runs in the project root");
-  // AI_COLLAB_SCOPE is this process's own switch, never the harness's business.
-  assert.equal(start.env.AI_COLLAB_SCOPE, "", "the switch is not passed to the harness's environment");
+  // TEMMO_SCOPE is this process's own switch, never the harness's business.
+  assert.equal(start.env.TEMMO_SCOPE, "", "the switch is not passed to the harness's environment");
 });
 
 test("without systemd-run a UI start spawns exactly as before", async (t) => {
@@ -122,9 +122,9 @@ test("without systemd-run a UI start spawns exactly as before", async (t) => {
   assert.deepEqual(seen(record).map((run) => run.argv), [["--bg", "--permission-mode", "auto", "hello"]], "the harness ran directly");
 });
 
-test("AI_COLLAB_SCOPE=off turns the scope off and the start still works", async (t) => {
+test("TEMMO_SCOPE=off turns the scope off and the start still works", async (t) => {
   const { post, record, env } = await setupUi(t);
-  env.AI_COLLAB_SCOPE = "off";
+  env.TEMMO_SCOPE = "off";
   resetScopeProbe();
   const result = await (await post({ project: "demo", harness: "claude", prompt: "still starts" })).json();
   assert.equal(result.status, "started");
@@ -136,7 +136,7 @@ test("AI_COLLAB_SCOPE=off turns the scope off and the start still works", async 
 // startSession, exactly as the UI does, and then the unit is stopped, which kills everything left in its cgroup.
 test("a session a UI-shaped unit starts is in another cgroup and outlives that unit being stopped", async (t) => {
   resetScopeProbe();
-  const env = { ...process.env, AI_COLLAB_SCOPE: "on" };
+  const env = { ...process.env, TEMMO_SCOPE: "on" };
   if (!scopeAvailable({ env }).ok) {
     t.skip("systemd-run cannot make a scope here");
     return;
@@ -150,17 +150,17 @@ test("a session a UI-shaped unit starts is in another cgroup and outlives that u
   t.after(() => fake.close());
   // The fake claude only: this test needs the real systemd-run for both the stand-in unit and the scope.
   const files = setupFiles({ systemdRun: false });
-  writeFileSync(path.join(files.home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: files.root, project: "demo", url: fake.url, peers: "claude" }]));
+  writeFileSync(path.join(files.home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: files.root, project: "demo", url: fake.url, peers: "claude" }]));
   const realSystemdRun = systemdRunOnPath(env.PATH);
   // A real user manager is needed here, so this env keeps the host's own session bus. A transient *service* does not
   // inherit the caller's environment, so every variable the driver needs goes on the command line.
   const childEnvVars = {
     HOME: files.home, PATH: [files.bin, env.PATH].join(path.delimiter),
     FAKE_RECORD: files.record, FAKE_HOLD: files.hold, CODEX_HOME: path.join(files.home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(files.home, "state"), AI_COLLAB_SCOPE: "on",
+    TEMMO_STATE_DIR: path.join(files.home, "state"), TEMMO_SCOPE: "on",
   };
   const setenv = Object.entries(childEnvVars).flatMap(([key, value]) => [`--setenv=${key}=${value}`]);
-  const unit = `ai-collab-test-ui-${process.pid}-${Date.now()}`;
+  const unit = `temmo-test-ui-${process.pid}-${Date.now()}`;
   const driver = path.join(files.home, "ui.mjs");
   writeFileSync(driver, `
 import { writeFileSync } from "node:fs";
@@ -183,7 +183,7 @@ setTimeout(() => {}, 120000);
   t.after(() => { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   assert.equal(JSON.parse(readFileSync(files.hold + ".started", "utf8")).status, "started");
   const sessionCgroup = readFileSync(`/proc/${pid}/cgroup`, "utf8");
-  assert.match(sessionCgroup, /ai-collab-session-claude-/, "the session runs in its own transient scope");
+  assert.match(sessionCgroup, /temmo-session-claude-/, "the session runs in its own transient scope");
   assert.doesNotMatch(sessionCgroup, new RegExp(unit), "the session is not in the UI unit's cgroup");
   // The restart: stopping the unit kills its cgroup. The session is outside it, so it keeps running.
   execFileSync("systemctl", ["--user", "stop", unit], { env, stdio: "ignore" });

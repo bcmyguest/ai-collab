@@ -21,10 +21,10 @@ function fixture(t) {
     writeFileSync(join(bin, name), "#!/bin/sh\nexit 0\n");
     chmodSync(join(bin, name), 0o755);
   }
-  mkdirSync(join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
-  const env = { HOME: home, PATH: bin, XDG_CONFIG_HOME: join(home, ".config"), AI_COLLAB_STATE_DIR: join(home, "state") };
-  return { env, cfg: { project: "demo", stateDir: env.AI_COLLAB_STATE_DIR, peers: [] } };
+  mkdirSync(join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  const env = { HOME: home, PATH: bin, XDG_CONFIG_HOME: join(home, ".config"), TEMMO_STATE_DIR: join(home, "state") };
+  return { env, cfg: { project: "demo", stateDir: env.TEMMO_STATE_DIR, peers: [] } };
 }
 
 // A spawn stand-in that records the argv and env, then exits 0 without printing a session id.
@@ -70,7 +70,7 @@ test("startSession marks a managed child in its env and argv; an unmanaged one g
 
 test("teamStart starts a roster member managed", async (t) => {
   const f = fixture(t);
-  const env = { ...f.env, AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex" };
+  const env = { ...f.env, TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex" };
   const cfg = loadConfig(env);
   const quiet = { write() {} };
   assert.equal(await runCli(["team", "create", "light", "codex"], { env, stdout: quiet, stderr: quiet, async readStdin() { return ""; } }), 0);

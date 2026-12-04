@@ -28,7 +28,7 @@ async function published(fake) {
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor", ...extra });
   return { fake, cfg: { ...loadConfig(env), session: SESSION } };
 }
 
@@ -63,7 +63,7 @@ test("a skipped AskUserQuestion falls back to the terminal dialog", async (t) =>
 });
 
 test("a skip from an agent, or for another id, does not end the wait", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   const pending = decideApproval(cfg, { host: "claude", key: "permissionrequest", input: { tool_name: "Bash", tool_input: { command: "make" } } });
   const { id } = await published(fake);

@@ -23,23 +23,23 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 
 // A home with a git project "demo", a fake openshell whose list holds the given sandboxes, and defaults.json.
 function lab(sandboxes, defaults) {
-  const home = tempDir(fileEnd, "ai-collab-cap-");
+  const home = tempDir(fileEnd, "temmo-cap-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   execFileSync("git", ["-C", root, ...ID, "commit", "--quiet", "--allow-empty", "-m", "init"]);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
-  if (defaults) writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  if (defaults) writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   const state = path.join(home, "openshell.json");
   writeFileSync(state, JSON.stringify({ sandboxes: sandboxes.map((name) => ({ name, phase: "Ready" })) }));
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, "data"),
-    XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: state,
+    XDG_STATE_HOME: path.join(home, "state"), TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: state,
   };
   return { home, root, env };
 }
 
-const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "ai-collab-other", "b-four-555555"];
+const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "temmo-other", "b-four-555555"];
 
 test("the cap is 6 by default, read from maxSandboxes, and skips run_code's sandboxes", () => {
   assert.equal(DEFAULT_MAX_SANDBOXES, 6);
@@ -52,7 +52,7 @@ test("the cap is 6 by default, read from maxSandboxes, and skips run_code's sand
 test("the refusal names every counted sandbox; an existing sandbox the start reuses never counts as new", async () => {
   const { env } = lab([...SIX, "ai-collab-code", "aic-ro-9f9f"]);
   const refusal = await sandboxCapRefusal({ openshell: OPENSHELL, env, name: "ai-collab-demo" });
-  assert.match(refusal, /6 OpenShell sandboxes are running \(b-one-111111, b-two-222222, b-three-333333, s-pm-444444, ai-collab-other, b-four-555555\); the cap is 6/);
+  assert.match(refusal, /6 OpenShell sandboxes are running \(b-one-111111, b-two-222222, b-three-333333, s-pm-444444, temmo-other, b-four-555555\); the cap is 6/);
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env, name: "b-one-111111" }), "");
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env: lab(SIX.slice(0, 5)).env, name: "new" }), "");
 });
@@ -61,7 +61,7 @@ test("a runner openshell start over the cap is refused with the running sandboxe
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const l = lab(SIX);
-  const env = { ...l.env, AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "cursor,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000" };
+  const env = { ...l.env, TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "cursor,operator,runner", TEMMO_TIMEOUT_MS: "2000" };
   const adapter = createFakeAdapter({ harness: "cursor", capabilities: { places: ["folder", "worktree", "openshell"] } });
   const runner = createRunner({ projects: [loadConfig(env, { cwd: l.root })], adapters: new Map([["cursor", adapter]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false });
   await runner.boot();
@@ -73,13 +73,13 @@ test("a runner openshell start over the cap is refused with the running sandboxe
 
 test("a builder start over the cap is refused before it makes a worktree", async () => {
   const l = lab(SIX);
-  const env = { ...l.env, AI_COLLAB_BUILDER_WORKTREES: l.home };
+  const env = { ...l.env, TEMMO_BUILDER_WORKTREES: l.home };
   await openTasks("demo", env).add({ id: "capped", title: "Capped" });
   const brief = path.join(l.home, "brief.md");
   writeFileSync(brief, "Do the thing.\n");
   let err = "";
   const code = await builder(["start", "--task", "capped", "--harness", "cursor", "--brief", brief], {
-    env, cfg: { project: "demo", stateDir: env.AI_COLLAB_STATE_DIR }, out: { write() {} }, err: { write: (s) => { err += s; } },
+    env, cfg: { project: "demo", stateDir: env.TEMMO_STATE_DIR }, out: { write() {} }, err: { write: (s) => { err += s; } },
   });
   assert.equal(code, 1);
   assert.match(err, /6 OpenShell sandboxes are running \(b-one-111111.*the cap is 6/);

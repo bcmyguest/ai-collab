@@ -19,7 +19,7 @@ const DEAD_PID = 0x7fffffef; // no process here can hold this pid; process.kill(
 function tempEnv(t) {
   const dir = tempDir({ after }, "builder-char-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return { dir, env: { HOME: dir, AI_COLLAB_STATE_DIR: path.join(dir, "state") } };
+  return { dir, env: { HOME: dir, TEMMO_STATE_DIR: path.join(dir, "state") } };
 }
 
 function sink() {
@@ -47,7 +47,7 @@ test("builderPaths resolves unit, sandbox, worktree and state paths from env", (
     dir: state, state: path.join(state, "state.json"), brief: path.join(state, "brief.md"),
     policy: path.join(state, "policy.yaml"), stage: path.join(state, "stage"), back: path.join(state, "back"), out: path.join(state, "out"),
   });
-  const moved = builderPaths("smoke-task", { ...env, AI_COLLAB_BUILDER_WORKTREES: "/wt" });
+  const moved = builderPaths("smoke-task", { ...env, TEMMO_BUILDER_WORKTREES: "/wt" });
   assert.equal(moved.worktree, "/wt/ai-collab-wt-smoke-task");
 });
 
@@ -126,12 +126,12 @@ test("claudeSettings, claudeMcpConfig and captureHooks keep their shapes", () =>
   assert.equal(settings.autoCompactEnabled, true);
   assert.equal(settings.autoCompactWindow, 250000);
   assert.ok(settings.permissions.deny.includes("WebFetch"));
-  assert.ok(settings.permissions.deny.includes("mcp__ai-collab__task_list"));
+  assert.ok(settings.permissions.deny.includes("mcp__temmo__task_list"));
   assert.equal(settings.hooks.UserPromptSubmit[0].hooks[0].command, "/sandbox/tools/bin/ob-capture claude");
   assert.deepEqual(claudeMcpConfig({ node: "", project: "p", codeMode: true }), { mcpServers: {} }, "no node: no servers");
   const mcp = claudeMcpConfig({ node: "/x/node", project: "p", codeMode: false });
-  assert.deepEqual(Object.keys(mcp.mcpServers), ["ai-collab"]);
-  assert.equal(mcp.mcpServers["ai-collab"].args[0], "/sandbox/tools/ai-collab/scripts/ai-collab-mcp.mjs");
+  assert.deepEqual(Object.keys(mcp.mcpServers), ["temmo"]);
+  assert.equal(mcp.mcpServers["temmo"].args[0], "/sandbox/tools/temmo/scripts/temmo-mcp.mjs");
   const hooks = captureHooks("cursor", ["postToolUse"]);
   assert.deepEqual(hooks, { version: 1, hooks: { postToolUse: [{ command: "/sandbox/tools/bin/ob-capture cursor" }] } });
 });

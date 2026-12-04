@@ -22,7 +22,7 @@ after(() => { for (const dir of tempHomes) rmSync(dir, { recursive: true, force:
 function tempEnv() {
   const home = mkdtempSync(path.join(tmpdir(), "aic-hosts-"));
   tempHomes.push(home);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true, mode: 0o700 });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true, mode: 0o700 });
   return { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
 }
 

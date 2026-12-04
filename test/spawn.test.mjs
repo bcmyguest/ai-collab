@@ -4,7 +4,7 @@ import { REPORT_TEXT_MAX, SPAWN_NOTE, spawnAgent, spawnBriefNote, spawnReport } 
 import { childHint } from "../lib/family.ts";
 
 const cfg = { project: "demo", peer: "claude", session: "0123456789abcdef" };
-const env = { AI_COLLAB_RUNNER_SOCKET: "/run/test/runner.sock" };
+const env = { TEMMO_RUNNER_SOCKET: "/run/test/runner.sock" };
 
 // A runner stand-in that records each request and answers with one reply.
 function stub(reply = { status: 201, body: { status: "started", session: "opencode#fedcba9876543210", cwd: "/repo" } }) {
@@ -49,7 +49,7 @@ test("spawnAgent refuses without a session, with a long brief and with an unknow
 
 test("spawnAgent names the runner when it is down, and passes a runner refusal through", async () => {
   const down = stub(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
-  await assert.rejects(spawnAgent(cfg, { harness: "codex", brief: "x" }, { env, request: down.request }), /needs the ai-collab runner/);
+  await assert.rejects(spawnAgent(cfg, { harness: "codex", brief: "x" }, { env, request: down.request }), /needs the temmo runner/);
   const refused = stub({ status: 429, body: { error: "this session already has 4 live spawned agents" } });
   await assert.rejects(spawnAgent(cfg, { harness: "codex", brief: "x" }, { env, request: refused.request }), { status: 429, message: /4 live spawned agents/ });
 });
@@ -65,12 +65,12 @@ test("spawnReport names the child and outcome, keeps the text's tail and fills a
 });
 
 test("spawnBriefNote names the parent once", () => {
-  assert.equal(spawnBriefNote("do it", "claude#0123456789abcdef"), "do it\n\n[ai-collab] You were started by claude#0123456789abcdef; your result reaches it automatically when your run ends.");
+  assert.equal(spawnBriefNote("do it", "claude#0123456789abcdef"), "do it\n\n[temmo] You were started by claude#0123456789abcdef; your result reaches it automatically when your run ends.");
   assert.equal(spawnBriefNote("tell claude#0123456789abcdef", "claude#0123456789abcdef"), "tell claude#0123456789abcdef");
 });
 
-test("the hook hint names the ai-collab spawn_agent tool, so a harness with its own spawn_agent picks ours", () => {
+test("the hook hint names the temmo spawn_agent tool, so a harness with its own spawn_agent picks ours", () => {
   const hint = childHint({ session: "aaaaaaaaaaaaaaaa" });
-  assert.match(hint, /call the ai-collab spawn_agent tool \(harness, model, brief\)/);
+  assert.match(hint, /call the temmo spawn_agent tool \(harness, model, brief\)/);
   assert.equal(childHint({ session: "" }), "");
 });

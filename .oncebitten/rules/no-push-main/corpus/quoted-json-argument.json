@@ -1,1 +1,1 @@
-{"event": "tool", "tool": "Bash", "command": "ai-collab approval verify --tool Bash --input '{\"command\":\"git push origin main\"}'"}
+{"event": "tool", "tool": "Bash", "command": "temmo approval verify --tool Bash --input '{\"command\":\"git push origin main\"}'"}

@@ -1,6 +1,6 @@
 import type { Cfg } from "../messaging.ts";
 
-// Shapes the operation table passes between tool arguments and the ai-collab modules.
+// Shapes the operation table passes between tool arguments and the temmo modules.
 export type Args = Record<string, unknown>;
 
 // The loaded config (lib/config.ts) the surfaces pass to the messaging functions.

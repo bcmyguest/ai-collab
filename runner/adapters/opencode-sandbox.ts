@@ -51,7 +51,7 @@ const STOP_OLD = `p=${PID_IN}; if [ -f "$p" ]; then k=$(cat "$p"); kill "$k" 2>/
 const SERVE = `echo $$ > ${PID_IN}; export OPENCODE_SERVER_PASSWORD="$(cat ${PASSWORD_IN})"; exec ${OPENCODE_IN} serve --hostname 127.0.0.1 --port ${SERVE_PORT}`;
 // The image has no git, so the server and its shell tools get the host's under /sandbox/tools, as Claude and Codex do.
 const SERVE_ENV = {
-  ...TOOL_ENV, HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`, AI_COLLAB_OWNED: "opencode",
+  ...TOOL_ENV, HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, XDG_DATA_HOME: `${HOME_IN}/.local/share`, XDG_STATE_HOME: `${HOME_IN}/.local/state`, TEMMO_OWNED: "opencode",
 };
 
 /** JSON with // and /* comments and trailing commas, as opencode.json allows; strings are left alone. */
@@ -108,7 +108,7 @@ export function sandboxConfig(host: Json) {
 
 /** The network policy: OpenCode's hosts and the bus (builderPolicy), plus each host provider port, for the uploaded binary. */
 export function opencodePolicy(ports: number[]): Json {
-  // The bus policy also covers the staged node: the ai-collab MCP server runs under it, not under the OpenCode binary.
+  // The bus policy also covers the staged node: the temmo MCP server runs under it, not under the OpenCode binary.
   const policy = builderPolicy({ harness: "opencode", binaries: [OPENCODE_IN], ntfyBinaries: [NODE_IN], packages: true });
   if (ports.length) {
     policy.network_policies.host_providers = {
@@ -137,14 +137,14 @@ const ownerOf = (project: string) => `opencode-${project}`;
 export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyTimeoutMs = READY_TIMEOUT_MS }: {
   env?: NodeJS.ProcessEnv; makeAdapter: (endpoint: () => OpencodeEndpoint | null) => Inner; readyTimeoutMs?: number;
 }) {
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
   const boxes = new Map<string, Box>(); // sandbox name -> its running server
   const ledger = createClaimLedger(); // which sessions (and restored records) hold each sandbox
   const landing = { label: LABEL, trailer: TRAILER };
 
   const opencodeBin = () => {
-    const found = env.AI_COLLAB_OPENCODE_BIN || findExecutable("opencode", env.PATH ?? process.env.PATH ?? "");
-    if (!found) throw new Error("opencode is not installed on the runner host; set AI_COLLAB_OPENCODE_BIN");
+    const found = env.TEMMO_OPENCODE_BIN || findExecutable("opencode", env.PATH ?? process.env.PATH ?? "");
+    if (!found) throw new Error("opencode is not installed on the runner host; set TEMMO_OPENCODE_BIN");
     try { return realpathSync(found); } catch { return found; }
   };
   const exec = makeExec(openshell, env);
@@ -165,32 +165,32 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     // The host's mcp entries name host paths the sandbox lacks; the sandbox server gets only the bus server.
     // The entry sits directly under mcp: opencode 2.2.6 ignores the newer mcp.servers form entirely
     // (measured: `opencode mcp list` on a servers-form config reports none configured), so servers would ship no tools.
-    config.mcp = { "ai-collab": opencodeSandboxMcpEntry(box.project) };
-    box.policyDir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-policy-"));
+    config.mcp = { "temmo": opencodeSandboxMcpEntry(box.project) };
+    box.policyDir = mkdtempSync(join(tmpdir(), "temmo-opencode-policy-"));
     const policy = join(box.policyDir, "policy.yaml");
     writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
     await ensureSandbox({ openshell, env, name: box.name, policy, labels: sandboxLabels({ project: box.project, kind: "session", owner: box.owner }) });
     await uploadToolchain({ openshell, env, sandbox: box.name, label: "opencode", log });
-    // The app, its bus config and the token: the sandboxed server's ai-collab MCP entry runs them against the host bus.
+    // The app, its bus config and the token: the sandboxed server's temmo MCP entry runs them against the host bus.
     await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness: "opencode" });
     // The binary is about 250 MB, so a sandbox that already has it keeps it; opencodeBin is only named when it is missing.
     if ((await exec(box.name, ["test", "-x", OPENCODE_IN])).code !== 0) {
       await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: opencodeBin(), remoteDir: OPENCODE_DIR, bin: OPENCODE_IN, harnessName: LABEL });
     }
-    const dir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-stage-"));
+    const dir = mkdtempSync(join(tmpdir(), "temmo-opencode-stage-"));
     const password = randomBytes(24).toString("hex");
     try {
       mkdirSync(join(dir, "opencode"));
       writeFileSync(join(dir, "opencode", "opencode.json"), `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
       await uploadTree({ openshell, env, sandbox: box.name, local: join(dir, "opencode"), remote: `${HOME_IN}/.config`, gitIgnore: false });
       writeFileSync(join(dir, "password"), password, { mode: 0o600 });
-      await uploadSecret({ openshell, env, sandbox: box.name, file: join(dir, "password"), remoteDir: SERVE_DIR, tmpPrefix: "ai-collab-opencode-secret-" });
+      await uploadSecret({ openshell, env, sandbox: box.name, file: join(dir, "password"), remoteDir: SERVE_DIR, tmpPrefix: "temmo-opencode-secret-" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
     const auth = join(env.XDG_DATA_HOME || join(home, ".local", "share"), "opencode", "auth.json");
     if (existsSync(auth)) {
-      await uploadSecret({ openshell, env, sandbox: box.name, file: auth, remoteDir: `${HOME_IN}/.local/share/opencode`, tmpPrefix: "ai-collab-opencode-secret-" })
+      await uploadSecret({ openshell, env, sandbox: box.name, file: auth, remoteDir: `${HOME_IN}/.local/share/opencode`, tmpPrefix: "temmo-opencode-secret-" })
         .catch((error: Error) => log(`opencode: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
     }
     await exec(box.name, ["sh", "-c", STOP_OLD]);
@@ -329,7 +329,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       const names = projects.map((project) => opencodeSandboxName(project));
       if (!names.length) return;
       const { ports } = sandboxConfig(hostOpencodeConfig(env, env.HOME || homedir()));
-      const dir = mkdtempSync(join(tmpdir(), "ai-collab-opencode-policy-"));
+      const dir = mkdtempSync(join(tmpdir(), "temmo-opencode-policy-"));
       try {
         const policy = join(dir, "policy.yaml");
         writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });

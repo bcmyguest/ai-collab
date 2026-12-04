@@ -12,32 +12,32 @@ test("READ_PATHS lists the four read paths in order", () => {
   assert.deepEqual(READ_PATHS, ["mcp_read", "cli_read", "run_code", "run_read_code"]);
 });
 
-test("an ai-collab MCP read tool is mcp_read; run_code and run_read_code keep their own path", () => {
-  assert.deepEqual(classifyCall({ name: "mcp__plugin_ai-collab_ai-collab__task_list" }), { path: "mcp_read", tool: "task_list" });
-  assert.deepEqual(classifyCall({ name: "mcp__plugin_ai-collab_ai-collab-code__run_code" }), { path: "run_code", tool: "run_code" });
-  assert.deepEqual(classifyCall({ name: "mcp__ai-collab-code__run_read_code" }), { path: "run_read_code", tool: "run_read_code" });
+test("a temmo MCP read tool is mcp_read; run_code and run_read_code keep their own path", () => {
+  assert.deepEqual(classifyCall({ name: "mcp__plugin_temmo_temmo__task_list" }), { path: "mcp_read", tool: "task_list" });
+  assert.deepEqual(classifyCall({ name: "mcp__plugin_temmo_temmo-code__run_code" }), { path: "run_code", tool: "run_code" });
+  assert.deepEqual(classifyCall({ name: "mcp__temmo-code__run_read_code" }), { path: "run_read_code", tool: "run_read_code" });
 });
 
-test("an ai-collab MCP write tool and a server-code tool outside the read set are not reads", () => {
-  assert.equal(classifyCall({ name: "mcp__plugin_ai-collab_ai-collab__send" }).path, null);
-  assert.equal(classifyCall({ name: "mcp__ai-collab-code__run_write" }).path, null);
+test("a temmo MCP write tool and a server-code tool outside the read set are not reads", () => {
+  assert.equal(classifyCall({ name: "mcp__plugin_temmo_temmo__send" }).path, null);
+  assert.equal(classifyCall({ name: "mcp__temmo-code__run_write" }).path, null);
 });
 
-test("a shell command that runs ai-collab read verbs is cli_read; other shell commands are not", () => {
-  assert.equal(classifyCall({ name: "Bash", input: { command: "ai-collab task list" } }).path, "cli_read");
-  assert.equal(classifyCall({ name: "Bash", input: { command: "ai-collab team status" } }).path, "cli_read");
-  assert.equal(classifyCall({ name: "Bash", input: { command: "ai-collab task add foo" } }).path, null);
+test("a shell command that runs temmo read verbs is cli_read; other shell commands are not", () => {
+  assert.equal(classifyCall({ name: "Bash", input: { command: "temmo task list" } }).path, "cli_read");
+  assert.equal(classifyCall({ name: "Bash", input: { command: "temmo team status" } }).path, "cli_read");
+  assert.equal(classifyCall({ name: "Bash", input: { command: "temmo task add foo" } }).path, null);
   assert.equal(classifyCall({ name: "Bash", input: { command: "ls -la" } }).path, null);
 });
 
 test("the loose matcher finds a read verb after a separator that strict parsing misses in a string input", () => {
-  const cmd = "echo start && ai-collab status";
+  const cmd = "echo start && temmo status";
   assert.equal(classifyCall({ name: "Bash", input: cmd, loose: true }).path, "cli_read");
   assert.equal(classifyCall({ name: "Bash", input: cmd, loose: false }).path, "cli_read");
 });
 
 test("a string input passed as the command is read as the command", () => {
-  assert.equal(classifyCall({ name: "Bash", input: "ai-collab sessions" }).path, "cli_read");
+  assert.equal(classifyCall({ name: "Bash", input: "temmo sessions" }).path, "cli_read");
 });
 
 test("isRefusal matches the run_code redirect text and nothing else", () => {
@@ -57,11 +57,11 @@ test("isRunCodeFailure: ok false, a staging error, or an error flag fails; a ref
 
 test("taskStoreSource reads every task file and counts each task's progress entries", async () => {
   const h = home();
-  put(join(h, ".local/share/ai-collab/tasks/a.json"), JSON.stringify({ tasks: [
+  put(join(h, ".local/share/temmo/tasks/a.json"), JSON.stringify({ tasks: [
     { id: "t1", status: "done", updated: 10, created: 1, progress: [{}, {}] },
     { id: "t2", status: "open", updated: 11, created: 2 },
   ] }));
-  put(join(h, ".local/share/ai-collab/tasks/b.json"), "not json");
+  put(join(h, ".local/share/temmo/tasks/b.json"), "not json");
   const { tasks } = await taskStoreSource({ home: h }).load();
   assert.deepEqual(tasks, [
     { id: "t1", status: "done", updated: 10, created: 1, progress: 2 },
@@ -71,7 +71,7 @@ test("taskStoreSource reads every task file and counts each task's progress entr
 
 test("taskStoreSource keeps a missing id and a zero timestamp as they are; a missing progress counts 0", async () => {
   const h = home();
-  put(join(h, ".local/share/ai-collab/tasks/c.json"), JSON.stringify({ tasks: [{ status: "done", updated: 0, created: 5 }] }));
+  put(join(h, ".local/share/temmo/tasks/c.json"), JSON.stringify({ tasks: [{ status: "done", updated: 0, created: 5 }] }));
   const { tasks } = await taskStoreSource({ home: h }).load();
   assert.deepEqual(tasks, [{ id: undefined, status: "done", updated: 0, created: 5, progress: 0 }]);
 });

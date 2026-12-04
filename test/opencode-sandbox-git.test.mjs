@@ -17,7 +17,7 @@ for (const file of [OPENSHELL, SERVE, path.join(HERE, "helpers", "fake-openshell
 const BOX = opencodeSandboxName("demo");
 
 function lab() {
-  const home = tempDir({ after }, "ai-collab-opencode-git-");
+  const home = tempDir({ after }, "temmo-opencode-git-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "host.txt"), "host\n");
@@ -33,8 +33,8 @@ function lab() {
   mkdirSync(path.join(home, "git-core"), { recursive: true });
   writeFileSync(path.join(home, "git-core", "git-helper"), "#!/bin/sh\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE,
-    AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_GIT_CORE: path.join(home, "git-core"),
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_OPENCODE_BIN: SERVE,
+    TEMMO_BUILDER_NODE: node, TEMMO_BUILDER_GIT_CORE: path.join(home, "git-core"),
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env };

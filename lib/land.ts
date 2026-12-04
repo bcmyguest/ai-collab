@@ -11,7 +11,7 @@ import { reviewPacket, TITLE_MAX } from "./tasks.ts";
 import type { RunResult } from "./deploy-tree.ts";
 
 export const PR_FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,statusCheckRollup";
-export const SERVICES = ["ai-collab-bus", "ai-collab-ui", "ai-collab-runner"];
+export const SERVICES = ["temmo-bus", "temmo-ui", "temmo-runner"];
 const SHA = /^[0-9a-f]{40}$/;
 const SHORT = 12;
 const AUTO_DEPLOY_EVERY_MS = 5 * 60_000;
@@ -268,12 +268,12 @@ export async function deployHost({
 
 /** Restarts services (default: bus, UI and runner) as one transient unit, so restarting the runner does not stop this command. */
 export function restartServices({ run = execRun, stamp = Date.now(), services = SERVICES }: { run?: LandRun; stamp?: number; services?: string[] } = {}): Promise<RunResult> {
-  return run("systemd-run", ["--user", "--collect", `--unit=ai-collab-restart-${stamp}`, "systemctl", "--user", "restart", ...services], { encoding: "utf8" });
+  return run("systemd-run", ["--user", "--collect", `--unit=temmo-restart-${stamp}`, "systemctl", "--user", "restart", ...services], { encoding: "utf8" });
 }
 
-/** Starts `ai-collab deploy` detached as its own transient unit and returns once systemd has started it. */
+/** Starts `temmo deploy` detached as its own transient unit and returns once systemd has started it. */
 export async function startDeploy({ run = execRun, nodePath = process.execPath, hostCheckout = HOST_CHECKOUT, stamp = Date.now() }: { run?: LandRun; nodePath?: string; hostCheckout?: string; stamp?: number } = {}): Promise<RunResult> {
-  const result = await run("systemd-run", ["--user", "--collect", `--unit=ai-collab-deploy-${stamp}`, nodePath, join(hostCheckout, "scripts/ai-collab.mjs"), "deploy"], { encoding: "utf8" });
+  const result = await run("systemd-run", ["--user", "--collect", `--unit=temmo-deploy-${stamp}`, nodePath, join(hostCheckout, "scripts/temmo.mjs"), "deploy"], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(`systemd-run failed: ${lastLine(result.stderr) || `exit ${result.status}`}`);
   return result;
 }
@@ -282,7 +282,7 @@ export async function startDeploy({ run = execRun, nodePath = process.execPath, 
 export function autoDeployEntry({ nodePath = process.execPath, hostCheckout = HOST_CHECKOUT }: { nodePath?: string; hostCheckout?: string } = {}) {
   return {
     name: "auto-deploy", everyMs: AUTO_DEPLOY_EVERY_MS, cwd: hostCheckout, timeoutMs: AUTO_DEPLOY_TIMEOUT_MS,
-    command: [nodePath, join(hostCheckout, "scripts/ai-collab.mjs"), "deploy", "--if-moved"],
+    command: [nodePath, join(hostCheckout, "scripts/temmo.mjs"), "deploy", "--if-moved"],
   };
 }
 
@@ -301,7 +301,7 @@ export function readLastDeploy(env: Env = process.env): Json {
     return JSON.parse(text);
   } catch (error) {
     // A crash mid-write used to break deploy --if-moved until the file was deleted; now it reads as no record.
-    process.stderr.write(`ai-collab: deploy: ignoring ${lastDeployPath(env)}: ${(error as Error).message}\n`);
+    process.stderr.write(`temmo: deploy: ignoring ${lastDeployPath(env)}: ${(error as Error).message}\n`);
     return null;
   }
 }

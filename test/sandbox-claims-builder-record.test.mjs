@@ -22,7 +22,7 @@ const BUILDER = { builder: "b-abc123" };
 
 // A host git worktree and the fake openshell's env; the fake keeps each sandbox under home/sandboxes.
 function lab(prefix, openshell) {
-  const home = tempDir(fileEnd, `ai-collab-${prefix}-builder-`);
+  const home = tempDir(fileEnd, `temmo-${prefix}-builder-`);
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "host.txt"), "host\n");
@@ -31,7 +31,7 @@ function lab(prefix, openshell) {
   git("add", "-A");
   git("commit", "--quiet", "-m", "init");
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: openshell,
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_OPENSHELL_BIN: openshell,
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env };
@@ -45,7 +45,7 @@ function claudeLab() {
   const t = lab("claude", OPENSHELL);
   const claude = path.join(t.home, "claude-2.1.0");
   writeFileSync(claude, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  t.env.AI_COLLAB_CLAUDE_BIN = claude;
+  t.env.TEMMO_CLAUDE_BIN = claude;
   return t;
 }
 
@@ -53,7 +53,7 @@ function ocLab() {
   const t = lab("opencode", FORWARD);
   mkdirSync(path.join(t.home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(t.home, ".config", "opencode", "opencode.json"), "{}");
-  t.env.AI_COLLAB_OPENCODE_BIN = SERVE;
+  t.env.TEMMO_OPENCODE_BIN = SERVE;
   return t;
 }
 

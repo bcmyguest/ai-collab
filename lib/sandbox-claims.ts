@@ -40,7 +40,7 @@ async function git(cwd: string, args: string[], env: Env): Promise<string> {
 export async function uploadClone({ openshell, env, sandbox, cwd, remote }: {
   openshell: string; env: Env; sandbox: string; cwd: string; remote: string;
 }): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-clone-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-clone-"));
   const clone = join(dir, basename(cwd));
   try {
     const branch = (await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], env)).trim();
@@ -63,7 +63,7 @@ export async function uploadClone({ openshell, env, sandbox, cwd, remote }: {
 async function landClone({ openshell, env, sandbox, cwd, log, label, trailer }: {
   openshell: string; env: Env; sandbox: string; cwd: string; log: Log; label: string; trailer: string;
 }): Promise<boolean> {
-  const incoming = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-back-"));
+  const incoming = mkdtempSync(join(tmpdir(), "temmo-sandbox-back-"));
   const back = join(incoming, basename(cwd));
   let keep = false;
   try {
@@ -183,7 +183,7 @@ export async function landCommits(a: {
   // bundle runs git-pack-objects, which the uploaded git finds through the tool env that exec does not pass.
   const made = await a.exec(a.sandbox, ["sh", "-c", 'export GIT_EXEC_PATH="$5" LD_LIBRARY_PATH="$6"; rm -rf "$1" && mkdir -p "$1" && "$2" -C "$3" bundle create "$1/land.bundle" "$4..HEAD"', "sh", remote, sandboxGit, repo, base, `${TOOLS}/git-core`, `${TOOLS}/lib`]);
   if (made.code !== 0) throw new Error(`could not bundle the sandbox commits: ${made.stderr.trim() || `exit ${made.code}`}`);
-  const incoming = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-land-"));
+  const incoming = mkdtempSync(join(tmpdir(), "temmo-sandbox-land-"));
   try {
     await downloadTree({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, remote, local: incoming });
     await git(a.cwd, ["fetch", "--quiet", join(incoming, "land.bundle"), "HEAD"], a.env);
@@ -217,7 +217,7 @@ export async function fetchIntoSandbox(a: {
   // A shared history lets the bundle carry only what the clone lacks; a force-push or the first fetch ships the ref whole.
   const ancestor = since !== "" && (await runTool("git", ["-C", a.cwd, "merge-base", "--is-ancestor", since, sha], { env: a.env })).code === 0;
   const count = Number((await git(a.cwd, ["rev-list", "--count", ancestor ? `${since}..${sha}` : sha], a.env)).trim()) || 0;
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-fetch-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-fetch-"));
   const bundle = join(dir, "origin.bundle");
   try {
     await git(a.cwd, ["bundle", "create", bundle, ancestor ? `${since}..refs/remotes/origin/${ref}` : `refs/remotes/origin/${ref}`], a.env);

@@ -7,9 +7,9 @@ const SUMMARY_MAX = 300;
 export function blockedHint(cfg: Cfg, host: string): string {
   if (host !== "claude" || !cfg.session) return "";
   const s = JSON.stringify(cfg.session);
-  return "[ai-collab] When auto mode or a hook blocks an action you need (an edit to an existing test or golden, a merge, a push), do not end your turn with \"I can't\". "
+  return "[temmo] When auto mode or a hook blocks an action you need (an edit to an existing test or golden, a merge, a push), do not end your turn with \"I can't\". "
     + "Take another route at once: write the change as a patch under $CLAUDE_JOB_DIR/tmp/ (else /tmp/dbg/tmp/) and build one command that applies, commits and pushes it. "
-    + `Then ask the operator with the ai-collab ask_question tool (session=${s}, important=true), naming the blocked action, why it is needed and that command, and wait for the answer. `
+    + `Then ask the operator with the temmo ask_question tool (session=${s}, important=true), naming the blocked action, why it is needed and that command, and wait for the answer. `
     + "Approvals from the phone do not unblock auto mode, so the operator runs the command; continue once it lands.";
 }
 

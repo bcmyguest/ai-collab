@@ -13,9 +13,9 @@ import { parseMember } from "../lib/catalog/teams.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function withDefaults(value) {
-  const home = tempDir({ after }, "ai-collab-harness-");
-  mkdirSync(path.join(home, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, "ai-collab", "defaults.json"), JSON.stringify(value));
+  const home = tempDir({ after }, "temmo-harness-");
+  mkdirSync(path.join(home, "temmo"), { recursive: true });
+  writeFileSync(path.join(home, "temmo", "defaults.json"), JSON.stringify(value));
   return { home, env: { XDG_CONFIG_HOME: home, HOME: home } };
 }
 
@@ -69,16 +69,16 @@ test("the fallback model is one constant that every built-in default reuses", ()
 });
 
 test("a stale team with an unparseable member is marked invalid and breaks no other pattern", (t) => {
-  const home = tempDir(t, "ai-collab-stale-team-");
+  const home = tempDir(t, "temmo-stale-team-");
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex" },
   ]));
-  writeFileSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "teams.json"), JSON.stringify({ old: ["gemini", "cursor:auto"] }));
-  const cfg = loadConfig({ ...env, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator" });
+  writeFileSync(path.join(env.XDG_CONFIG_HOME, "temmo", "teams.json"), JSON.stringify({ old: ["gemini", "cursor:auto"] }));
+  const cfg = loadConfig({ ...env, TEMMO_PROJECT: "demo", TEMMO_PEER: "operator" });
   try {
     const patterns = listPatterns(cfg, env);
     assert.match(patterns.old.invalid, /gemini/);

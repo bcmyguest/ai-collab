@@ -19,7 +19,7 @@ chmodSync(OPENSHELL, 0o755);
 
 // A git worktree, a Claude login and a fake Claude binary for the fake openshell to stage.
 function lab() {
-  const home = tempDir(fileEnd, "ai-collab-lean-claude-");
+  const home = tempDir(fileEnd, "temmo-lean-claude-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "a.txt"), "a\n");
@@ -29,10 +29,10 @@ function lab() {
   git("commit", "--quiet", "-m", "init");
   mkdirSync(path.join(home, ".claude"), { recursive: true });
   writeFileSync(path.join(home, ".claude", ".credentials.json"), "{}\n", { mode: 0o600 });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   const claude = path.join(home, "claude-bin");
   writeFileSync(claude, "#!/bin/sh\n", { mode: 0o755 });
-  const env = { PATH: process.env.PATH, HOME: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CLAUDE_BIN: claude, FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json") };
+  const env = { PATH: process.env.PATH, HOME: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CLAUDE_BIN: claude, FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json") };
   return { root, env };
 }
 
@@ -55,7 +55,7 @@ test("a boxed Claude session gets the lean settings and drops remote, schedule a
     assert.equal(settings.env[CLAUDE_CODE_MODE_ENV], "1", "code mode stays in the same flag settings");
     for (const tool of SANDBOX_ONLY) assert.ok(disallowedTools.includes(tool), `${tool} is dropped`);
     for (const tool of KEPT) assert.ok(!disallowedTools.includes(tool), `${tool} stays`);
-    assert.deepEqual(Object.keys(mcpServers), ["ai-collab", "ai-collab-code"]);
+    assert.deepEqual(Object.keys(mcpServers), ["temmo", "temmo-code"]);
     assert.equal(strictMcpConfig, true);
   } finally {
     await handle.close();

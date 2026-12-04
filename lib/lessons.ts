@@ -34,7 +34,7 @@ export const LESSONS_PER_SESSION = 3;
 export const NOTE_LESSONS_MAX = 8;
 export const NOTE_MAX_CHARS = 1_600;
 /** The note's wrapper; the reflector strips it, so a session never relearns lessons it was handed. */
-export const NOTE_TAG = "ai-collab-lessons";
+export const NOTE_TAG = "temmo-lessons";
 /** Evidence lines kept from the sessions that reinforced a lesson, newest last. */
 export const ALSO_MAX = 2;
 
@@ -193,9 +193,9 @@ export function readProjectLessons(stateDir: string, project: string) {
   return out;
 }
 
-/** Starts carry the lesson note unless defaults.json sets lessonsAtStart false or AI_COLLAB_LESSONS names off. */
+/** Starts carry the lesson note unless defaults.json sets lessonsAtStart false or TEMMO_LESSONS names off. */
 export function lessonsAtStart(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = env.AI_COLLAB_LESSONS;
+  const raw = env.TEMMO_LESSONS;
   if (raw !== undefined && raw !== "") return !/^(0|false|off|no)$/i.test(raw.trim());
   return autoDefaults(env)?.lessonsAtStart !== false;
 }

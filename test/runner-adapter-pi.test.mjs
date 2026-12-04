@@ -25,7 +25,7 @@ function context() {
 }
 
 function harness() {
-  const dir = tempDir({ after }, "ai-collab-pi-adapter-");
+  const dir = tempDir({ after }, "temmo-pi-adapter-");
   const logFile = path.join(dir, "pi.log");
   const env = { PATH: process.env.PATH, FAKE_PI_LOG: logFile };
   const adapter = createPiAdapter({ env, stateDir: dir, bin: FAKE_PI });

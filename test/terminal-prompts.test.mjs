@@ -8,7 +8,7 @@ import { createUi } from "../web/server/ui.ts";
 import { peerEnv } from "./helpers/env.mjs";
 
 // A wake run's env hides operator prompts from chat; tests run outside it.
-delete process.env.AI_COLLAB_WAKE;
+delete process.env.TEMMO_WAKE;
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
@@ -19,7 +19,7 @@ test("session chat shows typed terminal prompts as operator messages, skipping m
   t.after(() => fake.close());
   const env = peerEnv(fake, { peer: "operator" });
   const cfg = loadConfig(env);
-  const bob = { ...loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_WIRE: "agui" })), session: "0000000000000001" };
+  const bob = { ...loadConfig(peerEnv(fake, { peer: "bob", TEMMO_WIRE: "agui" })), session: "0000000000000001" };
   const target = `bob#${bob.session}`;
 
   await sendMessage(cfg, target, "echoed from UI", { operatorThread: true });
@@ -28,7 +28,7 @@ test("session chat shows typed terminal prompts as operator messages, skipping m
   assert.equal(await publishActivity(bob, "claude", [
     { type: "prompt", input: "typed in terminal" },
     { type: "prompt", input: "Builder brief", system: true },
-    { type: "prompt", input: "[ai-collab] machine text" },
+    { type: "prompt", input: "[temmo] machine text" },
     { type: "prompt", input: WAKE_PROMPT },
     { type: "prompt", input: "echoed from UI" },
     { type: "prompt", input: "echoed from peer inbox" },

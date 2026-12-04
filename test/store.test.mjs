@@ -15,7 +15,7 @@ const OLD_LOCK = fileURLToPath(new URL("./helpers/old-state.mjs", import.meta.ur
 const { readJson, updateJson, withLock, withLockSync, writeJson } = await import(pathToFileURL(IMPL).href);
 
 function tempDir() {
-  return trackedTempDir({ after }, "ai-collab-store-");
+  return trackedTempDir({ after }, "temmo-store-");
 }
 
 test("writeJson writes a 0600 file with a trailing newline and no temp left behind", () => {

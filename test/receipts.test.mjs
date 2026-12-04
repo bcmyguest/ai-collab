@@ -13,7 +13,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const base = "http://127.0.0.1:8795";
 
 function runHook(input, env) {
@@ -56,7 +56,7 @@ test("a hook delivery publishes one read receipt for the delivered ids", async (
   assert.equal(more.length, 0);
   assert.deepEqual({ ...receipt, ts: "" }, { v: 1, kind: "receipt", from: "alice", session: sessionLabel("s-1"), ids, state: "read", ts: "" });
   const publish = fake.state.publishes.find((p) => p.topic === receiptsTopic("demo"));
-  assert.equal(publish.title, "ai-collab receipt");
+  assert.equal(publish.title, "temmo receipt");
 });
 
 test("a failed receipt publish leaves hook delivery intact", async (t) => {

@@ -10,13 +10,13 @@ const host = process.argv[2] || "";
 // The tools run in a worker; a deploy that replaces the plugin copy restarts it and the session gets the new list.
 let mcp;
 const workers = toolWorkers({
-  script: new URL("./ai-collab-mcp-tools.mjs", import.meta.url),
+  script: new URL("./temmo-mcp-tools.mjs", import.meta.url),
   args: [host],
   watch: new URL("../package.json", import.meta.url),
   onToolsChanged: () => mcp?.toolsChanged(),
 });
 mcp = serveMcp({
-  name: "ai-collab",
+  name: "temmo",
   version: VERSION,
   instructions: INSTRUCTIONS,
   listChanged: true,

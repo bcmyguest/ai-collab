@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Installs the OpenCode 2 plugin shim and the ai-collab MCP server into OpenCode's global config.
+// Installs the OpenCode 2 plugin shim and the temmo MCP server into OpenCode's global config.
 import { installOpenCode } from "../lib/install-opencode.ts";
 
 const result = installOpenCode({ importMetaUrl: import.meta.url, env: process.env });
 if (!result.ok) {
-  console.error(`ai-collab: ${result.message}`);
+  console.error(`temmo: ${result.message}`);
   process.exit(1);
 }
 console.log(`plugin -> ${result.plugin}`);

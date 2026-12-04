@@ -35,11 +35,11 @@ function checkout(home) {
 async function lab(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-build-review-");
+  const home = tempDir({ after }, "temmo-build-review-");
   const { root, base, commit, git } = checkout(home);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
-  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state") };
   const packet = reviewPacket({
     submission: "sub-1", commit, base, branch: "builder/smoke-task", criteria: "Add one line to notes.md.",
     check: { code: 0, text: "" }, numstat: "1\t0\tnotes.md\n",

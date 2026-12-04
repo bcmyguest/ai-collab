@@ -17,7 +17,7 @@ const BOX = opencodeSandboxName("demo");
 
 // A git worktree with a package-lock.json and a node_modules, and the fakes' env.
 function lab() {
-  const home = tempDir(fileEnd, "ai-collab-opencode-deps-");
+  const home = tempDir(fileEnd, "temmo-opencode-deps-");
   const root = path.join(home, "repo");
   mkdirSync(path.join(root, "node_modules", "dep"), { recursive: true });
   writeFileSync(path.join(root, "node_modules", "dep", "index.js"), "module.exports = 1;\n");
@@ -30,7 +30,7 @@ function lab() {
   mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), "{}");
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: FORWARD, AI_COLLAB_OPENCODE_BIN: SERVE,
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_OPENSHELL_BIN: FORWARD, TEMMO_OPENCODE_BIN: SERVE,
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env };

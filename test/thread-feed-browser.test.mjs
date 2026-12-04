@@ -7,7 +7,7 @@ import { inboxTopic } from "../lib/config.ts";
 import { encodeEnvelope } from "../lib/agui.ts";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 
 test("the thread feed shows an agent's direct reply and the operator's post once", browserTest, async (t) => {
   const fixture = await phoneFixture({ threads: true, peers: "claude,codex,cursor,opencode" });

@@ -1,5 +1,5 @@
 // Repro child (r3 A: guard default; own workflow name so the versionguard drain test cannot cancel its runs): phase=orphan leaves a PENDING run under an old application version;
-// phase=check boots under a new version with AI_COLLAB_DBOS_VERSION_GUARD set and reports what happened.
+// phase=check boots under a new version with TEMMO_DBOS_VERSION_GUARD set and reports what happened.
 const [phase, id] = process.argv.slice(2);
 // node --test globs every file under test/; this module only runs as a spawned child of dbos-r3-guard.test.mjs.
 if (!["orphan", "check"].includes(phase)) process.exit(0);

@@ -1,4 +1,4 @@
-// The ai-collab mark, "Threads": two crossing strands, kept in one constant so the mark swaps in one place.
+// The temmo mark, "Threads": two crossing strands, kept in one constant so the mark swaps in one place.
 import { cn } from "@/lib/utils";
 
 const MARK = <>

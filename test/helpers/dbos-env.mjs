@@ -6,12 +6,12 @@ import { ensureDatabase, pgReachable } from "../../lib/postgres.ts";
 /** Points the process (and spawned test children) at the test database; resolves true when Postgres is up. */
 export async function dbosTestDb() {
   // A shell that exports the production database must not send the tests there.
-  if (process.env.AI_COLLAB_PG_DATABASE === "ai_collab") {
-    throw new Error("dbos tests refuse AI_COLLAB_PG_DATABASE=ai_collab: unset it or name a test database");
+  if (process.env.TEMMO_PG_DATABASE === "ai_collab") {
+    throw new Error("dbos tests refuse TEMMO_PG_DATABASE=ai_collab: unset it or name a test database");
   }
-  process.env.AI_COLLAB_PG_DATABASE ||= "ai_collab_test";
+  process.env.TEMMO_PG_DATABASE ||= "ai_collab_test";
   // The shared test database holds stale foreign-version runs from earlier test runs; the guard's own tests set it per child.
-  process.env.AI_COLLAB_DBOS_VERSION_GUARD ||= "off";
+  process.env.TEMMO_DBOS_VERSION_GUARD ||= "off";
   if (!(await pgReachable())) return false;
   await ensureDatabase(process.env);
   return true;

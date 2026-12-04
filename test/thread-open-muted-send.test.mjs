@@ -19,11 +19,11 @@ const THREAD = "th_00000000000000a1";
 test("a channel post reaches the open muted session once, a listening session once, and a muted one not at all from the thread view", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-muted-root-");
-  const xdg = tempDir(t, "ai-collab-muted-xdg-");
-  const env = { ...peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  const root = tempDir(t, "temmo-muted-root-");
+  const xdg = tempDir(t, "temmo-muted-xdg-");
+  const env = { ...peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,codex" }), XDG_CONFIG_HOME: xdg };
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const cfg = loadConfig(env);
   const lead = "claude#" + sessionLabel("muted-lead");
   const muted = "codex#" + sessionLabel("muted-member");

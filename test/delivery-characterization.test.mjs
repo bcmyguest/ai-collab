@@ -108,15 +108,15 @@ async function runnerEngine(s, state, pushes) {
 // Dispatcher engine: createDispatcher on the fake ntfy server, the same opencode session, and a clock it is ticked on.
 async function dispatchEngine(s, state, pushes) {
   const fake = await startFakeNtfy();
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,opencode" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,opencode" });
   const cfg = loadConfig(env);
   const registry = join(cfg.stateDir, cfg.project, "registry");
   mkdirSync(registry, { recursive: true });
   writeState(join(registry, `${ADDRESS}.json`), {
     id: ADDRESS, sessionId: OPENCODE_ID, cwd: "/tmp", harness: "opencode", event: "Stop", seenAt: Date.now(), pid: process.pid, pidStart: processStart(process.pid),
   });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const opencodeAs = loadConfig(peerEnv(fake, { peer: "opencode", AI_COLLAB_PEERS: "alice,bob,opencode", AI_COLLAB_STATE_DIR: cfg.stateDir }), { session: LABEL });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const opencodeAs = loadConfig(peerEnv(fake, { peer: "opencode", TEMMO_PEERS: "alice,bob,opencode", TEMMO_STATE_DIR: cfg.stateDir }), { session: LABEL });
   const clock = { t: T0 };
   const opencode = async (method, _path, options) => {
     if (method === "POST") {

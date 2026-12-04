@@ -23,14 +23,14 @@ function tempDir(t) {
 // A fake environment: config dir holds projects.json (one project "proj"), state dir holds the session registry.
 function fakeEnv(t, { sessions = [] } = {}) {
   const root = tempDir(t);
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), TEMMO_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
   for (const session of sessions) {
     const label = sessionLabel(session.sessionId);
     const address = `${session.harness}#${label}`;
-    mkdirSync(join(env.AI_COLLAB_STATE_DIR, "proj", "registry"), { recursive: true });
-    writeFileSync(join(env.AI_COLLAB_STATE_DIR, "proj", "registry", `${address}.json`), JSON.stringify({
+    mkdirSync(join(env.TEMMO_STATE_DIR, "proj", "registry"), { recursive: true });
+    writeFileSync(join(env.TEMMO_STATE_DIR, "proj", "registry", `${address}.json`), JSON.stringify({
       id: address, sessionId: session.sessionId, cwd: session.cwd || CWD, harness: session.harness,
       event: session.event, seenAt: session.seenAt, ...(session.name ? { name: session.name } : {}),
     }));
@@ -115,16 +115,16 @@ test("the reply parser takes fenced or bare JSON, drops lessons without evidence
 test("the reflecting model comes from the env, then defaults.json, else the house cheap default", (t) => {
   const { env } = fakeEnv(t);
   assert.equal(reflectModel(env).model, "deepseek-v41-flash-1017-high");
-  assert.deepEqual(reflectModel({ AI_COLLAB_REFLECT_MODEL: "claude:haiku" }), { harness: "claude", model: "haiku" });
-  assert.deepEqual(reflectModel({ AI_COLLAB_REFLECT_MODEL: "bogus:x" }).harness, "cursor");
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ reflectModel: "claude:sonnet" }));
+  assert.deepEqual(reflectModel({ TEMMO_REFLECT_MODEL: "claude:haiku" }), { harness: "claude", model: "haiku" });
+  assert.deepEqual(reflectModel({ TEMMO_REFLECT_MODEL: "bogus:x" }).harness, "cursor");
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ reflectModel: "claude:sonnet" }));
   assert.deepEqual(reflectModel(env), { harness: "claude", model: "sonnet" });
   assert.equal(reflectEnabled(env), true);
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ reflect: false }));
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ reflect: false }));
   assert.equal(reflectEnabled(env), false);
-  assert.equal(reflectEnabled({ ...env, AI_COLLAB_REFLECT: "on" }), true);
+  assert.equal(reflectEnabled({ ...env, TEMMO_REFLECT: "on" }), true);
   assert.equal(reflectEveryMs(env), 15 * 60_000);
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ reflectEveryMinutes: 60 }));
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ reflectEveryMinutes: 60 }));
   assert.equal(reflectEveryMs(env), 60 * 60_000);
 });
 
@@ -143,25 +143,25 @@ test("reflectSession digests the transcript, asks the model once, and stores onl
       stderr: "",
     };
   };
-  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run });
+  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run });
   assert.equal(result.status, "stored");
   assert.equal(result.added, 1);
   assert.equal(asked.length, 1);
   assert.match(asked[0][1].join(" "), /fix the flaky test/);
-  const lessons = readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "claude"));
+  const lessons = readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "claude"));
   assert.equal(lessons.length, 1);
   assert.match(lessons[0].lesson, /uv run pytest/);
 });
 
 test("reflectSession writes nothing when the transcript is missing or the model answers with an empty array", async (t) => {
   const { env } = fakeEnv(t);
-  const missing = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run: async () => ({ code: 0, stdout: "[]", stderr: "" }) });
+  const missing = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run: async () => ({ code: 0, stdout: "[]", stderr: "" }) });
   assert.equal(missing.status, "no-transcript");
   claudeTranscript(env, CLAUDE_LINES);
-  const thin = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run: async () => ({ code: 0, stdout: "[]", stderr: "" }) });
+  const thin = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run: async () => ({ code: 0, stdout: "[]", stderr: "" }) });
   assert.equal(thin.status, "no-lessons");
-  assert.equal(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "claude")).length, 0);
-  const broken = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run: async () => ({ code: 1, stdout: "", stderr: "usage limit" }) });
+  assert.equal(readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "claude")).length, 0);
+  const broken = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run: async () => ({ code: 1, stdout: "", stderr: "usage limit" }) });
   assert.equal(broken.status, "failed");
   assert.match(broken.detail, /usage limit/);
 });
@@ -183,7 +183,7 @@ test("the sweep reflects ended sessions once, ignores live, recent-event and old
   const first = await reflectSweep({ env, now: () => now, run });
   assert.deepEqual(first, { reflected: 1, stored: 1, failed: 0 });
   assert.equal(calls, 1);
-  assert.equal(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
+  assert.equal(readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
   const second = await reflectSweep({ env, now: () => now, run });
   assert.deepEqual(second, { reflected: 0, stored: 0, failed: 0 });
   assert.equal(calls, 1);
@@ -214,12 +214,12 @@ test("the CLI runs a sweep and prints the library", async (t) => {
   claudeTranscript(env, CLAUDE_LINES);
   const chunks = [];
   const out = { write: (s) => chunks.push(s) };
-  const code = await reflectCli({ cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "proj" }, words: ["run", "--limit", "1"], out, err: out, env, now: () => now, run: async () => ({ code: 0, stdout: JSON.stringify([{ cue: "running python tests", lesson: "use uv", evidence: "pytest missing" }]), stderr: "" }) });
+  const code = await reflectCli({ cfg: { stateDir: env.TEMMO_STATE_DIR, project: "proj" }, words: ["run", "--limit", "1"], out, err: out, env, now: () => now, run: async () => ({ code: 0, stdout: JSON.stringify([{ cue: "running python tests", lesson: "use uv", evidence: "pytest missing" }]), stderr: "" }) });
   assert.equal(code, 0);
   assert.match(chunks.join(""), /1 session\(s\) reflected, 1 lesson\(s\) stored/);
   const shown = [];
   const showOut = { write: (s) => shown.push(s) };
-  assert.equal(await reflectCli({ cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "proj" }, words: ["show"], out: showOut, err: showOut, env }), 0);
+  assert.equal(await reflectCli({ cfg: { stateDir: env.TEMMO_STATE_DIR, project: "proj" }, words: ["show"], out: showOut, err: showOut, env }), 0);
   assert.match(shown.join(""), /claude: 1 lesson\(s\)/);
   assert.match(shown.join(""), /use uv/);
   assert.equal(await reflectCli({ cfg: {}, words: ["bogus"], out: { write: () => {} }, err: { write: () => {} }, env }), 2);
@@ -248,7 +248,7 @@ test("reflectSession records surface verdicts against recent edits in the surfac
   const root = tempDir(t);
   memoryAdd(root, { name: "uv-policy", text: "use uv run pytest" });
   const run = async () => ({ code: 0, stdout: '[{"surface": 1, "verdict": "helped", "evidence": "the session ran uv run pytest after the note"}]', stderr: "" });
-  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run, root });
+  const result = await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run, root });
   assert.equal(result.status, "no-lessons", "a verdict alone stores no lesson");
   const verdict = readSurfaceLog(root).at(-1);
   assert.equal(verdict.op, "verdict");

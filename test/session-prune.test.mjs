@@ -14,7 +14,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const base = "http://127.0.0.1:8795";
 
 test("a worktree session's folder is checked, not the parent project", (t) => {
-  const root = tempDir(t, "ai-collab-prune-root-");
+  const root = tempDir(t, "temmo-prune-root-");
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const tree = path.join(root, ".claude", "worktrees", "gone");
   assert.equal(worktreeRoot(`${tree}/src/deep`, root), tree, "a subfolder names its worktree");
@@ -33,17 +33,17 @@ test("a worktree session's folder is checked, not the parent project", (t) => {
 test("session cards drop a session whose worktree is gone, and keep the rest", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-prune-home-");
+  const home = tempDir(t, "temmo-prune-home-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = path.join(home, "project");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
   const keepId = "44444444-0000-4000-8000-000000000001";
   const goneId = "44444444-0000-4000-8000-000000000002";
   const env = {
-    HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_PEERS: "claude", AI_COLLAB_SESSION: sessionLabel(keepId),
+    HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_PEERS: "claude", TEMMO_SESSION: sessionLabel(keepId),
   };
   const keep = loadConfig(env);
   const gone = { ...keep, session: sessionLabel(goneId) };

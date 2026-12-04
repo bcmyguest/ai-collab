@@ -23,7 +23,7 @@ function gitOrigin(root) {
 }
 
 test("originUrlFromFile reads what git config --local reports", () => {
-  const dir = tempDir({ after }, "ai-collab-origin-file-");
+  const dir = tempDir({ after }, "temmo-origin-file-");
   const cases = {
     scp: "[remote \"origin\"]\n\turl = git@github.com:acme/one.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n",
     https: "[remote \"upstream\"]\n\turl = https://example.com/up.git\n[remote \"origin\"]\n\turl = https://github.com/acme/two.git\n",
@@ -42,7 +42,7 @@ test("originUrlFromFile reads what git config --local reports", () => {
 });
 
 test("originUrlFromFile leaves includes, quoting and a .git file to git", () => {
-  const dir = tempDir({ after }, "ai-collab-origin-file-");
+  const dir = tempDir({ after }, "temmo-origin-file-");
   const include = repo(dir, "include");
   appendFileSync(path.join(include, ".git", "config"), "[include]\n\tpath = extra\n");
   assert.equal(originUrlFromFile(include), undefined);
@@ -57,8 +57,8 @@ test("originUrlFromFile leaves includes, quoting and a .git file to git", () => 
 });
 
 test("loadConfig resolves an auto-joined repo without spawning git", (t) => {
-  const dir = tempDir({ after }, "ai-collab-origin-file-");
-  const config = path.join(dir, ".config", "ai-collab");
+  const dir = tempDir({ after }, "temmo-origin-file-");
+  const config = path.join(dir, ".config", "temmo");
   mkdirSync(config, { recursive: true });
   const registered = repo(dir, "registered");
   execFileSync(realGit, ["-C", registered, "remote", "add", "origin", "https://github.com/acme/registered.git"]);
@@ -76,7 +76,7 @@ test("loadConfig resolves an auto-joined repo without spawning git", (t) => {
   process.env.PATH = `${bin}:${savedPath}`;
   t.after(() => { process.env.PATH = savedPath; });
 
-  const cfg = loadConfig({ HOME: dir, AI_COLLAB_STATE_DIR: path.join(dir, "state") }, { cwd: joined, host: "claude" });
+  const cfg = loadConfig({ HOME: dir, TEMMO_STATE_DIR: path.join(dir, "state") }, { cwd: joined, host: "claude" });
   assert.match(cfg.project, /^joined-[0-9a-f]{12}$/);
   assert.equal(readFileSync(log, "utf8"), "");
 });

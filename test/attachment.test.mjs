@@ -12,7 +12,7 @@ import { sse } from "./helpers/ui-stream.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-const dir = tempDir({ after }, "ai-collab-attach-");
+const dir = tempDir({ after }, "temmo-attach-");
 const png = path.join(dir, "shot.png");
 writeFileSync(png, PNG);
 

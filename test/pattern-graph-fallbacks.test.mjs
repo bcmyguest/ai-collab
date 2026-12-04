@@ -28,14 +28,14 @@ const NOT_READY = "openshell sandbox upload failed: code: 'The system is not in 
 async function fixture(t, team = TEAM) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-graph-fallbacks-");
+  const home = tempDir({ after }, "temmo-graph-fallbacks-");
   const root = path.join(home, "repo");
   mkdirSync(path.join(root, ".ai-collab", "teams", "duo"), { recursive: true });
   writeFileSync(path.join(root, ".ai-collab", "teams", "duo", "team.dot"), team);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
-  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: DEFAULT_CHAIN }));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_PROJECT: "demo" }), HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: DEFAULT_CHAIN }));
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,codex,cursor", TEMMO_PROJECT: "demo" }), HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   return { env, cfg: loadConfig(env) };
 }
 

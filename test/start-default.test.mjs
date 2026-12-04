@@ -8,8 +8,8 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 function envWithDefaults(value) {
   const xdg = tempDir({ after }, "start-default-xdg-");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  if (value !== undefined) writeFileSync(path.join(xdg, "ai-collab", "defaults.json"), JSON.stringify({ startDefault: value }));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  if (value !== undefined) writeFileSync(path.join(xdg, "temmo", "defaults.json"), JSON.stringify({ startDefault: value }));
   return { XDG_CONFIG_HOME: xdg };
 }
 

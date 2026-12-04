@@ -19,9 +19,9 @@ const self = () => {
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-redesign-");
-  const env = (project, peer) => peerEnv(fake, { peer, stateDir, AI_COLLAB_PROJECT: project, AI_COLLAB_PEERS: "claude" });
-  const root = tempDir(t, "ai-collab-redesign-root-");
+  const stateDir = tempDir(t, "temmo-redesign-");
+  const env = (project, peer) => peerEnv(fake, { peer, stateDir, TEMMO_PROJECT: project, TEMMO_PEERS: "claude" });
+  const root = tempDir(t, "temmo-redesign-root-");
   mkdirSync(path.join(root, "app"));
   return { fake, env, folder: path.join(root, "app") };
 }

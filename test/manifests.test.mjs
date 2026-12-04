@@ -14,14 +14,14 @@ test("all three harness manifests parse and point at existing hook files", () =>
   ];
   for (const [manifest, key] of pairs) {
     const m = read(manifest);
-    assert.equal(m.name, "ai-collab", manifest);
+    assert.equal(m.name, "temmo", manifest);
     assert.ok(fs.existsSync(path.join(ROOT, m[key])), `${manifest} -> ${m[key]}`);
   }
   // Cursor's CLI skips most plugin hooks, so the installer writes hooks/cursor-hooks.json into ~/.cursor/hooks.json.
   assert.equal(read(".cursor-plugin/plugin.json").hooks, undefined);
-  assert.equal(read(".cursor-plugin/plugin.json").name, "ai-collab");
+  assert.equal(read(".cursor-plugin/plugin.json").name, "temmo");
   assert.equal(read(".codex-plugin/plugin.json").skills, "./skills/");
-  assert.ok(fs.existsSync(path.join(ROOT, "skills/ai-collab/SKILL.md")));
+  assert.ok(fs.existsSync(path.join(ROOT, "skills/temmo/SKILL.md")));
 });
 
 test("hook configs reference the wrappers and scripts that exist", () => {
@@ -45,15 +45,15 @@ test("hook configs reference the wrappers and scripts that exist", () => {
     ...Object.values(cursor).flat().map((h) => h.command),
   ];
   for (const c of commands) {
-    assert.match(c, /ai-collab-hook/);
-    const script = c.match(/scripts\/(ai-collab-hook(?:\.mjs)?)/)[1];
+    assert.match(c, /temmo-hook/);
+    const script = c.match(/scripts\/(temmo-hook(?:\.mjs)?)/)[1];
     assert.ok(fs.existsSync(path.join(ROOT, "scripts", script)), script);
     assert.match(c, /--host (claude|codex|cursor)$/);
   }
 });
 
 test("shell wrappers are executable", () => {
-  for (const f of ["scripts/ai-collab", "scripts/ai-collab-hook"]) {
+  for (const f of ["scripts/temmo", "scripts/temmo-hook"]) {
     fs.accessSync(path.join(ROOT, f), fs.constants.X_OK);
   }
 });

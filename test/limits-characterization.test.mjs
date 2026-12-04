@@ -84,9 +84,9 @@ for (const fallback of SHAPES) {
 
 // The builder's chain: defaults.json limitFallback, then Cursor DeepSeek, then the free OpenCode model; Codex is never a retry target.
 function configDir(limitFallback) {
-  const home = tempDir({ after }, "ai-collab-limits-char-");
-  mkdirSync(path.join(home, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, "ai-collab", "defaults.json"), JSON.stringify(limitFallback === undefined ? {} : { limitFallback }));
+  const home = tempDir({ after }, "temmo-limits-char-");
+  mkdirSync(path.join(home, "temmo"), { recursive: true });
+  writeFileSync(path.join(home, "temmo", "defaults.json"), JSON.stringify(limitFallback === undefined ? {} : { limitFallback }));
   return { XDG_CONFIG_HOME: home };
 }
 

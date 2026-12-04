@@ -30,7 +30,7 @@ const HOLD = { host: "claude", input: { stop_hook_active: false }, sliceMaxS: 10
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "bob,claude", AI_COLLAB_AFK_WAIT_S: "30", AI_COLLAB_ACTIVITY: "off" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "bob,claude", TEMMO_AFK_WAIT_S: "30", TEMMO_ACTIVITY: "off" });
   const cfg = loadConfig(env);
   const registry = join(cfg.stateDir, cfg.project, "registry");
   mkdirSync(registry, { recursive: true });
@@ -49,8 +49,8 @@ async function setup(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: CLAUDE_ID, status: "idle", cwd: "/tmp", messagingSocketPath: socketPath }));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.k1.key`), "peer-token\n");
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const target = loadConfig({ ...env, AI_COLLAB_PEER: "claude" }, { session: LABEL });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const target = loadConfig({ ...env, TEMMO_PEER: "claude" }, { session: LABEL });
   fake.inject(ALL, JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
   await claimInbox(target);
   await requestWait(target);

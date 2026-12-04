@@ -10,15 +10,15 @@ import { tempDir } from "./helpers/tmp.mjs";
 const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-team-files-");
+  const home = tempDir({ after }, "temmo-team-files-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
-  return { env, cfg: loadConfig(env), root, globalDir: path.join(home, ".config", "ai-collab", "teams") };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
+  return { env, cfg: loadConfig(env), root, globalDir: path.join(home, ".config", "temmo", "teams") };
 }
 
 const dot = (name, prompt = "Do it.", extra = "") => `digraph ${name} {
@@ -108,7 +108,7 @@ test("a project team file blocks a JSON pattern of the same name", async () => {
 
 test("a busy projects.json lock makes a pattern write fail instead of racing", async () => {
   const { env, cfg } = setup();
-  mkdirSync(path.join(env.HOME, ".config", "ai-collab", "projects.json.lock"));
+  mkdirSync(path.join(env.HOME, ".config", "temmo", "projects.json.lock"));
   const pattern = { name: "solo", roles: [{ id: "a", responsibility: "A.", harness: "claude" }], handoffs: [{ from: "a", to: "done", on: "x", required: true }] };
   await assert.rejects(createPattern(cfg, pattern, env, MODELS), /projects.json is busy/);
 });

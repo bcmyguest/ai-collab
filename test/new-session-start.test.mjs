@@ -21,7 +21,7 @@ const SETTING = { harness: "cursor", model: "deepseek-v41-flash-1017-high" };
 // Fake harness: records argv, then prints the id line its CLI prints first.
 const FAKE = (harness) => `#!/usr/bin/env node
 const fs = require("node:fs");
-fs.writeFileSync(process.env.FAKE_RECORD + "/${harness}.json", JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), systemPrompt: process.env.AI_COLLAB_SYSTEM_PROMPT }));
+fs.writeFileSync(process.env.FAKE_RECORD + "/${harness}.json", JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), systemPrompt: process.env.TEMMO_SYSTEM_PROMPT }));
 const out = { claude: "Started background session ${ID}", codex: JSON.stringify({ type: "thread.started", thread_id: "${ID}" }),
   cursor: JSON.stringify({ type: "system", subtype: "init", session_id: "${ID}" }) };
 console.log(out["${harness}"]);
@@ -30,19 +30,19 @@ console.log(out["${harness}"]);
 async function setup(t, { harnesses = ["claude", "codex", "cursor"] } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-new-session-");
+  const home = tempDir({ after }, "temmo-new-session-");
   const bin = path.join(home, "bin");
   const root = path.join(home, "project");
   const record = path.join(home, "record");
-  for (const dir of [bin, root, record, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, root, record, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   const names = { claude: "claude", codex: "codex", cursor: "cursor-agent" };
   for (const harness of harnesses) {
     writeFileSync(path.join(bin, names[harness]), FAKE(harness));
     chmodSync(path.join(bin, names[harness]), 0o755);
   }
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
   const env = { HOME: home, PATH: bin + path.delimiter + process.env.PATH, FAKE_RECORD: record, CODEX_HOME: path.join(home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa", AI_COLLAB_PEER: "claude", AI_COLLAB_UI_ORIGIN: "x" };
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SESSION: "aaaaaaaaaaaaaaaa", TEMMO_PEER: "claude", TEMMO_UI_ORIGIN: "x" };
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env, models: async () => MODELS });
   t.after(() => ui.close());
   const post = (body) => ui.handle(new Request(`${base}/api/start`, {

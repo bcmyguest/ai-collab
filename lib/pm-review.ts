@@ -18,8 +18,8 @@ export function reviewBlock({ project = "" } = {}) {
   const bank = project ? `coding-agent::${project}` : "";
   return [
     `${REVIEW_HEADING}:`,
-    `- End this run with a short review, in at most ${REVIEW_MAX_LINES} lines: what worked, what did not, and what you would do differently. Post it as the last line of your final post so the operator reads it in the phone chat (\`send_to_all\`; from a shell, \`ai-collab send all "<review>" --progress\`).`,
-    `- Keep what you learned before you stop, and say where it went in the review. A fact about this setup goes to openmem with memory_add${bank ? `, bank "${bank}"` : ""}. A standing rule the next run must follow becomes a line in MISSION.md (\`ai-collab mission add-rule "<lesson>"\`; write the file first if the project has none). Work this run left open becomes a task.`,
+    `- End this run with a short review, in at most ${REVIEW_MAX_LINES} lines: what worked, what did not, and what you would do differently. Post it as the last line of your final post so the operator reads it in the phone chat (\`send_to_all\`; from a shell, \`temmo send all "<review>" --progress\`).`,
+    `- Keep what you learned before you stop, and say where it went in the review. A fact about this setup goes to openmem with memory_add${bank ? `, bank "${bank}"` : ""}. A standing rule the next run must follow becomes a line in MISSION.md (\`temmo mission add-rule "<lesson>"\`; write the file first if the project has none). Work this run left open becomes a task.`,
     `- Do not record a lesson twice. At ${RULES_MAX} rules, merge or drop one rather than add another; a rule the file no longer needs is not worth keeping.`,
   ].join("\n");
 }

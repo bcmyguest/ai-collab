@@ -7,15 +7,15 @@ import { Toaster } from "@/components/ui/sonner";
 
 declare global {
   interface Window {
-    aiCollabTestBridge?: ReturnType<typeof createAgent>;
+    temmoTestBridge?: ReturnType<typeof createAgent>;
   }
 }
 
 export function Providers({ nonce, children }: { nonce?: string; children: ReactNode }) {
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_AI_COLLAB_TEST_BRIDGE === "1") {
+    if (process.env.NEXT_PUBLIC_TEMMO_TEST_BRIDGE === "1") {
       void import("@ui-sdk/react/agent").then(({ createAgent }) => {
-        window.aiCollabTestBridge ??= createAgent();
+        window.temmoTestBridge ??= createAgent();
       });
     }
   }, []);

@@ -22,11 +22,11 @@ export async function phoneFixture({ homeSessions = false, inactive = false, kan
   const { addTask, taskStoreFile, writeStore } = await import("../lib/tasks.ts");
   const { startFakeNtfy } = await import("../test/helpers/fake-ntfy.mjs");
   const fake = await startFakeNtfy();
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-decisions-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-decisions-"));
   const names = [homeSessions ? "jev-debugger" : "decision-first", "decision-second"];
   const ids = ["123456789abc", "abcdef123456"];
   const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"),
-    XDG_DATA_HOME: join(dir, "data"), AI_COLLAB_STATE_DIR: join(dir, "state"), ...extraEnv };
+    XDG_DATA_HOME: join(dir, "data"), TEMMO_STATE_DIR: join(dir, "state"), ...extraEnv };
   const projectsConfig = names.map(project => {
     const root = join(dir, project);
     mkdirSync(root);
@@ -44,8 +44,8 @@ export async function phoneFixture({ homeSessions = false, inactive = false, kan
     writeStore(taskStoreFile(project, env), doc);
     return { root, project, url: fake.url, peers };
   });
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify(projectsConfig));
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify(projectsConfig));
   const projects = loadProjects(env, { host: "operator" });
   fake.inject(broadcastTopic(names[0]), `Question from claude\n\nIMPORTANT, the agent waits for this answer: Use the new layout for #decision-first?\n\nReply in this topic: reply ${ids[0]} YOUR ANSWER`);
   fake.inject(broadcastTopic(names[1]), JSON.stringify({ v: 1, kind: "approval", from: "claude", harness: "claude",
@@ -186,7 +186,7 @@ async function threadFixture({ cfg, root, address, label, inject, settled = 0 })
   const agent = { ...cfg, peer: "claude", session: lead.split("#")[1] };
   const now = Date.now();
   // The lead started its codex child with spawn_agent; the result names the child's address (lib/spawn.ts SpawnResult).
-  const events = [{ type: "tool_result", tool: "mcp__plugin_ai-collab_ai-collab__spawn_agent", callId: "spawn1", input: { harness: "codex", brief: "Check harness contrast" },
+  const events = [{ type: "tool_result", tool: "mcp__plugin_temmo_temmo__spawn_agent", callId: "spawn1", input: { harness: "codex", brief: "Check harness contrast" },
     output: JSON.stringify({ status: "started", session: child, harness: "codex", model: "gpt-5.5-codex", cwd: "", note: "It reports to you by message when each run ends." }) }];
   for (const [index, task] of ["Survey sidebar tokens", "Check harness contrast", "Draft the bell popover"].entries()) {
     events.push({ type: "tool_result", tool: "Grep", callId: "g" + index, input: { pattern: "radius" }, output: "hit", agent: { id: "done-" + index, type: index === 1 ? "Plan" : "Explore" } });
@@ -328,7 +328,7 @@ async function checkInactive(page, fixture) {
   await show.waitFor();
   await page.getByRole("heading", { name: "Idle · 1", exact: true }).waitFor();
   assert.equal(await dead.count(), 0);
-  await page.screenshot({ path: process.env.SMOKE_SCREENSHOT || "/tmp/ai-collab-inactive-390.png" });
+  await page.screenshot({ path: process.env.SMOKE_SCREENSHOT || "/tmp/temmo-inactive-390.png" });
   await show.click();
   await dead.waitFor();
   assert.equal(await dead.getAttribute("aria-expanded"), "false");
@@ -389,8 +389,8 @@ async function checkUiSdk(page, fixture) {
   const outcomeField = form.getByRole("textbox", { name: "Requested outcome" });
   const checkField = form.getByRole("textbox", { name: "Acceptance check" });
   await outcomeField.waitFor();
-  await page.waitForFunction(() => window.aiCollabTestBridge, null, { timeout: 5000 });
-  const labels = await page.evaluate(() => window.aiCollabTestBridge.snapshot()
+  await page.waitForFunction(() => window.temmoTestBridge, null, { timeout: 5000 });
+  const labels = await page.evaluate(() => window.temmoTestBridge.snapshot()
     .filter(component => component.component === "input" && component.actions.includes("setValue"))
     .map(component => component.label));
   assert.deepEqual(labels.sort(), ["Acceptance check", "Requested outcome"]);
@@ -398,7 +398,7 @@ async function checkUiSdk(page, fixture) {
   const check = "Sign up using a phone";
   assert.equal(await outcomeField.getAttribute("required"), "");
   assert.equal(await outcomeField.getAttribute("maxlength"), "500");
-  const change = await page.evaluate(value => window.aiCollabTestBridge.act({
+  const change = await page.evaluate(value => window.temmoTestBridge.act({
     steps: [{ ref: "Requested outcome", action: "setValue", args: [value] }],
   }), outcome);
   assert.equal(change.ok, true, change.error?.message);

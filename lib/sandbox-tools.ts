@@ -1,5 +1,5 @@
 // The common tools every OpenShell agent sandbox gets: the image has no git or node, so the host's are uploaded to TOOLS.
-// Extra tools the operator approved sit beside the file's own list in ~/.config/ai-collab/sandbox-tools.json (docs/sandbox-proposals.md).
+// Extra tools the operator approved sit beside the file's own list in ~/.config/temmo/sandbox-tools.json (docs/sandbox-proposals.md).
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -110,7 +110,7 @@ export async function stageToolchain(dir: string, env: NodeJS.ProcessEnv, log?: 
 /** Uploads the common tools to TOOLS unless the sandbox already has this host's set (TOOLCHAIN_MARK holds its key). */
 export async function uploadToolchain({ openshell, env, sandbox, label, log }: { openshell: string; env: NodeJS.ProcessEnv; sandbox: string; label: string; log: (line: string) => void }) {
   const exec = (command: string[]) => runTool(openshell, execArgv({ openshell, sandbox, command }).slice(1), { env });
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-tools-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-tools-"));
   try {
     // Held back until the mark check: a sandbox that already has this host's set logs nothing.
     const missing: string[] = [];

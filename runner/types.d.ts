@@ -57,15 +57,15 @@ export interface OpenOptions {
   // The harness settings for permissionMode, from PERMISSION_TABLE in runner/contract.ts.
   permission: Record<string, unknown>;
   place: Place;
-  // Child environment: lib/sessions/launch.ts childEnv plus AI_COLLAB_OWNED=<harness> (and AI_COLLAB_MANAGED=1 for a managed Claude or Codex session).
+  // Child environment: lib/sessions/launch.ts childEnv plus TEMMO_OWNED=<harness> (and TEMMO_MANAGED=1 for a managed Claude or Codex session).
   env: Record<string, string>;
-  // Set for a session ai-collab started (team, pattern, builder, spawn): the adapter turns native subagents off.
+  // Set for a session temmo started (team, pattern, builder, spawn): the adapter turns native subagents off.
   managed?: boolean;
-  // MCP servers beyond the ai-collab bus server, for an adapter that passes them to its harness (Cursor ACP): an ACP McpServer array or a Cursor mcp.json `mcpServers` record.
+  // MCP servers beyond the temmo bus server, for an adapter that passes them to its harness (Cursor ACP): an ACP McpServer array or a Cursor mcp.json `mcpServers` record.
   mcpServers?: unknown;
 }
 
-// Projection in $AI_COLLAB_STATE_DIR/<project>/owned/<label>.json; the durable log is the source of truth.
+// Projection in $TEMMO_STATE_DIR/<project>/owned/<label>.json; the durable log is the source of truth.
 export interface OwnedRecord {
   v: 1;
   label: string;
@@ -79,7 +79,7 @@ export interface OwnedRecord {
   place: Place;
   patternRun?: string;
   model?: string;
-  // A session ai-collab started; native subagents stay off on resume.
+  // A session temmo started; native subagents stay off on resume.
   managed?: boolean;
   // The address that spawned this session (spawn_agent), and its depth below the first parent.
   parent?: string;

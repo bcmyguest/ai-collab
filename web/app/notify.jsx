@@ -15,7 +15,7 @@ const STATES = {
 const HINTS = {
   blocked: "Allow notifications for this site in the browser's site settings, then reload.",
   unsupported: "This browser cannot receive push notifications here. Use Chrome or Firefox over the HTTPS address.",
-  install: "On iPhone or iPad, add AI Collab to the Home Screen and open it from there.",
+  install: "On iPhone or iPad, add Temmo to the Home Screen and open it from there.",
 };
 
 // Decisions the bell lists before pointing at the inbox.
@@ -58,7 +58,7 @@ export function NotifyToggle({ level, levelDisabled = false, setLevel, decisions
     let live = true;
     // A tapped notification asks an open tab to show the item's thread.
     const onMessage = event => {
-      const hash = event.data?.type === "ai-collab-open" && event.data.hash;
+      const hash = event.data?.type === "temmo-open" && event.data.hash;
       if (typeof hash === "string" && hash.startsWith("#")) location.hash = hash;
     };
     navigator.serviceWorker.addEventListener("message", onMessage);

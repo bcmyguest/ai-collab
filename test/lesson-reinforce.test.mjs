@@ -11,7 +11,7 @@ const CWD = "/home/tester/proj";
 
 function claudeEnv(t) {
   const root = tempDir(t, "reinforce-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), TEMMO_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
   const dir = join(env.CLAUDE_CONFIG_DIR, "projects", CWD.replace(/[^a-zA-Z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${NATIVE}.jsonl`), [
@@ -43,12 +43,12 @@ test("the cap keeps a lesson sessions keep showing, and the start note ranks it 
   assert.equal(kept.length, LESSONS_CAP);
   assert.ok(kept.some((l) => l.lesson === "push the branch, never main"), "reinforced at 1000, it outlives entries learned at 100+");
   assert.ok(!kept.some((l) => l.lesson === "lesson 0"), "the least recently seen entry is dropped");
-  assert.match(lessonsNote(sd, "proj", "claude", {}), /<ai-collab-lessons>\n[^\n]+\n- When pushing: push the branch, never main\n/);
+  assert.match(lessonsNote(sd, "proj", "claude", {}), /<temmo-lessons>\n[^\n]+\n- When pushing: push the branch, never main\n/);
 });
 
 test("the brief lists the library and the reply's reinforcements reach the stored lesson", async (t) => {
   const env = claudeEnv(t);
-  const sd = env.AI_COLLAB_STATE_DIR;
+  const sd = env.TEMMO_STATE_DIR;
   const dir = lessonsDir(sd, "proj", "claude");
   storeLessons(dir, "claude", [
     { cue: "pushing work", lesson: "push the branch, never main", evidence: "push refused", at: 10 },

@@ -23,14 +23,14 @@ function task(fields) {
 }
 
 function project() {
-  const home = tempDir({ after }, "ai-collab-task-priority-");
+  const home = tempDir({ after }, "temmo-task-priority-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_PROJECT: "demo",
-    AI_COLLAB_PEER: "claude", AI_COLLAB_STATE_DIR: path.join(home, "state"),
+    PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), TEMMO_PROJECT: "demo",
+    TEMMO_PEER: "claude", TEMMO_STATE_DIR: path.join(home, "state"),
   };
   const out = [];
   const err = [];
@@ -105,11 +105,11 @@ test("task CLI adds with --priority, sets priority, and lists sorted with the pr
 
 test("the MCP task_update takes priority and task_list sorts by it", { timeout: 15000 }, async (t) => {
   const fake = await startFakeNtfy();
-  const home = tempDir(t, "ai-collab-mcp-priority-");
+  const home = tempDir(t, "temmo-mcp-priority-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, "config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, "config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  mkdirSync(path.join(home, "config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, "config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
   const env = { ...peerEnv(fake, { peer: "claude", stateDir: path.join(home, "state") }), XDG_CONFIG_HOME: path.join(home, "config"), XDG_DATA_HOME: path.join(home, "data"), HOME: home };
   const store = taskStoreFile("demo", env);
   const doc = { v: 1, tasks: [] };
@@ -117,7 +117,7 @@ test("the MCP task_update takes priority and task_list sorts by it", { timeout: 
   addTask(doc, { id: "beta", title: "Beta", status: "open" }, 2);
   writeStore(store, doc);
 
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

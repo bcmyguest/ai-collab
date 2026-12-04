@@ -27,7 +27,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const HOOK = path.join(ROOT, "scripts", "ai-collab-hook.mjs");
+const HOOK = path.join(ROOT, "scripts", "temmo-hook.mjs");
 const SHARED = "tk_shared_agent_token";
 const OPERATOR = "op_ui_server_only_token";
 const ALL = "ai-collab-demo--to--all";
@@ -39,8 +39,8 @@ const INPUT = { command: "UPDATE_SURFACE_GOLDEN=1 node --test test/x.test.mjs", 
 
 // A config dir with the UI's key pair, as the UI server creates it on its first signed Allow.
 function keyed(t) {
-  const home = tempDir(t, "ai-collab-signed-");
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, "config"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  const home = tempDir(t, "temmo-signed-");
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, "config"), TEMMO_STATE_DIR: path.join(home, "state") };
   const key = ensureApprovalKey(env);
   return { env, key, keys: trustedApprovalKeys(env), dir: approvalsDir(env) };
 }
@@ -159,8 +159,8 @@ async function bus(t, env) {
   const url = await server.listen();
   t.after(async () => { await server.close(); await store.close(); });
   const fake = { url };
-  const agent = { ...loadConfig(peerEnv(fake, { peer: "claude", AI_COLLAB_TOKEN: SHARED, AI_COLLAB_PEERS: "claude,codex", ...env })), session: S };
-  const ui = { ...loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_TOKEN: SHARED, AI_COLLAB_PEERS: "claude,codex", ...env })), session: "", operatorToken: OPERATOR };
+  const agent = { ...loadConfig(peerEnv(fake, { peer: "claude", TEMMO_TOKEN: SHARED, TEMMO_PEERS: "claude,codex", ...env })), session: S };
+  const ui = { ...loadConfig(peerEnv(fake, { peer: "operator", TEMMO_TOKEN: SHARED, TEMMO_PEERS: "claude,codex", ...env })), session: "", operatorToken: OPERATOR };
   const forger = { ...ui, operatorToken: undefined };
   return { agent, ui, forger };
 }
@@ -283,7 +283,7 @@ test("the private key is a 0600 file no agent env, sandbox or other module carri
   const spawned = childEnv({ ...env, PATH: "/bin" });
   assert.ok(!Object.values(spawned).some((v) => String(v).includes("PRIVATE KEY")), "child env carries no key");
   assert.ok(!Object.values(spawned).some((v) => String(v).includes(pem.split("\n")[1])), "child env carries no key bytes");
-  const policy = sandboxDefaults({ tokenFile: "/sandbox/.config/ai-collab/bus-token" });
+  const policy = sandboxDefaults({ tokenFile: "/sandbox/.config/temmo/bus-token" });
   assert.ok(!policy.includes("approval-ed25519"), "sandbox policy names no key file");
   // Only the UI server imports the signer or names the key file.
   const allowed = new Set(["lib/approval-signer.ts", "web/server/ui.ts"]);

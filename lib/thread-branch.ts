@@ -36,7 +36,7 @@ export async function mergeIntoParent(run: GitRun, childCwd: string, into: strin
   if (!ahead) return "";
   if ((await run(["status", "--porcelain", "--untracked-files=no"], childCwd)).stdout.trim()) return `not merged into ${into}: ${branch} has uncommitted changes; commit them`;
   if (!keepBranch) return rebaseAndAdvance(run, childCwd, childCwd, branch, into, `${branch} is rebased onto it`);
-  const scratch = mkdtempSync(join(tmpdir(), "ai-collab-thread-merge-"));
+  const scratch = mkdtempSync(join(tmpdir(), "temmo-thread-merge-"));
   const copy = join(scratch, "copy");
   try {
     if ((await run(["worktree", "add", "--quiet", "--detach", copy, "HEAD"], childCwd)).code !== 0) return `not merged into ${into}: git worktree add failed`;

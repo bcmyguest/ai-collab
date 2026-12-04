@@ -13,8 +13,8 @@ import { tickFn } from "../runner/schedules.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
-const cli = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
-const tmp = () => tempDir(fileEnd, "ai-collab-guard-");
+const cli = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
+const tmp = () => tempDir(fileEnd, "temmo-guard-");
 
 // A fake cursor-agent that would print "ran" if it were ever started.
 function fakeCursor(dir) {
@@ -27,10 +27,10 @@ test("a schedule tick refuses a host agent with --force and names the way out; t
   const cwd = tmp();
   const command = [fakeCursor(cwd), "-p", "--force", "tick"];
   const tick = (env) => tickFn({ name: "beat", cwd, command, timeoutMs: 2000 }, { env, projects: [] })(new Date(0), new Date(0), { step: (_name, run) => run() });
-  const refused = await tick({ AI_COLLAB_SCOPE: "off", PATH: process.env.PATH });
+  const refused = await tick({ TEMMO_SCOPE: "off", PATH: process.env.PATH });
   assert.equal(refused.ok, false);
   assert.match(refused.tail, /refused to run cursor with --force on the host/);
-  const allowed = await tick({ AI_COLLAB_SCOPE: "off", PATH: process.env.PATH, AI_COLLAB_ALLOW_HOST_AGENT: "1" });
+  const allowed = await tick({ TEMMO_SCOPE: "off", PATH: process.env.PATH, TEMMO_ALLOW_HOST_AGENT: "1" });
   assert.equal(allowed.ok, true);
   assert.match(allowed.tail, /ran/);
 });
@@ -38,7 +38,7 @@ test("a schedule tick refuses a host agent with --force and names the way out; t
 test("job run refuses a host agent with approvals off before spawning it", async () => {
   const home = tmp();
   const id = "guard-job";
-  const env = { HOME: home, PATH: process.env.PATH, AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "codex", AI_COLLAB_SESSION: sessionLabel(id) };
+  const env = { HOME: home, PATH: process.env.PATH, TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_PROJECT: "demo", TEMMO_PEER: "codex", TEMMO_SESSION: sessionLabel(id) };
   await recordSession(loadConfig(env, { cwd: home }), { id, cwd: home, harness: "codex", event: "Stop" });
   const run = spawnSync(process.execPath, [cli, "job", "run", "--", fakeCursor(home), "--force", "x"], { cwd: home, env, encoding: "utf8" });
   assert.equal(run.status, 1);
@@ -51,12 +51,12 @@ test("the runner refuses a full-access start or mode change outside openshell un
   const home = tmp();
   const root = path.join(home, "demo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   const make = (extra) => createRunner({ projects: [cfg], adapters: new Map([["claude", createFakeAdapter({ harness: "claude" })]]), durable: openDurable(":memory:"), env: { ...env, ...extra }, startGapMs: 0, watch: false });
@@ -69,7 +69,7 @@ test("the runner refuses a full-access start or mode change outside openshell un
   } finally {
     await runner.stop();
   }
-  const allowed = make({ AI_COLLAB_ALLOW_HOST_AGENT: "1" });
+  const allowed = make({ TEMMO_ALLOW_HOST_AGENT: "1" });
   await allowed.boot();
   try {
     const started = await allowed.start({ project: "demo", harness: "claude", prompt: "hi", permissionMode: "full-access" });

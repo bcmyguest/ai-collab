@@ -1,4 +1,4 @@
-// run_code (lib/code-run.ts, scripts/ai-collab-code-mcp.mjs) against fakes: a fake openshell, no real sandbox or CLI.
+// run_code (lib/code-run.ts, scripts/temmo-code-mcp.mjs) against fakes: a fake openshell, no real sandbox or CLI.
 import test, { after as afterAll } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -14,14 +14,14 @@ import { toolClient } from "../lib/tool-api.ts";
 import { addTask, taskStoreFile, writeStore } from "../lib/tasks.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const SERVER = fileURLToPath(new URL("../scripts/ai-collab-code-mcp.mjs", import.meta.url));
+const SERVER = fileURLToPath(new URL("../scripts/temmo-code-mcp.mjs", import.meta.url));
 const FAKE_OPENSHELL = fileURLToPath(new URL("./helpers/fake-openshell.mjs", import.meta.url));
 const SESSION = "aabbccddeeff0123";
 // The bootstrap run on the host: tests the line protocol and limits; a real run_code only ever uses programArgv.
 const LOCAL = [process.execPath, "-e", BOOTSTRAP];
 
 const temp = (t) => {
-  const dir = tempDir({ after: afterAll }, "ai-collab-code-run-");
+  const dir = tempDir({ after: afterAll }, "temmo-code-run-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
@@ -63,7 +63,7 @@ test("schemaProblem checks types, patterns, enums, required and unknown keys", (
 
 test("hostCaller fills in the caller's session, refuses other tools and bad args, and reaches the real tool", async (t) => {
   const home = temp(t);
-  const env = { HOME: home, XDG_DATA_HOME: home, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "builder" };
+  const env = { HOME: home, XDG_DATA_HOME: home, TEMMO_PROJECT: "demo", TEMMO_PEER: "builder" };
   const doc = { v: 1, tasks: [] };
   addTask(doc, { id: "alpha", title: "Alpha", status: "open" }, 1);
   writeStore(taskStoreFile("demo", env), doc);
@@ -132,16 +132,16 @@ test("formatRun clips the result text and says so", () => {
 
 test("without openshell nothing runs, and the error says why", async () => {
   assert.throws(() => codeSandbox({ PATH: "/nonexistent" }), /needs OpenShell.*nothing ran/);
-  assert.throws(() => codeSandbox({ PATH: "/nonexistent", AI_COLLAB_OPENSHELL_BIN: "/x/openshell", AI_COLLAB_CODE_SANDBOX: "Bad_Name" }), /not a valid sandbox name/);
+  assert.throws(() => codeSandbox({ PATH: "/nonexistent", TEMMO_OPENSHELL_BIN: "/x/openshell", TEMMO_CODE_SANDBOX: "Bad_Name" }), /not a valid sandbox name/);
   await assert.rejects(prepareSandbox({ env: { PATH: "/nonexistent" } }), /needs OpenShell/);
-  const failing = { PATH: "/nonexistent", AI_COLLAB_OPENSHELL_BIN: "/x/openshell" };
+  const failing = { PATH: "/nonexistent", TEMMO_OPENSHELL_BIN: "/x/openshell" };
   await assert.rejects(prepareSandbox({ env: failing, ensure: async () => { throw new Error("gateway down"); } }), /could not reach its OpenShell sandbox ai-collab-code; nothing ran: gateway down/);
 });
 
 test("prepareSandbox uploads node and its marker once, then reuses the staged runtime", async (t) => {
   const dir = temp(t);
   const fake = fakeOpenshell(dir);
-  const env = { PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, AI_COLLAB_OPENSHELL_BIN: fake.bin, FAKE_OPENSHELL_STATE: fake.state, FAKE_OPENSHELL_LOG: fake.log };
+  const env = { PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, TEMMO_OPENSHELL_BIN: fake.bin, FAKE_OPENSHELL_STATE: fake.state, FAKE_OPENSHELL_LOG: fake.log };
   const uploads = () => readFileSync(fake.log, "utf8").split("\n").filter((l) => l.includes('"upload"')).length;
   const first = await prepareSandbox({ env, nodePath: fake.node, libs: async () => [] });
   assert.deepEqual(first, { openshell: fake.bin, name: "ai-collab-code" });
@@ -170,8 +170,8 @@ test("the MCP server lists run_code, runs a program in the (fake) sandbox, and a
   const fake = fakeOpenshell(dir);
   const env = {
     PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: join(dir, "config"), XDG_STATE_HOME: join(dir, "state"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude",
-    AI_COLLAB_OPENSHELL_BIN: fake.bin, AI_COLLAB_CODE_NODE: fake.node, FAKE_OPENSHELL_STATE: fake.state, FAKE_OPENSHELL_LOG: fake.log,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "claude",
+    TEMMO_OPENSHELL_BIN: fake.bin, TEMMO_CODE_NODE: fake.node, FAKE_OPENSHELL_STATE: fake.state, FAKE_OPENSHELL_LOG: fake.log,
   };
   const doc = { v: 1, tasks: [] };
   addTask(doc, { id: "alpha", title: "Alpha", status: "open" }, 1);
@@ -215,7 +215,7 @@ test("the MCP server lists run_code, runs a program in the (fake) sandbox, and a
 
 test("the MCP server refuses to run when openshell is missing", async (t) => {
   const dir = temp(t);
-  const server = mcp({ PATH: "/nonexistent", LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: dir, XDG_DATA_HOME: dir, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude" }, dir);
+  const server = mcp({ PATH: "/nonexistent", LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: dir, XDG_DATA_HOME: dir, TEMMO_PROJECT: "demo", TEMMO_PEER: "claude" }, dir);
   t.after(() => server.close());
   await server.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
   const { result } = await server.request("tools/call", { name: "run_code", arguments: { code: "return 1", session: SESSION } });

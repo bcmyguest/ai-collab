@@ -19,7 +19,7 @@ const CLAUDE_ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 async function setup(t, { gate = "accept", listen = true } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,claude" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,claude" });
   const cfg = loadConfig(env);
   const label = sessionLabel(CLAUDE_ID);
   const address = `claude#${label}`;
@@ -61,8 +61,8 @@ async function setup(t, { gate = "accept", listen = true } = {}) {
     pid: process.pid, sessionId: CLAUDE_ID, status: "idle", cwd: "/tmp", ...(listen ? { messagingSocketPath: socketPath } : {}),
   }));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.k1.key`), "peer-token\n");
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const target = loadConfig({ ...env, AI_COLLAB_PEER: "claude" }, { session: label });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const target = loadConfig({ ...env, TEMMO_PEER: "claude" }, { session: label });
   const dispatcher = createDispatcher({
     projects: () => [cfg],
     env: { HOME: home },

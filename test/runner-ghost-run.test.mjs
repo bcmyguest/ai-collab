@@ -128,7 +128,7 @@ for (const op of ["restart", "resume"]) {
       await handle.send({ text: "go" });
       await until(() => events.some((e) => e.type === EventType.RUN_FINISHED), "run finished");
       for (const e of events.filter((e) => e.type === EventType.RUN_STARTED || e.type === EventType.RUN_FINISHED)) assert.equal(e.threadId, record.address);
-      assert.equal(sdk.queries[0].options.env.AI_COLLAB_PARENT, record.address);
+      assert.equal(sdk.queries[0].options.env.TEMMO_PARENT, record.address);
     } finally {
       await handle.close();
     }

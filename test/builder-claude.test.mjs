@@ -1,4 +1,4 @@
-// `ai-collab builder start --harness claude`: a lean Claude Code builder in its own sandbox, against the fakes.
+// `temmo builder start --harness claude`: a lean Claude Code builder in its own sandbox, against the fakes.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,17 +22,17 @@ const SANDBOX = builderSandbox("smoke-task");
 for (const f of [OPENSHELL, SYSTEMD, CLAUDE, ONCEBITTEN]) chmodSync(f, 0o755);
 
 function lab(extra = {}) {
-  const home = tempDir({ after }, "ai-collab-builder-claude-");
+  const home = tempDir({ after }, "temmo-builder-claude-");
   const root = path.join(home, "repo");
   const bin = path.join(home, "bin");
-  for (const dir of [root, bin, path.join(home, ".config", "ai-collab"), path.join(home, ".claude")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [root, bin, path.join(home, ".config", "temmo"), path.join(home, ".claude")]) mkdirSync(dir, { recursive: true });
   symlinkSync(SYSTEMD, path.join(bin, "systemd-run"));
   symlinkSync(SYSTEMD, path.join(bin, "systemctl"));
   writeFileSync(path.join(home, ".claude", ".credentials.json"), CREDS, { mode: 0o600 });
   writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ hooks: [{ type: "command", command: "'/h/oncebitten' capture --host claude" }] }] } }));
   const token = path.join(home, "ntfy-token");
   writeFileSync(token, `${NTFY}\n`, { mode: 0o600 });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env: { ...process.env, HOME: home } });
   git("init", "-q", "-b", "main");
   git("config", "user.name", "Test");
@@ -42,10 +42,10 @@ function lab(extra = {}) {
   git("commit", "-q", "-m", "init");
   const env = {
     PATH: `${bin}:${process.env.PATH}`, GIT_EXEC_PATH: process.env.GIT_EXEC_PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), XDG_CONFIG_HOME: path.join(home, ".config"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_BUILDER_WORKTREES: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CLAUDE_BIN: CLAUDE, AI_COLLAB_ONCEBITTEN_BIN: ONCEBITTEN,
-    AI_COLLAB_BUILDER_NODE: "none", AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none", AI_COLLAB_BUILDER_GIT_CORE: "none",
-    AI_COLLAB_BUILDER_ONCEBITTEN: "none", AI_COLLAB_BUILDER_NTFY_TOKEN: token,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_BUILDER_WORKTREES: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CLAUDE_BIN: CLAUDE, TEMMO_ONCEBITTEN_BIN: ONCEBITTEN,
+    TEMMO_BUILDER_NODE: "none", TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none", TEMMO_BUILDER_GIT_CORE: "none",
+    TEMMO_BUILDER_ONCEBITTEN: "none", TEMMO_BUILDER_NTFY_TOKEN: token,
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_BUILDER_LOG: path.join(home, "agent.log"), FAKE_BUILDER_TASK: "smoke-task",
     FAKE_SYSTEMD_LOG: path.join(home, "systemd.log"), FAKE_SYSTEMD_UNIT_LOG: path.join(home, "unit.log"), FAKE_ONCEBITTEN_LOG: path.join(home, "oncebitten.log"),
@@ -82,7 +82,7 @@ test("a Claude builder runs lean in its own sandbox and lands its commit", async
   assert.match(agent.args.at(-1), /Add one line to notes\.md\.[\s\S]*oncebitten check --base main/);
   for (const key of ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"]) assert.equal(agent.env[key], "1", key);
   assert.equal(agent.env.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
-  assert.ok(agent.settings.permissions.deny.includes("mcp__ai-collab__task_update"));
+  assert.ok(agent.settings.permissions.deny.includes("mcp__temmo__task_update"));
   assert.ok(agent.settings.permissions.deny.includes("RemoteTrigger"));
   assert.equal(agent.settings.disableArtifact, true);
   assert.equal(agent.settings.hooks.PostToolUse[0].hooks[0].command, "/sandbox/tools/bin/ob-capture claude");
@@ -117,18 +117,18 @@ test("host credentials that changed during the run are kept", async () => {
   assert.match(readFileSync(l.env.FAKE_SYSTEMD_UNIT_LOG, "utf8"), /credentials changed on both sides; kept the host's/);
 });
 
-test("with node staged, the ai-collab MCP server, its ntfy config and node's libraries by soname go in", async () => {
+test("with node staged, the temmo MCP server, its ntfy config and node's libraries by soname go in", async () => {
   // Any small dynamically linked binary stands in for node here.
   const stand = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-  const l = lab({ AI_COLLAB_BUILDER_NODE: stand });
+  const l = lab({ TEMMO_BUILDER_NODE: stand });
   await start(l);
   const [agent] = jsonLines(l.env.FAKE_BUILDER_LOG);
-  assert.deepEqual(Object.keys(agent.mcp.mcpServers), ["ai-collab", "ai-collab-code"]);
+  assert.deepEqual(Object.keys(agent.mcp.mcpServers), ["temmo", "temmo-code"]);
   const box = path.join(l.home, "sandboxes", SANDBOX);
-  assert.ok(existsSync(path.join(box, "tools", "ai-collab", "scripts", "ai-collab-mcp.mjs")));
-  const defaults = JSON.parse(readFileSync(path.join(box, "home", ".config", "ai-collab", "defaults.json"), "utf8"));
-  assert.deepEqual(defaults, { url: "http://host.openshell.internal:8794", tokenFile: "/sandbox/home/.config/ai-collab/ntfy-token", peers: "claude,codex,cursor,opencode" });
-  const token = path.join(box, "home", ".config", "ai-collab", "ntfy-token");
+  assert.ok(existsSync(path.join(box, "tools", "temmo", "scripts", "temmo-mcp.mjs")));
+  const defaults = JSON.parse(readFileSync(path.join(box, "home", ".config", "temmo", "defaults.json"), "utf8"));
+  assert.deepEqual(defaults, { url: "http://host.openshell.internal:8794", tokenFile: "/sandbox/home/.config/temmo/ntfy-token", peers: "claude,codex,cursor,opencode" });
+  const token = path.join(box, "home", ".config", "temmo", "ntfy-token");
   assert.equal(readFileSync(token, "utf8").trim(), NTFY);
   assert.equal(statSync(token).mode & 0o777, 0o600);
   const sonames = [...execFileSync("ldd", [stand], { encoding: "utf8" }).matchAll(/^\s*(\S+) => \//gm)].map((m) => m[1]).filter((n) => !/^(libc|libm|libdl|libpthread|librt)\.so/.test(n));
@@ -142,8 +142,8 @@ test("Claude builder settings, MCP config and argv", () => {
   assert.deepEqual(Object.keys(settings.hooks), ["UserPromptSubmit"]);
   assert.deepEqual(claudeMcpConfig({ node: "", project: "demo" }), { mcpServers: {} });
   const mcp = claudeMcpConfig({ node: "/usr/bin/node", project: "demo", codeMode: true });
-  assert.deepEqual(Object.keys(mcp.mcpServers), ["ai-collab", "ai-collab-code"]);
-  assert.deepEqual(mcp.mcpServers["ai-collab"], { command: "/sandbox/tools/node/bin/node", args: ["/sandbox/tools/ai-collab/scripts/ai-collab-mcp.mjs"], env: { AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude" } });
+  assert.deepEqual(Object.keys(mcp.mcpServers), ["temmo", "temmo-code"]);
+  assert.deepEqual(mcp.mcpServers["temmo"], { command: "/sandbox/tools/node/bin/node", args: ["/sandbox/tools/temmo/scripts/temmo-mcp.mjs"], env: { TEMMO_PROJECT: "demo", TEMMO_PEER: "claude" } });
   const argv = harnessCommand({ harness: "claude", model: "m", brief: "the brief", workdir: "/w" });
   assert.equal(argv.at(-1), "the brief");
   assert.equal(argv.at(-3), "--settings");

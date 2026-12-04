@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MessageProcessor } from "@a2ui/web_core/v0_9";
-import { aiCollabCatalog, OptionPickerApi } from "../web/lib/a2ui-catalog.js";
+import { temmoCatalog, OptionPickerApi } from "../web/lib/a2ui-catalog.js";
 import { A2UI_VERSION, IN_TERMINAL, IN_TERMINAL_HINT, IN_TERMINAL_STALE, IN_TERMINAL_UNKNOWN, approvalOperations, questionOperations, surfaceOf } from "../web/lib/a2ui.js";
 
 const NOW = Date.parse("2026-11-21T10:00:00Z");
@@ -18,7 +18,7 @@ const choice = {
 
 // Runs the operations through the A2UI processor; the basic catalog plus OptionPicker, as the browser builds it.
 function validate(operations) {
-  const processor = new MessageProcessor([aiCollabCatalog([OptionPickerApi])]);
+  const processor = new MessageProcessor([temmoCatalog([OptionPickerApi])]);
   return processor.processMessagesWithErrors(operations);
 }
 

@@ -1,11 +1,11 @@
 {
-  "name": "ai-collab",
+  "name": "temmo",
   "owner": {
     "name": "Local"
   },
   "plugins": [
     {
-      "name": "ai-collab",
+      "name": "temmo",
       "source": "./",
       "description": "Peer messaging over a private local message bus."
     }

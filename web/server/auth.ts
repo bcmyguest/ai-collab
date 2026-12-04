@@ -7,8 +7,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { isGithubLogin } from "../../lib/config.ts";
 
-export const SESSION_COOKIE = "__Host-ai-collab-session";
-export const STATE_COOKIE = "__Host-ai-collab-state";
+export const SESSION_COOKIE = "__Host-temmo-session";
+export const STATE_COOKIE = "__Host-temmo-state";
 export const SESSION_TTL_S = 30 * 24 * 3600;
 const STATE_TTL_S = 600;
 const SECRET_BYTES = 32;
@@ -17,7 +17,7 @@ const GITHUB_TIMEOUT_MS = 10_000;
 const AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
-const USER_AGENT = "ai-collab";
+const USER_AGENT = "temmo";
 const STEPS = ["login", "callback", "logout", "me"];
 
 // oxlint-disable-next-line typescript/no-explicit-any -- github.json and GitHub API replies are JSON
@@ -106,7 +106,7 @@ export function createAuth({ dir, stateDir, origin, fetch: get = fetch, now = Da
   const loaded = loadGithubConfig(dir);
   if (!loaded) return null;
   const settings: GithubConfig = loaded;
-  if (!origin) throw new Error("GitHub sign-in needs AI_COLLAB_UI_ORIGIN for its callback URL");
+  if (!origin) throw new Error("GitHub sign-in needs TEMMO_UI_ORIGIN for its callback URL");
   const secret = loadSecret(stateDir);
   const callback = origin + "/api/auth/callback";
   const allowed = (login: unknown): boolean => settings.users.includes(String(login).toLowerCase());
@@ -157,7 +157,7 @@ export function createAuth({ dir, stateDir, origin, fetch: get = fetch, now = Da
     let found: Account | null;
     try { found = await account(code); } catch { found = null; }
     if (!found) return page(502, "GitHub sign-in failed; try again.", { "set-cookie": clear });
-    if (!allowed(found.login)) return page(403, `GitHub user ${found.login} may not use this AI Collab.`, { "set-cookie": clear });
+    if (!allowed(found.login)) return page(403, `GitHub user ${found.login} may not use this Temmo.`, { "set-cookie": clear });
     const value = signSession(secret, { ...found, exp: Math.floor(now() / 1000) + SESSION_TTL_S });
     return redirect("/", [clear, cookie(SESSION_COOKIE, value, SESSION_TTL_S)]);
   }

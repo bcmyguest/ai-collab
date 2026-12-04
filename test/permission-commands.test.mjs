@@ -77,7 +77,7 @@ test("/permission refuses an invalid mode and bypassPermissions outside OpenShel
   assert.match(bad.detail, /\/permission takes supervised, accept-edits, auto, full-access, auto-afk/);
   const bypass = await slashCommand(peer(), { name: "permission", args: "bypassPermissions" }, { setPermission });
   assert.equal(bypass.status, "failed");
-  assert.match(bypass.detail, /full-access runs only in OpenShell; set AI_COLLAB_ALLOW_HOST_AGENT=1/);
+  assert.match(bypass.detail, /full-access runs only in OpenShell; set TEMMO_ALLOW_HOST_AGENT=1/);
   assert.equal(called, false);
   const inBox = await slashCommand(peer({ sandbox: true }), { name: "permission", args: "bypassPermissions" }, { setPermission });
   assert.equal(inBox.status, "succeeded", "an OpenShell session may take bypassPermissions");

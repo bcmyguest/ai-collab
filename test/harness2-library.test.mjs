@@ -11,9 +11,9 @@ const ID = "52746dce-a550-483c-8b4a-a6b8cef818c7";
 
 function home(t, defaults) {
   const dir = tempDir(t, "harness2-");
-  mkdirSync(join(dir, ".config", "ai-collab"), { recursive: true });
-  if (defaults) writeFileSync(join(dir, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
-  return { HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), AI_COLLAB_STATE_DIR: join(dir, "state") };
+  mkdirSync(join(dir, ".config", "temmo"), { recursive: true });
+  if (defaults) writeFileSync(join(dir, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
+  return { HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), TEMMO_STATE_DIR: join(dir, "state") };
 }
 
 test("a reply keeps cue, lesson, evidence and confidence, and prose with brackets around the array does not break it", () => {
@@ -34,7 +34,7 @@ test("EXPERIENCE.md uses the cue as the heading and lists the fields", (t) => {
 
 test("the start note lists the newest lessons by cue, capped and tagged, and is off when switched off or empty", (t) => {
   const env = home(t);
-  const sd = env.AI_COLLAB_STATE_DIR;
+  const sd = env.TEMMO_STATE_DIR;
   assert.equal(lessonsNote(sd, "proj", "claude", env), "");
   const many = [];
   for (let i = 0; i < 30; i++) many.push({ cue: `when situation ${i} comes up`, lesson: `do thing ${i} ${"x".repeat(120)}`, evidence: `seen ${i}`, at: 1000 + i });
@@ -45,7 +45,7 @@ test("the start note lists the newest lessons by cue, capped and tagged, and is 
   assert.match(note, /- When situation 29 comes up: do thing 29/, "newest first, and a leading 'when' is not doubled");
   assert.ok(!note.includes("situation 0 "), "older lessons fall off the cap");
   assert.equal(lessonsNote(sd, "proj", "codex", env), "", "each harness reads its own library");
-  assert.equal(lessonsNote(sd, "proj", "claude", { ...env, AI_COLLAB_LESSONS: "off" }), "");
+  assert.equal(lessonsNote(sd, "proj", "claude", { ...env, TEMMO_LESSONS: "off" }), "");
   assert.equal(lessonsNote(sd, "proj", "claude", home(t, { lessonsAtStart: false })), "");
 });
 
@@ -79,7 +79,7 @@ test("a Cursor session's transcript is found by id and digested: the typed query
 });
 
 test("a Cursor reflection runs in ask mode and stores the cue-backed lesson", async (t) => {
-  const env = { ...home(t), AI_COLLAB_REFLECT_MODEL: "cursor:auto" };
+  const env = { ...home(t), TEMMO_REFLECT_MODEL: "cursor:auto" };
   const dir = join(env.HOME, ".cursor", "projects", "w", "agent-transcripts", ID);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${ID}.jsonl`), JSON.stringify({ role: "user", message: { content: [{ type: "text", text: "<user_query>run the tests</user_query>" }] } }));
@@ -88,7 +88,7 @@ test("a Cursor reflection runs in ask mode and stores the cue-backed lesson", as
     asked = [file, args];
     return { code: 0, stdout: JSON.stringify([{ cue: "running the tests", lesson: "use npm test", evidence: "operator asked twice" }, { lesson: "no cue", evidence: "e" }]), stderr: "" };
   };
-  const result = await reflectSession({ project: "proj", harness: "cursor", nativeId: ID, cwd: "/w", stateDir: env.AI_COLLAB_STATE_DIR, env, run });
+  const result = await reflectSession({ project: "proj", harness: "cursor", nativeId: ID, cwd: "/w", stateDir: env.TEMMO_STATE_DIR, env, run });
   assert.deepEqual(result, { status: "stored", added: 1 });
   assert.equal(asked[0], "cursor-agent");
   const mode = asked[1].indexOf("--mode");

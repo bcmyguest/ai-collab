@@ -69,7 +69,7 @@ test("invalid choices are refused before anything is published", async (t) => {
 
 test("MCP ask_question takes options and multi_select over stdio and returns the chosen labels", { timeout: 15000 }, async (t) => {
   const { fake, env, cfg } = await setup(t);
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

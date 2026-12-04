@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { tempDir } from "./helpers/tmp.mjs";
 
 test("every plugin script and library imports from a copy without node_modules", t => {
-  const dir = tempDir(t, "ai-collab-plugin-");
+  const dir = tempDir(t, "temmo-plugin-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = join(dir, "home");
   const copy = join(dir, "plugin");
