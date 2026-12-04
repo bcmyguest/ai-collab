@@ -39,7 +39,7 @@ import { cleanName } from "../../lib/sessions/registry.ts";
 import { REF_NAME_MAX, gitRunner, listBranches, listWorktrees, parseWorktreeList, pickedWorktree, prHead, refInputError, untrackedDiff } from "../../lib/sessions/git-refs.ts";
 import { listModels } from "../../lib/models.ts";
 import { LIMIT_TOOL, chooseLimit, limitEndMessage, skipLimit } from "../../lib/limit-alert.ts";
-import { SANDBOX_CHANGE_TOOL, announceChangeDecision, applySandboxChange, denySandboxChange } from "../../lib/sandbox-proposal.ts";
+import { SANDBOX_CHANGE_TOOL, announceChangeDecision, applySandboxChange, denySandboxChange, sandboxCardSummary } from "../../lib/sandbox-proposal.ts";
 import { limitEndNotice } from "../../lib/start-limit.ts";
 import { closedProjectNames, readProjectsFile, removeProject, setProjectClosed } from "../../lib/catalog/projects.ts";
 import { createTeam } from "../../lib/catalog/roster.ts";
@@ -270,6 +270,12 @@ function approvalEntry({ id, time }: { id: string; time: number }, e: Json): Jso
   if (e.tool === PR_TOOL && e.questions === undefined) {
     const note = cleanText(e.summary, 300) || "";
     return { id, time, kind: "CreatePr", sender, from: sender, body: note, createPr: { id: e.id, harness: cleanText(e.harness, 10) || "other", note } };
+  }
+  // A sandbox change card shows the summary derived from the change the tap applies, never the agent's own summary text.
+  if (e.tool === SANDBOX_CHANGE_TOOL) {
+    const summary = e.kind === "approval" && e.questions === undefined ? sandboxCardSummary(e.change, e.reason) : null;
+    if (!summary) return null;
+    e = { ...e, summary };
   }
   const questions = e.questions === undefined ? undefined : cleanQuestions(e.questions);
   if (questions === null) return null;
@@ -1256,10 +1262,13 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   async function answerSandboxChange(project: Json, id: string, decision: Json, by: string | undefined) {
     if (hosted) reject(403, "Sandbox changes apply on the host machine");
     if (!["allow", "deny"].includes(decision as string)) reject(400, "Decision must be allow or deny");
-    const raw = project.hub.events(project.topic)
+    const cards = project.hub.events(project.topic)
       .map((event: Json) => parseEnvelope(event.message))
-      .find((e: Json) => e?.kind === "approval" && e.tool === SANDBOX_CHANGE_TOOL && e.id === id);
-    if (!raw) reject(404, "Unknown sandbox change");
+      .filter((e: Json) => (e?.kind === "approval" || e?.kind === "approval-view") && e.id === id);
+    // A second card under this id could have swapped the change after the operator read the first one.
+    if (cards.length !== 1) reject(409, "Two cards share this proposal id; ask the agent to propose again");
+    const raw = cards[0];
+    if (raw.kind !== "approval" || raw.tool !== SANDBOX_CHANGE_TOOL) reject(404, "Unknown sandbox change");
     const where = { stateDir: project.cfg.stateDir, project: project.cfg.project, id, by: by || "operator" };
     const session = typeof raw.session === "string" ? raw.session : undefined;
     if (decision === "deny") {

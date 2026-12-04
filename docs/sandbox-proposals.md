@@ -14,18 +14,20 @@ is what writes the shared config and re-applies it to every live sandbox.
    `*` wildcards, same grammar as `sandbox_policy`), `add_tools` /
    `remove_tools` (names from the host PATH, same grammar as
    `docs/sandbox-tools.md`), and a `reason`. The tool validates the change
-   against the current configs — a tool that is not resolvable on the host is
-   rejected on the spot — renders a before/after diff, and posts an approval
-   card to the operator's phone. The card's summary is the diff; the tool
-   returns immediately with a pending id and the same diff text. Nothing is
-   written at this point.
+   (the delta must fit 200 characters, so the card always shows all of it),
+   renders a before/after diff, and posts an approval card to the operator's
+   phone; a tool missing from the host PATH is refused at apply time. The tool
+   returns immediately with a pending id and the diff text. Nothing is written
+   at this point.
 2. **Decide.** Only an approve writes anything, and only through a path an
    agent cannot reach:
-   - **Phone**: tapping **Approve** on the card posts a reply on the private
-     operator↔UI topic; the UI server intercepts it before the generic
-     approval forward (the same pattern as the fetch-limit and PR-request
-     cards), and the caller is authenticated by the operator session cookie
-     plus the same-origin guard.
+   - **Phone**: tapping **Approve** posts to the UI server's `/api/approve`
+     route, which handles the `sandbox_change` tool before the generic bus
+     reply (the same pattern as the limit and PR-request cards); the caller
+     is authenticated by the operator session cookie plus the same-origin
+     guard. The card text is the UI server's own rendering of the change it
+     will apply (`sandboxCardSummary`), never the agent's `summary` field, and
+     a card whose change does not validate is not shown.
    - **Terminal**: `ai-collab sandbox approve <id>` (or `deny <id>`) runs on
      the host, outside any sandbox.
    The decision is applied **once**: the first decider claims the proposal
@@ -70,21 +72,26 @@ approval card (the same reason `ask_question` calls bus replies an
 change. The two paths that do apply it are the ones an in-sandbox agent
 cannot reach:
 
-- the **UI server's authenticated route** — the operator's tap arrives as a
-  reply on the private operator↔UI topic, which only the UI server consumes,
-  and the caller must carry the operator's session cookie from a same-origin
+- the **UI server's authenticated route** — the operator's tap is an HTTP
+  POST that must carry the operator's session cookie from a same-origin
   request (`web/server/ui.ts`, `caller()` and `assertSameOrigin`);
 - the **operator's terminal** — the CLI runs outside the sandbox.
 
 This mirrors `run_in_terminal`, where "the only path to `decideRun` is the UI
-server's authenticated HTTP route." A proposal that is never approved simply
-expires; a forged reply changes nothing on disk.
+server's authenticated HTTP route." A proposal that is never approved stays
+pending; a forged reply changes nothing on disk.
+
+The agent writes the card, so the card is untrusted too. Two guards keep the
+operator approving exactly what applies: the UI renders the card text from
+the `change` field the tap applies, and a proposal id that two cards share
+never applies, on the phone (409) or in the terminal (`failed`), so a later
+card cannot swap the change after the operator read the first.
 
 ## Limits
 
-- The phone card shows the diff as its summary text; the structured
-  before/after lists are in the tool's return value and in `pending`, which
-  recomputes the host diff from the live config.
+- The phone card shows the delta and the reason; the before/after lists are
+  in the tool's return value and in `pending`, which recomputes the host diff
+  from the live config.
 - A proposal is one-shot: once decided (applied, denied, or a failed apply
   that consumed the claim) it is terminal. Propose again after fixing the
   cause.

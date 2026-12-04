@@ -98,7 +98,7 @@ async function approve(cfg: Cfg, args: string[], { env, out, err, deps }: { env:
   if (!id) { err.write("ai-collab: usage: sandbox approve <id>\n"); return 1; }
   const found = await findProposal(cfg, id);
   if (!found) { err.write(`ai-collab: sandbox approve: no proposal ${id} on the project channel\n`); return 1; }
-  if (found.status !== "pending") { err.write(`ai-collab: sandbox approve: already ${found.status}\n`); return 1; }
+  if (found.status !== "pending") { err.write(`ai-collab: sandbox approve: already ${found.status}${found.why ? `: ${found.why}` : ""}\n`); return 1; }
   const result = await applySandboxChange({ stateDir: cfg.stateDir, project: cfg.project, id, change: found.change, by: cfg.peer, env, reapply: deps.reapply });
   if (result.status === "applied") {
     out.write(`applied ${id}: ${result.detail}\n`);

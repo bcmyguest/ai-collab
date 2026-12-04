@@ -1097,6 +1097,88 @@
           }
         }
       }
+    },
+    {
+      "name": "propose_sandbox_change",
+      "description": "Ask the operator to change the shared OpenShell sandbox config: egress hosts (host[:port]) and tools copied into sandboxes. The operator gets an approval card; only their approval (phone UI or ai-collab sandbox approve) writes ~/.config/ai-collab/sandbox-hosts.json and sandbox-tools.json and re-applies the change to live sandboxes. Returns a proposal id at once; call sandbox_change_result with it for the outcome. You cannot approve your own proposal.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "reason",
+          "session"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "add_hosts": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "host[:port] entries (egress the personal policy rule adds or drops)."
+          },
+          "remove_hosts": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "host[:port] entries (egress the personal policy rule adds or drops)."
+          },
+          "add_tools": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._+-]{0,63}$"
+            },
+            "description": "Host binaries to copy into every sandbox's tools/bin; each must exist on the host PATH when the operator approves."
+          },
+          "remove_tools": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._+-]{0,63}$"
+            },
+            "description": "Host binaries to copy into every sandbox's tools/bin; each must exist on the host PATH when the operator approves."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "One line telling the operator why this change is needed."
+          },
+          "session": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$",
+            "description": "Session label from the ai-collab hook context."
+          }
+        }
+      }
+    },
+    {
+      "name": "sandbox_change_result",
+      "description": "Wait for the operator's decision on a propose_sandbox_change proposal: status pending, applied, denied, skipped or failed (failed carries why). An applied change is already written and re-applied to live sandboxes; new sandboxes get it at their next create.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{12}$"
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45,
+            "default": 25
+          }
+        }
+      }
     }
   ]
 }
