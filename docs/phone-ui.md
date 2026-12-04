@@ -338,7 +338,7 @@ Set `AI_COLLAB_AUTO_DEPLOY=1`, or `"autoDeploy": true` in `defaults.json`, to ad
 
 ## Run in terminal
 
-With `runInTerminal` on in `defaults.json`, a host agent's `run_in_terminal` request appears as a card at the top of the project's screens (a session chat shows only that session's requests) and sends a push like an approval. The card shows the reason, the session, the cwd, the numbered script, and its sha256 with the browser's own hash check. **Run** runs the shown bytes with bash on the host as the UI service's user; **Reject** closes the request. Each request runs at most once and expires after 15 minutes. Approval comes only from this card over `POST /api/a2ui`; a bus reply cannot run a script. See [Run in terminal](run-in-terminal.md).
+With `runInTerminal` on in `defaults.json`, a host agent's `run_in_terminal` request appears as a card at the top of the project's screens (a session chat shows only that session's requests) and sends a push like an approval. The card shows the reason, the session, the cwd, the numbered script, and its sha256 with the browser's own hash check. **Run** runs the shown bytes with bash on the host as the UI service's user; **Reject** closes the request. Each request runs at most once and expires after 15 minutes. Only a request waiting for Run or Reject shows as a full card. Running and finished requests fold into one summary line above it, such as `Running 1 · 3 done · 1 failed` (`runSummary` in `web/lib/run-row.ts`); tapping it lists one row per run, and tapping a row opens its card with the script, output tails and exit. Approval comes only from this card over `POST /api/a2ui`; a bus reply cannot run a script. See [Run in terminal](run-in-terminal.md).
 
 ## Usage-limit cards
 
