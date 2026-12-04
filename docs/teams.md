@@ -49,6 +49,7 @@ Edge attributes (a handoff; `done` is the only node that is not declared):
 | `kind` | `pair`, `broadcast` or `fan-in` | `pair` |
 | `required` | `true` or `false` | `false` |
 | `cap` | whole number 1-10, role-to-role handoffs only | none |
+| `overflow` | another event from the same role, on an edge with `cap` | none |
 
 Checks: unknown attributes, kinds, harnesses and models, and edges to undeclared nodes fail with the line number. A node with no `prompt` fails with the node's line ("role `<id>` needs a prompt"). A pair edge needs both roles to have the same `count`. The digraph name is the team name and must match its folder. The first node is the entry role; every role must be reachable from it, and at least one edge must reach `done`.
 
@@ -71,6 +72,7 @@ Does not load (the file shows `invalid` with the line):
 - `required: true`: the run finishes only after this handoff has fired. `finished` before that is refused and names the missing handoff.
 - `required: false` (guidance): the active role may skip it.
 - `cap`: a handoff that would exceed `cap` suspends the run and notifies the operator. Each advance that fires the handoff counts once.
+- `overflow`: past the cap, the run fires the named event instead of suspending, as if the role had sent it. The target event cannot overflow again.
 - `max_visits`: a handoff that would exceed `max_visits` for a role instance suspends the run and notifies the operator. The entry role counts as its first visit.
 - `permission`: the permission mode for this team's roles. A run's Claude start takes the value, else `auto`. A runner-owned Codex, OpenCode or Cursor role takes the runner mode the value names (`default` is `supervised`, `acceptEdits` is `accept-edits`, `auto`, `bypassPermissions` is `full-access`) when the harness has it, else `auto` where offered, else `supervised`. A run in OpenShell always runs `full-access`. `bypassPermissions` starts only in OpenShell or with `AI_COLLAB_ALLOW_HOST_AGENT=1`. `/team-permission <team> <mode>` in a session chat asks the operator to Apply or Cancel on a phone card, and rewrites this attribute only on Apply. `ai-collab team start <team> <member> --permission <mode> "<task>"` sets one launch of a plain (non-`team.dot`) team's member; a `team.dot` team refuses it.
 - In a suspended run, the operator can confirm the pending handoff in the run view. The confirmation applies to that handoff only and is recorded with the operator’s login.
@@ -168,7 +170,7 @@ flowchart LR
 | factory `lane` x3 | Haiku | Claims one decided task at a time (owner, `building`), names the base branch when a blocker is unmerged so the feature stacks on it, records the PR on the task |
 | factory `ceo` | Opus | Writes the next direction against `MISSION.md` |
 | feature `engineer` | Haiku | Builds test first, lands with LAND_FINISH (`landing="pr"`), sends `built`, or `stuck` after two failed attempts |
-| feature `reviewer` | Opus | Approves (task progress `approved <sha>`), sends `changes` once (`cap=1`), then `escalate` |
+| feature `reviewer` | Opus | Approves (task progress `approved <sha>`), sends `changes` once (`cap=1`); a second `changes` overflows to `escalate` |
 | feature `senior` | Opus | Takes over the branch after `stuck` or `escalate` |
 | blitz `sweeper`, `architect` | Opus | `oncebitten suggest`, accept or reject rules, fix violations; an architecture review when due |
 | release `release` | Haiku | Checks each release CI cut against the merged commits |
@@ -263,7 +265,7 @@ A writing agent turns a plain-language request into one `team.dot`; the operator
 
 Code lives in `lib/catalog/`: patterns in `patterns.ts` and `pattern-model.ts`, teams in `teams.ts` and `roster.ts`, the projects.json registry in `projects.ts`.
 
-- `dot.ts`: parses and serializes `team.dot`. Node attributes: agent, count, skill, prompt, fallback, code_mode. Edge attributes: on, kind, required, cap. Graph attributes: description, max_visits, permission, landing. Parse errors carry the line of the first problem. Serialization writes the canonical form the parser reads back.
+- `dot.ts`: parses and serializes `team.dot`. Node attributes: agent, pattern, count, skill, prompt, fallback, code_mode. Edge attributes: on, kind, required, cap, overflow. Graph attributes: description, max_visits, permission, landing. Parse errors carry the line of the first problem. Serialization writes the canonical form the parser reads back.
 - `pattern-model.ts`: pattern validation and the `team.dot` round trip, with no file access. Pattern: named roles (responsibility, harness, model) and handoffs. A handoff is required (the run cannot finish without it) or guidance (`required: false`, the lead may skip it).
 - `projects.ts`: `projects.json` read, write and update under its lock.
 - `teams.ts`, `roster.ts`: team member lists, team sessions, team create and start. Pattern names are checked in `roster.ts`, so `teams.ts` does not import patterns.

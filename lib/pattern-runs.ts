@@ -480,6 +480,8 @@ export function decide(run: Run, on: string, caller: string, override: boolean):
   // A cap counts the fires of this handoff by the same instance set, so each instance of a pair edge has its own cap.
   const instance = fires.join(",");
   if (handoff.cap !== undefined && run.handoffs.filter((item: Handoff) => sameHandoff(item, handoff) && item.instance === instance).length >= handoff.cap) {
+    // An overflow edge fires its named event instead, as if the role had sent it (reviewer "changes" past the cap escalates).
+    if (handoff.overflow) return decide(run, handoff.overflow, caller, override);
     return { kind: "move", handoff, role, indexes: fires, limit: `"${on}" reached its cap of ${handoff.cap} rounds` };
   }
   const plan: Plan = { kind: "move", handoff, role, indexes: fires };
