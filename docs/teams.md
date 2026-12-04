@@ -183,7 +183,7 @@ The PM writes acceptance criteria into each task's detail before it moves to `de
 
 ### Merge policy
 
-Agents never merge. A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. For each open `team/*` PR into `main`:
+Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. For each open `team/*` PR into `main`:
 
 1. A task's progress must record `approved <head sha>`. A push moves the head, so a new push needs a new approval and a new operator answer.
 2. Every check on that head must pass (`gh pr checks`).
