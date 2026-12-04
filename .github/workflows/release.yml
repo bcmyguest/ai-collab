@@ -109,6 +109,6 @@ jobs:
       - run: |
           set -euo pipefail
           v=$(jq -r .version package.json)
-          if npm view "temmo@$v" version >/dev/null 2>&1; then echo "temmo@$v is already on npm"; exit 0; fi
+          if npm view "@temmo/cli@$v" version >/dev/null 2>&1; then echo "@temmo/cli@$v is already on npm"; exit 0; fi
           # Verbose logs show whether the OIDC exchange ran (npm logs "oidc" lines) when a publish is refused.
           npm publish ./dist --access public --loglevel verbose

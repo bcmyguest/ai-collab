@@ -10,6 +10,8 @@ import path from "node:path";
 
 export const PRODUCT = "Temmo";
 export const NAME = "temmo";
+/** The npm package; npm refused the bare name temmo as too close to existing packages. */
+export const PACKAGE_NAME = "@temmo/cli";
 export const LEGACY_NAME = "ai-collab";
 export const ENV_PREFIX = "TEMMO_";
 export const LEGACY_ENV_PREFIX = "AI_COLLAB_";

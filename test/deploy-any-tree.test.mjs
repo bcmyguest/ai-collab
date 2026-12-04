@@ -152,7 +152,7 @@ test("--from <path> refuses a dirty tree unless --allow-dirty", async (t) => {
   const { root, host, env } = fixture(t);
   const tree = join(root, "wt");
   mkdirSync(join(tree, "lib"), { recursive: true });
-  writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "temmo" }));
+  writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "@temmo/cli" }));
   writeFileSync(join(tree, "lib", "workflows.ts"), workflows("temmo-1"));
   const dirty = await runDeploy(["--from", tree], { env, host, run: fakeRun({ host, dirtyTrees: [tree] }) });
   assert.match(dirty.output, /local changes; --allow-dirty/);

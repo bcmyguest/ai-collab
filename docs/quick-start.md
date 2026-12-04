@@ -3,11 +3,11 @@
 Requirements: Node 24+, Docker for the local Postgres, and at least one harness on `PATH` (`claude`, `codex`, `cursor-agent`, or `opencode`).
 
 ```sh
-npx temmo postgres up
-npx temmo setup
+npx -p @temmo/cli temmo postgres up
+npx -p @temmo/cli temmo setup
 ```
 
-Pick the agents with `--agent`, for example `npx temmo setup --agent claude,cursor,opencode`. Setup copies itself to `~/.local/share/temmo/app`, so plugins and the UI keep working after npm clears its cache. From a clone, run `npm ci && node scripts/temmo.mjs setup` instead.
+Pick the agents with `--agent`, for example `npx -p @temmo/cli temmo setup --agent claude,cursor,opencode`. Setup copies itself to `~/.local/share/temmo/app`, so plugins and the UI keep working after npm clears its cache. From a clone, run `npm ci && node scripts/temmo.mjs setup` instead.
 
 ## What setup does
 

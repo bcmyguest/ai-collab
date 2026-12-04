@@ -6,7 +6,7 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
 
 | Before | After | Old name still works |
 |---|---|---|
-| npm package `ai-collab` | `temmo` | The package ships an `ai-collab` bin that runs the same entry point |
+| npm package `ai-collab` | `@temmo/cli` (npm refused the bare name `temmo`) | The package ships `temmo` and `ai-collab` bins that run the same entry point |
 | CLI `ai-collab` | `temmo` | Yes: the `ai-collab` bin, `scripts/ai-collab` and `scripts/ai-collab.mjs` |
 | `scripts/ai-collab-{bus,mcp,code-mcp,hook,mcp-tools}.mjs` | `scripts/temmo-*.mjs` | Yes: the old files forward to the new ones (a running MCP server reloads its tool worker from the old path) |
 | Units `ai-collab-{bus,ui,runner}` | `temmo-{bus,ui,runner}` | Until setup swaps them: deploy restarts whichever names are installed |
