@@ -179,17 +179,19 @@ test("a fresh file under an allowlisted ignored dir keeps its worktree", async (
   assert.equal(outcomes(summary)["worktree:fresh"], "newer than cutoff");
 });
 
-test("a commit held only by the worktree HEAD reflog keeps its worktree", async (t) => {
+test("a commit held only by the worktree HEAD reflog is archived before its worktree goes", async (t) => {
   const s = scene(t);
   git(s.repo, ["branch", "rl", "main"]);
   const p = addWorktree(s, "rl", (q) => ["--detach", q, "main"]);
   writeFileSync(path.join(p, "lost.txt"), "lost\n");
   git(p, ["add", "lost.txt"]);
   git(p, ["commit", "-q", "-m", "lost"], { GIT_AUTHOR_DATE: OLD_ISO, GIT_COMMITTER_DATE: OLD_ISO });
+  const lost = git(p, ["rev-parse", "HEAD"]);
   git(p, ["checkout", "-q", "rl"]);
   ageWorktree(s.repo, p);
-  const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: false, now: NOW });
-  assert.equal(outcomes(summary)["worktree:rl"], "HEAD reflog holds commits on no ref");
+  const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW, cwds: [] });
+  assert.equal(outcomes(summary)["worktree:rl"], "remove");
+  assert.equal(git(s.repo, ["rev-parse", `refs/ai-collab/archive/wt-rl-reflog/${lost}`]), lost);
 });
 
 test("a prunable detached worktree has its HEAD archived before pruning", async (t) => {

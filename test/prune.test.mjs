@@ -230,8 +230,9 @@ test("parseAge reads s, m, h and d and rejects anything else", () => {
 });
 
 test("parsePruneArgs defaults to a 7 day dry run and rejects unknown flags", () => {
-  assert.deepEqual(parsePruneArgs([]), { apply: false, json: false, olderThan: "7d", olderThanMs: WEEK });
-  assert.deepEqual(parsePruneArgs(["--apply", "--older-than", "48h", "--json"]), { apply: true, json: true, olderThan: "48h", olderThanMs: 48 * 3_600_000 });
+  assert.deepEqual(parsePruneArgs([]), { apply: false, json: false, olderThan: "7d", olderThanMs: WEEK, mergedOlderThan: "1h", mergedOlderThanMs: 3_600_000, repos: [] });
+  assert.deepEqual(parsePruneArgs(["--apply", "--older-than", "48h", "--json"]), { apply: true, json: true, olderThan: "48h", olderThanMs: 48 * 3_600_000,
+    mergedOlderThan: "1h", mergedOlderThanMs: 3_600_000, repos: [] });
   assert.equal(parsePruneArgs(["--bogus"]), null);
   assert.equal(parsePruneArgs(["--older-than", "x"]), null);
   assert.equal(parsePruneArgs(["--older-than"]), null);
