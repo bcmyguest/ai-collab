@@ -33,11 +33,14 @@ test("an approved low-risk PR on a green head merges by rebase on that head, and
   assert.equal(f.updates[0][1].status, "done");
 });
 
-test("shadow mode, the shipped default, logs would merge and merges nothing", async () => {
+test("shadow mode, the shipped default, logs would merge or would ask and writes nothing", async () => {
   const f = fakes({ policy: POLICY, prs: [pr(7, "a", ["lib/foo.ts"])], tasks: [approved("foo", "a")] });
   const out = await mergeSweep({ cwd: "/repo", tasks: f.tasks, run: f.run });
   assert.deepEqual(out.map((item) => item.action), ["would merge"]);
   assert.equal(f.calls.some((call) => call[1] === "pr" && call[2] === "merge"), false);
+  const risky = fakes({ policy: POLICY, prs: [pr(8, "b", [".github/workflows/ci.yml"])], tasks: [approved("foo", "b")] });
+  assert.deepEqual((await mergeSweep({ cwd: "/repo", tasks: risky.tasks, run: risky.run })).map((item) => item.action), ["would ask"]);
+  assert.equal(risky.updates.length, 0);
 });
 
 test("a PR that changes an existing test asks the operator on its task, and merges after the Merge answer", async () => {
