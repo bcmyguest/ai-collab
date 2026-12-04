@@ -310,12 +310,13 @@ function projectSettings(env: NodeJS.ProcessEnv, cwd: string): Json {
     const origin = found ? originIdentity(found) : "";
     const registered = found && explicit.find((p) => gitRoot(p.root) === found || (origin && originIdentity(p.root) === origin));
     if (registered) return registered;
-    // Repos auto-join when defaults.json exists, unless the repo has .temmo-off.
+    // Repos auto-join when defaults.json exists, unless the repo has .temmo-off (or the older .ai-collab-off).
     // A repo at the home folder itself (dotfiles) never joins: harnesses that run hooks from home would all land there.
     const defaults = autoDefaults(env);
     const root = defaults && found && path.resolve(found) !== path.resolve(env.HOME || homedir()) ? found : "";
     const project = root ? autoProjectName(root, origin) : "";
-    return project && !existsSync(path.join(root, ".temmo-off")) ? { ...defaults, root, project, auto: true } : {};
+    const off = [".temmo-off", ".ai-collab-off"].some((name) => existsSync(path.join(root, name)));
+    return project && !off ? { ...defaults, root, project, auto: true } : {};
   } catch {
     return {};
   }

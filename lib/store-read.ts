@@ -2,7 +2,7 @@
  * Agent file reads of the task store and state dir. The same paths `classifyCall` counts as bypass_read
  * (builder state excluded). A human shell never reaches this: only a harness hook calls it.
  */
-const STORE = /(?:\.local\/share\/temmo\/tasks|\.local\/state\/temmo)(?!\/builders)/;
+const STORE = /(?:\.local\/share\/(?:temmo|ai-collab)\/tasks|\.local\/state\/(?:temmo|ai-collab))(?!\/builders)/;
 const READER = /^(?:cat|head|tail|less|more|grep|rg|jq|sed|awk|ls|find|wc|stat|tac|nl|python3?|node)\b/;
 const FILE_READ_TOOLS = new Set(["read", "grep", "glob", "list", "view", "readfile", "read_file"]);
 

@@ -57,6 +57,13 @@ test("no defaults.json, a .temmo-off file, or a non-repo folder keeps the sessio
   assert.equal(loadConfig(env, { cwd: repo, host: "claude" }).enabled, false);
 });
 
+test("an .ai-collab-off file from before the rename still keeps the repo out", () => {
+  const { env, repo } = home();
+  assert.equal(loadConfig(env, { cwd: repo, host: "claude" }).enabled, true);
+  writeFileSync(path.join(repo, ".ai-collab-off"), "");
+  assert.equal(loadConfig(env, { cwd: repo, host: "claude" }).enabled, false);
+});
+
 test("a projects.json entry wins over auto-join for its folder", () => {
   const { env, repo, dir } = home();
   writeFileSync(path.join(dir, ".config", "temmo", "projects.json"), JSON.stringify([{ root: repo, project: "named", url: "http://127.0.0.1:9", tokenFile: path.join(dir, "token") }]));

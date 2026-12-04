@@ -55,7 +55,7 @@ export function stageForCommand(cmd) {
         const sub = gitSubcommand(ws, i);
         if (sub === "commit") return "commit";
         if (sub === "push") return "push";
-      } else if (w === "temmo" && gitSubcommand(ws, i) === "land") {
+      } else if ((w === "temmo" || w === "ai-collab") && gitSubcommand(ws, i) === "land") {
         return "pr";
       }
     }

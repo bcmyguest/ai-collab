@@ -202,7 +202,8 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
         await versionGuard();
         // DBOS hashes registered functions into the app version by default; our registrations are one wrapper whose
         // count changes with the code, which would orphan PENDING workflows on every deploy. Pin it instead.
-        DBOS.setConfig({ name: "temmo", systemDatabaseUrl: pgUrl, applicationVersion });
+        // The DBOS app name stays ai-collab across the product rename, so workflows recorded before it still recover.
+        DBOS.setConfig({ name: "ai-collab", systemDatabaseUrl: pgUrl, applicationVersion });
         await DBOS.launch();
       })();
     }
