@@ -62,6 +62,10 @@ Activity publishing starts before delivery and runs alongside it under one 1.5-s
 
 See [Phone UI](phone-ui.md#chat-and-activity-views) for how the UI renders activity rows, subagent runs, and step counts.
 
+## From a shell
+
+`ai-collab activity <peer#session> [--limit N] [--since 1h|ID] [--follow]` prints one session's last steps from the activity topic, oldest first: prompts, text, tool calls, results and errors, one line each, cut to 240 characters (`lib/session-activity.ts`). `--limit` defaults to 20, at most 200; `--since` defaults to `1h`. Streamed chunks of one text or tool call merge into one step, and MCP `[{"type":"text",...}]` results print as their text. `--follow` keeps printing new steps until interrupted. It is read-only, so a parent agent can watch a child it spawned without the phone.
+
 ## Running jobs
 
 Wrap a foreground build, test, or other command in `ai-collab job run -- <command> [args...]` to report it as active work for your session. Use the session's usual project configuration and set `AI_COLLAB_PEER` and `AI_COLLAB_SESSION` to the two parts of its registered address. For example, replace the label below with yours.

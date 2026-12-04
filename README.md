@@ -63,6 +63,9 @@ Then open the UI on your phone: [Quick start](https://bcmyguest.github.io/ai-col
 | [Builders](docs/builders.md) | One agent per task in OpenShell, with `oncebitten` checks when installed on the host |
 | [Teams and patterns](docs/teams.md) | Define roles and handoffs in DOT and verify their transitions with local traces |
 | [Factory](docs/teams.md#factory) | The software factory: a PM, three Haiku feature lanes with Opus review, a cleanup blitz every 5 merges and a release check, as DOT patterns; a host merge sweep under a checked-in policy and a release per merge |
+| [Tasks](docs/tasks.md) | The project task store outside git, the phone board, operator decisions on tasks, and `task_list` search (`status`, `query`, `limit`, `ids`, `include_done`) |
+| [Mission file](docs/mission.md) | `MISSION.md`: the product vision, goals and rules the scheduled PM tick and the factory read |
+| [Activity](docs/activity.md) | Every tool call each harness exposes, live in the UI; `ai-collab activity <peer#session>` tails one session from a shell |
 | [Roadmap](docs/roadmap.md) | The work queued next, in order |
 | [Threads](docs/threads.md) | A thread is a channel: `send` to `thread:<id>` reaches every listening session; `thread_listen` mutes or unmutes it (subagents start muted); `thread_messages` reads it |
 | [Agents starting agents](docs/messaging.md#agents-starting-agents) | `spawn_agent` (or `ai-collab spawn`) starts a child of any harness that reports to its parent after each run |
