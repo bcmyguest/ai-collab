@@ -298,16 +298,16 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
   const say = (line: string) => out.write(`${line}\n`);
   let flags: Flags;
   try { flags = parseArgs({ args: argv, options: OPTIONS, strict: true }).values; } catch (err) { say(`setup: ${(err as Error).message}`); return 2; }
-  // The rename moves the old dirs first, so the npx relocation below already lands in the new share dir.
+  // The rename stops the old units before it moves their dirs: a running service could recreate an old dir between the
+  // move and its symlink and split the state. It runs before the npx relocation, which then lands in the new share dir.
   const homeEnv = { ...env, HOME: home };
-  for (const note of migrateDirs(homeEnv)) say(`rename: ${note}`);
-  if (root.split(path.sep).includes("_npx")) return relocate(root, home, argv, { run, say });
   if (legacyUnitsInstalled(homeEnv) && which("systemctl", env)) {
-    // Stopping the old runner kills its agents mid-turn, so the unit swap waits for an idle runner.
+    // Stopping the old runner kills its agents mid-turn, so the rename waits for an idle runner.
     const busy = flags.force ? [] : await turns(homeEnv);
-    if (busy.length) say(`rename: ${busy.length} runner turn(s) in flight (${busy.join(", ")}); the old units stay until a rerun when idle, or --force`);
-    else for (const note of migrateUnits({ env: homeEnv, run })) say(`rename: ${note}`);
-  }
+    if (busy.length) say(`rename: ${busy.length} runner turn(s) in flight (${busy.join(", ")}); the old units and dirs stay until a rerun when idle, or --force`);
+    else for (const note of migrateUnits({ env: homeEnv, run, beforeStart: () => migrateDirs(homeEnv) })) say(`rename: ${note}`);
+  } else for (const note of migrateDirs(homeEnv)) say(`rename: ${note}`);
+  if (root.split(path.sep).includes("_npx")) return relocate(root, home, argv, { run, say });
   let found;
   try { found = chosenHarnesses(flags.agent, env, which); } catch (err) { say(`setup: ${(err as Error).message}`); return 2; }
   const defaultsFile = path.join(configDir({ ...env, HOME: home }), "defaults.json");
