@@ -18,7 +18,7 @@ export const PR_ACK_SECONDS = 10;
 export const PR_WAIT_SECONDS = 180;
 
 /** The line every OpenShell session's first prompt (and the prompt after a pad restart) carries. */
-export const SANDBOX_GIT_NOTE = "\n\n[ai-collab] This sandbox has no git remote: commit your work; use fetch_origin to rebase on origin/main; call request_pr with your test proof to push your branch and open its PR.";
+export const SANDBOX_GIT_NOTE = "\n\n[temmo] This sandbox has no git remote: commit your work; use fetch_origin to rebase on origin/main; call request_pr with your test proof to push your branch and open its PR.";
 
 export type PrRequestReason = "accepted" | "done" | "failed" | "not-owned";
 export type PrRequestResult = { id: string; status: "done" | "failed" | "pending" | "card"; url?: string; created?: boolean; branch?: string; why?: string };

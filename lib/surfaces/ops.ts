@@ -163,7 +163,7 @@ export const OPS: Op[] = [
     surfaces: ["mcp"],
     needsSession: true,
     handler: (args, { cfg, host, env, signal }) => requestSessionPr(cfg, typeof args.note === "string" ? args.note : "", {
-      harness: host, owned: Boolean(env.AI_COLLAB_OWNED || env.OPENSHELL_SANDBOX), signal,
+      harness: host, owned: Boolean(env.TEMMO_OWNED || env.OPENSHELL_SANDBOX), signal,
       ...(typeof args.wait_seconds === "number" ? { seconds: args.wait_seconds } : {}),
     }),
   },
