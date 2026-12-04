@@ -5,30 +5,8 @@ import { Maximize2, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ScriptApi } from "@/lib/a2ui-run-catalog";
+import { CHECK_TEXT, type Check, Lines, digest, lineCount } from "@/components/script-text";
 import { cn } from "@/lib/utils";
-
-type Check = "checking" | "match" | "differs" | "unavailable";
-
-const CHECK_TEXT: Record<Check, string> = {
-  checking: "Hashing what is shown…",
-  match: "matches the bytes shown",
-  differs: "DIFFERS from the bytes shown: do not run",
-  unavailable: "This browser cannot hash the script (needs HTTPS), so Run stays off",
-};
-
-async function digest(text: string): Promise<string> {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-// Long lines wrap rather than scroll, so no byte sits off screen; numbers tell a wrap from a newline.
-function Lines({ lines }: { lines: string[] }) {
-  const gutter = String(lines.length).length + "ch";
-  return lines.map((line, i) => <span key={i} className="flex gap-2">
-    {lines.length > 1 && <span aria-hidden style={{ width: gutter }} className="shrink-0 text-right text-muted-foreground/70 select-none">{i + 1}</span>}
-    <span className="min-h-[1lh] min-w-0 break-all whitespace-pre-wrap">{line}</span>
-  </span>);
-}
 
 /** The whole text in a bottom sheet with its line count, hash and a copy button; output opens at its last line. */
 function FullText({ label, text, lines, hash, follow, close }: { label: string; text: string; lines: string[]; hash: ReactNode; follow?: boolean; close: () => void }) {
@@ -52,8 +30,6 @@ function FullText({ label, text, lines, hash, follow, close }: { label: string; 
     </DrawerContent>
   </Drawer>;
 }
-
-const lineCount = (lines: string[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
 
 /**
  * A labelled text block. The card shows a short preview (output shows its tail) with the line count, a copy button and
