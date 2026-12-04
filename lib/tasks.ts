@@ -5,12 +5,12 @@
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { BRANCH_NAME, COMMIT_ID, REVIEW_FILES_MAX, REVIEW_PATH_MAX, changeSummary, reviewIsCurrent } from "./build-review.ts";
 import { isValidName, listProjects } from "./config.ts";
 import { RUN_ID } from "./pattern-runs.ts";
 import { withLock } from "./state.ts";
+import { appDir } from "./names.ts";
 import { writeJson } from "./store.ts";
 import { TASK_PRIORITY_DEFAULT, TASK_PRIORITIES, priorityOf, sortTasks } from "./task-order.ts";
 
@@ -61,7 +61,7 @@ Generated from the task store by \`ai-collab task render\`. Change tasks with \`
 const TABLE_HEAD = "| Request | Priority | Status |\n|---|---|---|\n";
 
 export function taskStoreDir(env: Env = process.env): string {
-  return join(env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"), "ai-collab", "tasks");
+  return join(appDir("data", env), "tasks");
 }
 
 export function taskStoreFile(project: string, env: Env = process.env): string {

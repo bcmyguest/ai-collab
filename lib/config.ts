@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { readJson } from "./store.ts";
+import { appDir } from "./names.ts";
 import { claudePermissionError, FALLBACK_MODEL, formatHarnessModel, parseHarnessModel } from "./harness.ts";
 
 export const DEFAULT_URL = "http://127.0.0.1:8794";
@@ -74,12 +75,12 @@ function intEnv(raw: string | undefined, fallback: number, min: number, max: num
 }
 
 export function configDir(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || homedir(), ".config"), "ai-collab");
+  return appDir("config", env);
 }
 
 /** The state directory: AI_COLLAB_STATE_DIR, else $XDG_STATE_HOME/ai-collab. */
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env.AI_COLLAB_STATE_DIR || path.join(env.XDG_STATE_HOME || path.join(env.HOME || homedir(), ".local", "state"), "ai-collab");
+  return env.AI_COLLAB_STATE_DIR || appDir("state", env);
 }
 
 /** defaults.json: url, tokenFile, peers and other settings shared by every auto-joined git repo; null when absent. */
