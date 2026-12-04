@@ -34,6 +34,8 @@ export type Pattern = {
   maxVisits?: number;
   permission?: string;
   landing?: string;
+  /** team.dot `fallbacks`: replaces defaults.json `fallbacks` for this pattern's roles. */
+  fallbacks?: string[];
   source?: PatternSource;
   file?: string;
   legacy?: boolean;

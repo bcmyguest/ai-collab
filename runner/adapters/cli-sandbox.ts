@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, refreshSandboxPolicies, sandboxLabels, uploadSecret, uploadTree, WORK,
+  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, refreshSandboxPolicies, sandboxLabels, uploadSecret, uploadTree, whenSandboxReady, WORK,
 } from "../../lib/sandbox.ts";
 import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
@@ -151,7 +151,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     if (inst.file) {
       await ensureSandboxBinary({ openshell, env, exec, sandbox: box.name, local: inst.local, remoteDir: inst.dir, bin: inst.bin, harnessName: harness });
     } else if ((await exec(box.name, ["test", "-e", inst.bin])).code !== 0) {
-      await uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false });
+      await whenSandboxReady(() => uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false }));
     }
     await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
     // The app and bus config, so the session's ai-collab MCP servers start under the staged node and reach the host bus.

@@ -42,6 +42,8 @@ type Env = NodeJS.ProcessEnv;
 export const RUN_ID = /^[a-z0-9]{6,32}$/;
 export const NOTE_MAX = 1000;
 export const START_GAP_MS = 10_000;
+// A start failure that clears on its own: OpenShell refuses uploads while a sandbox is still coming up after a restart.
+export const TRANSIENT_START = /sandbox is not ready/i;
 
 /** Options for an advance; notify replaces the bus message to an already running target. */
 export type AdvanceOptions = {
@@ -183,6 +185,7 @@ function snapshot(pattern: Json): Json {
     ...(pattern.maxVisits ? { maxVisits: pattern.maxVisits } : {}),
     ...(pattern.permission ? { permission: pattern.permission } : {}),
     ...(pattern.landing ? { landing: pattern.landing } : {}),
+    ...(Array.isArray(pattern.fallbacks) && pattern.fallbacks.length ? { fallbacks: [...pattern.fallbacks] } : {}),
   };
 }
 
@@ -247,7 +250,8 @@ async function launchOnce(cfg: Cfg, run: Run, role: Role, env: Env, start: Start
 const roleLabel = (role: Role): string => formatHarnessModel({ harness: role.harness, model: role.model ?? "" });
 
 /**
- * The models a role continues on after its session fails, in order: its `fallback` attribute, then defaults.json `fallbacks`.
+ * The models a role continues on after its session fails, in order: its `fallback` attribute, then the chain the caller
+ * passes (the team's `fallbacks`, else defaults.json `fallbacks`).
  * `tried` holds labels already used for this instance; the role's own label is always skipped.
  */
 export function roleChain(role: Role, { fallbacks = [], tried = [] }: { fallbacks?: unknown[]; tried?: string[] } = {}): Array<{ harness: string; model: string; label: string }> {
@@ -270,6 +274,13 @@ export function configuredFallbacks(env: Env): string[] {
   return Array.isArray(list) ? list.filter((item: unknown): item is string => typeof item === "string") : [];
 }
 
+/** The chain after a role's own fallback: the team's graph `fallbacks` when set, else defaults.json `fallbacks`. */
+export function runFallbacks(run: Run, env: Env): string[] {
+  const own = run.definition?.fallbacks;
+  return Array.isArray(own) && own.length ? own.filter((item: unknown): item is string => typeof item === "string") : configuredFallbacks(env);
+}
+
+
 /** Labels this role instance has already run on: its own, and every failover from or to it. */
 function triedLabels(run: Run, role: Role, index: number): string[] {
   const own = (run.failovers ?? []).filter((item: Json) => item.role === role.id && item.index === index);
@@ -281,9 +292,15 @@ function triedLabels(run: Run, role: Role, index: number): string[] {
  * run.failovers. Returns the start result, or the last failure with every reason joined.
  */
 async function launchSafe(cfg: Cfg, run: Run, role: Role, env: Env, start: Start, arrival: Arrival | undefined, index = 0): Promise<Json> {
-  const first = await launchOnce(cfg, run, role, env, start, arrival, index);
+  let first = await launchOnce(cfg, run, role, env, start, arrival, index);
   if (first.status !== "failed" || role.pattern) return first;
-  const chain = roleChain(role, { fallbacks: configuredFallbacks(env), tried: triedLabels(run, role, index) });
+  // One more try on the same harness:model before the chain, when the start failed on a transient error.
+  if (TRANSIENT_START.test(String(first.detail ?? ""))) {
+    const again = await launchOnce(cfg, run, role, env, start, arrival, index);
+    if (again.status !== "failed") return again;
+    first = { ...again, detail: `${first.detail}; retry: ${again.detail}` };
+  }
+  const chain = roleChain(role, { fallbacks: runFallbacks(run, env), tried: triedLabels(run, role, index) });
   if (!chain.length) return first;
   const reasons = [`${roleLabel(role)}: ${first.detail}`];
   for (const next of chain) {
@@ -326,7 +343,7 @@ export async function failoverRole(cfg: Cfg, id: string, address: string, reason
   const current = (run.failovers ?? []).filter((item: Json) => item.role === role.id && item.index === token.index).at(-1)?.to ?? roleLabel(role);
   const reasons = [`${current}: ${reason}`];
   const arrival = lastArrival(run, role.id, token.index);
-  for (const next of roleChain(role, { fallbacks: configuredFallbacks(env), tried: triedLabels(run, role, token.index) })) {
+  for (const next of roleChain(role, { fallbacks: runFallbacks(run, env), tried: triedLabels(run, role, token.index) })) {
     const as = { ...role, harness: next.harness, model: next.model || undefined };
     const takeover = `You take over this role on ${next.label} from ${address} (${current}), which stopped: ${reason.slice(0, 200)}. Read the worktree and git log first; continue the work rather than restart it.`;
     const result = await launchOnce(cfg, run, as, env, start, arrival, token.index, takeover);
