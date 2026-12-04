@@ -65,7 +65,7 @@ test("--agent picks the harnesses; claude without its CLI is skipped with a note
 
 test("run from the npx cache, setup copies itself to a stable folder and reruns from there", async () => {
   const h = harness(["systemctl"]);
-  const cache = path.join(h.home, ".npm", "_npx", "abc", "node_modules", "temmo");
+  const cache = path.join(h.home, ".npm", "_npx", "abc", "node_modules", "@temmo", "cli");
   mkdirSync(path.join(cache, "scripts"), { recursive: true });
   mkdirSync(path.join(cache, "node_modules", "next"), { recursive: true });
   writeFileSync(path.join(cache, "package.json"), "{}");

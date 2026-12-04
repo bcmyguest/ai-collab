@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameS
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { stateDir, stallLimitMs } from "./config.ts";
+import { PACKAGE_NAME } from "./names.ts";
 import { runnerRequest, runnerSocket } from "./runner-request.ts";
 
 export const DROP_IN = "deploy-tree.conf";
@@ -178,7 +179,7 @@ export async function resolveSource(from: string, { run, hostCheckout, env, cwd 
       throw new Error(`${pkgPath} is missing or unreadable`);
     }
     // A tree from before the rename still carries the old package name.
-    if (pkg.name !== "temmo" && pkg.name !== "ai-collab") throw new Error(`${tree} is not a temmo checkout`);
+    if (pkg.name !== PACKAGE_NAME && pkg.name !== "ai-collab") throw new Error(`${tree} is not a temmo checkout`);
     const head = await run("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: tree, encoding: "utf8" });
     if (head.status === 0 && head.stdout.trim()) return { kind: "path", tree, ref: head.stdout.trim() };
     const sha = await run("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" });

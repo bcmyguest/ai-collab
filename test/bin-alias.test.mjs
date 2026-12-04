@@ -10,8 +10,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const help = (file, args = ["--help"]) => execFileSync(file, args, { cwd: root, encoding: "utf8" });
 
-test("the package is temmo and ships ai-collab as a second bin on the same entry point", () => {
-  assert.equal(pkg.name, "temmo");
+test("the package is @temmo/cli and ships ai-collab as a second bin on the same entry point", () => {
+  assert.equal(pkg.name, "@temmo/cli");
   assert.deepEqual(pkg.bin, { temmo: "scripts/temmo.mjs", "ai-collab": "scripts/temmo.mjs" });
   for (const file of ["scripts/temmo", "scripts/temmo-hook", "scripts/ai-collab", "scripts/ai-collab-hook"]) assert.ok(pkg.files.includes(file), file);
 });

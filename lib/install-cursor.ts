@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packPluginCopy } from "./plugin-copy.ts";
+import { PACKAGE_NAME } from "./names.ts";
 
 export const PLUGIN_NAME = "temmo";
 
@@ -44,7 +45,7 @@ export function packageRoot(importMetaUrl: string | URL): string | null {
     const pkg = path.join(dir, "package.json");
     if (fs.existsSync(pkg)) {
       try {
-        if (JSON.parse(fs.readFileSync(pkg, "utf8")).name === PLUGIN_NAME) return dir;
+        if (JSON.parse(fs.readFileSync(pkg, "utf8")).name === PACKAGE_NAME) return dir;
       } catch { /* keep walking */ }
     }
     const parent = path.dirname(dir);
