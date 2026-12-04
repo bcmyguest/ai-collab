@@ -33,6 +33,8 @@ export const PROPOSAL_ID = /^[a-f0-9]{12}$/;
 const REASON_MAX = 500;
 const LIST_MAX = 20;
 const DIFF_MAX = 4000;
+// The card shows its summary cut at 300 characters; the delta leads and stays under this so the operator always sees all of it.
+const DELTA_MAX = 200;
 const HISTORY_TAIL_BYTES = 1024 * 1024;
 // approval-end reasons mapped to what the proposing agent sees.
 const END_STATUS = { allowed: "applied", denied: "denied", skipped: "skipped", cancelled: "failed" } as const satisfies Record<string, Proposal["status"]>;
@@ -43,7 +45,7 @@ function endStatus(reason: string): Proposal["status"] {
 export type SandboxChange = { addHosts: SandboxHost[]; removeHosts: SandboxHost[]; addTools: string[]; removeTools: string[] };
 export type Proposal = {
   id: string; sender: string; session: string; reason: string; change: Json; diff: string; askedAt: number;
-  status: "pending" | "applied" | "denied" | "skipped" | "failed"; why?: string;
+  status: "pending" | "applied" | "denied" | "skipped" | "failed"; why?: string; duplicate?: true;
 };
 export type ApplyOutcome = { status: "applied"; detail: string } | { status: "failed"; why: string } | { status: "already"; why: string };
 export type ReapplyReport = { detail: string };
@@ -105,7 +107,9 @@ export function validateChange(args: { add_hosts?: unknown; remove_hosts?: unkno
   if (!addHosts.length && !removeHosts.length && !addTools.length && !removeTools.length) {
     return { error: "give at least one of add_hosts, remove_hosts, add_tools, remove_tools" };
   }
-  return { change: { addHosts, removeHosts, addTools, removeTools }, reason };
+  const change = { addHosts, removeHosts, addTools, removeTools };
+  if (changeDelta(change).length > DELTA_MAX) return { error: `the change must fit ${DELTA_MAX} characters on the card; split it into smaller proposals` };
+  return { change, reason };
 }
 
 function wireOf(change: SandboxChange): WireChange {
@@ -139,14 +143,28 @@ export function renderDiff(change: SandboxChange, before: ConfigLists): string {
   return [section("hosts", before.hosts, hosts), section("tools", before.tools, tools)].join("\n").slice(0, DIFF_MAX);
 }
 
-/** One line for the card summary: the reason, then the delta. */
-export function changeSummary(change: SandboxChange, reason: string): string {
+function changeDelta(change: SandboxChange): string {
   const parts: string[] = [];
   if (change.addHosts.length) parts.push(`hosts +${change.addHosts.map(formatHostSpec).join(",")}`);
   if (change.removeHosts.length) parts.push(`hosts -${change.removeHosts.map(formatHostSpec).join(",")}`);
   if (change.addTools.length) parts.push(`tools +${change.addTools.join(",")}`);
   if (change.removeTools.length) parts.push(`tools -${change.removeTools.join(",")}`);
-  return `${reason} [${parts.join("; ")}]`.slice(0, 300);
+  return parts.join("; ");
+}
+
+/** One line for the card summary: the whole delta first, then the reason. */
+export function changeSummary(change: SandboxChange, reason: string): string {
+  return `${changeDelta(change)} | ${reason}`.slice(0, 300);
+}
+
+/**
+ * The summary a card shows, derived from the envelope's change and reason rather than its own summary field, so
+ * the operator approves exactly what applySandboxChange writes. null when the change does not validate.
+ */
+export function sandboxCardSummary(change: unknown, reason: unknown): string | null {
+  const raw = (change && typeof change === "object" ? change : {}) as Partial<WireChange>;
+  const valid = validateChange({ add_hosts: raw.add_hosts, remove_hosts: raw.remove_hosts, add_tools: raw.add_tools, remove_tools: raw.remove_tools, reason });
+  return "error" in valid ? null : changeSummary(valid.change, valid.reason);
 }
 
 /**
@@ -182,8 +200,10 @@ export async function listProposals(cfg: Cfg, { poll = pollCached }: { poll?: ty
   const events = await poll(cfg, broadcastTopic(cfg.project), "all", undefined, { tailBytes: HISTORY_TAIL_BYTES });
   const out = new Map<string, Proposal>();
   const ended = new Set<string>();
+  const cards = new Map<string, number>();
   for (const ev of events) {
     const e = parseWireEnvelope(ev.message);
+    if ((e?.kind === "approval" || e?.kind === "approval-view") && typeof e.id === "string") cards.set(e.id, (cards.get(e.id) ?? 0) + 1);
     if (e?.kind === "approval" && e.tool === SANDBOX_CHANGE_TOOL && PROPOSAL_ID.test(String(e.id))) {
       const change = e.change && typeof e.change === "object" ? e.change : {};
       out.set(e.id, {
@@ -204,6 +224,10 @@ export async function listProposals(cfg: Cfg, { poll = pollCached }: { poll?: ty
         if (typeof e.why === "string") p.why = stripControl(e.why).slice(0, 500);
       }
     }
+  }
+  // A second card under the same id could swap the change after the operator read it; such a proposal never applies.
+  for (const p of out.values()) {
+    if ((cards.get(p.id) ?? 0) > 1) Object.assign(p, { status: "failed", why: "two cards share this proposal id; propose again", duplicate: true });
   }
   return [...out.values()].sort((a, b) => b.askedAt - a.askedAt);
 }
