@@ -185,6 +185,8 @@ Kept: the project's `CLAUDE.md` (builders follow repo rules), the ai-collab MCP 
 
 The ai-collab MCP server runs from a copy of this checkout's `package.json`, `scripts/`, `lib/` and `web/lib/` under `/sandbox/tools/ai-collab`, with the uploaded node, `AI_COLLAB_PEER=claude`, and a sandbox `defaults.json` that points at `http://host.openshell.internal:8794`.
 
+A Codex builder's `config.toml` sets `[features] apps = false` and `plugins = false` beside `hooks = true`, so it loads no ChatGPT connectors (`codex_apps`) or remote plugin skills ([What a sandboxed session loads](owned-sessions-contract.md)).
+
 ### First-turn input tokens
 
 Measured 2026-11-22 in real sandboxes with `claude-haiku-5-5` (input = uncached + cache creation + cache read, from the first assistant message):

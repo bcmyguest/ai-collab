@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { APP_IN, CODE_MCP, sandboxBus, sandboxDefaults } from "./builder/policy.ts";
+import { APP_IN, CODE_MCP, CODEX_SANDBOX_FEATURES, sandboxBus, sandboxDefaults } from "./builder/policy.ts";
 import { APP_ROOT } from "./builder/state.ts";
 import { piMcpJson, piMcpServer } from "./pi.ts";
 import { HOME_IN, hostTokenFile, NTFY_TOKEN_IN, TOOLS, uploadFile, uploadSecret, uploadTree, WORK } from "./sandbox.ts";
@@ -53,11 +53,16 @@ export function codeMcpServer({ project, peer, host }: { project?: string; peer:
   return { command: NODE_IN, args: [`${APP_IN}/${CODE_MCP}`, ...(host ? [host] : [])], env: { ...(project ? { AI_COLLAB_PROJECT: project } : {}), AI_COLLAB_PEER: peer } };
 }
 
-/** The Codex config.toml a sandbox home gets: the bus and code-mode MCP servers under the staged node. */
+/** The `[features]` table a sandboxed Codex's config.toml starts with: CODEX_SANDBOX_FEATURES plus the caller's own. */
+export function codexFeaturesToml(extra: Record<string, boolean> = {}) {
+  return `[features]\n${Object.entries({ ...CODEX_SANDBOX_FEATURES, ...extra }).map(([k, v]) => `${k} = ${v}`).join("\n")}\n`;
+}
+
+/** The Codex config.toml a sandbox home gets: no ChatGPT connectors or remote plugins, and the bus and code-mode MCP servers under the staged node. */
 export function codexMcpToml(project: string) {
   const env = MCP_ENV;
   const servers = { "ai-collab": busMcpServer({ project, peer: "codex", host: "codex" }), "ai-collab-code": codeMcpServer({ project, peer: "codex", host: "codex" }) };
-  return Object.entries(servers).filter(([, s]) => s).map(([name, s]) => {
+  return `${codexFeaturesToml()}\n` + Object.entries(servers).filter(([, s]) => s).map(([name, s]) => {
     const server = s as ReturnType<typeof busMcpServer>;
     const vars = Object.entries({ ...env, ...server.env }).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join("\n");
     return `[mcp_servers.${JSON.stringify(name)}]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\n\n[mcp_servers.${JSON.stringify(name)}.env]\n${vars}\n`;
