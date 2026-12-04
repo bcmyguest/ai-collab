@@ -4,7 +4,7 @@ Status: approved; the operator answered the open questions on 2026-11-27 (see [O
 Operator decisions of 2026-11-27, with decision 3 as revised:
 
 1. A new tool, `spawn_agent(harness, model, brief, worktree?)`, on MCP (`lib/surfaces/ops.ts`) and the CLI (`lib/cli.ts`), built on the runner. It does not extend `builder_start`.
-2. Every session ai-collab starts (team members, pattern members, builders, spawned agents) runs with native subagents blocked. Sessions the operator starts keep them.
+2. Every session temmo starts (team members, pattern members, builders, spawned agents) runs with native subagents blocked. Sessions the operator starts keep them.
 3. `spawn_agent` returns at once with the child's address. The parent keeps working. Each time the child finishes a run, its result reaches the parent as a direct message through the existing delivery and wake paths. Waiting is optional.
 
 It also fixes board bug `bug-headless-opencode-run-qwen-jobs-star`: qwen jobs that agents start as `opencode run` never appear in the sessions list.
@@ -14,7 +14,7 @@ Line numbers below refer to `81129778`. Rebase first and re-check each anchor be
 ## Constraints
 
 - `lib/*.mjs` and `scripts/*.mjs` import only node builtins and relative paths. Put new core code in TypeScript (`lib/spawn.ts`, `lib/subagent-guard.ts`).
-- `test/golden/dbos-step-sequences*` pins the workflow step sequence for `DBOS_APP_VERSION = "ai-collab-1"` (`lib/workflows.ts:19`). Add no `wf.step` to `sessionWorkflow`. The completion report runs inside the existing `run.wait` step.
+- `test/golden/dbos-step-sequences*` pins the workflow step sequence for `DBOS_APP_VERSION = "temmo-1"` (`lib/workflows.ts:19`). Add no `wf.step` to `sessionWorkflow`. The completion report runs inside the existing `run.wait` step.
 - The operator applies every change to an existing test or golden as a patch. The list is in [Existing tests and goldens touched](#existing-tests-and-goldens-touched). New test files need no patch.
 - Never write to the Postgres database `ai_collab` and never touch the `dbos` schema. Run tests with `TMPDIR=$(mktemp -d -p /home/b/.cache)` and delete that directory afterwards.
 
@@ -48,9 +48,9 @@ sequenceDiagram
 
 ## Part A: the managed flag
 
-One flag marks a session ai-collab started. It travels two ways:
+One flag marks a session temmo started. It travels two ways:
 
-- **Env** `AI_COLLAB_MANAGED=1`, for detached starts (`lib/sessions/launch.ts` `startSession`) and for runner sessions whose adapter runs a per-session child (Claude). Hooks and agent shells read it.
+- **Env** `TEMMO_MANAGED=1`, for detached starts (`lib/sessions/launch.ts` `startSession`) and for runner sessions whose adapter runs a per-session child (Claude). Hooks and agent shells read it.
 - **Owned record** `managed: true`, for runner sessions. The runner reads it on open and on resume. The Cursor hook reads it, because Cursor's shared ACP process cannot carry per-session env.
 
 ### A0. Project-level switches
@@ -62,7 +62,7 @@ The repo checks in the same switches for every session, interactive ones include
 | Claude Code | `.claude/settings.json` `permissions.deny ["Agent","Task"]` | Blocked. `claude -p /context --output-format stream-json --verbose` lists `Agent` in the init `tools` without the file and omits `Agent` and `Task` with it. |
 | Codex 0.171.0 | `.codex/config.toml` `[agents] enabled=false`, `[features] multi_agent_v2=false` | Blocked. `codex debug prompt-input hi` reads the project file: `multi_agent_v2=true` there adds `spawn_agent`, the checked-in values leave it out. `agents.enabled=false` alone does not remove it while `multi_agent_v2=true`, so both keys stay. Codex may ignore project config for an untrusted project; the probe ran in an untrusted worktree and still read the file. |
 | OpenCode 2.2.6 | `opencode.json` `permission.subagent="deny"` | Blocked. `opencode debug config` lists the repo file as a document source next to `~/.config/opencode/opencode.json` (merged, not replaced) with `{action:"subagent",resource:"*",effect:"deny"}`. |
-| Cursor | none | Not possible. `cli.json` permissions cover `Shell`, `Read`, `Write`, `WebFetch` and `Mcp` only; no subagent or task token appears in the bundle. The `subagentStart` hook in `hooks/cursor-hooks.json` stays the only switch, and it needs the ai-collab plugin installed. |
+| Cursor | none | Not possible. `cli.json` permissions cover `Shell`, `Read`, `Write`, `WebFetch` and `Mcp` only; no subagent or task token appears in the bundle. The `subagentStart` hook in `hooks/cursor-hooks.json` stays the only switch, and it needs the temmo plugin installed. |
 | pi | none needed | `pi --help` shows no subagent or task feature. |
 
 ### A1. New file `lib/subagent-guard.ts`
@@ -70,7 +70,7 @@ The repo checks in the same switches for every session, interactive ones include
 Constants first, then functions (user rule):
 
 ```ts
-export const MANAGED_ENV = "AI_COLLAB_MANAGED";
+export const MANAGED_ENV = "TEMMO_MANAGED";
 // Claude Code built-in subagent tool; "Task" is its legacy alias (SDK 0.3.330 BUILTIN_TOOL_NAMES).
 export const CLAUDE_SUBAGENT_TOOLS = ["Agent", "Task"] as const;
 // Claude CLI settings that deny the subagent tool; `--settings` takes one value, `--disallowedTools` is variadic.
@@ -80,10 +80,10 @@ export const CODEX_NO_SUBAGENTS = { "agents.enabled": false, "features.multi_age
 // OpenCode 2.2.6 permission rule; the action name comes from GET /api/agent.
 export const OPENCODE_NO_SUBAGENTS = [{ action: "subagent", resource: "*", effect: "deny" }] as const;
 export const OPENCODE_NO_SUBAGENT_CONFIG = JSON.stringify({ permission: { subagent: "deny" } });
-export const SUBAGENT_DENIED = "Native subagents are off in sessions ai-collab starts. Use the ai-collab spawn_agent tool "
-  + "(or `ai-collab spawn`); the child reports back to you by message.";
+export const SUBAGENT_DENIED = "Native subagents are off in sessions temmo starts. Use the temmo spawn_agent tool "
+  + "(or `temmo spawn`); the child reports back to you by message.";
 
-/** Whether env marks this process as part of a session ai-collab started. */
+/** Whether env marks this process as part of a session temmo started. */
 export function managedEnv(env: NodeJS.ProcessEnv): boolean;
 /** The CLI args that turn native subagents off for a detached start of this harness; [] for cursor. */
 export function noSubagentArgs(harness: Harness): string[];
@@ -119,7 +119,7 @@ export function subagentDenial(host: string): Record<string, unknown>;
 - opencode: `key === "pretooluse"` and `msg.tool_name` is `task`, compared case-insensitively.
 - codex: always false. Its PreToolUse runs `--activity` only (`hooks/codex-hooks.json`), and Codex blocks through config instead.
 
-### A2. Hook gate, `scripts/ai-collab-hook.mjs`
+### A2. Hook gate, `scripts/temmo-hook.mjs`
 
 Add the gate inside the `--read-gate` path, before `if (argv.includes("--read-gate")) return emit({});` (line 207):
 
@@ -183,7 +183,7 @@ Owned sessions' hooks stand down (`standsDown`, `lib/sessions/registry.ts:343`),
 | Codex 0.171.0 | `-c agents.enabled=false -c features.multi_agent_v2=false` (CLI); the same keys in `thread/start` and `thread/resume` `config` (app-server) | The binary's own message: "`[agents].enabled = false` disables subagent tools even when the model selects a subagent version, unless `[features].multi_agent_v2` is enabled" | CLI verified: `codex debug prompt-input -c agents.enabled=false "hi"` drops `spawn_agent`, `wait_agent`, `list_agents`, `send_message`, `followup_task` and `interrupt_agent`. The per-thread app-server `config` is unverified. |
 | OpenCode 2.2.6, runner | `permissions: [{action:"subagent",resource:"*",effect:"deny"}]` on `POST /api/session` | Service `/openapi.json` (`Permission.Ruleset`); the built-in `general` and `explore` agents carry the same rule (`GET /api/agent`) | Schema read; not run |
 | OpenCode 2.2.6, detached `opencode run` | `OPENCODE_CONFIG_CONTENT='{"permission":{"subagent":"deny"}}'` | `opencode run --help` has no permission flag | Verified with `opencode api --standalone GET /api/agent`: every agent (build, plan, general, explore, …) gains the deny rule. Whether `opencode run` applies client config when it attaches to the shared service is unverified; see test N5. |
-| OpenCode, backstop | Plugin `onToolBefore` deny on tool `task` | `lib/opencode-plugin.mjs` | Works only where the server-side hook sees `AI_COLLAB_MANAGED` or an owned record; a service-hosted hook never sees client env (`docs/install.md:94`). |
+| OpenCode, backstop | Plugin `onToolBefore` deny on tool `task` | `lib/opencode-plugin.mjs` | Works only where the server-side hook sees `TEMMO_MANAGED` or an owned record; a service-hosted hook never sees client env (`docs/install.md:94`). |
 | Cursor agent 2026.11.22 | `subagentStart` hook returning `{"permission":"deny"}` | `agent --help` has no flag; the hook runner is in the bundle named in A3 | Read from source, not run. No CLI or config switch exists. |
 
 ## Part B: spawn_agent
@@ -211,7 +211,7 @@ export function spawnReport(child: string, outcome: string, text: string): strin
 2. Validate `harness` with `parseHarnessModel` (`lib/harness.ts`). `harness` may be `opencode:qwen…` with `model` omitted; an explicit `model` wins.
 3. Run `checkPrompt(brief)` (`lib/sessions/launch.ts:166`, 4000 chars max).
 4. Call `request("POST", "/v1/sessions", { project: cfg.project, harness, prompt: brief, place: worktree ? "worktree" : "folder", managed: true, parent, spawn: true, system: false, ...(model ? { model } : {}) }, { socket: runnerSocket(env) })`. `lib/builder/supervisor.ts:105` has the same call.
-5. If the runner is down (connection refused), throw "spawn_agent needs the ai-collab runner (systemctl --user start ai-collab-runner)". There is no fallback to detached starts: it would bring the bug back.
+5. If the runner is down (connection refused), throw "spawn_agent needs the temmo runner (systemctl --user start temmo-runner)". There is no fallback to detached starts: it would bring the bug back.
 6. Return `{ status: "started", session, harness, model: model ?? "", cwd, note }` with `note = "It reports to you by message when each run ends; reply with send. wait until=message blocks for the report."`.
 
 `system: false` makes the brief show as the parent's input in the UI, not as a system prompt. The runner prepends no prompt text; the child learns its parent from the hook context (`lib/family.ts` `parentLine`) or, for owned sessions, from B5.
@@ -226,7 +226,7 @@ Add to the destructure: `managed`, `parent`, `spawn`.
 
 When `spawn === true`:
 
-1. `parent` must match `parentAddress({ AI_COLLAB_PARENT: parent })` (`lib/config.ts:224`), else `fail(400, "Invalid parent address")`.
+1. `parent` must match `parentAddress({ TEMMO_PARENT: parent })` (`lib/config.ts:224`), else `fail(400, "Invalid parent address")`.
 2. Depth: if the parent is an owned session (`sessions.get(parent)`), `depth = (parent.record.spawn?.depth ?? 0) + 1`. Otherwise `depth = 1`. If `depth > SPAWN_MAX_DEPTH`, `fail(409, "spawn depth limit reached")`.
 3. Children: count `sessions` values with `record.parent === parent && record.spawn && record.status !== "ended"`. At `SPAWN_MAX_CHILDREN` or more, `fail(429, "this session already has 4 live spawned agents")`.
 4. The start gap at line 864 skips spawns: change the guard to `!patternRun && !builder && !spawn`. The child cap bounds the rate.
@@ -339,7 +339,7 @@ Take the model pattern from the runner's `MODEL` regex (`runner/runner.ts`, cons
 Syntax:
 
 ```
-ai-collab spawn <harness[:model]> [--model <id>] [--worktree] (--brief <text> | --brief-file <path|->)
+temmo spawn <harness[:model]> [--model <id>] [--worktree] (--brief <text> | --brief-file <path|->)
 ```
 
 1. USAGE (lines 34-~110): one line after the `team` lines: `  spawn <harness[:model]> --brief <text>|--brief-file <path|-> [--model <id>] [--worktree]   start a child agent that reports back`.
@@ -352,10 +352,10 @@ ai-collab spawn <harness[:model]> [--model <id>] [--worktree] (--brief <text> | 
 `childHint` (line 38) tells agents to start children from the shell. That is the bug path. Replace its text:
 
 ```
-[ai-collab] To hand work to another agent, call the ai-collab spawn_agent tool (harness, model, brief); it returns the child's address at once and the child messages you its result when each run ends. Do not start harnesses from your shell. Message a child with send_to_peer; list sessions with list_sessions.
+[temmo] To hand work to another agent, call the temmo spawn_agent tool (harness, model, brief); it returns the child's address at once and the child messages you its result when each run ends. Do not start harnesses from your shell. Message a child with send_to_peer; list sessions with list_sessions.
 ```
 
-Keep `parentLine` and `greetParent`. A runner-owned child gets no hook context, so B4 adds the parent's address to the brief's end only when the brief does not already name it: `\n\n[ai-collab] You were started by <parent>; your result reaches it automatically when your run ends.` Append it in `start` (B3) before `checkPrompt`, and count it against the 4000-char limit.
+Keep `parentLine` and `greetParent`. A runner-owned child gets no hook context, so B4 adds the parent's address to the brief's end only when the brief does not already name it: `\n\n[temmo] You were started by <parent>; your result reaches it automatically when your run ends.` Append it in `start` (B3) before `checkPrompt`, and count it against the 4000-char limit.
 
 ### B11. Board bug `bug-headless-opencode-run-qwen-jobs-star`
 
@@ -363,7 +363,7 @@ The registry and board task were unreadable in this session (read-gate), so the 
 
 | # | Hypothesis | Check |
 |---|---|---|
-| H1 | `listSessions` drops peers missing from `cfg.peers` (`lib/sessions/registry.ts:199`), and the project's peer list lacks `opencode` | Read `AI_COLLAB_PEERS` or the project's `peers` setting |
+| H1 | `listSessions` drops peers missing from `cfg.peers` (`lib/sessions/registry.ts:199`), and the project's peer list lacks `opencode` | Read `TEMMO_PEERS` or the project's `peers` setting |
 | H2 | The OpenCode plugin hook runs in the service process (`docs/install.md:94`), with the service's cwd and env, so it records under another project or none | Start `opencode run --format json -m <qwen> "say hi"` in the repo, then check `list_sessions` and the registry dir for an `opencode#…` entry |
 | H3 | The job runs `--standalone` or archived, so no plugin loads | Inspect the command the agent ran (task store or the agent's transcript) |
 
@@ -371,7 +371,7 @@ Fix:
 
 1. `spawn_agent` registers every child itself: the runner writes `registry/<harness>#<label>.json` with `event: "owned"` and `parent` (B4 step 2), whatever the plugin does. Nothing in this path relies on the OpenCode hook.
 2. `childHint` stops recommending shell starts (B10).
-3. Shell starts from a managed session are refused: in `lib/agent-guard.ts`, add `export function managedShellStartRefusal(argv, env)`. It returns `SUBAGENT_DENIED` when `agentHarness(argv)` is non-empty and `env.AI_COLLAB_MANAGED === "1"`, else `""`. Call it wherever `assertHostAgent` runs (`lib/job.ts`) and in the Claude and Cursor shell gates beside the existing harness-flag check. Operator sessions are untouched.
+3. Shell starts from a managed session are refused: in `lib/agent-guard.ts`, add `export function managedShellStartRefusal(argv, env)`. It returns `SUBAGENT_DENIED` when `agentHarness(argv)` is non-empty and `env.TEMMO_MANAGED === "1"`, else `""`. Call it wherever `assertHostAgent` runs (`lib/job.ts`) and in the Claude and Cursor shell gates beside the existing harness-flag check. Operator sessions are untouched.
 4. If H1 holds, also make `listSessions` keep a peer that is a harness name (`claude`, `codex`, `cursor`, `opencode`) even when `cfg.peers` omits it. This change touches `test/sessions*.test.mjs`; list it in the patch.
 
 Run the H1-H3 checks first and record the result on the board task.
@@ -387,9 +387,9 @@ Each new test file runs without network or real harnesses, with the in-process t
 - G3. `nativeSubagentCall`: claude `pretooluse` + `Agent` → true; + `Task` → true; + `Bash` → false; cursor `subagentstart` → true; opencode `pretooluse` + `task` → true; codex anything → false.
 - G4. `subagentDenial("claude")` and `("cursor")` match the shapes in A1.
 
-`test/subagent-hook.test.mjs` (run `scripts/ai-collab-hook.mjs` as a child process, as `test/hooks.test.mjs` does):
+`test/subagent-hook.test.mjs` (run `scripts/temmo-hook.mjs` as a child process, as `test/hooks.test.mjs` does):
 
-- H1. `--read-gate --host claude`, PreToolUse `Agent`, env `AI_COLLAB_MANAGED=1` → deny output.
+- H1. `--read-gate --host claude`, PreToolUse `Agent`, env `TEMMO_MANAGED=1` → deny output.
 - H2. The same without the env → `{}`.
 - H3. `--read-gate --host cursor`, `subagentStart`, with an owned record `{managed:true, status:"idle"}` for the session label → `{permission:"deny",…}`. With `managed` absent → `{}`. With `status:"ended"` → `{}`.
 
@@ -435,8 +435,8 @@ The operator applies these as a patch. Regenerate goldens with `UPDATE_SURFACE_G
 
 | File | Why |
 |---|---|
-| `test/golden/surfaces/mcp-ai-collab.json` | New `spawn_agent` tool |
-| `test/golden/surfaces/mcp-ai-collab-run-code-first.json` | Same |
+| `test/golden/surfaces/mcp-temmo.json` | New `spawn_agent` tool |
+| `test/golden/surfaces/mcp-temmo-run-code-first.json` | Same |
 | `test/golden/surfaces/cli.json` | USAGE line for `spawn` (`help`, `--help`, `bogus-command` cases) |
 | `test/mcp.test.mjs:39` | Tool-name list gains `spawn_agent` after `team_start` |
 | `test/surfaces-ops.test.mjs` | If it counts ops or lists names |
@@ -474,7 +474,7 @@ The operator answered the open questions on 2026-11-27:
 3. **run_code:** `run_code` programs may not spawn. `spawn_agent` is a direct MCP tool only (`surfaces: ["mcp"]`).
 4. **Limits:** 4 live children per parent, depth 2, and spawns are exempt from the 10 s start gap.
 5. **Codex fallback:** if the per-thread `config` cannot turn Codex's own subagents off, managed sessions run on a second `codex app-server` started with `-c agents.enabled=false -c features.multi_agent_v2=false`.
-6. **Permission mode:** spawned children of every harness (Claude, Codex, Cursor, OpenCode) run with full access inside OpenShell only (operator, 2026-11-26: "these are full access within the container"; extended to Claude and Codex on 2026-11-28). `runner/runner.ts` `start` gives a spawned child of a harness in `SPAWN_IN_OPENSHELL` `place: "openshell"`, whatever place the spawn names; OpenShell's default mode, `full-access` (`acp --force`), follows from that. Its worktree is synced back to the host worktree when the session closes, and after each successful run when the child merges into a thread branch ([threads](threads.md#one-branch-per-thread)), and `cwd` in the spawn result is that host worktree. The host guards are unchanged: `full-access` outside OpenShell still needs `AI_COLLAB_ALLOW_HOST_AGENT=1`, and Cursor's never runs on the host. Spawned Claude and Codex children run in the project's Claude or Codex sandbox (`runner/adapters/cli-sandbox.ts`) with native subagents off as on the host: Claude through `disallowedTools`, Codex through `CODEX_NO_SUBAGENT_ARGS` on its sandboxed app-server and `AI_COLLAB_MANAGED=1` in its env. The sandbox has no ai-collab MCP server, so the child's result reaches the parent through the runner's report after each finished run, as for Cursor and OpenCode. There is no host fallback. Without OpenShell on the runner host, the spawn is refused with 409 naming it. A spawn that would create a sandbox past the cap (`maxSandboxes`, default 6) is refused with 409 naming the running sandboxes. A spawn into the project's existing sandbox adds none. Both refusals come before the child slot is taken, so they never count against the parent's 4 children. Native subagents are blocked inside OpenShell too. Cursor has no switch for them, so `prepareSandbox` in `runner/adapters/cursor.mjs` gives a managed child `AI_COLLAB_MANAGED=1` in its exec env and uploads `/sandbox/home/.cursor/hooks.json`. Its `subagentStart` command is a shell line: with that env it prints `{"permission":"deny",…}`, without it `{}`. The sandbox is shared per project, so an unmanaged session there is let through. Unmanaged sandbox sessions get neither the env nor the file. Read from the Cursor bundle and tested against the fake openshell, not run in a live sandbox: Cursor reads `~/.cursor/hooks.json` and runs hook commands through a shell. Spawned OpenCode children run the same way: `place: "openshell"` and `full-access`, in the project's OpenCode sandbox (`runner/adapters/opencode-sandbox.ts`); the cap check reads that sandbox's name.
+6. **Permission mode:** spawned children of every harness (Claude, Codex, Cursor, OpenCode) run with full access inside OpenShell only (operator, 2026-11-26: "these are full access within the container"; extended to Claude and Codex on 2026-11-28). `runner/runner.ts` `start` gives a spawned child of a harness in `SPAWN_IN_OPENSHELL` `place: "openshell"`, whatever place the spawn names; OpenShell's default mode, `full-access` (`acp --force`), follows from that. Its worktree is synced back to the host worktree when the session closes, and after each successful run when the child merges into a thread branch ([threads](threads.md#one-branch-per-thread)), and `cwd` in the spawn result is that host worktree. The host guards are unchanged: `full-access` outside OpenShell still needs `TEMMO_ALLOW_HOST_AGENT=1`, and Cursor's never runs on the host. Spawned Claude and Codex children run in the project's Claude or Codex sandbox (`runner/adapters/cli-sandbox.ts`) with native subagents off as on the host: Claude through `disallowedTools`, Codex through `CODEX_NO_SUBAGENT_ARGS` on its sandboxed app-server and `TEMMO_MANAGED=1` in its env. The sandbox has no temmo MCP server, so the child's result reaches the parent through the runner's report after each finished run, as for Cursor and OpenCode. There is no host fallback. Without OpenShell on the runner host, the spawn is refused with 409 naming it. A spawn that would create a sandbox past the cap (`maxSandboxes`, default 6) is refused with 409 naming the running sandboxes. A spawn into the project's existing sandbox adds none. Both refusals come before the child slot is taken, so they never count against the parent's 4 children. Native subagents are blocked inside OpenShell too. Cursor has no switch for them, so `prepareSandbox` in `runner/adapters/cursor.mjs` gives a managed child `TEMMO_MANAGED=1` in its exec env and uploads `/sandbox/home/.cursor/hooks.json`. Its `subagentStart` command is a shell line: with that env it prints `{"permission":"deny",…}`, without it `{}`. The sandbox is shared per project, so an unmanaged session there is let through. Unmanaged sandbox sessions get neither the env nor the file. Read from the Cursor bundle and tested against the fake openshell, not run in a live sandbox: Cursor reads `~/.cursor/hooks.json` and runs hook commands through a shell. Spawned OpenCode children run the same way: `place: "openshell"` and `full-access`, in the project's OpenCode sandbox (`runner/adapters/opencode-sandbox.ts`); the cap check reads that sandbox's name.
 7. **Shell starts:** a harness started from the shell inside a managed session is refused (B11 step 3).
 8. **Blocking:** the parent does not block. `spawn_agent` returns the child's address at once.
 
@@ -482,10 +482,10 @@ The operator answered the open questions on 2026-11-27:
 
 Where the built code differs from the text above (branch `feat/spawn-agent`):
 
-- **Managed env scope.** `AI_COLLAB_MANAGED=1` goes only to processes that serve one managed session or only managed sessions: a managed Claude child, the managed Codex app-server and detached `ai-collab team start` children. The OpenCode service and Cursor ACP get no new env; their gates read the owned record (`managedOwned` in `lib/subagent-guard.ts`).
+- **Managed env scope.** `TEMMO_MANAGED=1` goes only to processes that serve one managed session or only managed sessions: a managed Claude child, the managed Codex app-server and detached `temmo team start` children. The OpenCode service and Cursor ACP get no new env; their gates read the owned record (`managedOwned` in `lib/subagent-guard.ts`).
 - **Codex.** Managed sessions always run on the second app-server (answer 5), because the shared app-server takes its env from the first session that starts it and must not carry the managed marker. The per-thread `config` keys are not sent. N2 confirmed the app-server applies the `-c` flags.
 - **Shell-start gates.** No Claude or Cursor "harness-flag check" existed, so `managedShellStartRefusal` runs in the hook read-gate (Claude and OpenCode `Bash`, Cursor `beforeShellExecution`) and in `lib/job.ts`. Codex `PreToolUse` runs `--activity` only, so the hook runs the same gate on every Codex call. The command check is a heuristic: it splits on `;`, `&`, `|` and newlines outside quotes, strips env assignments and wrappers (`env`, `nohup`, `exec`, `command`, `time`, `setsid`, `nice`), and allows subcommands that start no session (`claude mcp`, `codex login`, `opencode models`). It misses `bash -c "…"`, `env -u` and `npx`.
-- **Start tickets (backstop).** Every managed start (`noSubagentEnv`: `startSession` for team start, the session-control wake, and each runner open and resume) mints a single-use ticket under `<state dir>/managed-tickets/` and passes `AI_COLLAB_MANAGED_TICKET`. At `SessionStart`, a hook that sees `AI_COLLAB_MANAGED=1` binds the ticket to the harness process (pid and start tick) on first use and allows later starts only from that process; a ticket bound to another process is refused. A start with `AI_COLLAB_MANAGED=1` and no ticket file is refused too, even when the session has a live owned record, so a grandchild that unsets the ticket cannot resume its parent's session. A grandchild that keeps the env is refused because its process is not the one the ticket is bound to. A Codex `SessionStart` that runs before the runner writes the owned record passes, because it needs only the ticket. Codex sessions share one managed app-server: its first session's ticket binds to that process, and every later thread on it starts from the same process. The hook takes as the harness process the nearest ancestor whose argv[0] or `/proc/<pid>/exe` basename is the harness binary (`claude`, `claude.exe`, `codex`, `opencode`), or whose argv[1] is inside the Claude or Codex npm package (`@anthropic-ai/claude-code`, `@openai/codex`) or, for a node process, is a script named like the harness binary (a bin symlink such as `…/bin/claude`). So a grandchild started as `node …/cli.js` or under `exec -a` is a process of its own, and is refused. A renamed copy of a native binary is not recognised: the walk passes it and reaches the parent the ticket names, so it starts. Process identity needs `/proc`. On macOS and Windows the hook cannot find the harness, so the ticket stays unbound and any process with the env passes; only a managed start with no ticket is refused there. The runner saves the record's live status before it resumes a harness, so the record on disk never says `ended` during a wake. Any other start returns `{continue: false, stopReason}`, so a harness a managed session started through a wrapper the command check misses stops at once. Claude honours `continue: false` at `SessionStart`. Codex accepts the same output: the `session-start.command.output` schema embedded in codex-cli 0.171.0 lists `continue`, `stopReason`, `suppressOutput`, `systemMessage` and `hookSpecificOutput` with `additionalProperties: false`, so the hook adds no other field. Whether Codex then stops the session, and whether Cursor and OpenCode honour it, is unverified. The backstop is cooperative, not a security boundary. A ticket is a file name in the state dir plus an env var, so an agent that can write files can forge one, and `env -u AI_COLLAB_MANAGED` before the harness command skips the check altogether. It catches a managed agent that starts a harness through a wrapper by accident, not one that sets out to. Each mint prunes tickets bound to a harness process that has exited, and unused tickets older than 7 days.
+- **Start tickets (backstop).** Every managed start (`noSubagentEnv`: `startSession` for team start, the session-control wake, and each runner open and resume) mints a single-use ticket under `<state dir>/managed-tickets/` and passes `TEMMO_MANAGED_TICKET`. At `SessionStart`, a hook that sees `TEMMO_MANAGED=1` binds the ticket to the harness process (pid and start tick) on first use and allows later starts only from that process; a ticket bound to another process is refused. A start with `TEMMO_MANAGED=1` and no ticket file is refused too, even when the session has a live owned record, so a grandchild that unsets the ticket cannot resume its parent's session. A grandchild that keeps the env is refused because its process is not the one the ticket is bound to. A Codex `SessionStart` that runs before the runner writes the owned record passes, because it needs only the ticket. Codex sessions share one managed app-server: its first session's ticket binds to that process, and every later thread on it starts from the same process. The hook takes as the harness process the nearest ancestor whose argv[0] or `/proc/<pid>/exe` basename is the harness binary (`claude`, `claude.exe`, `codex`, `opencode`), or whose argv[1] is inside the Claude or Codex npm package (`@anthropic-ai/claude-code`, `@openai/codex`) or, for a node process, is a script named like the harness binary (a bin symlink such as `…/bin/claude`). So a grandchild started as `node …/cli.js` or under `exec -a` is a process of its own, and is refused. A renamed copy of a native binary is not recognised: the walk passes it and reaches the parent the ticket names, so it starts. Process identity needs `/proc`. On macOS and Windows the hook cannot find the harness, so the ticket stays unbound and any process with the env passes; only a managed start with no ticket is refused there. The runner saves the record's live status before it resumes a harness, so the record on disk never says `ended` during a wake. Any other start returns `{continue: false, stopReason}`, so a harness a managed session started through a wrapper the command check misses stops at once. Claude honours `continue: false` at `SessionStart`. Codex accepts the same output: the `session-start.command.output` schema embedded in codex-cli 0.171.0 lists `continue`, `stopReason`, `suppressOutput`, `systemMessage` and `hookSpecificOutput` with `additionalProperties: false`, so the hook adds no other field. Whether Codex then stops the session, and whether Cursor and OpenCode honour it, is unverified. The backstop is cooperative, not a security boundary. A ticket is a file name in the state dir plus an env var, so an agent that can write files can forge one, and `env -u TEMMO_MANAGED` before the harness command skips the check altogether. It catches a managed agent that starts a harness through a wrapper by accident, not one that sets out to. Each mint prunes tickets bound to a harness process that has exited, and unused tickets older than 7 days.
 - **Child cap race.** The runner counts spawns that are still opening against the cap, so parallel `spawn_agent` calls cannot exceed 4.
 - **Wake path.** A detached managed session resumed by a wake gets no no-subagent argv; the hook backstop covers Claude.
 - **Brief note.** The parent line is added in `runner/runner.ts` `start` (`lib/spawn.ts` `spawnBriefNote`) and counts against the 4000-char limit. So does the self note (`spawnSelfNote`), whose length is fixed because every label is 16 hex digits; the first prompt is checked with it before the workflow starts.

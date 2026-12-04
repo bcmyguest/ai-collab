@@ -26,11 +26,11 @@ flowchart LR
   subgraph HOST["Host (loopback only)"]
     ui["UI server<br/>Next.js, 127.0.0.1:8795"]
     runner["Runner<br/>runner/main.mjs, systemd"]
-    bus["ai-collab-bus<br/>127.0.0.1:8794, token-only, systemd"]
+    bus["temmo-bus<br/>127.0.0.1:8794, token-only, systemd"]
     db[("Durable log<br/>runner.db (sqlite engine)")]
     state[("Task board, teams,<br/>run records, JSON")]
-    hook["Session hooks<br/>ai-collab-hook.mjs"]
-    mcp["MCP servers<br/>ai-collab, run_code"]
+    hook["Session hooks<br/>temmo-hook.mjs"]
+    mcp["MCP servers<br/>temmo, run_code"]
     harness["Harness CLIs<br/>claude, codex, cursor, opencode"]
   end
 
@@ -77,7 +77,7 @@ flowchart LR
   class team own
 ```
 
-Read it from the phone: the only door onto the host is Tailscale to the UI server. The bus binds loopback only; the token in `~/.config/ai-collab/bus-token` is the trust boundary. The bus stores events in Postgres (`lib/bus-postgres.ts`). The runner is the only thing that spawns agents, and it checkpoints every step in its durable log: `runner.db` (SQLite) by default, or DBOS tables in the same Postgres with `"workflowEngine": "dbos"`. Sandboxes reach the bus through `host.openshell.internal` routing only.
+Read it from the phone: the only door onto the host is Tailscale to the UI server. The bus binds loopback only; the token in `~/.config/temmo/bus-token` is the trust boundary. The bus stores events in Postgres (`lib/bus-postgres.ts`). The runner is the only thing that spawns agents, and it checkpoints every step in its durable log: `runner.db` (SQLite) by default, or DBOS tables in the same Postgres with `"workflowEngine": "dbos"`. Sandboxes reach the bus through `host.openshell.internal` routing only.
 
 ## Message path: phone to agent and back
 
@@ -150,7 +150,7 @@ The durable core is the interesting amber-blue boundary. `lib/workflows.ts` offe
 | Piece | Origin | Notes |
 |---|---|---|
 | Message bus | Home-grown (`lib/bus.ts`), ntfy wire-compatible | Loopback bind, token-only; Postgres schema `bus` with 7-day retention |
-| Postgres | Off-the-shelf database in Docker (`deploy/postgres/compose.yaml`, `ai-collab postgres up`) | Holds the bus store and the DBOS engine's tables; loopback only |
+| Postgres | Off-the-shelf database in Docker (`deploy/postgres/compose.yaml`, `temmo postgres up`) | Holds the bus store and the DBOS engine's tables; loopback only |
 | DBOS Transact | Off-the-shelf workflow SDK (`@dbos-inc/dbos-sdk`, pinned 5.7.0) | Runner workflows with `"workflowEngine": "dbos"` |
 | SQLite | Off-the-shelf engine (`node:sqlite`, WAL) | The default workflow engine's `runner.db`; schema and recovery logic are ours |
 | Next.js, React, ui-sdk | Off-the-shelf framework | Pages, server routes, and phone behaviour are ours |

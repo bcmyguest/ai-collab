@@ -7,10 +7,10 @@ Give the operator one place to run, watch and steer a team of coding agents from
 - [x] Runner-owned sessions and durable delivery
 - [x] PM mission file read each scheduled tick
 - [x] Task board, priorities, and builder units
-- [x] OpenShell sandbox for every new builder (ai-collab builder start)
+- [x] OpenShell sandbox for every new builder (temmo builder start)
 - [x] Code-mode A tool client in sandbox
 - [x] Honest job meters for building status
-- [ ] Standing goal (operator 2026-11-30): integrate parts of [Harness²](docs/harness-improvement.md) (google-research/harness2) so ai-collab improves harness output over time: reflect with evidence at session end, curate a lesson library per project, inject it at future starts.
+- [ ] Standing goal (operator 2026-11-30): integrate parts of [Harness²](docs/harness-improvement.md) (google-research/harness2) so temmo improves harness output over time: reflect with evidence at session end, curate a lesson library per project, inject it at future starts.
 
 ## Rules
 
@@ -22,7 +22,7 @@ Give the operator one place to run, watch and steer a team of coding agents from
 - Run the isolated suite in a subshell `( ... )` so its HOME and harness homes never leak into later commands like builder start.
 - Gate merges on isolated HOME: `H=$(mktemp -d); PATH=… HOME=$H TMPDIR=$(mktemp -d -p /dev/shm) npm test`.
 - Talk to the operator with send_to_all; never route through the coordinator. A decision about a task goes on the task: `task_update ask` (with options), not ask_question. Each tick, read answered questions in task_list, act on them, then clear_question.
-- Track tasks with task_update + ai-collab task render; do not hand-edit docs/feature-requests.md.
+- Track tasks with task_update + temmo task render; do not hand-edit docs/feature-requests.md.
 - Before marking done: oncebitten check --base main (when rules exist).
 - After every web/UI deploy, run `node deploy/verify-ui.mjs` for the headless smoke and decision inbox check, or use `npm run build -- --deploy-and-verify` to build, restart the UI service, and verify. On failure, revert and redeploy. Builder briefs for web/ changes must say so.
 - Isolated suite gate: use mise-installed node/npm binaries (not mise shims) when TMP HOME breaks mise trust.

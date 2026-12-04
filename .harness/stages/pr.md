@@ -1,6 +1,6 @@
 # PR
 
-- Land with `ai-collab land finish <branch> --proof <file> --title "<text>" --description <file>`; merging stays a separate, checked step.
+- Land with `temmo land finish <branch> --proof <file> --title "<text>" --description <file>`; merging stays a separate, checked step.
 - Write `--title` and `--description` yourself instead of settling for the commit log; a reader who has not seen the session must follow the change.
 - Put real command output in `--proof`: the commands you ran and their result lines. Evidence, not prose.
 - Fill every section of `.github/pull_request_template.md`; its Testing section carries the same output as the proof.

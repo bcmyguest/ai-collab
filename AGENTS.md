@@ -1,6 +1,6 @@
-# ai-collab agent index
+# temmo agent index
 
-AI Collab connects Claude Code, Codex, Cursor, OpenCode 2 and pi sessions to a phone UI over a private, local message bus: agents post progress and questions, you answer, approve permission prompts, start new sessions and see every tool call as it happens. It gives the operator one place to run, watch and steer a team of coding agents from a phone. Nothing leaves the machine except your Tailscale traffic.
+Temmo connects Claude Code, Codex, Cursor, OpenCode 2 and pi sessions to a phone UI over a private, local message bus: agents post progress and questions, you answer, approve permission prompts, start new sessions and see every tool call as it happens. It gives the operator one place to run, watch and steer a team of coding agents from a phone. Nothing leaves the machine except your Tailscale traffic.
 
 Verify: `prek run --all-files` is the closest single local gate; CI (`.github/workflows/tests.yml`) also runs `npm run tlc`, lint, typecheck, the full `npm test` and `npm run build` (see [docs/development.md](docs/development.md)).
 
@@ -16,9 +16,9 @@ This file is a map. Open the page that owns the task:
 
 Hard rules. The oncebitten rules in `.oncebitten/rules/` enforce these for every agent in this repo:
 
-- Never restart, stop or kill `ai-collab-bus`, `ai-collab-ui` or `ai-collab-runner`: it ends every running agent's turn; ask your parent or the operator (`no-service-restart`)
+- Never restart, stop or kill `temmo-bus`, `temmo-ui` or `temmo-runner`: it ends every running agent's turn; ask your parent or the operator (`no-service-restart`)
 - Never push `main`; push your own branch, rebased onto `origin/main` (`no-push-main`)
-- Back up a live config file under `~/.config/ai-collab/` to `<file>.bak-<unix time>` and report the file, the change and the backup path to your parent and the operator first (`live-config-backup`)
+- Back up a live config file under `~/.config/temmo/` to `<file>.bak-<unix time>` and report the file, the change and the backup path to your parent and the operator first (`live-config-backup`)
 - Add new test files freely; change an existing test or golden only through a patch under `$CLAUDE_JOB_DIR/tmp/` (else `/tmp/dbg/tmp/`) that says why the old assertion is wrong, and report its path (`existing-test-patch`)
 
 Working with the operator:

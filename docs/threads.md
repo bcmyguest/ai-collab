@@ -87,7 +87,7 @@ Sessions in the project root do not share one thread: the main checkout holds un
 
 Callers:
 
-- The bus runs `sync` for every registered project on open (`scripts/ai-collab-bus.mjs`): the backfill.
+- The bus runs `sync` for every registered project on open (`scripts/temmo-bus.mjs`): the backfill.
 - The UI server posts unassigned sessions to `POST /threads/sync` when a project's registry changes, so hook-recorded sessions get a thread within one change.
 - A UI start creates a thread titled from the first prompt's first line (60 characters; `Untitled` without a prompt) and attaches the new session, or attaches it to the `thread` the request names. A start in a thread runs on the thread's worktree at the default place, as a tag posted there does: a runner session in OpenShell with full access (the default `startPlace`), or on the host in the worktree when `startPlace` is `folder` or `worktree` or the harness cannot run in OpenShell. A chat tag posted in a thread (`@pi …` with the thread's composer open) starts its session in the thread's worktree and attaches it to that thread, so a tag inside a thread never opens a new one. Like a tag outside a thread, it takes the default place: with OpenShell (the default `startPlace`) it is a runner session in OpenShell on the thread's worktree, with full access; with `startPlace` `folder` or `worktree` it runs on the host there. A Codex, Cursor or OpenCode start in Agent mode is a runner session (`web/server/ui.ts` start action): the chat and thread show its replies and failures, and Stop works. Claude starts and Plan or Ask starts stay one-shot CLI runs.
 - An operator message sent with `thread` carries `threadId` in its envelope and `thread_id` on its event row.
@@ -110,7 +110,7 @@ After each successful run, the runner first copies the sandbox's commits to the 
 
 ## Landing from OpenShell
 
-A plain OpenShell session (not a builder, a pattern member or a spawned child, which land their own way) has a host worktree on its own branch. When each turn ends, the runner copies the sandbox's new commits to that branch (`syncBack` with `commitsOnly`, `lib/sandbox-claims.ts` `landCommits`): the sandbox bundles what is new since the host worktree's HEAD, only that bundle comes down (a clone with its history runs to gigabytes), and the host fast-forwards. Uncommitted work stays in the sandbox. The session's timeline then says `landed <n> commits from the sandbox on branch <branch>; open its PR with: ai-collab land request <branch>`, and the operator lands the branch by name like any worktree session's.
+A plain OpenShell session (not a builder, a pattern member or a spawned child, which land their own way) has a host worktree on its own branch. When each turn ends, the runner copies the sandbox's new commits to that branch (`syncBack` with `commitsOnly`, `lib/sandbox-claims.ts` `landCommits`): the sandbox bundles what is new since the host worktree's HEAD, only that bundle comes down (a clone with its history runs to gigabytes), and the host fast-forwards. Uncommitted work stays in the sandbox. The session's timeline then says `landed <n> commits from the sandbox on branch <branch>; open its PR with: temmo land request <branch>`, and the operator lands the branch by name like any worktree session's.
 
 If the host worktree moved on (a commit the sandbox lacks) or cannot fast-forward, the turn says `not copied to the host worktree yet: <reason>` once per reason, and the commits stay in the sandbox until the close, which keeps its download of the clone when it cannot fast-forward either.
 
@@ -204,9 +204,9 @@ The send endpoint keeps one rule for a `channel` post with a session as `target`
 
 ### Listening toggle
 
-- MCP `thread_listen {thread, on}` and CLI `ai-collab thread listen <id> on|off` set the caller's own setting.
+- MCP `thread_listen {thread, on}` and CLI `temmo thread listen <id> on|off` set the caller's own setting.
 - The sidebar's session rows under a thread carry a bell button (bell: listening, bell-off: muted) that sets that session's setting.
-- MCP `thread_messages {thread, since?, limit?}` and CLI `ai-collab thread messages <id> [--since ISO|ID] [--limit N]` read the thread's posts, oldest first: with `since`, the first `limit` posts after that message id or from that time; without it, the newest `limit`. `limit` defaults to 30, maximum 100. `more` is true when posts remain past the page. It returns the rows with `events.thread_id`: channel posts, and operator messages sent from the thread view that a `#task` tag routed to one owner. An operator's direct message to a session, sent from that session's chat, carries no thread id and is never returned.
+- MCP `thread_messages {thread, since?, limit?}` and CLI `temmo thread messages <id> [--since ISO|ID] [--limit N]` read the thread's posts, oldest first: with `since`, the first `limit` posts after that message id or from that time; without it, the newest `limit`. `limit` defaults to 30, maximum 100. `more` is true when posts remain past the page. It returns the rows with `events.thread_id`: channel posts, and operator messages sent from the thread view that a `#task` tag routed to one owner. An operator's direct message to a session, sent from that session's chat, carries no thread id and is never returned.
 
 ### Storage
 

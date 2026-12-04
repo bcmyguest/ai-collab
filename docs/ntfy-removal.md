@@ -1,20 +1,20 @@
 # ntfy removal: done
 
 Status: done (2026-11-27). The ntfy container is gone, and so is the SQLite bus that first replaced it.
-`lib/bus.ts` serves the ntfy wire subset from Postgres on this machine; `scripts/ai-collab-bus.mjs` is the
+`lib/bus.ts` serves the ntfy wire subset from Postgres on this machine; `scripts/temmo-bus.mjs` is the
 service. This document records what was built, why, and how an existing install switches over.
 
 Landing commits:
 
 | Commit | Date | Change |
 |---|---|---|
-| `7abcb758` | 2026-11-25 | The local bus (`lib/bus`, `scripts/ai-collab-bus.mjs`) replaces the ntfy container; `deploy/compose.yaml` deleted |
-| `71ded041` | 2026-11-26 | Postgres bus store behind `AI_COLLAB_BUS_STORE` |
-| `07d6c248` | 2026-11-26 | `ai-collab bus migrate --to postgres` |
+| `7abcb758` | 2026-11-25 | The local bus (`lib/bus`, `scripts/temmo-bus.mjs`) replaces the ntfy container; `deploy/compose.yaml` deleted |
+| `71ded041` | 2026-11-26 | Postgres bus store behind `TEMMO_BUS_STORE` |
+| `07d6c248` | 2026-11-26 | `temmo bus migrate --to postgres` |
 | `df041ce9` | 2026-11-26 | Bus Postgres cutover runbook |
 | `37278860` | 2026-11-27 | SQLite bus store (`bus.db`) retired; Postgres only |
 | `3c513c10` | 2026-11-27 | Bus, Postgres and delivery modules ported to TypeScript |
-| this change | 2026-11-27 | `ai-collab bus migrate` removed: no release shipped the SQLite bus store, so no install has a `bus.db` to copy |
+| this change | 2026-11-27 | `temmo bus migrate` removed: no release shipped the SQLite bus store, so no install has a `bus.db` to copy |
 
 ## What replaced ntfy
 
@@ -25,10 +25,10 @@ The plugin only ever used five ntfy endpoints (`POST /`, `PUT /<topic>` for atta
 
 | Concern | ntfy (before) | bus (now) |
 |---|---|---|
-| Process | Docker container (`deploy/compose.yaml`) | systemd user service `ai-collab-bus` (or `node scripts/ai-collab-bus.mjs`) |
-| Storage | ntfy cache.db, 12 h window | Postgres schema `bus` in the `ai_collab` database (`ai-collab postgres up`), retention 7 days (`AI_COLLAB_BUS_RETENTION_HOURS`); see [Bus store](configuration.md#bus-store) |
+| Process | Docker container (`deploy/compose.yaml`) | systemd user service `temmo-bus` (or `node scripts/temmo-bus.mjs`) |
+| Storage | ntfy cache.db, 12 h window | Postgres schema `bus` in the `ai_collab` database (`temmo postgres up`), retention 7 days (`TEMMO_BUS_RETENTION_HOURS`); see [Bus store](configuration.md#bus-store) |
 | Attachments | ntfy file store, 12 h expiry, bandwidth-limited | blobs under `<state dir>/bus/files/`, same retention, no bandwidth accounting |
-| Auth | ntfy token, deny-all | same Bearer-token check, deny-all; setup writes the token to `~/.config/ai-collab/bus-token` |
+| Auth | ntfy token, deny-all | same Bearer-token check, deny-all; setup writes the token to `~/.config/temmo/bus-token` |
 | Rate limits | 429 handling, exempt-hosts config | none: loopback-only behind a shared token |
 | Message cap | 4095 bytes (server quirk) | 64 KB on the wire. Clients send bodies up to 16000 characters (30000 encoded bytes, which leaves room for the second JSON escaping); a message with an attachment, and generated cards, receipts and activity, keep 4095 bytes. An operator-run ntfy server rejects what is over 4095 |
 | Test double | `test/helpers/fake-ntfy.mjs` (hand-written) | the same file name, now the production `lib/bus.ts` server on the memory store, so tests exercise production code |
@@ -67,11 +67,11 @@ SQLite durable log (`runner.db`) stays the code default; see [DBOS workflow engi
 
 1. Stop the ntfy container: `docker compose -f deploy/compose.yaml down` (or your own ntfy). Keep it stopped
    with its restart policy off (`docker update --restart=no <name>`) so it cannot grab the port on reboot.
-2. Start Postgres: `ai-collab postgres up`.
+2. Start Postgres: `temmo postgres up`.
 3. The bus reads `tokenFile` from `defaults.json`, so if it already points at the old ntfy token, every
    cached client config keeps working with nothing to do. To decouple, write the token to
-   `~/.config/ai-collab/bus-token` and point `tokenFile` (or `AI_COLLAB_BUS_TOKEN_FILE`) at it.
-4. Start the bus: `systemctl --user enable --now ai-collab-bus` (rerun `ai-collab setup` to install the unit).
+   `~/.config/temmo/bus-token` and point `tokenFile` (or `TEMMO_BUS_TOKEN_FILE`) at it.
+4. Start the bus: `systemctl --user enable --now temmo-bus` (rerun `temmo setup` to install the unit).
 5. Restart the UI: a rebuilt `.next` under a running `next start` serves stale chunks. Restart the runner to
    load the new code. Old ntfy cursors are unknown ids to the bus, so the first read replays the topic and
    dedupe keys absorb the replay.

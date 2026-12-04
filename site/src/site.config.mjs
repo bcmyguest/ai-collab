@@ -5,13 +5,13 @@
 // BASE_PATH=/ for a custom domain at the root.
 
 export const site = {
-  name: 'AI Collab',
+  name: 'Temmo',
   tagline: 'Phone chat and live activity for your coding agents.',
   description:
     'Phone chat, approvals, and live activity for Claude Code, Codex, Cursor, and OpenCode agents over a private, local message bus.',
-  repoUrl: 'https://github.com/bcmyguest/ai-collab',
+  repoUrl: 'https://github.com/bcmyguest/temmo',
   /** Branch that source links in the docs point at. */
   branch: 'main',
   siteUrl: 'https://bcmyguest.github.io',
-  basePath: '/ai-collab/',
+  basePath: '/temmo/',
 };

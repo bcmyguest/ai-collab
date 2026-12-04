@@ -1,44 +1,44 @@
 # pi
 
-[pi](https://pi.dev) is the fifth harness. The runner drives it as one long-lived `pi --mode rpc` process per session (`runner/adapters/pi.ts`). The ai-collab tools reach pi through its built-in MCP from `scripts/ai-collab-mcp.mjs`, the server every other harness uses. A first-party extension, `lib/pi-extension.mjs`, loaded with `-e`, adds the hooks MCP cannot. Checked with pi 1.7.0 (`@earendil-works/pi-coding-agent`).
+[pi](https://pi.dev) is the fifth harness. The runner drives it as one long-lived `pi --mode rpc` process per session (`runner/adapters/pi.ts`). The temmo tools reach pi through its built-in MCP from `scripts/temmo-mcp.mjs`, the server every other harness uses. A first-party extension, `lib/pi-extension.mjs`, loaded with `-e`, adds the hooks MCP cannot. Checked with pi 1.7.0 (`@earendil-works/pi-coding-agent`).
 
 ## Install
 
-ai-collab needs pi 1.7 or later and installs nothing itself:
+temmo needs pi 1.7 or later and installs nothing itself:
 
 ```bash
 npm i -g @earendil-works/pi-coding-agent@^1.7
 ```
 
-`available()`, `ai-collab setup` and every session start run `pi --version` (`lib/pi.ts`, cached per binary path and mtime). A missing pi, or one older than 1.7 such as `@mariozechner/pi-coding-agent` 0.73.1, fails with that command, for example `pi 0.73.1 is older than 1.7; install pi 1.7 or later: npm i -g @earendil-works/pi-coding-agent@^1.7`. Both packages install the `pi` binary, so installing 1.7 under the same node replaces 0.73.1.
+`available()`, `temmo setup` and every session start run `pi --version` (`lib/pi.ts`, cached per binary path and mtime). A missing pi, or one older than 1.7 such as `@mariozechner/pi-coding-agent` 0.73.1, fails with that command, for example `pi 0.73.1 is older than 1.7; install pi 1.7 or later: npm i -g @earendil-works/pi-coding-agent@^1.7`. Both packages install the `pi` binary, so installing 1.7 under the same node replaces 0.73.1.
 
 ## What runs
 
 | Piece | File | Role |
 |---|---|---|
-| Adapter | `runner/adapters/pi.ts` | Spawns `pi --mode rpc -e lib/pi-extension.mjs [--model provider/id] [--session <file>]` in the session folder, with `AI_COLLAB_OWNED=pi` and `AI_COLLAB_PI_APPROVALS=1`; maps rpc events to runner events |
-| Version gate | `lib/pi.ts` | The 1.7 floor, the install command, and the ai-collab MCP server entry |
-| Extension | `lib/pi-extension.mjs` | Registers the ai-collab MCP server for the session and maps pi events to `scripts/ai-collab-hook.mjs --host pi`; registers no tools |
+| Adapter | `runner/adapters/pi.ts` | Spawns `pi --mode rpc -e lib/pi-extension.mjs [--model provider/id] [--session <file>]` in the session folder, with `TEMMO_OWNED=pi` and `TEMMO_PI_APPROVALS=1`; maps rpc events to runner events |
+| Version gate | `lib/pi.ts` | The 1.7 floor, the install command, and the temmo MCP server entry |
+| Extension | `lib/pi-extension.mjs` | Registers the temmo MCP server for the session and maps pi events to `scripts/temmo-hook.mjs --host pi`; registers no tools |
 | OpenShell | `runner/adapters/pi-sandbox.ts` | Uploads the host pi package, its models.json and login, and runs pi in the project's sandbox |
 
 ## MCP
 
-The extension calls `pi.registerMcpServer("ai-collab", …)`: the node running pi starts `scripts/ai-collab-mcp.mjs pi` over stdio. Its tools reach the model as `mcp__ai_collab__<tool>` (`mcp__ai_collab__send_to_all`, `mcp__ai_collab__ask_question`, …): pi turns the server name's hyphen into an underscore (measured with pi 1.7.0).
+The extension calls `pi.registerMcpServer("temmo", …)`: the node running pi starts `scripts/temmo-mcp.mjs pi` over stdio. Its tools reach the model as `mcp__temmo__<tool>` (`mcp__temmo__send_to_all`, `mcp__temmo__ask_question`, …): pi turns the server name's hyphen into an underscore (measured with pi 1.7.0).
 
-pi's default MCP exposure is `codemode`: tools are callable only from codemode scripts and are not declared to the model. ai-collab sets `exposure: "direct"`, so pi declares every ai-collab tool like a built-in one, with no `tool_search` or codemode step. The first prompt waits up to 10 s for a server with direct tools. pi puts no server instructions in the prompt for direct servers, so `before_agent_start` appends `lib/surfaces/instructions.ts` to the system prompt.
+pi's default MCP exposure is `codemode`: tools are callable only from codemode scripts and are not declared to the model. temmo sets `exposure: "direct"`, so pi declares every temmo tool like a built-in one, with no `tool_search` or codemode step. The first prompt waits up to 10 s for a server with direct tools. pi puts no server instructions in the prompt for direct servers, so `before_agent_start` appends `lib/surfaces/instructions.ts` to the system prompt.
 
-An `mcpServers` entry named `ai-collab` in `~/.pi/agent/mcp.json` (or `PI_CODING_AGENT_DIR`) overrides the extension's registration; the OpenShell sandbox uses that. `/mcp` in an rpc session prints the state, for example `ai-collab: connected, 29 tools (direct)`.
+An `mcpServers` entry named `temmo` in `~/.pi/agent/mcp.json` (or `PI_CODING_AGENT_DIR`) overrides the extension's registration; the OpenShell sandbox uses that. `/mcp` in an rpc session prints the state, for example `temmo: connected, 29 tools (direct)`.
 
-Pi needs no install step from ai-collab: `ai-collab setup --agent pi` checks the version and prints `nothing to install`. Pi's own extensions in `~/.pi/agent/extensions` still load, because the adapter passes no `--no-extensions`.
+Pi needs no install step from temmo: `temmo setup --agent pi` checks the version and prints `nothing to install`. Pi's own extensions in `~/.pi/agent/extensions` still load, because the adapter passes no `--no-extensions`.
 
 ## OpenShell
 
 `place: "openshell"` runs pi in the project's sandbox `aic-pi-<project>` (owner label `pi-<project>`), staged like Claude's and Codex's (`createCliSandbox` in `runner/adapters/cli-sandbox.ts`):
 
-- The host pi package tree (the one holding `pi` on `PATH`, else the global one beside the runner's node, else `AI_COLLAB_PI_TREE`) goes to `/sandbox/pi/<version>/`; the staged node runs its `dist/bundle/cli.js`. A new version uploads to a new dir.
-- `lib/sandbox-app.ts` stages the app, the bus config and token, and writes `/sandbox/home/.pi/agent/mcp.json` with the `ai-collab` server under the staged node, `exposure: "direct"`.
+- The host pi package tree (the one holding `pi` on `PATH`, else the global one beside the runner's node, else `TEMMO_PI_TREE`) goes to `/sandbox/pi/<version>/`; the staged node runs its `dist/bundle/cli.js`. A new version uploads to a new dir.
+- `lib/sandbox-app.ts` stages the app, the bus config and token, and writes `/sandbox/home/.pi/agent/mcp.json` with the `temmo` server under the staged node, `exposure: "direct"`.
 - The host `models.json` goes in as a secret with each loopback provider `baseUrl` rewritten to `host.openshell.internal`; `auth.json` comes with the harness logins.
-- pi runs with `HOME=/sandbox/home`, `PI_CODING_AGENT_DIR=/sandbox/home/.pi/agent`, `PI_OFFLINE=1` and the extension at `/sandbox/tools/ai-collab/lib/pi-extension.mjs`. No other host variable or secret crosses.
+- pi runs with `HOME=/sandbox/home`, `PI_CODING_AGENT_DIR=/sandbox/home/.pi/agent`, `PI_OFFLINE=1` and the extension at `/sandbox/tools/temmo/lib/pi-extension.mjs`. No other host variable or secret crosses.
 - The policy (`piPolicy`) lets the staged node reach the bus and each `models.json` provider: loopback ports through `host.openshell.internal`, remote hosts on 443. pi's built-in providers (`auth.json` logins) get no host yet.
 - The extension's hooks run in the box, so SessionStart identity and turn-end delivery work there.
 - Close lands the work on the host worktree and the last close deletes the sandbox. Team roles are refused (`openshellTeams: false`).
@@ -63,10 +63,10 @@ The runner defaults pi to `openshell` where it defaults the other harnesses to i
 
 ## Hook map
 
-| ai-collab hook | pi event | What the extension does |
+| temmo hook | pi event | What the extension does |
 |---|---|---|
 | SessionStart | `session_start` | Runs the hook; its context waits for the first prompt, because `session_start` cannot add a message |
-| UserPromptSubmit | `before_agent_start` | Runs the hook; adds pending context as a hidden `ai-collab` message; appends the MCP instructions to the system prompt |
+| UserPromptSubmit | `before_agent_start` | Runs the hook; adds pending context as a hidden `temmo` message; appends the MCP instructions to the system prompt |
 | PreToolUse | `tool_call` | Publishes activity; runs the read gate, which can block; asks for approval (below) |
 | PostToolUse, PostToolUseFailure | `tool_result` | Appends delivered messages to the tool result; a failure publishes activity only |
 | Stop | `agent_end` | A block reason (waiting messages, an AFK answer) starts the next turn as `sendUserMessage(reason, {deliverAs: "followUp"})` |
@@ -78,13 +78,13 @@ A runner-owned session's hook stands down as for the other harnesses: the runner
 
 ## Approvals
 
-pi has no permission system of its own. With `AI_COLLAB_PI_APPROVALS=1` (set by the adapter) the extension asks before `bash`, `edit` and `write` through `ctx.ui.confirm("ai-collab:tool_approval", JSON {tool, input})`. The adapter answers from `PERMISSION_TABLE.pi` in `runner/contract.ts`:
+pi has no permission system of its own. With `TEMMO_PI_APPROVALS=1` (set by the adapter) the extension asks before `bash`, `edit` and `write` through `ctx.ui.confirm("temmo:tool_approval", JSON {tool, input})`. The adapter answers from `PERMISSION_TABLE.pi` in `runner/contract.ts`:
 
 | Mode | Asks the operator before |
 |---|---|
 | supervised (default) | bash, edit, write |
 | accept-edits | bash |
-| full-access | nothing (on the host it needs `AI_COLLAB_ALLOW_HOST_AGENT=1`) |
+| full-access | nothing (on the host it needs `TEMMO_ALLOW_HOST_AGENT=1`) |
 
 A tool the mode asks about becomes an approval card; any other confirm is answered yes at once. A denial blocks the call with "The operator denied this tool call."
 
@@ -100,6 +100,6 @@ A tool the mode asks about becomes an approval card; any other confirm is answer
 ## Tests
 
 - `test/runner-adapter-pi.test.mjs` drives the adapter against `test/helpers/fake-pi.mjs`: prompt, streamed events and idle; steer mid-turn; abort; approvals; resume by session file; a `willRetry` agent_end; a handled prompt; the runner refusing `openshell` without a sandbox.
-- `test/pi-extension.test.mjs` checks the extension registers no tools and one direct `ai-collab` MCP server, and maps the hooks.
+- `test/pi-extension.test.mjs` checks the extension registers no tools and one direct `temmo` MCP server, and maps the hooks.
 - `test/pi-version.test.mjs` checks the 1.7 floor and its install command in the adapter and setup.
 - `test/pi-openshell.test.mjs` checks the host and sandbox MCP config, the models.json rewrite and policy, the uploaded install, the sandbox env, and a boxed start.

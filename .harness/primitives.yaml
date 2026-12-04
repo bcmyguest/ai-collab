@@ -7,11 +7,11 @@
 
 - name: bus
   summary: The local message bus, the ntfy-subset HTTP API served from this machine's Postgres, same topics, JSON-line protocol and Bearer token.
-  roots: [lib/bus.ts, lib/bus-postgres.ts, lib/messaging.ts, scripts/ai-collab-bus.mjs]
+  roots: [lib/bus.ts, lib/bus-postgres.ts, lib/messaging.ts, scripts/temmo-bus.mjs]
   adrs: []
 
 - name: runner
-  summary: The ai-collab-runner service, one durable session workflow per owned session; control calls and bus input become durable messages.
+  summary: The temmo-runner service, one durable session workflow per owned session; control calls and bus input become durable messages.
   roots: [runner/**]
   adrs: []
 
@@ -52,11 +52,11 @@
 
 - name: hooks
   summary: The agent hook and MCP server, they publish, poll and stream topics over the bus's HTTP API.
-  roots: [scripts/ai-collab-hook.mjs, scripts/ai-collab-mcp.mjs, scripts/ai-collab-mcp-tools.mjs, hooks/*.json, lib/surfaces/**]
+  roots: [scripts/temmo-hook.mjs, scripts/temmo-mcp.mjs, scripts/temmo-mcp-tools.mjs, hooks/*.json, lib/surfaces/**]
   adrs: []
 
 - name: web-ui
-  summary: ai-collab-ui, Next.js in web/ with its server in web/server/, on 127.0.0.1:8795, reached from the phone over Tailscale.
+  summary: temmo-ui, Next.js in web/ with its server in web/server/, on 127.0.0.1:8795, reached from the phone over Tailscale.
   roots: [web/**]
   adrs: []
 
@@ -81,8 +81,8 @@
   adrs: []
 
 - name: code-mode
-  summary: Native code mode for sessions ai-collab starts, the model writes one program that calls many tools, and only its result returns.
-  roots: [lib/code-mode.ts, scripts/ai-collab-code-mcp.mjs]
+  summary: Native code mode for sessions temmo starts, the model writes one program that calls many tools, and only its result returns.
+  roots: [lib/code-mode.ts, scripts/temmo-code-mcp.mjs]
   adrs: []
 
 - name: specs

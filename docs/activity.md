@@ -1,6 +1,6 @@
 # Activity
 
-Hooks publish what each harness exposes about a session's work to `ai-collab-<project>--activity`, one bus message per event. The operator UI shows it live. Turn it off with `AI_COLLAB_ACTIVITY=off` in the harness environment or `"activity": "off"` in the `projects.json` entry.
+Hooks publish what each harness exposes about a session's work to `ai-collab-<project>--activity`, one bus message per event. The operator UI shows it live. Turn it off with `TEMMO_ACTIVITY=off` in the harness environment or `"activity": "off"` in the `projects.json` entry.
 
 ## What is published
 
@@ -14,11 +14,11 @@ User prompts, assistant text where a hook exposes it, every tool call with its i
 
 `agent` appears only on events from inside a subagent: Claude and Codex put `agent_id` and `agent_type` on every hook a subagent fires, so its tool calls stay under the parent session but carry their run. A `SubagentStop` row carries the subagent's `last_assistant_message` as `output`, capped like other text; its transcript path is never published.
 
-`input` holds a prompt, tool input (JSON text), or the start and stop reason; `output` holds assistant text, a tool result, or an error. `callId` pairs a call with its result. For Claude's streamed text it is `<message id>#<batch>`. Control and bidi characters are stripped. Each message stays under the 4095-byte wire cap (`ai-collab send` uses the same cap, so an operator-run ntfy server stays happy): an oversized field ends with `…[truncated N bytes]`. A truncated result or error is also uploaded whole (up to 1 MB) as an `output.txt` attachment; the UI links it as **Full output**.
+`input` holds a prompt, tool input (JSON text), or the start and stop reason; `output` holds assistant text, a tool result, or an error. `callId` pairs a call with its result. For Claude's streamed text it is `<message id>#<batch>`. Control and bidi characters are stripped. Each message stays under the 4095-byte wire cap (`temmo send` uses the same cap, so an operator-run ntfy server stays happy): an oversized field ends with `…[truncated N bytes]`. A truncated result or error is also uploaded whole (up to 1 MB) as an `output.txt` attachment; the UI links it as **Full output**.
 
 ## Where it lives
 
-The bus keeps messages and attachments for 7 days by default (`AI_COLLAB_BUS_RETENTION_HOURS`); an operator-run ntfy server keeps its own cache window. The UI server keeps the newest 500 events per project in memory. Phone subscriptions never include the activity topic unless you add it.
+The bus keeps messages and attachments for 7 days by default (`TEMMO_BUS_RETENTION_HOURS`); an operator-run ntfy server keeps its own cache window. The UI server keeps the newest 500 events per project in memory. Phone subscriptions never include the activity topic unless you add it.
 
 ## Per harness
 
@@ -41,7 +41,7 @@ Every compact row carries `compaction: {trigger?, phase, tokensBefore?, tokensAf
 | Source | Phase | Where |
 |---|---|---|
 | Claude `compact_boundary` system message (`pre_tokens`, `post_tokens`), `@anthropic-ai/claude-agent-sdk` sdk.d.ts:4058 | finished, with token counts | runner/adapters/claude.ts |
-| Claude `PreCompact` (sdk.d.ts:2902) | started, with `tokensBefore` and `filesDropped` | lib/activity.mjs, scripts/ai-collab-hook.mjs |
+| Claude `PreCompact` (sdk.d.ts:2902) | started, with `tokensBefore` and `filesDropped` | lib/activity.mjs, scripts/temmo-hook.mjs |
 | Claude `PostCompact` (sdk.d.ts:2778), wired in hooks/hooks.json | finished | lib/activity.mjs |
 | Codex `contextCompaction` item | started and finished together | runner/adapters/codex.ts |
 | OpenCode `session.compaction.started`, `.ended`, `.failed` | started, finished, failed | runner/adapters/opencode.ts |
@@ -64,14 +64,14 @@ See [Phone UI](phone-ui.md#chat-and-activity-views) for how the UI renders activ
 
 ## From a shell
 
-`ai-collab activity <peer#session> [--limit N] [--since 1h|ID] [--follow]` prints one session's last steps from the activity topic, oldest first: prompts, text, tool calls, results and errors, one line each, cut to 240 characters (`lib/session-activity.ts`). `--limit` defaults to 20, at most 200; `--since` defaults to `1h`. Streamed chunks of one text or tool call merge into one step, and MCP `[{"type":"text",...}]` results print as their text. `--follow` keeps printing new steps until interrupted. It is read-only, so a parent agent can watch a child it spawned without the phone.
+`temmo activity <peer#session> [--limit N] [--since 1h|ID] [--follow]` prints one session's last steps from the activity topic, oldest first: prompts, text, tool calls, results and errors, one line each, cut to 240 characters (`lib/session-activity.ts`). `--limit` defaults to 20, at most 200; `--since` defaults to `1h`. Streamed chunks of one text or tool call merge into one step, and MCP `[{"type":"text",...}]` results print as their text. `--follow` keeps printing new steps until interrupted. It is read-only, so a parent agent can watch a child it spawned without the phone.
 
 ## Running jobs
 
-Wrap a foreground build, test, or other command in `ai-collab job run -- <command> [args...]` to report it as active work for your session. Use the session's usual project configuration and set `AI_COLLAB_PEER` and `AI_COLLAB_SESSION` to the two parts of its registered address. For example, replace the label below with yours.
+Wrap a foreground build, test, or other command in `temmo job run -- <command> [args...]` to report it as active work for your session. Use the session's usual project configuration and set `TEMMO_PEER` and `TEMMO_SESSION` to the two parts of its registered address. For example, replace the label below with yours.
 
 ```sh
-AI_COLLAB_PEER=codex AI_COLLAB_SESSION=0123456789abcdef ai-collab job run -- npm test
+TEMMO_PEER=codex TEMMO_SESSION=0123456789abcdef temmo job run -- npm test
 ```
 
 The wrapper inherits the terminal streams and returns the command's exit status. It tracks the foreground command for as long as that process runs. If the command launches background work, have it wait for that work before exiting.

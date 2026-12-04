@@ -8,7 +8,7 @@ An unknown cursor is an id the store cannot place: pruned away, newer than every
 
 ## (a) A pruned id, older than the oldest retained event
 
-Prune deletes events by time on an hourly timer (lib/bus.ts:218-227, scripts/ai-collab-bus.mjs:45-47), so a stored cursor can name a row that no longer exists.
+Prune deletes events by time on an hourly timer (lib/bus.ts:218-227, scripts/temmo-bus.mjs:45-47), so a stored cursor can name a row that no longer exists.
 
 - Poll: the id existence check misses (lib/bus.ts:176) and the answer is the whole retained topic (lib/bus.ts:177; memory store lib/bus.ts:86). The client re-receives events it already processed: duplicates, no skips, no hang. Consumers are built for this — the fallback carries the comment "unknown id: everything, dedup must cope" (lib/bus.ts:86) — dispatch re-folds receipts into Sets (web/server/dispatch.ts:154-161) and the runner dedupes deliveries by message id (runner/runner.ts:1341,1359).
 - Stream: backfill is a bare `id > since` with no existence check (lib/bus.ts:187; memory lib/bus.ts:95), so every retained event follows the pruned cursor. That is the correct continuation: events between the cursor and the oldest retained row are pruned and unrecoverable, and nothing already seen is re-sent. Live events continue from there (lib/bus.ts:354).

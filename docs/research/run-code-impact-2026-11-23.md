@@ -47,7 +47,7 @@ Tokens sum uncached input, cache writes, cache reads and output over turns with 
 | cursor | gpt-5.6-sol-medium | before | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.08 |
 | cursor | unknown | before | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0.33 |
 
-## Tokens per turn: turns with ai-collab reads vs without
+## Tokens per turn: turns with temmo reads vs without
 
 Input counts uncached input plus cache writes; cached is cache reads. Turns without usage data (Cursor) are left out.
 
@@ -157,7 +157,7 @@ A task's last update time stands for its completion time; later edits move it.
 ## Method and gaps
 
 - Turn = one model response. Claude: one per message.id + requestId, keeping the largest output count; tool_use blocks are the union over the split lines. Codex: one per response_id of token_usage_record, with tool calls attached to the next record. OpenCode: one per assistant message.
-- Read paths: MCP read tools of the ai-collab server (task_list, list_agents, list_sessions, channel_history, team_status, pattern_list, pattern_status); CLI reads (`ai-collab task list|show`, `agents`, `sessions`, `history`, `peers`, `team status`, `pattern list`, `status`); run_code; run_read_code; bypass reads (read tools, cat, grep, jq and similar on ~/.local/share/ai-collab/tasks or ~/.local/state/ai-collab, builder state excluded).
+- Read paths: MCP read tools of the temmo server (task_list, list_agents, list_sessions, channel_history, team_status, pattern_list, pattern_status); CLI reads (`temmo task list|show`, `agents`, `sessions`, `history`, `peers`, `team status`, `pattern list`, `status`); run_code; run_read_code; bypass reads (read tools, cat, grep, jq and similar on ~/.local/share/temmo/tasks or ~/.local/state/temmo, builder state excluded).
 - A refusal is a result containing `through run_code` (MCP isError, CLI exit 3). A run_code failure is `ok:false`, a staging error, or an error that is not a refusal. Calls from an agent that runs a CLI read inside a Codex `exec` script are matched by text.
 - Roles: subagent = sidechain or child session; pm = a session a schedule named `pm` resumes (`--resume <id>` in schedules.json); builder = cwd in an ai-collab-wt-* worktree, a builder state directory or /sandbox; everything else is interactive. The builder rule also matches an interactive session that works in such a worktree.
 - Agent address = harness#sha256(native session id)[0:16]. Subagents carry their parent's address.

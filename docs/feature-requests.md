@@ -2,7 +2,7 @@
 
 Operator requests from chat and the terminal, newest last. Status: open, decided, building, blocked, done.
 
-Generated from the task store by `ai-collab task render`. Change tasks with `ai-collab task`, not this file.
+Generated from the task store by `temmo task render`. Change tasks with `temmo task`, not this file.
 
 <!-- tasks:start -->
 | Request | Priority | Status |
@@ -30,22 +30,22 @@ Generated from the task store by `ai-collab task render`. Change tasks with `ai-
 | Code mode B now: compile team.dot to a runner durable workflow; agents keep pattern advance (operator: yes) | P2 | done Implemented and committed as 0f6dd10. Focused pattern and runner tests and oncebitten pass. The required isolated suite gate is blocked: npm is absent and the equivalent node --test reproduces baseline builder, limit-alert, plugin import, and process-group failures on main. |
 | cap/max_visits hit suspends the run for the operator instead of failing it (operator: yes, confirm) | P2 | done |
 | Deploys break the live site: next build rewrites web/.next under the running server (missing chunks) until the restart; build to a fresh dir and switch on restart | P2 | done Committed 84cdfdc. Local webpack deploy verified old assets remain available and restart selects the new build. Required verification blocked in sandbox: mise Node 24.18.0 npm is absent, isolated node --test reports failures outside the new regression coverage, default Turbopack cannot resolve next/package.json, and smoke-ui cannot load its hard-coded host Playwright path. oncebitten passed. |
-| Codex exec builders in a fresh worktree: ai-collab hooks fail (SessionStart/UserPromptSubmit/PostToolUse 'Failed'), so the session never registers or shows in the UI | P2 | done |
+| Codex exec builders in a fresh worktree: temmo hooks fail (SessionStart/UserPromptSubmit/PostToolUse 'Failed'), so the session never registers or shows in the UI | P2 | done |
 | PM feedback loop: each run ends with a review; lessons go to openmem (substrate approved) and the mission file | P2 | done |
-| Job meters: sessions report real jobs (ai-collab job run); a running job counts as working, so 'building' claims are honest (HAPI idea, clean-room) | P2 | done Implemented in d29b890 and focused tests pass. Required isolated-HOME full suite fails on builder, limit-alert, and runner process-group tests that reproduce on main in OpenShell, and the full run timed out. |
-| sandbox smoke test: claude builder adds one line | P2 | done throwaway smoke test of ai-collab builder start --harness claude; do not review or merge; branch deleted after the run |
-| Code mode A: ai-collab tool-API client for programs in the OpenShell sandbox; sandbox policy replaces per-call approval (operator: yes) | P2 | done Tool API committed and targeted tests pass. Required isolated npm test cannot pass here: npm is missing, registry access is denied, and node --test reproduces existing builder and limit-alert failures on the pre-change revision. |
+| Job meters: sessions report real jobs (temmo job run); a running job counts as working, so 'building' claims are honest (HAPI idea, clean-room) | P2 | done Implemented in d29b890 and focused tests pass. Required isolated-HOME full suite fails on builder, limit-alert, and runner process-group tests that reproduce on main in OpenShell, and the full run timed out. |
+| sandbox smoke test: claude builder adds one line | P2 | done throwaway smoke test of temmo builder start --harness claude; do not review or merge; branch deleted after the run |
+| Code mode A: temmo tool-API client for programs in the OpenShell sandbox; sandbox policy replaces per-call approval (operator: yes) | P2 | done Tool API committed and targeted tests pass. Required isolated npm test cannot pass here: npm is missing, registry access is denied, and node --test reproduces existing builder and limit-alert failures on the pre-change revision. |
 | Session view: hide dead sessions older than a day by default (one tap shows them), and drop sessions whose worktree is gone | P2 | done |
 | Scheduler card: a skipped extra trigger (previous run still going) must not replace the last real run's status | P2 | done |
 | Fetch each ntfy attachment once: UI and agents cache attachments locally instead of re-downloading (hit ntfy's daily attachment bandwidth limit) | P2 | done |
 | System messages (compact request etc.) render as from operator; give them a system sender | P2 | done |
 | Posts that only @harness:model-start a session still wake running agents (ui.mjs routeMentions) | P2 | done Start-only posts (only @harness:model tags) carry startOnly: claimInbox, the runner broadcast path and the UI receipts skip them. Branch fix/harness-start-wake c1f3fb0, not pushed. |
-| sandbox smoke test: add one line to docs/builders.md | P2 | done throwaway smoke test of ai-collab builder start; do not review or merge; branch deleted after the run |
+| sandbox smoke test: add one line to docs/builders.md | P2 | done throwaway smoke test of temmo builder start; do not review or merge; branch deleted after the run |
 | PM mission file: a file the PM owns and edits (mission, goals, rules), versioned in git, read each tick | P2 | done |
 | Notification settings lost after UI rebuild: alert level and/or browser push not surviving deploy | P2 | done |
 | task add treats --help as a title; add help output and a remove command | P2 | done |
 | #task tags: tapping a task opens a message tagged #<id>; it goes direct to the task's owner agent, else to the project chat | P2 | done |
-| Sessions started from the UI live in the ai-collab-ui cgroup; a UI restart kills them (killed the Codex research session) | P2 | done |
+| Sessions started from the UI live in the temmo-ui cgroup; a UI restart kills them (killed the Codex research session) | P2 | done |
 | Builders the PM starts live in the runner's cgroup, so a runner restart (deploy) kills them; launch each as its own systemd-run --user unit | P2 | done |
 | Scheduled jobs and agents shown apart: the PM agent is not its schedule entry (operator: agent != scheduled job) | P2 | done |
 | Left panel lists named agents (PM and other set_identity names); tapping one opens a direct chat, no address needed | P2 | done |
@@ -82,7 +82,7 @@ Generated from the task store by `ai-collab task render`. Change tasks with `ai-
 | A child session counts as its parent's subagent | P2 | done |
 | Agent questions asked in the terminal (Claude AskUserQuestion, etc.) also appear in the UI in the same multiple-choice format and can be answered there | P2 | done (merged main 2026-11-21) |
 | Agent text in the activity feed | P2 | done (Claude sessions need `/reload-plugins` to load the hook) |
-| Agents can read the project's public channel | P2 | done (`ai-collab history`, MCP `channel_history`) |
+| Agents can read the project's public channel | P2 | done (`temmo history`, MCP `channel_history`) |
 | Bash rows show the command and its output | P2 | done |
 | Close or delete a project | P2 | done (UI merge 21a47722, deployed 2026-11-22) |
 | Codex install without the plugin-hash timeout (GitHub marketplace) | P2 | done |

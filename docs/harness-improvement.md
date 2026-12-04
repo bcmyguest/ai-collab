@@ -1,7 +1,7 @@
 # Harness improvement (Harness² integration)
 
 Standing goal (operator, 2026-11-30): integrate parts of [Harness²](https://github.com/google-research/harness2)
-so ai-collab improves harness output over time — "be the plug-in piece in the middle that's helping to
+so temmo improves harness output over time — "be the plug-in piece in the middle that's helping to
 improve things at the end of every session."
 
 ## What Harness² is
@@ -19,18 +19,18 @@ tool guidance, subagents, skills, scripts, plugins. Two levels of recursion:
   library entries selectively, never auto-inherit them, and the reflector writes nothing when the evidence
   is thin.
 
-## Why ai-collab is the right middle piece
+## Why temmo is the right middle piece
 
-ai-collab already sees the whole session lifecycle for every harness it manages:
+temmo already sees the whole session lifecycle for every harness it manages:
 
 - **Ends**: hooks (`Stop`, `agent_end`) and the runner's `endSession` mark every session end
   (`lib/sessions/registry.ts`, `runner/runner.ts`); transcripts are readable (`lib/transcript.ts`).
-- **Starts**: ai-collab writes the first prompt of every start it makes (tag, composer, spawn) and stages
+- **Starts**: temmo writes the first prompt of every start it makes (tag, composer, spawn) and stages
   harness files for sandbox sessions — the injection point for learned lessons.
 - **Compute**: the builder pool runs cheap-model jobs in OpenShell today; reflection and later probe runs
   fit there.
 
-Harness²'s task-level recursion assumes it owns the task loop; ai-collab doesn't, so the integration
+Harness²'s task-level recursion assumes it owns the task loop; temmo doesn't, so the integration
 starts with the harnessing-level half — reflect at session end, curate a library, inject at start — and
 borrows Propose–Probe–Compose later, using builder sessions as probes on real tasks.
 
@@ -50,8 +50,8 @@ borrows Propose–Probe–Compose later, using builder sessions as probes on rea
    *Built (2026-12-01); moved from prompt text to system context (2026-12-01).* Later: staged
    AGENTS.md/skill includes instead.
 4. **Probe. *v1 built (2026-12-02); targeted debug probes built (2026-12-02).* ** Contrastive
-   Propose–Probe–Compose, opt-in (`defaults.json` `probe: true` or `AI_COLLAB_PROBE=on`):
-   `ai-collab probe <harness> --file F --from-lesson "<text or key>"` takes a stored lesson and builds
+   Propose–Probe–Compose, opt-in (`defaults.json` `probe: true` or `TEMMO_PROBE=on`):
+   `temmo probe <harness> --file F --from-lesson "<text or key>"` takes a stored lesson and builds
    its instances from the recorded failure (the lesson's cue and evidence, then the newest `recurred`
    verdicts for the file); `--cue/--lesson/--task` state them by hand instead. The candidate is probed
    against the motivating instance first and re-proposed with the judge's evidence until it wins or 3
@@ -129,7 +129,7 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
   `{cue, lesson, evidence, confidence}`, at most 3, empty when the session shows no concrete, reusable
   contrast. The cue is the shape of situation the lesson applies to; the lesson names what it concerns
   (an instruction file, a skill, a hook, a tool, the first prompt). Entries missing a cue, a lesson or
-  evidence are dropped, as Harness²'s `has_experience` drops them. Model: `AI_COLLAB_REFLECT_MODEL`, else
+  evidence are dropped, as Harness²'s `has_experience` drops them. Model: `TEMMO_REFLECT_MODEL`, else
   `defaults.json` `reflectModel`, else the configured `models.cursor`, else Cursor DeepSeek. When a
   `reflectModel` such as `opencode:halogen/halogen-qwen3.8-flash-next` fails (the local server down or
   wedged past the timeout), the reflection retries once on the Cursor model and logs which model answered.
@@ -137,7 +137,7 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
   `defaults.json` `fallbacks` entry that can reflect read-only (Cursor in ask mode, OpenCode with its plan
   agent); Codex, Claude and pi entries are skipped. `reflectFallback: false` keeps digests off any model but
   the configured one.
-  `defaults.json` `reflect: false` or `AI_COLLAB_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
+  `defaults.json` `reflect: false` or `TEMMO_REFLECT=off` stops the sweep; `reflectEveryMinutes` sets
   the interval.
 - **Library.** `storeLessons` dedupes case-and-whitespace-folded repeats, caps at 40 per harness
   (least recently seen dropped), and rewrites `EXPERIENCE.md` from `lessons.json` on every write, in Harness²'s field
@@ -155,19 +155,19 @@ runnable implementations with per-node evaluation logs), endorsed by the operato
   its evidence lines and how to accept or reject it, and stamps the lesson `promoted: <task id>` so it is
   proposed once. A task with the same title already on the board is reused, so an interrupted sweep files
   nothing twice. The operator, or an agent they assign, makes the edit; nothing is written to a harness file
-  automatically. `defaults.json` `promoteLessons: false` or `AI_COLLAB_PROMOTE=off` turns proposals off.
+  automatically. `defaults.json` `promoteLessons: false` or `TEMMO_PROMOTE=off` turns proposals off.
 - **Injection.** `lessonsNote` builds the start note: the harness's most-reinforced, then newest, lessons (at most 8, 1 600
-  chars) as `When <cue>: <lesson>` lines inside `<ai-collab-lessons>`, which asks the agent to apply one
+  chars) as `When <cue>: <lesson>` lines inside `<temmo-lessons>`, which asks the agent to apply one
   only where its situation matches. Harness² never auto-inherits library entries; the cue is what lets the
-  agent select. The note reaches the model as system context, never as prompt text: `scripts/ai-collab-hook.mjs`
+  agent select. The note reaches the model as system context, never as prompt text: `scripts/temmo-hook.mjs`
   adds it to the `SessionStart` `additionalContext` on Claude, Codex and Cursor (each harness's own reminder
   channel), and hands it in a `lessons` field to the OpenCode plugin and pi extension, which place it on the
   session's instruction entries and the system prompt. An owned session gets it the same way: the hook stands
   down for the runner but still carries the note, because the adapter cannot inject system context. Only an
   OpenShell sandbox, whose hooks cannot read the library on the host, still carries the note in the first
   prompt. A resume gets no note; its conversation already carries one. `defaults.json` `lessonsAtStart: false` or
-  `AI_COLLAB_LESSONS=off` turns it off.
-- **By hand.** `ai-collab reflect run [--limit N]` does one sweep; `ai-collab reflect show [harness]`
+  `TEMMO_LESSONS=off` turns it off.
+- **By hand.** `temmo reflect run [--limit N]` does one sweep; `temmo reflect show [harness]`
   prints what is stored. In the web UI, the app menu's **Harness lessons** opens the same library
   read-only (`GET /api/lessons?project=`): each lesson's cue, how many sessions reinforced it, its
   evidence, and a link to the task that proposes folding it into the harness. Tests:
@@ -188,12 +188,12 @@ project root:
 | `.agents/skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
 | `.ai-collab/scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
 
-`ai-collab harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log` and the
+`temmo harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log` and the
 MCP tool `harness_surface`
 manage them; `memory_add` (or `memory-add`) files one fact and updates the index in one call.
 Every write archives the previous body and logs the edit (see the phase-4 constraints above).
 `ensure` creates HTML-comment stubs and never overwrites existing files. SessionStart injects a capped
-`<ai-collab-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so an
+`<temmo-harness>` note (with the lesson note); UserPromptSubmit re-injects the always-on bodies so an
 `AGENTS.local.md` write lands mid-session. Sequential Propose–Probe–Compose (phase 4) will mutate these paths;
 until then, promoted lessons still become tasks the operator accepts into this tree by hand.
 

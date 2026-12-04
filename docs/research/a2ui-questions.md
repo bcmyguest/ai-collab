@@ -127,7 +127,7 @@ Over AG-UI (assistant-ui convention), this object arrives as `forwardedProps.a2u
 - Whether `@assistant-ui/react-ag-ui` and `@ag-ui/a2ui-middleware` versions are compatible with `@a2ui/react` 0.15.0 (not checked).
 - The `npmjs.com` page was blocked (403); version data came from the npm registry JSON.
 
-## Open decision for AI Collab
+## Open decision for Temmo
 
 - Target spec version (v0.8, v0.9.1, or v1.0). Renderer 0.15.0 targets v0.9 per its README. Confirm before building.
 - Whether to use the `@ag-ui/a2ui-middleware` convention or a private `activityType`. The AG-UI spec allows any `activityType`, so a private name works but drops interop.

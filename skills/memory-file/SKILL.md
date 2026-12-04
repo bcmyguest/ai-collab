@@ -10,7 +10,7 @@ Memory lives at `<project>/.ai-collab/memory/` as an OKF v0.3 bundle: one fact p
 ## Preferred: one call
 
 ```
-ai-collab harness-surface memory-add <name> "<the fact>" [--type Fact] [--title "..."] [--description "..."]
+temmo harness-surface memory-add <name> "<the fact>" [--type Fact] [--title "..."] [--description "..."]
 ```
 
 or the MCP tool `harness_surface` with `action: "memory_add"`, `name`, `text` (and optional `type`, `title`, `description`). This writes the frontmatter and appends the index line. Use `memory_edit` / `memory-edit` to change an existing fact.

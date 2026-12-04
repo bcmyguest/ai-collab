@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { checkLinks } from './lib/links.mjs';
 
-const BASE = '/ai-collab/';
+const BASE = '/temmo/';
 const ORIGIN = 'https://bcmyguest.github.io';
 
 function dist(files) {

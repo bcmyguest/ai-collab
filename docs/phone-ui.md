@@ -1,32 +1,32 @@
 # Phone UI
 
-The operator UI is a Next.js (App Router) app in `web/`. [`setup`](quick-start.md) builds it and runs it as the `ai-collab-ui` systemd user service on `http://127.0.0.1:8795`. To run it by hand, see [Install](install.md#the-ui-by-hand).
+The operator UI is a Next.js (App Router) app in `web/`. [`setup`](quick-start.md) builds it and runs it as the `temmo-ui` systemd user service on `http://127.0.0.1:8795`. To run it by hand, see [Install](install.md#the-ui-by-hand).
 
-The server serves every project in `~/.config/ai-collab/projects.json`, each resolved from its own `root` with its own URL, token file, and peers, plus every auto-joined repo (see [Configuration](configuration.md#auto-join-every-repo-defaultsjson)). It keeps the bus token and raw harness session IDs server-side. The browser sees only public `peer#label` identities.
+The server serves every project in `~/.config/temmo/projects.json`, each resolved from its own `root` with its own URL, token file, and peers, plus every auto-joined repo (see [Configuration](configuration.md#auto-join-every-repo-defaultsjson)). It keeps the bus token and raw harness session IDs server-side. The browser sees only public `peer#label` identities.
 
 ## UI settings
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `AI_COLLAB_UI_WORKSPACE` | current directory | Fallback project directory, used only when `projects.json` lists no usable project |
-| `AI_COLLAB_UI_PORT` | `8795` | Loopback port for `npm run ui` |
-| `AI_COLLAB_UI_ORIGIN` | — | HTTPS origin allowed to post, e.g. `https://ai-collab-ui.<tailnet>.ts.net` (no trailing slash) |
+| `TEMMO_UI_WORKSPACE` | current directory | Fallback project directory, used only when `projects.json` lists no usable project |
+| `TEMMO_UI_PORT` | `8795` | Loopback port for `npm run ui` |
+| `TEMMO_UI_ORIGIN` | — | HTTPS origin allowed to post, e.g. `https://temmo-ui.<tailnet>.ts.net` (no trailing slash) |
 
-The UI has no login unless you add [GitHub sign-in](github-sign-in.md). Access control is the loopback bind plus Tailscale. Every `POST /api/*` must come from the UI's own origin (`AI_COLLAB_UI_ORIGIN`, or `http://127.0.0.1:<port>` locally), which blocks cross-site request forgery. Pages carry a per-request script nonce in their Content Security Policy.
+The UI has no login unless you add [GitHub sign-in](github-sign-in.md). Access control is the loopback bind plus Tailscale. Every `POST /api/*` must come from the UI's own origin (`TEMMO_UI_ORIGIN`, or `http://127.0.0.1:<port>` locally), which blocks cross-site request forgery. Pages carry a per-request script nonce in their Content Security Policy.
 
 ## Run as a service
 
-`setup` writes `~/.config/systemd/user/ai-collab-ui.service` (description "AI Collab UI") that runs `next start web -H 127.0.0.1 -p 8795` from the checkout with `NODE_ENV=production`, `Restart=on-failure`, and `UMask=0077`. It keeps an existing unit. A hand-written unit looks like this:
+`setup` writes `~/.config/systemd/user/temmo-ui.service` (description "Temmo UI") that runs `next start web -H 127.0.0.1 -p 8795` from the checkout with `NODE_ENV=production`, `Restart=on-failure`, and `UMask=0077`. It keeps an existing unit. A hand-written unit looks like this:
 
 ```ini
 [Unit]
-Description=AI Collab messaging UI
+Description=Temmo messaging UI
 
 [Service]
 WorkingDirectory=%h/ai-collab
 Environment=NODE_ENV=production
-Environment=AI_COLLAB_UI_WORKSPACE=%h/my-project
-Environment=AI_COLLAB_UI_ORIGIN=https://ai-collab-ui.<tailnet>.ts.net
+Environment=TEMMO_UI_WORKSPACE=%h/my-project
+Environment=TEMMO_UI_ORIGIN=https://temmo-ui.<tailnet>.ts.net
 ExecStart=/usr/bin/node %h/ai-collab/node_modules/next/dist/bin/next start %h/ai-collab/web -H 127.0.0.1 -p 8795
 Restart=on-failure
 RestartSec=2
@@ -36,7 +36,7 @@ UMask=0077
 WantedBy=default.target
 ```
 
-Run `npm ci && npm run build` in the checkout before `systemctl --user restart ai-collab-ui`. Each successful build publishes a fresh directory under `web/.next-builds/`. The running service keeps using its original directory until restart. After restarting, you can remove older build directories once no server uses them. Keep the directory named in `web/.next-builds/current`. `next build` records the absolute path of `web/server/ui.ts`; rebuild after moving the checkout.
+Run `npm ci && npm run build` in the checkout before `systemctl --user restart temmo-ui`. Each successful build publishes a fresh directory under `web/.next-builds/`. The running service keeps using its original directory until restart. After restarting, you can remove older build directories once no server uses them. Keep the directory named in `web/.next-builds/current`. `next build` records the absolute path of `web/server/ui.ts`; rebuild after moving the checkout.
 
 ## Live updates
 
@@ -57,7 +57,7 @@ After a deploy, an open page shows an "Update available" toast when it reconnect
 | State | Rule (`web/lib/session-state.js`) |
 |---|---|
 | Waiting on you | an open approval or choice (not expired), or an unanswered important question; none once its agent has posted again |
-| AFK hold | online, AFK mode not `off`, the latest row is `turn ended`, and the latest status is `hold`, which the Stop hook publishes only when it waits for the operator (after `wait_for_operator` or an important question). A `start` status ends it when the hold continues with a message or an answer, or at the session's next prompt (Cursor `beforeSubmitPrompt` included), tool call other than the ai-collab `wait_for_answer` and `wait_for_operator`, subagent start or compaction |
+| AFK hold | online, AFK mode not `off`, the latest row is `turn ended`, and the latest status is `hold`, which the Stop hook publishes only when it waits for the operator (after `wait_for_operator` or an important question). A `start` status ends it when the hold continues with a message or an answer, or at the session's next prompt (Cursor `beforeSubmitPrompt` included), tool call other than the temmo `wait_for_answer` and `wait_for_operator`, subagent start or compaction |
 | Working | an open tool call or running subagent under 15 minutes old, or any activity in the last 60 seconds |
 | Idle / Offline | the registry PID check |
 | Dead | offline, and the card (or a session nested under it) was last active a day ago or more: kept, but behind one tap |
@@ -121,7 +121,7 @@ A run row's **Go to subagent** button, and a run row in the thread sidebar, open
 
 A tool group that holds a `spawn_agent` call gets a **Go to spawned agent** button per child address its result names (`status`, `session` in `lib/spawn.ts`); it opens that child's session chat.
 
-On 2026-11-21 the `ai-collab-ai-collab--activity` topic held only `tool_result` rows inside subagents and no `tool_call`, `text`, or subagent start/stop rows at all: none of Claude's `"async": true` registrations (PreToolUse, MessageDisplay, SubagentStart, SubagentStop) had published, so runs showed 0 steps before the step-counting rule above.
+On 2026-11-21 the `ai-collab-temmo--activity` topic held only `tool_result` rows inside subagents and no `tool_call`, `text`, or subagent start/stop rows at all: none of Claude's `"async": true` registrations (PreToolUse, MessageDisplay, SubagentStart, SubagentStop) had published, so runs showed 0 steps before the step-counting rule above.
 
 ## Composer
 
@@ -131,14 +131,14 @@ Type `@` or tap **Mention** to tag a session or harness in a post. A tagged sess
 
 In a session chat, **Actions** opens the slash commands this session's harness supports (a bottom sheet on a phone, 44 px rows). A command that takes arguments opens a submenu of its values, so `/mode` lists the modes the approval card's mode menu lists (`web/lib/approval-mode.js` `cardModes`: the harness's runner modes, full-access only in OpenShell, from the snapshot's `runnerMode`) and `/team-permission` lists teams, then modes; tapping a value sends the whole command. **/afk** lists on, quiet and off and sends `/afk <mode>`, which sets AFK mode for every project. Commands the harness lacks are listed, disabled, under **Not available for <harness>** with the reason from `web/lib/slash-commands.js`. Below 640 px the **Mention** button shows only its icon so the row fits at 360 px. The `/mode` row shows a badge with the routed session's live mode, and its submenu checks that mode; the `/mode` and `/permission` typeahead marks the same value **now** (`markCurrent` in `web/lib/slash-commands.js`). Each agent's menu follows the agent the composer routes to. A terminal session's live mode is unknown to the UI, so nothing is marked there. Source: `web/app/composer-actions.tsx`, `web/lib/composer-actions.js`.
 
-A tag that starts nothing says so in the chat, not only in the small note on the post. When a start is refused (the project is paused, the model is unknown, the harness is not available here, a second start inside 10 seconds, a failed spawn), ai-collab posts a system message from the operator address in the chat you wrote in, for example `@cursor:grok-4.7-medium did not start: New work is paused for this project. Resume new work to start it.` In the project chat it carries `startOnly`, so no running agent reads it. When a tag-started session ends with a usage-limit or plan-limit error and no reply, the same kind of message names the harness and the reset time if the error gives one (`@codex:gpt-6.2-sol ended without a reply: Limit reached · codex:gpt-6.2-sol · resets 13:14.`). It reads the session's log with the shared classifier in `lib/limits.ts` (`lib/start-limit.ts`); it starts no fallback, and the limit fallback chain is unchanged. The watcher lives in the UI process, so a UI restart while the session runs drops that notice.
+A tag that starts nothing says so in the chat, not only in the small note on the post. When a start is refused (the project is paused, the model is unknown, the harness is not available here, a second start inside 10 seconds, a failed spawn), temmo posts a system message from the operator address in the chat you wrote in, for example `@cursor:grok-4.7-medium did not start: New work is paused for this project. Resume new work to start it.` In the project chat it carries `startOnly`, so no running agent reads it. When a tag-started session ends with a usage-limit or plan-limit error and no reply, the same kind of message names the harness and the reset time if the error gives one (`@codex:gpt-6.2-sol ended without a reply: Limit reached · codex:gpt-6.2-sol · resets 13:14.`). It reads the session's log with the shared classifier in `lib/limits.ts` (`lib/start-limit.ts`); it starts no fallback, and the limit fallback chain is unchanged. The watcher lives in the UI process, so a UI restart while the session runs drops that notice.
 The picker also lists each open subagent run as `@session/run`; the post goes to its session with `for_subagent`, and the session relays it to the run.
 
 ## Teams
 
-Teams are named rosters of `harness` or `harness:model` members (for example `light-team: [claude:haiku, codex:gpt-5-codex]`). Create them with **Teams → Create** in the sidebar, `ai-collab team create`, or a `teams` object on the project's `projects.json` entry; global defaults come from `~/.config/ai-collab/teams.json` and project names override.
+Teams are named rosters of `harness` or `harness:model` members (for example `light-team: [claude:haiku, codex:gpt-5-codex]`). Create them with **Teams → Create** in the sidebar, `temmo team create`, or a `teams` object on the project's `projects.json` entry; global defaults come from `~/.config/temmo/teams.json` and project names override.
 
-The mention picker lists configured teams. Post `@light-team <task>` in the project chat to start a new Claude orchestrator with the roster and instructions to split work using `team_start` / `team_status` (MCP or CLI). Post the same tag in a session chat to make that session the orchestrator; it receives a direct message with `for_team` set. The CLI mirrors MCP: `ai-collab team list|create|delete|start|status`. Member sessions are recorded under `$AI_COLLAB_STATE_DIR/<project>/teams/<name>.json`.
+The mention picker lists configured teams. Post `@light-team <task>` in the project chat to start a new Claude orchestrator with the roster and instructions to split work using `team_start` / `team_status` (MCP or CLI). Post the same tag in a session chat to make that session the orchestrator; it receives a direct message with `for_team` set. The CLI mirrors MCP: `temmo team list|create|delete|start|status`. Member sessions are recorded under `$TEMMO_STATE_DIR/<project>/teams/<name>.json`.
 
 ## Patterns
 
@@ -164,7 +164,7 @@ The panel opens on `defaults.json`'s `startDefault` (built in: `cursor:deepseek-
 
 The branch button reads `main` for the folder, `from main` for a new worktree and OpenShell, `feat/x from main` once a new branch is named, and the worktree's folder name for an existing worktree. For New worktree it opens a search of the project's local and remote branches, newest commit first; the server filters and caps the list at 50 and marks the matched text. Choosing a branch makes it the base. Typing a name no local branch has offers **Create branch \<name> from \<base>**. Typing `#123` offers that pull request's head when `gh` is installed, disabled until the PR's commit is fetched; without `gh` the row is absent. For Existing worktree the same button lists the project's linked worktrees with their path and `dirty`, `locked` or `detached` marks, and Send waits until one is chosen. Arrows move, Enter chooses, Escape closes; on a phone the list opens as a sheet and every control is 44 px tall. The toolbar reads `GET /api/refs?project=<p>&kind=branches|worktrees&q=<text>` (`git for-each-ref --sort=-committerdate refs/heads refs/remotes` and `git worktree list --porcelain`; refused in hosted mode).
 
-The environment select lists only the places the project's snapshot reports: the folder always, a new git worktree when the root is a git repo and `git` is installed, and the OpenShell sandbox when `AI_COLLAB_OPENSHELL_SANDBOX` names one and `openshell` is installed, or when the root is a git repo, `openshell` is installed and the runner's control socket exists. It preselects `defaults.json`'s `startPlace` (default `openshell`) and offers OpenShell only to a harness that can run there; the panel always sends the chosen place. A start that names no place gets `startPlace` when the harness can use it, else the folder. The server accepts only a project name from `projects.json` and one of `claude`, `codex`, `cursor`, `opencode` that is in the project's peers and on `PATH` (plus Node's directory and `~/.local/bin`). The only path it takes from the client is `worktreePath`, and only when it equals a linked, non-prunable entry of `git worktree list` for the project; `base` must resolve with `git rev-parse --verify --end-of-options <base>^{commit}` and `branch` must pass `git check-ref-format --branch` and not exist yet. Each is refused when it starts with `-`, holds whitespace, a control character or `@{`, or names a place other than worktree. It spawns the harness detached, with `shell: false`, in the project's `root`, at most once every 10 seconds:
+The environment select lists only the places the project's snapshot reports: the folder always, a new git worktree when the root is a git repo and `git` is installed, and the OpenShell sandbox when `TEMMO_OPENSHELL_SANDBOX` names one and `openshell` is installed, or when the root is a git repo, `openshell` is installed and the runner's control socket exists. It preselects `defaults.json`'s `startPlace` (default `openshell`) and offers OpenShell only to a harness that can run there; the panel always sends the chosen place. A start that names no place gets `startPlace` when the harness can use it, else the folder. The server accepts only a project name from `projects.json` and one of `claude`, `codex`, `cursor`, `opencode` that is in the project's peers and on `PATH` (plus Node's directory and `~/.local/bin`). The only path it takes from the client is `worktreePath`, and only when it equals a linked, non-prunable entry of `git worktree list` for the project; `base` must resolve with `git rev-parse --verify --end-of-options <base>^{commit}` and `branch` must pass `git check-ref-format --branch` and not exist yet. Each is refused when it starts with `-`, holds whitespace, a control character or `@{`, or names a place other than worktree. It spawns the harness detached, with `shell: false`, in the project's `root`, at most once every 10 seconds:
 
 | Harness | argv |
 |---|---|
@@ -173,29 +173,29 @@ The environment select lists only the places the project's snapshot reports: the
 | Cursor | `cursor-agent -p --trust --output-format stream-json --workspace <root> [--mode ask\|plan] [--model <m>] <prompt>` |
 | OpenCode 2 | `opencode run --format json [--agent plan] [-m <provider/model>] <prompt>` (cwd is the root or worktree; the run uses OpenCode's background server, where the plugin runs) |
 
-Slash commands in a session chat: `/permission <mode>` takes a runner mode (`supervised`, `accept-edits`, `auto`, `full-access`) or `auto-afk`, for every harness; Claude's `default`, `acceptEdits` and `bypassPermissions` map onto runner modes, and replies and errors use runner names. A runner-owned Claude, Codex or OpenCode session changes at once, as `/mode` does (`auto-afk` is `supervised` while AFK is on or quiet). A terminal Claude session stores the Claude name in its registry entry for its next start or wake. While that name differs from the running mode, the next phone approval card reads "Allow · switch to <mode>", and its Allow also switches the running session (a `setMode` update in the `PermissionRequest` hook answer; `lib/approvals.ts`). A terminal Claude session in Claude's auto mode posts no approval cards: Claude's own prompt handles what auto mode does not approve. A terminal Codex or OpenCode session, and any Cursor session, refuses it. `/afk on|off|quiet` in any chat sets AFK mode for every project, as the sidebar switch does. `/team-permission <team> <mode>` asks the operator to Apply or Cancel on a phone card and rewrites that `team.dot`'s `permission` attribute only on Apply. `/permission` refuses `full-access` outside OpenShell with "full-access runs only in OpenShell" unless `AI_COLLAB_ALLOW_HOST_AGENT=1`; `/team-permission` takes Claude values and refuses `bypassPermissions` outside OpenShell. `/mode <mode>` changes a runner-owned Claude, Codex or OpenCode session's mode at once (a runner mode, or a Claude name such as `default`); the runner refuses `full-access` outside OpenShell unless `AI_COLLAB_ALLOW_HOST_AGENT=1`, and a terminal session gets "needs a runner-owned session". `ai-collab mode <peer#session> <mode>` does the same from a shell and refuses inside an agent session.
+Slash commands in a session chat: `/permission <mode>` takes a runner mode (`supervised`, `accept-edits`, `auto`, `full-access`) or `auto-afk`, for every harness; Claude's `default`, `acceptEdits` and `bypassPermissions` map onto runner modes, and replies and errors use runner names. A runner-owned Claude, Codex or OpenCode session changes at once, as `/mode` does (`auto-afk` is `supervised` while AFK is on or quiet). A terminal Claude session stores the Claude name in its registry entry for its next start or wake. While that name differs from the running mode, the next phone approval card reads "Allow · switch to <mode>", and its Allow also switches the running session (a `setMode` update in the `PermissionRequest` hook answer; `lib/approvals.ts`). A terminal Claude session in Claude's auto mode posts no approval cards: Claude's own prompt handles what auto mode does not approve. A terminal Codex or OpenCode session, and any Cursor session, refuses it. `/afk on|off|quiet` in any chat sets AFK mode for every project, as the sidebar switch does. `/team-permission <team> <mode>` asks the operator to Apply or Cancel on a phone card and rewrites that `team.dot`'s `permission` attribute only on Apply. `/permission` refuses `full-access` outside OpenShell with "full-access runs only in OpenShell" unless `TEMMO_ALLOW_HOST_AGENT=1`; `/team-permission` takes Claude values and refuses `bypassPermissions` outside OpenShell. `/mode <mode>` changes a runner-owned Claude, Codex or OpenCode session's mode at once (a runner mode, or a Claude name such as `default`); the runner refuses `full-access` outside OpenShell unless `TEMMO_ALLOW_HOST_AGENT=1`, and a terminal session gets "needs a runner-owned session". `temmo mode <peer#session> <mode>` does the same from a shell and refuses inside an agent session.
 
-The start request body is `{project, harness, prompt, model?, startMode?, place?, worktree?, openshell?, base?, branch?, worktreePath?, permission?}`; with `place: "worktree"`, `base` and `branch` give `git worktree add -b <branch or ai-collab/<harness>-<stamp>> <root>/.claude/worktrees/<name> <base commit>`, and `worktreePath` starts in that existing worktree instead; `permission` is a Claude permission mode for that launch, refused for `bypassPermissions` outside OpenShell and with code mode or an OpenShell place (`startMode` is the mode pill's `agent`, `ask` or `plan`, and an unnamed mode is `agent`; `worktree: true` and `openshell: true` choose the place; both at once is rejected). A `startMode` the harness does not have is rejected with 400 before anything spawns. A `model` must be in the harness's allowlist, which the `models` action (`POST /api/models`, body `{}`) returns as `{claude:[...], codex:[...], cursor:[...], opencode:[...]}` (`opencode` is empty unless the project's peers list it, or list nothing). The panel's model pill lists those names grouped by harness; the mention picker in the ordinary chat composer lists the same names as `@harness:model` tags:
+The start request body is `{project, harness, prompt, model?, startMode?, place?, worktree?, openshell?, base?, branch?, worktreePath?, permission?}`; with `place: "worktree"`, `base` and `branch` give `git worktree add -b <branch or temmo/<harness>-<stamp>> <root>/.claude/worktrees/<name> <base commit>`, and `worktreePath` starts in that existing worktree instead; `permission` is a Claude permission mode for that launch, refused for `bypassPermissions` outside OpenShell and with code mode or an OpenShell place (`startMode` is the mode pill's `agent`, `ask` or `plan`, and an unnamed mode is `agent`; `worktree: true` and `openshell: true` choose the place; both at once is rejected). A `startMode` the harness does not have is rejected with 400 before anything spawns. A `model` must be in the harness's allowlist, which the `models` action (`POST /api/models`, body `{}`) returns as `{claude:[...], codex:[...], cursor:[...], opencode:[...]}` (`opencode` is empty unless the project's peers list it, or list nothing). The panel's model pill lists those names grouped by harness; the mention picker in the ordinary chat composer lists the same names as `@harness:model` tags:
 
 | Harness | Allowlist source |
 |---|---|
 | Claude Code | fixed: the aliases and full ids in the [model configuration docs](https://code.claude.com/docs/en/model-config#model-aliases) (`fable`, `opus`, `sonnet`, `haiku`, `best`, `opusplan`, `sonnet[1m]`, `opus[1m]`, `claude-…` ids) |
 | Codex | slugs not marked `hide` in `$CODEX_HOME/models_cache.json` (Codex's model catalog cache), plus `model` from `config.toml` |
-| Cursor | `cursor-agent --list-models`, cached a day in `$AI_COLLAB_STATE_DIR/models-cursor.json` |
+| Cursor | `cursor-agent --list-models`, cached a day in `$TEMMO_STATE_DIR/models-cursor.json` |
 | OpenCode 2 | first word of each `opencode models` line shaped `provider/model[#variant]`, cached a day in `models-opencode.json` |
 
 Any other value is rejected with 400 before anything is spawned.
 
-The prompt is one argv element, 1-4000 characters, and may not start with `-`. No flag skips permissions or the harness's own sandbox. Codex gets one trust flag, `--dangerously-bypass-hook-trust`, because a headless `codex exec` otherwise fires no hooks at all (Codex runs a plugin's hooks only when the interactive `/hooks` review has persisted their trust; see [Install](install.md#codex)). Output goes to `$AI_COLLAB_STATE_DIR/<project>/starts/<time>-<harness>.log`. The child gets no `AI_COLLAB_*` settings, so its hooks find the project from `projects.json` by its cwd, like any session; it gets `AI_COLLAB_WAKE=1`, so its first prompt is not mistaken for the operator at a terminal. The server waits up to 15 seconds for the id the CLI prints (Claude: a UUID in its output; Codex: `thread.started` `thread_id`; Cursor: `session_id`; OpenCode: `sessionID` on its JSON events) and returns the session's public address `harness#label`; the raw id stays in the log. The UI links the session once its `SessionStart` status arrives.
+The prompt is one argv element, 1-4000 characters, and may not start with `-`. No flag skips permissions or the harness's own sandbox. Codex gets one trust flag, `--dangerously-bypass-hook-trust`, because a headless `codex exec` otherwise fires no hooks at all (Codex runs a plugin's hooks only when the interactive `/hooks` review has persisted their trust; see [Install](install.md#codex)). Output goes to `$TEMMO_STATE_DIR/<project>/starts/<time>-<harness>.log`. The child gets no `TEMMO_*` settings, so its hooks find the project from `projects.json` by its cwd, like any session; it gets `TEMMO_WAKE=1`, so its first prompt is not mistaken for the operator at a terminal. The server waits up to 15 seconds for the id the CLI prints (Claude: a UUID in its output; Codex: `thread.started` `thread_id`; Cursor: `session_id`; OpenCode: `sessionID` on its JSON events) and returns the session's public address `harness#label`; the raw id stays in the log. The UI links the session once its `SessionStart` status arrives.
 
 **Where to start.** A second picker offers only the places the server can use:
 
 | Place | Shown when | argv |
 |---|---|---|
 | In the project folder | always | as above |
-| In a new git worktree | `root/.git` exists and `git` is on `PATH` | Claude: `claude --bg --worktree ai-collab-claude-<UTC stamp> <prompt>` (Claude makes its own worktree). Codex, Cursor: `git -C <root> worktree add -b ai-collab/<harness>-<stamp> <root>/.claude/worktrees/ai-collab-<harness>-<stamp>`, then the harness argv with that folder as cwd (and Cursor's `--workspace`) |
-| In the openshell sandbox (shared) | `AI_COLLAB_OPENSHELL_SANDBOX` is a valid name and `openshell` is on `PATH` | `openshell sandbox exec --name <sandbox> --workdir <root> --no-tty --no-login-shell -- <harness argv>`, the wrapper wake uses (`lib/sessions/control.ts`) |
-| In the openshell sandbox (runner) | no `AI_COLLAB_OPENSHELL_SANDBOX`, a git root, `openshell` on `PATH`, the runner socket present | `POST /v1/sessions` to the runner with `place: "openshell"`: a runner-owned session in the project sandbox `ai-collab-<project>` (see [OpenShell](owned-sessions-contract.md#openshell)) |
+| In a new git worktree | `root/.git` exists and `git` is on `PATH` | Claude: `claude --bg --worktree temmo-claude-<UTC stamp> <prompt>` (Claude makes its own worktree). Codex, Cursor: `git -C <root> worktree add -b temmo/<harness>-<stamp> <root>/.claude/worktrees/temmo-<harness>-<stamp>`, then the harness argv with that folder as cwd (and Cursor's `--workspace`) |
+| In the openshell sandbox (shared) | `TEMMO_OPENSHELL_SANDBOX` is a valid name and `openshell` is on `PATH` | `openshell sandbox exec --name <sandbox> --workdir <root> --no-tty --no-login-shell -- <harness argv>`, the wrapper wake uses (`lib/sessions/control.ts`) |
+| In the openshell sandbox (runner) | no `TEMMO_OPENSHELL_SANDBOX`, a git root, `openshell` on `PATH`, the runner socket present | `POST /v1/sessions` to the runner with `place: "openshell"`: a runner-owned session in the project sandbox `ai-collab-<project>` (see [OpenShell](owned-sessions-contract.md#openshell)) |
 
 The server validates the place against that list; a failed `git worktree add` starts nothing.
 
@@ -203,7 +203,7 @@ The server validates the place against that list; a failed `git worktree add` st
 
 | Harness | Runs there | Needs |
 |---|---|---|
-| Cursor | yes; live 2026-11-23: DeepSeek replied `OK`, committed a file, and the commit landed on the host worktree | the host CLI tree (uploaded once per sandbox, about 540 MB), `~/.config/cursor/auth.json`, `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1` and a policy for Cursor's API hosts; the runner adds both when `AI_COLLAB_OPENSHELL_POLICY` is unset |
+| Cursor | yes; live 2026-11-23: DeepSeek replied `OK`, committed a file, and the commit landed on the host worktree | the host CLI tree (uploaded once per sandbox, about 540 MB), `~/.config/cursor/auth.json`, `CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1` and a policy for Cursor's API hosts; the runner adds both when `TEMMO_OPENSHELL_POLICY` is unset |
 | Claude | no: falls back to the folder | the runner's Claude adapter runs the Agent SDK in the runner process and has no sandbox launcher yet. The runner already copies `~/.claude/.credentials.json` into every session sandbox. Claude works in a sandbox as a [builder](builders.md) |
 | Codex | no: falls back to the folder | the adapter runs in OpenShell only as a tracked builder; `$CODEX_HOME/auth.json` is already copied into every session sandbox |
 | OpenCode | no: falls back to the folder | no sandbox launcher in its adapter; OpenCode free hits `provider.free-limit` inside builders |
@@ -249,16 +249,16 @@ A Compact during a running turn is refused with `The session is mid-turn; compac
 never lands in the middle of the agent's step. The compaction never opens an AG-UI run of its own; the adapter still emits
 the `compact` step so the timeline and the compaction map show it.
 
-ai-collab never writes another process's transcript or rollout files.
+temmo never writes another process's transcript or rollout files.
 
 **Unverified.** The live Codex path ran only against a fake daemon proxy; no real running thread was compacted, and whether the daemon rejects `thread/compact/start` when a turn starts between `thread/read` and the request was not checked. The in-place Claude path was checked against a fake SDK query that answers `/compact` the way the CLI does, and the OpenCode path against a fake service; neither ran against the live harness.
 
-Concurrent requests for one session share a single run. A wake and a compact never run at the same time. The child gets no `AI_COLLAB_*` variables. Its own hook reads the private project config.
+Concurrent requests for one session share a single run. A wake and a compact never run at the same time. The child gets no `TEMMO_*` variables. Its own hook reads the private project config.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `AI_COLLAB_WAKE_RUNNER` | `host` | `host` runs the harness directly. `openshell` runs it with `openshell sandbox exec`. |
-| `AI_COLLAB_OPENSHELL_SANDBOX` | — | Sandbox name, required when the runner is `openshell`. |
+| `TEMMO_WAKE_RUNNER` | `host` | `host` runs the harness directly. `openshell` runs it with `openshell sandbox exec`. |
+| `TEMMO_OPENSHELL_SANDBOX` | — | Sandbox name, required when the runner is `openshell`. |
 
 Context alerts post one context alert to the broadcast topic each time a session's current context rises above 200,000 tokens. A sample of 200,000 or fewer re-arms the alert, and a failed publish retries on the next sample. Agents skip these envelopes. The sources are the harnesses' own counters, read locally:
 
@@ -287,25 +287,25 @@ A closed card shows **Skipped**. A second Skip, or an answer after a Skip, retur
 
 ## Landing from the phone
 
-An agent finishes a branch with `ai-collab land finish <branch> --proof <file>`. With a GitHub `origin` and a signed-in `gh` it pushes the branch (never `main`) and opens a draft PR into `main` with the proof in its body, or reuses the open one. Otherwise it files a review packet on the project's task board and pushes nothing. `--landing pr|packet|branch` forces one path; a team sets it with the graph attribute `landing` ([Teams and patterns](teams.md#landing-policy)). `ai-collab land request <branch>` pushes the branch and opens a ready PR (not a draft); `--proof <file>` puts the commits and the proof in its body. Without flags both commands take the PR title and body from the commits; `--title "<text>"` and `--description <file>` set an author-written title and body instead. The `land` skill (`skills/land/`) tells agents to write both.
+An agent finishes a branch with `temmo land finish <branch> --proof <file>`. With a GitHub `origin` and a signed-in `gh` it pushes the branch (never `main`) and opens a draft PR into `main` with the proof in its body, or reuses the open one. Otherwise it files a review packet on the project's task board and pushes nothing. `--landing pr|packet|branch` forces one path; a team sets it with the graph attribute `landing` ([Teams and patterns](teams.md#landing-policy)). `temmo land request <branch>` pushes the branch and opens a ready PR (not a draft); `--proof <file>` puts the commits and the proof in its body. Without flags both commands take the PR title and body from the commits; `--title "<text>"` and `--description <file>` set an author-written title and body instead. The `land` skill (`skills/land/`) tells agents to write both.
 
 **Create PR** in a thread's Diff tab does the same for the thread's branch (`POST /api/land` with `{action: "create-pr", project, thread}`, optional `proof`). It opens a ready PR into `main` or reuses the open one, attaches it to the thread, and is hidden while the thread has an open PR. It takes the same sign-in and same-origin checks as the merge, and refuses hosted mode. GitHub only for now: it uses `gh`.
 
 **Land green reviews** on Home (`POST /api/land-reviews`) opens the PR for each review answered "merge when green" whose branch tip still equals the submitted commit. It never pushes `main` and leaves each task in review; the receipt reads **PR opened**.
 
-The Land panel needs `gh` signed in on the host, the host checkout at `/home/b/ai-collab`, and a systemd user manager for the deploy unit. `ai-collab deploy` needs the same checkout on `main`, Node with npm (`mergeNode` resolves mise's Node when the running one lacks npm) and the deploy lock in the state directory.
+The Land panel needs `gh` signed in on the host, the host checkout at `/home/b/ai-collab`, and a systemd user manager for the deploy unit. `temmo deploy` needs the same checkout on `main`, Node with npm (`mergeNode` resolves mise's Node when the running one lacks npm) and the deploy lock in the state directory.
 
 The Home **Land** panel lists the open PRs into `main`: title, branch, `+` and `-` lines, check state, and a link to the PR's files. **Merge** is enabled only when every check succeeded. A PR with pending, failing or no checks cannot merge.
 
-**Merge** sends `POST /api/land {number, headSha}`. It takes the same sign-in and same-origin checks as approvals. The host runs `gh pr merge <n> --merge --match-head-commit <headSha>`, so a push made after the operator looked returns 409 and merges nothing. After a merge, the UI starts `ai-collab deploy` as a transient unit with `systemd-run --user --collect`.
+**Merge** sends `POST /api/land {number, headSha}`. It takes the same sign-in and same-origin checks as approvals. The host runs `gh pr merge <n> --merge --match-head-commit <headSha>`, so a push made after the operator looked returns 409 and merges nothing. After a merge, the UI starts `temmo deploy` as a transient unit with `systemd-run --user --collect`.
 
-### `ai-collab deploy`
+### `temmo deploy`
 
 Runs in the host checkout (`/home/b/ai-collab`):
 
 | Step | Result line |
 |---|---|
-| Another tree is deployed (`--from`) | `skipped: <ref> is deployed; run ai-collab deploy --main to return` |
+| Another tree is deployed (`--from`) | `skipped: <ref> is deployed; run temmo deploy --main to return` |
 | Tracked files changed, or checkout not on `main` | `skipped: <reason>`; nothing pulled |
 | `git pull --ff-only` fails | `skipped: git pull --ff-only: <git message>` |
 | HEAD unchanged after the pull | `skipped: HEAD unchanged at <sha>` |
@@ -313,7 +313,7 @@ Runs in the host checkout (`/home/b/ai-collab`):
 | `npm ci --include=dev`, the build, the UI restart or the UI verify fails | `failed: <step>` |
 | Pull moved HEAD and the deploy succeeds | `deployed <old>..<new>` |
 
-A deploy builds with `npm run build`, checks again for in-flight turns and a DBOS app-version change, points the deploy link at the tree, restarts `ai-collab-ui` once, and runs `deploy/verify-ui.mjs` against it. Then the CLI publishes the line to each operator's broadcast topic and writes it to `deploy-last.json` in the state directory. Last, it restarts `ai-collab-bus` and `ai-collab-runner` in one transient unit, so each service restarts once. The Land panel shows the last line. Only a deploy that moved HEAD restarts services.
+A deploy builds with `npm run build`, checks again for in-flight turns and a DBOS app-version change, points the deploy link at the tree, restarts `temmo-ui` once, and runs `deploy/verify-ui.mjs` against it. Then the CLI publishes the line to each operator's broadcast topic and writes it to `deploy-last.json` in the state directory. Last, it restarts `temmo-bus` and `temmo-runner` in one transient unit, so each service restarts once. The Land panel shows the last line. Only a deploy that moved HEAD restarts services.
 
 The in-flight check asks the runner socket for sessions in status `running`; a runner that does not answer counts as idle. The DBOS check compares `DBOS_APP_VERSION` in `lib/workflows.ts` of the running tree and the new tree; it reads files only, never Postgres. `--force` skips both checks.
 
@@ -321,20 +321,20 @@ Two deploys never run at once: the first holds `deploy.lock` in the state direct
 
 ### Deploy a branch or worktree
 
-`ai-collab deploy --from <branch|path>` serves another tree, so the operator can try a branch on the phone before landing it. It is a Linux development tool.
+`temmo deploy --from <branch|path>` serves another tree, so the operator can try a branch on the phone before landing it. It is a Linux development tool.
 
-- A branch (`feat/x`) is checked out detached in `~/.cache/ai-collab-deploy/<branch>`, from the local branch or else `origin/<branch>`. Names must match `[A-Za-z0-9][A-Za-z0-9._/-]*` and pass `git check-ref-format --branch`; `main` is refused, use `--main`.
-- A path starts with `/`, `./` or `../`. It must be the top of a git work tree whose `package.json` is named `ai-collab`. The deploy runs `npm ci` and the build inside it.
+- A branch (`feat/x`) is checked out detached in `~/.cache/temmo-deploy/<branch>`, from the local branch or else `origin/<branch>`. Names must match `[A-Za-z0-9][A-Za-z0-9._/-]*` and pass `git check-ref-format --branch`; `main` is refused, use `--main`.
+- A path starts with `/`, `./` or `../`. It must be the top of a git work tree whose `package.json` is named `temmo`. The deploy runs `npm ci` and the build inside it.
 - A tree with tracked changes is refused unless `--allow-dirty`.
 - Git and npm run through `execFile` with argument arrays; no value passes through a shell.
 
-The units run the tree through a link, `~/.local/state/ai-collab/current`. `deploy-last.json` records `ref`, `tree` and `sha`, and every screen of the UI shows a `deployed: <ref>` banner while the ref is not `main`. The banner needs this feature in the deployed tree. While another tree is deployed, `--if-moved` does nothing, so auto deploy never pulls the branch back. `ai-collab deploy --main` returns: it pulls the host checkout, builds only when main moved since its last deploy, and points the link back.
+The units run the tree through a link, `~/.local/state/temmo/current`. `deploy-last.json` records `ref`, `tree` and `sha`, and every screen of the UI shows a `deployed: <ref>` banner while the ref is not `main`. The banner needs this feature in the deployed tree. While another tree is deployed, `--if-moved` does nothing, so auto deploy never pulls the branch back. `temmo deploy --main` returns: it pulls the host checkout, builds only when main moved since its last deploy, and points the link back.
 
-One-time setup: `ai-collab deploy --install-units` writes `deploy-tree.conf` drop-ins for the three units. Each drop-in repeats the unit's effective `ExecStart` and sets `WorkingDirectory` with the host checkout replaced by the link. It points the link at the host checkout and runs `systemctl --user daemon-reload`. The services keep running the host checkout until their next restart. Delete the three `~/.config/systemd/user/ai-collab-*.service.d/deploy-tree.conf` files and reload to undo it. `--from` refuses until the drop-ins exist.
+One-time setup: `temmo deploy --install-units` writes `deploy-tree.conf` drop-ins for the three units. Each drop-in repeats the unit's effective `ExecStart` and sets `WorkingDirectory` with the host checkout replaced by the link. It points the link at the host checkout and runs `systemctl --user daemon-reload`. The services keep running the host checkout until their next restart. Delete the three `~/.config/systemd/user/temmo-*.service.d/deploy-tree.conf` files and reload to undo it. `--from` refuses until the drop-ins exist.
 
 ### Auto deploy
 
-Set `AI_COLLAB_AUTO_DEPLOY=1`, or `"autoDeploy": true` in `defaults.json`, to add a runner schedule named `auto-deploy`. It runs `ai-collab deploy --if-moved` every 5 minutes with a 20-minute timeout, so a kill never lands mid-install. Without a change on `origin/main`, or while another tree is deployed, it does nothing and publishes nothing. A skip with the same reason as the last recorded result is not published again. The flag is off by default; `AI_COLLAB_AUTO_DEPLOY` overrides `defaults.json`.
+Set `TEMMO_AUTO_DEPLOY=1`, or `"autoDeploy": true` in `defaults.json`, to add a runner schedule named `auto-deploy`. It runs `temmo deploy --if-moved` every 5 minutes with a 20-minute timeout, so a kill never lands mid-install. Without a change on `origin/main`, or while another tree is deployed, it does nothing and publishes nothing. A skip with the same reason as the last recorded result is not published again. The flag is off by default; `TEMMO_AUTO_DEPLOY` overrides `defaults.json`.
 
 ## Run in terminal
 
@@ -373,7 +373,7 @@ Detection (`lib/limits.ts`). "Typed" means the pattern appears in a type definit
 
 Where detection runs:
 
-- The Claude `StopFailure` hook (`scripts/ai-collab-hook.mjs`) covers every Claude session that reports to AI Collab, including `claude --bg` sessions the phone starts. Its own `error` timeline row is dropped, because the limit row says the same.
+- The Claude `StopFailure` hook (`scripts/temmo-hook.mjs`) covers every Claude session that reports to Temmo, including `claude --bg` sessions the phone starts. Its own `error` timeline row is dropped, because the limit row says the same.
 - The owned-session runner (`runner/runner.ts`) covers Claude's `rate_limit_event` and every harness's run error.
 - Detached `codex exec`, `opencode run` and `cursor-agent -p` sessions started from the phone have no error hook, so no card appears for them.
 
@@ -422,7 +422,7 @@ The draft clears only when the session ran the command (`succeeded`) or the comp
 | Command | Claude Code | Codex | OpenCode 2 | Cursor |
 |---|---|---|---|---|
 | `/compact` | `partial`: a runner-owned session compacts in place with `/compact` on its live query; a terminal session uses the Agent SDK when saved, otherwise the urgent request | `partial`: a runner-owned session compacts in place with `thread/compact/start`; a terminal session compacts when its thread is loaded and idle in the app-server daemon | `supported`: `POST /api/session/:sessionID/compact` | `unsupported`: the Compact button sends the session a request instead |
-| `/model <model>` | `partial`: a runner-owned session switches through runner `setModel` (SDK `Query.setModel`); takes a bare name (`sonnet`, `claude-sonnet-5-5`) or `anthropic/<model>`. A terminal session refuses: start it from ai-collab to switch models | `unsupported`: `turn/start` sets the model per turn, not on a thread | `unverified`: `POST /api/session/:sessionID/model`, body `{providerID, modelID}` not checked against a live service | `partial`: a runner-owned session switches over ACP (`session/set_config_option`, else `session/set_model`); not run against a live cursor-agent |
+| `/model <model>` | `partial`: a runner-owned session switches through runner `setModel` (SDK `Query.setModel`); takes a bare name (`sonnet`, `claude-sonnet-5-5`) or `anthropic/<model>`. A terminal session refuses: start it from temmo to switch models | `unsupported`: `turn/start` sets the model per turn, not on a thread | `unverified`: `POST /api/session/:sessionID/model`, body `{providerID, modelID}` not checked against a live service | `partial`: a runner-owned session switches over ACP (`session/set_config_option`, else `session/set_model`); not run against a live cursor-agent |
 | `/clear` | `unsupported`: no documented clear over the socket | `unsupported`: `thread/start` makes a new thread id | `unsupported`: `POST /api/session` creates another session | `unsupported` |
 | any other `/name` | `unsupported`: the socket wraps each message in a `<cross-session-message>` envelope, so the name reaches Claude as text. Verified in the binary: `isSlashCommand` tests the raw value for a leading `/` | `unsupported`: no app-server method runs a slash command | `unverified`: `POST /api/session/:sessionID/command`, body `{command, arguments}` not checked | `unsupported` |
 
@@ -445,13 +445,13 @@ The tokens and files live in the session's `.context.json` state file beside its
 tailscale serve --bg --https=443 http://127.0.0.1:8795
 ```
 
-To serve the UI as a named Tailscale Service instead, define a Service named `ai-collab-ui` for TCP 443, then advertise the local listener:
+To serve the UI as a named Tailscale Service instead, define a Service named `temmo-ui` for TCP 443, then advertise the local listener:
 
 ```sh
-tailscale serve --service=svc:ai-collab-ui --https=443 http://127.0.0.1:8795
+tailscale serve --service=svc:temmo-ui --https=443 http://127.0.0.1:8795
 ```
 
-Approve the host and grant the intended clients access in the Tailscale admin console. Either way, set `AI_COLLAB_UI_ORIGIN` to the HTTPS URL without a trailing slash in the UI service environment.
+Approve the host and grant the intended clients access in the Tailscale admin console. Either way, set `TEMMO_UI_ORIGIN` to the HTTPS URL without a trailing slash in the UI service environment.
 
 ## Push notifications
 
@@ -468,13 +468,13 @@ Progress, activity, and status send nothing. The server keeps every project's br
 
 Enable it on an Android phone:
 
-1. Open the Tailscale HTTPS URL (`AI_COLLAB_UI_ORIGIN`) in Chrome or Firefox. Push needs HTTPS; a plain `http://` tailnet address does not work.
+1. Open the Tailscale HTTPS URL (`TEMMO_UI_ORIGIN`) in Chrome or Firefox. Push needs HTTPS; a plain `http://` tailnet address does not work.
 2. Tap the bell in the header, then **Turn on**, and allow notifications when the browser asks. The browser asks only after this tap.
 3. Tap the bell again and **Send test**.
 
-The bell shows **off**, **on**, **blocked by browser** (re-allow in the site settings), or **unsupported**. On iPhone and iPad, Safari delivers Web Push only to a Home Screen app: share, **Add to Home Screen**, open AI Collab from there, then tap the bell. The web manifest (`/manifest.webmanifest`, standalone display) provides this; its only icon is `icon.svg`, so iOS may show a generic Home Screen icon.
+The bell shows **off**, **on**, **blocked by browser** (re-allow in the site settings), or **unsupported**. On iPhone and iPad, Safari delivers Web Push only to a Home Screen app: share, **Add to Home Screen**, open Temmo from there, then tap the bell. The web manifest (`/manifest.webmanifest`, standalone display) provides this; its only icon is `icon.svg`, so iOS may show a generic Home Screen icon.
 
-State lives under `$AI_COLLAB_STATE_DIR/push/` (default `~/.local/state/ai-collab/push/`), each file mode 0600: `vapid.json` (the VAPID key pair, generated on first use), `subscriptions.json` (one entry per browser; removed when the push service answers 404 or 410, or when the bell turns off), and `sent.json` (recent item IDs). Delete `vapid.json` to rotate keys; browsers then need to turn notifications on again. The VAPID subject is `AI_COLLAB_UI_ORIGIN`.
+State lives under `$TEMMO_STATE_DIR/push/` (default `~/.local/state/temmo/push/`), each file mode 0600: `vapid.json` (the VAPID key pair, generated on first use), `subscriptions.json` (one entry per browser; removed when the push service answers 404 or 410, or when the bell turns off), and `sent.json` (recent item IDs). Delete `vapid.json` to rotate keys; browsers then need to turn notifications on again. The VAPID subject is `TEMMO_UI_ORIGIN`.
 
 Privacy: the server encrypts each payload end to end for the subscribed browser (RFC 8291, `aes128gcm`) and sends it through the browser vendor's free push service, Google FCM for Chrome and Mozilla autopush for Firefox. The vendor sees the ciphertext, its size, the delivery time, and the endpoint, not the contents. A payload holds the harness, session address, project, and a summary clipped to 200 characters (tool and command, or the question text), never file contents.
 
@@ -492,7 +492,7 @@ The session view's **Working now** line names each agent running now: the sessio
 
 A reply shows the replied message as a quote above its body (sender and the first 80 characters); tap it to scroll to the original. The composer shows the same quote with a × to cancel. A plain @mention shows no quote.
 
-Notifications carry a link: the `click` field, built from `AI_COLLAB_UI_URL` (`lib/deep-link.ts`). Without that variable no link is sent. An agent's reply opens its session thread; questions, approvals and broadcasts open the project chat.
+Notifications carry a link: the `click` field, built from `TEMMO_UI_URL` (`lib/deep-link.ts`). Without that variable no link is sent. An agent's reply opens its session thread; questions, approvals and broadcasts open the project chat.
 
 **Phone alerts** (the bell in the header) chooses which notifications buzz: **All**, **Questions and direct replies**, **Questions only**, or **None**. The level is stored in `alerts.json` in the config directory, so hooks, the runner and the UI read the same setting. It applies only on the host where it was set: the file is local and is not published over the bus, so a level set on one machine does not change alerts from sessions on another. A message the level silences still arrives; its priority is 1 (listed, no sound) and its Web Push is not sent. Questions cover `ask_question`, terminal question mirrors and approvals; direct replies are agent replies to the operator.
 

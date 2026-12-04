@@ -4,9 +4,9 @@
 
 Pulsar 2.0.0 (github.com/yocontra/pulsar). Anchors are in the shipped bundle `~/.local/share/pulsar/current/dist/`. Claude Code claims come from strings in the 2.1.330 binary. Nothing ran against live agents; idle-wake behaviour is read from code, not observed.
 
-## 1. Pulsar features vs AI Collab
+## 1. Pulsar features vs Temmo
 
-| Pulsar feature | AI Collab today | Gap |
+| Pulsar feature | Temmo today | Gap |
 |---|---|---|
 | `list_agents` selector: name, `*`, `key=value` ANDed (`project=`, `harness=`, `status=idle`, self-set tags), `~text`; `question` ("who edits file X") | `list_agents` lists this project's sessions with name, activity, tags (`lib/sessions.mjs` `agentDirectory`); `send` takes address, peer name, `all` | No selector grammar; no tag filter on send; no `question` lookup; no group send by tag |
 | `send` priority `urgent` (mid-turn) / `normal` (wakes idle) / `fyi` (no wake) | boolean `urgent` (marker file, earlier poll, `lib/inbox.mjs:92`) | No `fyi`; "urgent" only shortens the poll, it never lands mid-turn |
@@ -39,7 +39,7 @@ Claude details to check before relying on the socket:
 
 **Claude Code `asyncRewake` hooks** (binary, function `YWt`): a hook with `asyncRewake: true` runs in the background. When it exits 2, Claude calls `slr({summary, body, priority:"next", stopHookActive:true})`, which enqueues a `task-notification` (the same queue that background-task completions use) with the hook's stdout/stderr as the body. `rewakeMessage` sets the prefix and `rewakeSummary` sets the one-line terminal summary. The field is in the hook schema ("wakes the model on exit code 2"); `rewakeMessage` is marked `@internal`. By the code path it should start a turn on an idle session, as task notifications do. Limits: it fires once per hook run, so the hook must be re-armed (SessionStart, then after each wake from the next hook event); it is bound by the hook timeout; and it works only if the hook process stays alive on an ntfy stream.
 
-## 3. Delivery per harness for AI Collab
+## 3. Delivery per harness for Temmo
 
 | Harness | Idle wake | Mid-turn | Visible in transcript | Recommendation |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ Claude details to check before relying on the socket:
 | OpenCode | `/api/session/<id>/prompt` with `resume:true` | `delivery:"steer"` | user message | The plugin (`lib/opencode-plugin.mjs`) subscribes to ntfy itself and calls the same API, or the UI server does |
 | Cursor | none found | hooks only | followup at stop | Keep hooks; document the limit |
 
-Format pushed text like Pulsar (`[ai-collab] <name> (<harness>): <body>`, footer `— agent message · reply: respond m_…`) in `lib/format.ts` (`formatInbox`), so hook, rewake and socket paths share one function.
+Format pushed text like Pulsar (`[temmo] <name> (<harness>): <body>`, footer `— agent message · reply: respond m_…`) in `lib/format.ts` (`formatInbox`), so hook, rewake and socket paths share one function.
 
 ## 4. Open decisions
 
