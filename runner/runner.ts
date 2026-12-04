@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { EventType } from "@ag-ui/core";
 import { DOT_EVENT_MAX } from "../lib/catalog/dot.ts";
 import { getPattern } from "../lib/catalog/patterns.ts";
-import { activatePatternTargets, applyPatternAdvance, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
+import { activatePatternTargets, applyPatternAdvance, CALL_PREFIX, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, isCallAddress, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
 import { staleRoles, stallLimits } from "../lib/pattern-stall.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
@@ -1317,7 +1317,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     checkOpenShellLaunch(harness, place, builder);
     // A builder passed the cap at `builder start`; any other OpenShell start that would add a sandbox is checked here.
     if (place === "openshell" && !builder) {
-      const capped = await sandboxCapRefusal({ openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, name: patternRun ? teamSandboxName(project, patternRun) : harnessSandboxName(harness, project) });
+      // Only a Cursor team role gets the team sandbox; a Claude role runs in the project box aic-cl-<project>.
+      const capped = await sandboxCapRefusal({ openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, name: patternRun && harness === "cursor" ? teamSandboxName(project, patternRun) : harnessSandboxName(harness, project) });
       if (capped) fail(409, capped);
     }
     // Spawns skip the gap; the per-parent child cap bounds their rate.
@@ -1519,6 +1520,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           acted.push({ project: cfg.project, run: run.id, action: "fail", reason });
           continue;
         }
+        for (const reported of await reportCalls(cfg.project, run)) acted.push(reported);
         for (const item of stale.filter((entry) => entry.action === "failover")) {
           const result = await failoverRole(patternConfig(cfg.project), run.id, item.address, `session gone since ${new Date(item.since).toISOString()}`, {
             env, start: (_cfg: Json, { patternRun: id, ...options }: Json) => start({ ...options, project: cfg.project }, id),
@@ -1529,6 +1531,36 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
           if (result.status === "failed") break;
         }
       }
+    }
+    return acted;
+  }
+
+  /** Advances each live call role whose child run ended, on "done" or "failed"; a parent with no matching handoff fails. */
+  async function reportCalls(project: string, run: Json) {
+    const acted: Json[] = [];
+    const cfg = patternConfig(project);
+    for (const { role, index } of run.live ?? []) {
+      const address = run.instances?.[role]?.[index] || (index === 0 ? run.sessions?.[role] : "");
+      if (!isCallAddress(address)) continue;
+      let child;
+      try { child = runStatus(cfg, address.slice(CALL_PREFIX.length)); } catch { child = { status: "failed", error: `child run ${address} is missing` }; }
+      if (child.status !== "done" && child.status !== "failed") continue;
+      const event = child.status === "done" ? "done" : "failed";
+      const note = String(child.status === "failed" ? child.error ?? "failed" : child.handoffs?.at(-1)?.note ?? "").slice(0, 1000);
+      try {
+        await advancePattern({ project, id: run.id, event, note, caller: address });
+        acted.push({ project, run: run.id, action: "call", address, event });
+      } catch (error: Json) {
+        // Another report advanced it first: the call no longer holds a live token.
+        const latest = runStatus(cfg, run.id);
+        const still = latest.status === "running" && (latest.live ?? []).some((token: Json) => token.role === role && token.index === index && (latest.instances?.[role]?.[index] || latest.sessions?.[role]) === address);
+        if (!still) continue;
+        const reason = `call role ${role} got "${event}" from ${address} and could not advance: ${error.message}`;
+        await settleRun(cfg, run.id, reason);
+        await endPatternWorkflow(project, run.id);
+        acted.push({ project, run: run.id, action: "fail", reason });
+      }
+      log(`pattern ${run.id}: ${role} ${address} ${event}`);
     }
     return acted;
   }
@@ -1555,6 +1587,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const { project } = input;
     const cfg = patternConfig(project);
     const launch = async (_cfg: Json, { patternRun, ...options }: Json) => {
+      if (options.call) return startCall(project, patternRun, options);
       for (;;) {
         wf.signal.throwIfAborted();
         try {
@@ -1646,15 +1679,32 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
   }
 
-  async function startPattern({ project, name, task }: Json = {}) {
+  /** A call role's start: the child run of its pattern, recorded with its parent. Its address is run:<child id>. */
+  async function startCall(project: string, parentRun: string, { call, task, role, index }: Json) {
+    try {
+      const reply: Json = await startPattern({ project, name: call, task }, { parent: { run: parentRun, role, index } });
+      if (reply?.status !== "running" || typeof reply.id !== "string") return { status: "failed", detail: reply?.detail ?? `${call} run ${reply?.id ?? ""} is ${reply?.status ?? "missing"}` };
+      // The reaper reports the child's end within a minute; this reports it at once while the runner stays up.
+      void durable.result(patternWorkflowId(reply.id)).then(async () => {
+        const parent = runStatus(patternConfig(project), parentRun);
+        if (parent.status === "running") await reportCalls(project, parent);
+      }).catch((error: Json) => log(`pattern ${parentRun}: call report failed: ${error.message}`));
+      return { status: "started", session: CALL_PREFIX + reply.id, detail: `started ${call} run ${reply.id}` };
+    } catch (error: Json) {
+      return { status: "failed", detail: error.message };
+    }
+  }
+
+  async function startPattern({ project, name, task }: Json = {}, { parent }: Json = {}) {
     const cfg = patternConfig(project);
     if (isProjectPaused(cfg)) fail(409, PROJECT_PAUSED);
     let initial: Json;
     try {
       const pattern = getPattern(cfg, name, env);
       if (!pattern.file && pattern.source !== "built-in") throw new Error("A team.dot pattern is required");
-      initial = { ...(await preparePatternRun(cfg, pattern, task, env, { now, openshell: true })), runner: true };
-      for (const { harness } of initial.definition.roles) {
+      initial = { ...(await preparePatternRun(cfg, pattern, task, env, { now, openshell: true })), runner: true, ...(parent ? { parent } : {}) };
+      for (const { harness, pattern: call } of initial.definition.roles) {
+        if (call) continue;
         checkOpenShellLaunch(harness, "openshell");
         // OpenCode and openshellTeams:false adapters run in per-project sandboxes (opencode-sandbox.ts, cli-sandbox.ts), not the team sandbox.
         if (harness === "opencode" || adapterOf(harness).capabilities.openshellTeams === false || !adapterOf(harness).capabilities.places?.includes("openshell")) throw new Error(harness + " does not support OpenShell team roles");
@@ -1662,11 +1712,12 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     } catch (error: Json) {
       fail(400, error.message);
     }
-    if (now() - lastStartAt < startGapMs) fail(429, "Wait 10 seconds between starts");
-    lastStartAt = now();
+    // A child run started by a call role skips the operator's start gap; its parent was gated.
+    if (!parent && now() - lastStartAt < startGapMs) fail(429, "Wait 10 seconds between starts");
+    if (!parent) lastStartAt = now();
     const id = patternWorkflowId(initial.id);
     return waitForPattern(id, (request: Json) => durable.startWorkflow("pattern", id, {
-      name: initial.definition.name, task: initial.task, definition: initial.definition, project, request,
+      name: initial.definition.name, task: initial.task, definition: initial.definition, project, request, ...(parent ? { parent } : {}),
     }));
   }
 

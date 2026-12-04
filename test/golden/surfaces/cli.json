@@ -134,7 +134,7 @@
       "list"
     ],
     "code": 0,
-    "stdout": "fix-and-review\tbuilt-in\t3 roles, 5 handoffs\nproduct\tbuilt-in\t4 roles, 7 handoffs\nreview\tbuilt-in\t1 roles, 1 handoffs\n",
+    "stdout": "blitz\tbuilt-in\t2 roles, 3 handoffs\nfactory\tbuilt-in\t6 roles, 14 handoffs\nfeature\tbuilt-in\t3 roles, 6 handoffs\nfix-and-review\tbuilt-in\t3 roles, 5 handoffs\nproduct\tbuilt-in\t4 roles, 7 handoffs\nrelease\tbuilt-in\t1 roles, 2 handoffs\nreview\tbuilt-in\t1 roles, 1 handoffs\n",
     "stderr": ""
   }
 ]

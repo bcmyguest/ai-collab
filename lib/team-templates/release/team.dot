@@ -1,0 +1,7 @@
+// release: each merge to main cuts a release in CI (prepare-release.yml on push); this checks what it cut.
+digraph "release" {
+  graph [description="Check the releases CI cut since the last check: version bump and notes against the merged commits."];
+  release [agent="claude:claude-haiku-5-5", prompt="Fetch origin/main (fetch_origin). For each chore(release) commit since the last release check, check that its version bump matches the Conventional Commits it released (feat: minor, fix: patch, ! or BREAKING CHANGE: minor below 1.0.0, else major) and that CHANGELOG.md lists each merged feature. Record the result as task progress on a release-<version> task you add as done. Send checked when every release matches; otherwise add a decided task describing the mismatch and send wrong."];
+  release -> done [on="checked", kind="pair", required=false];
+  release -> done [on="wrong", kind="pair", required=false];
+}

@@ -378,7 +378,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
 
   return {
     harness: "claude",
-    capabilities: { steer: true, images: true, resume: "transcript", permissionModes: PERMISSION_MODES, ...(sandbox ? { places: ["folder", "worktree", "openshell"], openshellTeams: false } : {}) },
+    capabilities: { steer: true, images: true, resume: "transcript", permissionModes: PERMISSION_MODES, ...(sandbox ? { places: ["folder", "worktree", "openshell"] } : {}) },
     async available(childVars: Json) {
       const path = findExecutable("claude", childEnv(childVars).PATH);
       return path ? { ok: true, detail: path } : { ok: false, detail: "claude is not on PATH" };

@@ -1,0 +1,26 @@
+// factory: the software factory. The CEO sets direction, the PM grooms the backlog (the ai-collab task store),
+// three lanes each run one feature at a time as a child "feature" run, a "blitz" child run cleans up every 5 merged
+// features while no new feature starts, and a "release" child run checks the release the merges produced.
+digraph "factory" {
+  graph [description="CEO direction, PM backlog, three feature lanes, a cleanup blitz every 5 merges, a release check per round."];
+  pm [agent="claude:claude-opus-5-5", prompt="You are the PM. The backlog is the ai-collab task store (task_list, task_update). Read the CEO direction in MISSION.md and the latest course-set note. Turn it into small tasks with blockers between dependent ones, set ready ones to decided, and answer task questions the direction already settles. When the lanes report a round over: if 5 or more tasks reached done since the newest done blitz-* task, send blitz due; else if a feature merged since the last release check, send release due; else if 3 rounds passed since the CEO last set course, send direction due; else send backlog ready. Send stop only when the operator asked to stop. Do not implement."];
+  lane [agent="claude:claude-haiku-5-5", count=3, prompt="You are one of three feature lanes. Pick the first decided task, in priority order, that no other lane owns and whose blockers are done or have an open PR. Claim it: task_update owner=you, status=building. If a blocker is not merged, note its branch so the feature stacks on it. Send claimed with the task id, title, detail and the base branch. When the feature returns, record the PR or the failure on the task. If 5 or more tasks reached done since the newest done blitz-* task, or no task is ready, send round over; else claim the next task."];
+  feature [pattern="feature", count=3, prompt="Build one task from the store, have it reviewed, and leave an approved PR for the merge sweep."];
+  blitz [pattern="blitz", prompt="Cleanup blitz: review oncebitten rule suggestions, fix violations, and choose whether an architecture review is due."];
+  release [pattern="release", prompt="Check the release the merged features produced."];
+  ceo [agent="claude:claude-opus-5-5", prompt="You are the CEO and keep the product on the vision in MISSION.md. Read the PM's notes, the done tasks since your last direction and the release notes. Write the next direction as a short note: what to build next and what to stop. Do not implement."];
+  pm -> lane [on="backlog ready", kind="broadcast", required=true];
+  lane -> feature [on="claimed", kind="pair", required=false];
+  feature -> lane [on="done", kind="pair", required=false];
+  feature -> lane [on="failed", kind="pair", required=false];
+  lane -> pm [on="round over", kind="fan-in", required=true];
+  pm -> blitz [on="blitz due", kind="pair", required=false];
+  blitz -> pm [on="done", kind="pair", required=false];
+  blitz -> pm [on="failed", kind="pair", required=false];
+  pm -> release [on="release due", kind="pair", required=false];
+  release -> pm [on="done", kind="pair", required=false];
+  release -> pm [on="failed", kind="pair", required=false];
+  pm -> ceo [on="direction due", kind="pair", required=false];
+  ceo -> pm [on="course set", kind="pair", required=false];
+  pm -> done [on="stop", kind="pair", required=true];
+}

@@ -14,7 +14,12 @@ export const DOT_PROMPT_MAX = 1000;
 // Same shape as ROLE_ID in pattern-model.ts.
 const NODE_ID = /^[a-z][a-z0-9_-]{0,23}$/;
 const SKILL = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const NODE_ATTRS = ["agent", "count", "skill", "prompt", "fallback", "code_mode"];
+const NODE_ATTRS = ["agent", "count", "skill", "prompt", "fallback", "code_mode", "pattern"];
+// A call node names the pattern the runner starts as a child run; it leaves on "done" or "failed".
+export const CALL_EVENTS: readonly string[] = ["done", "failed"];
+const PATTERN_NAME = /^[a-z0-9-]{1,24}$/;
+// The harness a call node records; no session of it starts.
+export const CALL_HARNESS = "claude";
 const EDGE_ATTRS = ["on", "kind", "required", "cap"];
 // wteam display or session attributes: read, ignored, and reported as warnings.
 const COSMETIC_ATTRS = ["shape", "label", "handoff_tokens", "continue"];
@@ -32,6 +37,8 @@ export type DotNode = {
   prompt?: string;
   fallback?: string;
   codeMode?: boolean;
+  /** A call node: the pattern started as a child run instead of an agent. */
+  pattern?: string;
   /** Non-enumerable on parsed nodes, so deepEqual on a node ignores it. */
   line?: number;
 };
@@ -182,8 +189,13 @@ function attrMap(attrs: Attr[], allowed: string[], what: string, warnings: DotWa
 function nodeFrom(id: string, attrs: Attr[], line: number, warnings: DotWarning[]): DotNode {
   if (!NODE_ID.test(id) || id === DOT_DONE) throw new DotError(`invalid node id "${id}"`, line);
   const seen = attrMap(attrs, NODE_ATTRS, "node", warnings);
-  if (!seen.has("agent")) throw new DotError(`node "${id}" needs agent="harness" or agent="harness:model"`, line);
-  const node: DotNode = { id, agent: checkAgent(seen.get("agent")?.value ?? "", seen.get("agent")?.line ?? line), count: 1 };
+  const call = seen.get("pattern");
+  if (call) {
+    if (!PATTERN_NAME.test(call.value)) throw new DotError(`invalid pattern "${call.value}"`, call.line);
+    for (const attr of ["agent", "skill", "fallback", "code_mode"]) if (seen.has(attr)) throw new DotError(`call node "${id}" takes no ${attr}`, seen.get(attr)?.line ?? line);
+  } else if (!seen.has("agent")) throw new DotError(`node "${id}" needs agent="harness" or agent="harness:model"`, line);
+  const node: DotNode = { id, agent: call ? CALL_HARNESS : checkAgent(seen.get("agent")?.value ?? "", seen.get("agent")?.line ?? line), count: 1 };
+  if (call) node.pattern = call.value;
   if (seen.has("count")) {
     const { value, line: at } = seen.get("count") ?? { value: "", line };
     const count = intIn(value, 1, DOT_COUNT_MAX);
@@ -331,6 +343,7 @@ export function parseDot(text: string): DotTeam {
     nodes.push(nodeFrom(stmt.id, stmt.attrs, stmt.line, warnings));
   }
   if (!nodes.length) throw new DotError("team needs at least one node", 1);
+  const calls = new Set(nodes.filter((node) => node.pattern).map((node) => node.id));
 
   const edges: DotEdge[] = [];
   for (const stmt of edgeStmts) {
@@ -343,6 +356,7 @@ export function parseDot(text: string): DotTeam {
       if (to !== DOT_DONE && !ids.has(to)) throw new DotError(`edge to unknown node "${to}"`, stmt.line);
       if (from === to) throw new DotError(`edge from "${from}" to itself`, stmt.line);
       if (to === DOT_DONE && base.cap !== undefined) throw new DotError("cap applies to a handoff between roles, not to done", stmt.line);
+      if (calls.has(from) && !CALL_EVENTS.includes(base.on)) throw new DotError(`call node "${from}" leaves only on ${CALL_EVENTS.map((event) => `"${event}"`).join(" or ")}`, stmt.line);
       edges.push({ from, to, ...base });
     }
   }
@@ -362,7 +376,7 @@ export function serializeDot(team: DotTeamInput): string {
   if (team.landing) graphAttrs.push(`landing=${quote(team.landing)}`);
   if (graphAttrs.length) lines.push(`  graph [${graphAttrs.join(", ")}];`);
   for (const node of team.nodes) {
-    const fields = [`agent=${quote(node.agent)}`, `count=${node.count ?? 1}`];
+    const fields = [node.pattern ? `pattern=${quote(node.pattern)}` : `agent=${quote(node.agent)}`, `count=${node.count ?? 1}`];
     if (node.skill) fields.push(`skill=${quote(node.skill)}`);
     if (node.prompt) fields.push(`prompt=${quote(node.prompt)}`);
     if (node.fallback) fields.push(`fallback=${quote(node.fallback)}`);

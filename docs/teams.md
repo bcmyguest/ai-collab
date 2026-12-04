@@ -37,8 +37,9 @@ Node attributes (a node is a role; its name is `[a-z][a-z0-9-]{0,23}`):
 | `count` | whole number 1-8: N instances of the role | 1 |
 | `skill` | a skill name, `[a-z0-9][a-z0-9-]{0,63}` | none |
 | `prompt` | the role's responsibility, 1-1000 characters | required for a role in a run |
-| `fallback` | `harness` or `harness:model`, the model to propose when the role hits a usage limit | none |
+| `fallback` | `harness` or `harness:model`, the first model the role continues on when its session fails, before `defaults.json` `fallbacks` ([Enforcement](#enforcement)) | none |
 | `code_mode` | `on` or `off`: native code mode for this role's session ([Code mode](code-mode.md)) | `defaults.json` `codeMode`, else on |
+| `pattern` | a pattern name: makes the node a call node ([Call nodes](#call-nodes)); it then takes no `agent`, `skill`, `fallback` or `code_mode` | none |
 
 Edge attributes (a handoff; `done` is the only node that is not declared):
 
@@ -137,9 +138,44 @@ A role with `count` N runs N live instances; each has its own session and its br
 
 DOT patterns start through the local runner. It checkpoints the compiled graph and queues advances in its durable log. A run waiting for an event resumes after a restart. If a restart interrupts a start or handoff, the run fails when repeating the operation could duplicate an agent launch or a message.
 
-Each new DOT run shares one OpenShell sandbox and worktree across all its roles. Every role needs an OpenShell-capable adapter (currently Cursor). A role requests a handoff by ending its reply with `PATTERN_ADVANCE {"event":"<event>","note":"<optional note>"}`. The runner verifies that the session belongs to a live role. Operators can advance or confirm handoffs from the UI.
+Each new DOT run shares one worktree (`.claude/worktrees/team-<run>`, branch `team/<run>`) across all its roles. Every role needs an OpenShell-capable adapter: Cursor roles share the run's team sandbox; Claude roles run in the project box `aic-cl-<project>` and share the clone `/sandbox/work/team-<run>`. A role requests a handoff by ending its reply with `PATTERN_ADVANCE {"event":"<event>","note":"<optional note>"}`. The runner verifies that the session belongs to a live role. Operators can advance or confirm handoffs from the UI.
 
 The runner stores run state in `<stateDir>/runner/pattern-runs/<project>/<run>.json` and still reads earlier project run records. `pattern status <run>` lists the role sessions, notes and handoff log.
+
+### Call nodes
+
+A node with `pattern="<name>"` is a call node. When a handoff enters it, the runner starts `<name>` as a child run, records the call role's address as `run:<child id>`, and writes `parent: {run, role, index}` into the child run. The child's task is the call node's prompt, the parent's task and the note that entered it (labeled untrusted). When the child run ends, the runner advances the call role on `done` or `failed`, with the child's last note or error; a call node leaves only on those two events. If the parent has no handoff for the event, the parent fails. A child run skips the operator's 10-second start gap. Each call instance is its own run, so `count=3` gives three children with three worktrees and branches. Call nodes need the runner; a host run without it refuses them. The reaper reports a child's end within a minute if the runner missed it.
+
+## Factory
+
+`lib/team-templates/factory` is the software factory; `feature`, `blitz` and `release` are its child patterns. [ADR 0003](adr/0003-factory-calls-child-patterns.md) records why.
+
+```mermaid
+flowchart LR
+  pm -- "backlog ready (broadcast)" --> lane
+  lane -- claimed --> feature[["feature x3 (child run)"]]
+  feature -- "done / failed" --> lane
+  lane -- "round over (fan-in)" --> pm
+  pm -- "blitz due" --> blitz[["blitz (child run)"]] -- "done / failed" --> pm
+  pm -- "release due" --> release[["release (child run)"]] -- "done / failed" --> pm
+  pm -- "direction due" --> ceo -- "course set" --> pm
+  pm -- stop --> done
+```
+
+| Role | Model | Job |
+|---|---|---|
+| factory `pm` | Opus | Turns the CEO's direction into tasks with blockers in the task store; after each round picks blitz, release, CEO or the next round |
+| factory `lane` x3 | Haiku | Claims one decided task at a time (owner, `building`), names the base branch when a blocker is unmerged so the feature stacks on it, records the PR on the task |
+| factory `ceo` | Opus | Writes the next direction against `MISSION.md` |
+| feature `engineer` | Haiku | Builds test first, lands with LAND_FINISH (`landing="pr"`), sends `built`, or `stuck` after two failed attempts |
+| feature `reviewer` | Opus | Approves (task progress `approved <sha>`), sends `changes` once (`cap=1`), then `escalate` |
+| feature `senior` | Opus | Takes over the branch after `stuck` or `escalate` |
+| blitz `sweeper`, `architect` | Opus | `oncebitten suggest`, accept or reject rules, fix violations; an architecture review when due |
+| release `release` | Haiku | Checks each release CI cut against the merged commits |
+
+Gating: lanes stop claiming and send `round over` when 5 tasks reached done since the newest done `blitz-*` task, or when no task is ready. `round over` is a fan-in, so the PM wakes only when all three lanes stopped, and no lane is live while the blitz child runs. The PM sends `backlog ready` again after the blitz, release check or CEO.
+
+Agents do not wait on a PR: the feature run ends at approval and the lane claims the next task, stacking on the unmerged branch when the next task is blocked by it.
 
 ## Verify a pattern without launching agents
 
@@ -157,6 +193,8 @@ The graph declares the available moves. A trace supplies the events agents would
 In a real run, the runner stores the starting graph and checkpoints each step. Once a leave is recorded, recovery can use its result to enter the next role without applying the handoff again. During recovery from an interrupted enter, a first visit's recorded session address confirms launch. For a reused session, an address from an earlier visit cannot confirm delivery of the current brief, so the run fails with the interrupted-enter reason.
 
 A model-based test drives these rules with random advances, overrides, member crashes and runner restarts; see [Verification](verification.md).
+
+`node --test test/factory-trace.test.mjs` traces the factory, feature (including Haiku to Opus escalation), blitz and release graphs.
 
 `node --test test/pattern-compiler.test.mjs test/pattern-caller-and-revisit.test.mjs test/pattern-workflow.test.mjs` checks graph transitions and restart behavior without model calls. The tests exercise the graph rules and recorded outcomes. Agent output quality is a separate check. [Lean proof proposal](research/dot-to-durable-workflows.md#the-compiler-is-the-part-that-can-be-proved)
 

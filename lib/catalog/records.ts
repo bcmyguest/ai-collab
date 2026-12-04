@@ -11,6 +11,8 @@ export type Role = {
   skill?: string;
   fallback?: string;
   codeMode?: boolean;
+  /** A call role: the runner starts this pattern as a child run, and the child's end advances the role on "done" or "failed". */
+  pattern?: string;
 };
 
 export type Handoff = {
