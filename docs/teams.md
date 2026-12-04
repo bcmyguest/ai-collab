@@ -177,6 +177,24 @@ Gating: lanes stop claiming and send `round over` when 5 tasks reached done sinc
 
 Agents do not wait on a PR: the feature run ends at approval and the lane claims the next task, stacking on the unmerged branch when the next task is blocked by it.
 
+The PM writes acceptance criteria into each task's detail before it moves to `decided`; the engineer builds to them and the reviewer approves against them, not only against the engineer's tests. When a task fails or its PR is held, the PM sends its dependents (tasks it blocks) back to `open` or closes them.
+
+### Merge policy
+
+Agents never merge. A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. For each open `team/*` PR into `main`:
+
+1. A task's progress must record `approved <head sha>`. A push moves the head, so a new push needs a new approval and a new operator answer.
+2. Every check on that head must pass (`gh pr checks`).
+3. The sweep classifies the changed files against `.ai-collab/factory/merge-policy.json` read from `origin/main`, never from the PR, so a PR cannot loosen its own gate. Guarded paths: the policy itself, `.github/` and other CI files, `.oncebitten/`, goldens, `runner/`, the bus, approval and security code, sandbox code, config defaults and `.harness/`. A test file that exists on `main` is guarded too; a new test file is not.
+4. A guarded PR gets a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, with Merge and Hold options, on the operator's phone. It merges only after Merge on that head.
+5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
+
+The policy ships with `"mode": "shadow"`: the sweep logs `would merge` and merges nothing. Change it to `"live"` in a PR (a guarded path, so it needs your tap). The tick does nothing until `~/.config/ai-collab/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+
+### Release per merge
+
+`.github/workflows/prepare-release.yml` runs on every push to `main`. git-cliff computes the next version from the Conventional Commits since the last tag (`cliff.toml`); when nothing is releasable (docs, `chore`, the release commit itself) the push run skips, and a manual run still fails loudly. It bumps the manifests, commits `chore(release): vX.Y.Z`, tags, pushes and dispatches `release.yml`. The release commit uses `GITHUB_TOKEN`, which starts no new workflow run.
+
 ## Verify a pattern without launching agents
 
 The graph declares the available moves. A trace supplies the events agents would emit. The product team trace below reaches `done` after the three required handoffs fire.
