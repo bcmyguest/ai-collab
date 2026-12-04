@@ -11,7 +11,7 @@ import { alertPriority, readAlertLevel } from "./alerts.ts";
 import { publish } from "./messaging.ts";
 import { listModels } from "./models.ts";
 import { publishActivity } from "./activity.ts";
-import { START_HARNESSES, availableHarnesses, startSession } from "./sessions/launch.ts";
+import { START_HARNESSES, availableHarnesses, sessionStartPlace, startSession } from "./sessions/launch.ts";
 import { modelShape } from "./harness.ts";
 import { parseHarnessModel } from "./harness.ts";
 import { CURSOR_FALLBACK, OPENCODE_FALLBACK, REPLACEMENT_MAX, fallbackChain, replacementOptions, who } from "./limits.ts";
@@ -424,8 +424,9 @@ export async function chooseLimit(cfg: Cfg, {
   for (const member of card.sessions) {
     const from = `${member.peer}#${member.session}`;
     const prompt = handoffPrompt({ from, harness: card.harness, model: member.model || card.model, windowName: card.windowName, name: member.name, activity: member.activity });
-    // The replacement starts in the folder the session ran in; a worktree stays a worktree.
-    const result = await start(cfg, { harness: option.harness, model: option.model, prompt, env, place: "folder", origin: member.cwd }).catch((error: Error) => ({ status: "failed", detail: error.message })) as { status: string; session?: string; detail?: string };
+    // The replacement runs in the folder the session ran in, in OpenShell when that is the configured place; a worktree stays a worktree.
+    const place = sessionStartPlace(cfg, option.harness, env) === "openshell" ? "openshell" : "folder";
+    const result = await start(cfg, { harness: option.harness, model: option.model, prompt, env, place, origin: member.cwd }).catch((error: Error) => ({ status: "failed", detail: error.message })) as { status: string; session?: string; detail?: string };
     results.push({ from, ...result });
     if (result.status === "started") await linkSessions(cfg, { member, origin: card.harness, option, started: result.session as string });
   }

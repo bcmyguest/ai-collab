@@ -1,6 +1,6 @@
 /** Team operations that also read patterns: create a team and start one. Patterns import teams, never the reverse. */
 import { isValidName } from "../config.ts";
-import { checkPrompt, startSession } from "../sessions/launch.ts";
+import { checkPrompt, sessionStartPlace, startSession } from "../sessions/launch.ts";
 import { parseHarnessModel } from "../harness.ts";
 import { entryTeams, updateProject } from "./projects.ts";
 import { allPatternNames, getPattern } from "./patterns.ts";
@@ -61,7 +61,7 @@ export async function teamStart(cfg: CatalogConfig, name: string, member: string
   if (checked.error) throw new Error(checked.error);
   const parsed = parseHarnessModel(member);
   if (!parsed) throw new Error(`"${member}" is not a harness or harness:model`);
-  const result = await start(cfg, { harness: parsed.harness, prompt: checked.text, system: true, env, place: "folder", managed: true, claudePermission: permission ?? "auto", ...(parsed.model ? { model: parsed.model } : {}) });
+  const result = await start(cfg, { harness: parsed.harness, prompt: checked.text, system: true, env, place: sessionStartPlace(cfg, parsed.harness, env), managed: true, claudePermission: permission ?? "auto", ...(parsed.model ? { model: parsed.model } : {}) });
   if (typeof result.session === "string") await recordTeamSession(cfg, name, member, result.session);
   return { team: name, member, ...result };
 }
