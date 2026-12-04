@@ -11,7 +11,7 @@ import { APP_ROOT, BASE_REF, GIT_TIMEOUT_MS, SYNC_TIMEOUT_MS, updateState } from
 import type { BuilderPaths, BuilderState, Env } from "./state.ts";
 import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENCODE_DIR, CLAUDE_DIR, CODE_MCP, CLAUDE_ENV, CURSOR_ENV, builderPolicy, claudeSettings, claudeMcpConfig, captureHooks, hostCaptureEvents, sandboxDefaults } from "./policy.ts";
 import { stageToolchain } from "../sandbox-tools.ts";
-import { stageApp } from "../sandbox-app.ts";
+import { codexFeaturesToml, stageApp } from "../sandbox-app.ts";
 
 const AI_COLLAB_SHIM = `#!/bin/sh
 # Inside a builder sandbox: records task set and task progress for the host to apply after the run.
@@ -221,7 +221,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
     writeFileSync(join(hookDir, "hooks.json"), `${JSON.stringify(captureHooks(state.harness, events), null, 2)}\n`);
   }
   // Hooks on and the worktree trusted, as the host's own config has them; whether `codex exec` then fires them is UNVERIFIED.
-  if (state.harness === "codex") writeFileSync(join(hookDir, "config.toml"), `[features]\nhooks = true\n\n[projects."${workdir}"]\ntrust_level = "trusted"\n`);
+  if (state.harness === "codex") writeFileSync(join(hookDir, "config.toml"), `${codexFeaturesToml({ hooks: true })}\n[projects."${workdir}"]\ntrust_level = "trusted"\n`);
   // Every publishing sandbox gets the token, not only Claude. tokenFile is the uploaded path, never the host path.
   if (src.ntfyToken || (state.harness === "claude" && src.node)) {
     const config = join(home, ".config", "ai-collab");
