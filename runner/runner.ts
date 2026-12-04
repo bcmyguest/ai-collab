@@ -147,7 +147,7 @@ function view(s: Json) {
   return {
     session: r.address, harness: r.harness, project: r.project, nativeId: r.nativeId, workflowId: r.workflowId, cwd: r.cwd,
     place: r.place, status: r.status, permissionMode: r.permissionMode, ...(r.model ? { model: r.model } : {}), ...codeModeField(r.codeMode), run: r.run, lastActivityAt: s.lastActivityAt,
-    ...(r.taskId ? { taskId: r.taskId } : {}), approvals: r.approvals.map(({ id, tool, summary }: Json) => ({ id, tool, summary })), ...(r.cut ? { cut: r.cut } : {}),
+    ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.firstTurnContext ? { firstTurnContext: r.firstTurnContext } : {}), approvals: r.approvals.map(({ id, tool, summary }: Json) => ({ id, tool, summary })), ...(r.cut ? { cut: r.cut } : {}),
   };
 }
 
@@ -334,6 +334,17 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     log(`${r.address}: restarted with its pad at ${tokens} context tokens`);
     await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: `restarted with the session pad at ${tokens} context tokens` }));
     return tokens;
+  }
+
+  // The context size of the session's first turn, kept on its record with its pattern role (the start-cost measure reads it).
+  async function recordFirstTurnContext(s: Json): Promise<void> {
+    const r = s.record;
+    if (r.firstTurnContext) return;
+    const tokens = await contextTokensNow(s);
+    if (tokens === null) return;
+    r.firstTurnContext = { tokens, role: r.patternRole ?? null, at: now() };
+    save(s);
+    log(`${r.address}: first-turn context ${tokens} tokens (role ${r.patternRole ?? "none"})`);
   }
 
   // Copies a text's rule lines into the session's pad as (brief) or (operator) lines; a failed copy never breaks a start or a delivery (piece 4).
@@ -687,7 +698,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
 
   // The durable session workflow: place → open → claim, then one run.send/run.wait pair per input until closed.
   async function sessionWorkflow(wf: Json, input: Json) {
-    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, builder, continuation, managed, parent, spawn, padOff, padRestart, pick } = input;
+    const { project, harness, place, permissionMode, model, codeMode, taskId, patternRun, patternRole, builder, continuation, managed, parent, spawn, padOff, padRestart, pick } = input;
     managedByWorkflow.set(wf.id, managed === true);
     // Fields a managed or spawned session adds to its owned record; none for an operator start.
     const family = { ...(managed ? { managed: true } : {}), ...(parent ? { parent } : {}), ...(spawn ? { spawn } : {}), ...(padOff ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) };
@@ -723,7 +734,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         openingLabel = childLabel;
         writeOwned(sessionCfg(project, harness, childLabel), {
           v: 1, label: childLabel, address: `${harness}#${childLabel}`, workflowId: wf.id, harness, nativeId, project, cwd, place, permissionMode,
-          ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...codeModeField(codeMode), ...(taskId ? { taskId } : {}), ...family, status: "starting", run: null, approvals: [], createdAt: now(),
+          ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(patternRole ? { patternRole } : {}), ...codeModeField(codeMode), ...(taskId ? { taskId } : {}), ...family, status: "starting", run: null, approvals: [], createdAt: now(),
         });
       };
       const options = { project, cwd, place, permissionMode, permission: permissionSettings(harness, permissionMode, place).settings, env: ownedEnv(managed, harness), allowFullAccess: hostFullAccessAllowed(place, env), beforeStart, ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...codeModeField(codeMode), ...(managed ? { managed: true } : {}) };
@@ -751,7 +762,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const claim = await wf.step("claim", async () => {
       const record: Json = {
         v: 1, label, address: `${harness}#${label}`, workflowId: wf.id, harness, nativeId: opened.nativeId, project, cwd, place, permissionMode,
-        ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...codeModeField(codeMode), ...(taskId ? { taskId } : {}), ...family, status: "idle", run: null, approvals: [], createdAt: now(),
+        ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(patternRole ? { patternRole } : {}), ...codeModeField(codeMode), ...(taskId ? { taskId } : {}), ...family, status: "idle", run: null, approvals: [], createdAt: now(),
       };
       try {
         // A continuation or spawn whose start timed out was cancelled; it must not claim a session nobody waits for.
@@ -869,6 +880,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (reports && done?.outcome === "success" && s.record.spawn?.mergeInto) done.merge = await mergeChild(s);
         if (reports) await reportToParent(s, done);
         // Piece 5: the threshold restart is decided inside this step, so a replay answers from the recorded result.
+        if (done?.outcome === "success") await recordFirstTurnContext(s);
         if (done?.outcome === "success" && await restartWithPad(s, wf)) done.restart = true;
         // A pattern role whose turn errored or hit a usage limit continues on the next model of its fallback chain.
         const stopped = patternRun && done && !done.cut ? (done.outcome === "error" ? `turn failed: ${done.message ?? "error"}` : s.patternLimit) : undefined;
@@ -1260,7 +1272,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   durable.register("session", sessionWorkflow);
 
   /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
-  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto }: Json = {}, patternRun?: Json, continuation?: Json) {
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1344,7 +1356,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     let cancelled = false;
     let outcome = "OpenFail";
     try {
-      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, ...(lessons ? { lessons } : {}), system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) });
+      run = durable.startWorkflow("session", workflowId, { project, harness, place, permissionMode: mode, prompt: checked.text, ...(lessons ? { lessons } : {}), system: Boolean(builder || patternRun) || system !== false, ...(continuation ? { continuation } : {}), ...(builder ? { builder } : {}), ...(taskId ? { taskId } : {}), ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), ...(patternRole ? { patternRole } : {}), ...(Object.keys(pick).length ? { pick } : {}), codeMode: resolveCodeMode(codeMode, env), ...(managed ? { managed: true } : {}), ...(spawned ? { parent, spawn: { depth, ...(mergeInto ? { mergeInto } : {}) } } : {}), ...(pad === false ? { padOff: true } : {}), ...(padRestart === false ? { padRestart: false } : {}) });
       if (builder) watchBuilderFailure(workflowId, run);
       const ended = run.then((out: Json) => fail(502, `${harness} session ended at once: ${out?.ended || "no reason"}`));
       ended.catch(() => {});

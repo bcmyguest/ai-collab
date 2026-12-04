@@ -221,7 +221,7 @@ function readHead(file: string): string {
 
 /** Spawns the harness detached with its log file, waits up to waitMs for its session id, and reports onEnd at exit. */
 export async function startSession(cfg: SessionCfg, { harness = "", prompt = "", model, mode = "agent", place = "folder", origin = "", codeMode, requireRunCode = false, system = false, claudePermission, managed = false, pick, env = process.env, run: spawnChild = spawn, git = runGit, now = Date.now, waitMs = ID_WAIT_MS, onEnd }: {
-  harness?: string; prompt?: string; model?: string; mode?: string; place?: string; origin?: string; codeMode?: unknown; requireRunCode?: boolean; system?: boolean; claudePermission?: string; managed?: boolean;
+  harness?: string; prompt?: string; model?: string; mode?: string; place?: string; origin?: string; codeMode?: unknown; requireRunCode?: boolean; system?: boolean; claudePermission?: string; managed?: boolean; patternRole?: string;
   pick?: WorktreePick;
   env?: NodeJS.ProcessEnv; run?: typeof spawn; git?: typeof runGit; now?: () => number; waitMs?: number;
   onEnd?: (end: { code: number | null; signal: string | null; log: string }) => void;
