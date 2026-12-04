@@ -499,7 +499,9 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (pushTimer) return;
     pushTimer = setTimeout(() => {
       pushTimer = null;
-      for (const client of clients) if (client.ready) push(client);
+      // Clients on the same view share one snapshot per flush: building it is the server's costliest step.
+      const views = new Map<string, Json>();
+      for (const client of clients) if (client.ready) push(client, views);
     }, PUSH_DELAY_MS);
     pushTimer.unref?.();
   }
@@ -1565,9 +1567,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   }
 
   // Surfaces go before the state frame: a client that stops reading at the state frame must not get frames after it.
-  function push(client: Json) {
+  function push(client: Json, views?: Map<string, Json>) {
     if (client.authorized && !client.authorized()) return client.disconnect();
-    const current = snapshot(client);
+    const key = JSON.stringify([client.project.cfg.project, client.harness, client.session, client.scope, client.thread, client.history]);
+    const current = views?.get(key) ?? snapshot(client);
+    views?.set(key, current);
     client.hasQueuedMessages = Boolean(client.session && current.messages.some(item => item.queued));
     client.hasOpenTasks = current.tasks.tasks.some(task => task.status !== "done");
     client.hasReview = current.tasks.tasks.some(task => task.review && !task.review.decision);

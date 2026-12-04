@@ -26,6 +26,10 @@ export const SEND_MAX_BYTES = 30000;
 const NAME_RE = /^(?=.{1,24}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // A GitHub login: 1-39 letters, digits and single inner hyphens; the "by" field of UI-sent envelopes.
 const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+// originIdentity's cache: a root outside any repo is asked again after this long, since a parent may become one.
+const ORIGIN_UNKNOWN_TTL_MS = 60_000;
+const ORIGIN_CACHE_MAX = 256;
+const origins = new Map<string, { key: string; value: string; at: number }>();
 
 // oxlint-disable-next-line typescript/no-explicit-any -- defaults.json and projects.json entries are user JSON read field by field
 type Json = any;
@@ -156,8 +160,50 @@ export function gitRoot(cwd: string): string {
   }
 }
 
-/** Repository identity shared by worktrees and checkouts with the same origin. */
+/** The --local git config file git reads from root, or "" when no .git sits at or above it. */
+function gitConfigFile(root: string): string {
+  for (let dir = path.resolve(root); ; dir = path.dirname(dir)) {
+    const dotGit = path.join(dir, ".git");
+    try {
+      if (statSync(dotGit).isDirectory()) return path.join(dotGit, "config");
+      const gitdir = /^gitdir: (.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1]?.trim();
+      if (!gitdir) return "";
+      const own = path.resolve(dir, gitdir);
+      let common = own;
+      try { common = path.resolve(own, readFileSync(path.join(own, "commondir"), "utf8").trim()); } catch { /* not a linked worktree */ }
+      return path.join(common, "config");
+    } catch { /* not here */ }
+    if (path.dirname(dir) === dir) return "";
+  }
+}
+
+/** Stat fingerprint of a file; git rewrites its config by rename, so the inode changes with every write. */
+function fingerprint(file: string): string {
+  try {
+    const s = statSync(file);
+    return `${file}:${s.ino}:${s.mtimeMs}:${s.size}`;
+  } catch {
+    return `${file}:missing`;
+  }
+}
+
+/**
+ * originIdentity memoized per root: listProjects runs on every UI snapshot, and one git spawn per root per call starved
+ * the UI server's event loop. A hit needs an unchanged config file; a root outside any repo is rechecked after a TTL.
+ */
 function originIdentity(root: string): string {
+  const config = gitConfigFile(root);
+  const key = config ? fingerprint(config) : `none:${fingerprint(root)}`;
+  const hit = origins.get(root);
+  if (hit && hit.key === key && (config || Date.now() - hit.at < ORIGIN_UNKNOWN_TTL_MS)) return hit.value;
+  const value = readOriginIdentity(root);
+  if (origins.size >= ORIGIN_CACHE_MAX) origins.clear();
+  origins.set(root, { key, value, at: Date.now() });
+  return value;
+}
+
+/** Repository identity shared by worktrees and checkouts with the same origin. */
+function readOriginIdentity(root: string): string {
   let origin: string;
   try {
     origin = execFileSync("git", ["config", "--local", "--get", "remote.origin.url"], {
