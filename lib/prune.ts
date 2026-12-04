@@ -18,27 +18,35 @@ export { parseWorktreeList };
 export const ARCHIVE_NS = "refs/ai-collab/archive";
 export const LOG_CAP_BYTES = 1024 * 1024;
 const MIN_CUTOFF_MS = 24 * 3_600_000;
+const MIN_MERGED_CUTOFF_MS = 30 * 60_000;
+const DEFAULT_MERGED_CUTOFF = "1h";
 const SCAN_MAX_ENTRIES = 50_000;
 const SCAN_SKIP = new Set([".git", "node_modules"]);
-const ALLOWED_IGNORED = [/^node_modules(\/|$)/, /^web\/\.next/];
+const ALLOWED_IGNORED = [/(^|\/)node_modules(\/|$)/, /(^|\/)\.next[^/]*(\/|$)/];
+const CARGO_TARGET = /^target(\/|$)/;
 const LOCK_REASON = "ai-collab prune";
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime age unit
 const AGE_UNITS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"];
 const GIT_TIMEOUT_MS = 120_000;
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
-const USAGE = "usage: ai-collab prune [--apply] [--older-than 7d] [--json]   (cutoff at least 24h)";
+const GH_TIMEOUT_MS = 60_000;
+const GH_PR_LIMIT = "1000";
+const USAGE = "usage: ai-collab prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]"
+  + "   (cutoff at least 24h, merged cutoff at least 30m)";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- builder state.json is JSON read from disk
 type Json = any;
 type Env = NodeJS.ProcessEnv;
 type GitError = Error & { stderr?: string };
-export type PruneFlags = { apply: boolean; json: boolean; olderThan: string; olderThanMs: number };
+export type PruneFlags = {
+  apply: boolean; json: boolean; olderThan: string; olderThanMs: number; mergedOlderThan: string; mergedOlderThanMs: number; repos: string[];
+};
 export type BulkTarget = { kind: string; path: string; bytes?: number };
 type BuilderArchive = { id: string; backRepo: string };
 type RefArchive = { ref: string; sha: string };
-/** keep, prune or remove, with the reason and any archive ref to write first. */
-export type Decision<A> = { action: "keep" | "prune" | "remove"; reason: string; archive: A | null };
+/** keep, prune or remove, with the reason and any archive refs to write first; `reflog` holds HEAD reflog commits no ref reaches. */
+export type Decision<A> = { action: "keep" | "prune" | "remove"; reason: string; archive: A | null; reflog?: RefArchive[] };
 /** What gatherBuilder reads about one builder dir. */
 export type BuilderFacts = {
   id: string; error: string; phase: string; commits: number; landed: boolean; root: string | null; mtimeMs: number; unitActive: string;
@@ -49,16 +57,20 @@ export type BuilderFacts = {
 export type WorktreeFacts = {
   main: boolean; protected: boolean; locked: boolean; prunable: boolean; detached: boolean; head: string; path: string; error: string;
   dirty: number; ignoredBad: string[]; reflogOnly: string[]; inUse: boolean; builderOpen: boolean; nested: string; lastActivityMs: number;
-  archiveRef: string; archiveSha: string | null;
+  archiveRef: string; archiveSha: string | null; merged?: boolean;
 };
 type SessionSeen = { unreadable?: true; cwd?: string; live?: boolean; seenAt?: number };
+/** Merged PR heads by branch name, from `gh pr list --state merged`. */
+type MergedPrs = Map<string, Set<string>>;
 type Ctx = {
   env: Env; root: string; liveCwds: () => string[]; sessions: () => SessionSeen[]; taskOpen: (state: Json) => boolean; builderWorktrees: Set<string>;
+  mainSha: string | null; mergedPrs: MergedPrs | null;
 };
 type Category = { count: number; bytes: number };
 /** The prune plan or result; the CLI prints it as JSON or text. */
 export type PruneSummary = {
-  mode: "apply" | "dry-run"; cutoff: string; reclaimedBytes: number; categories: Record<string, Category>;
+  mode: "apply" | "dry-run"; cutoff: string; mergedCutoff: string; mergedBase: Record<string, string | null>; reclaimedBytes: number;
+  categories: Record<string, Category>;
   builders: Array<{ id: string; phase: string; bytes: number; targets: string[] }>;
   worktrees: Array<{ path: string; branch: string | null; detached: boolean; bytes: number; action: string }>;
   archives: Array<{ ref: string; sha: string | null; source: string }>;
@@ -72,17 +84,21 @@ export function parseAge(text: string | undefined): number | null {
   return match ? Number(match[1]) * AGE_UNITS[match[2]] : null;
 }
 
-/** Flags for prune, or null for an unknown flag, a bad age, or a cutoff under 24h. */
+/** Flags for prune, or null for an unknown flag, a bad age, a cutoff under 24h, or a merged cutoff under 30m. */
 export function parsePruneArgs(argv: string[]): PruneFlags | null {
   let flags;
   try {
     ({ values: flags } = parseArgs({ args: argv, strict: true, options: {
       apply: { type: "boolean", default: false }, json: { type: "boolean", default: false }, "older-than": { type: "string", default: "7d" },
+      "merged-older-than": { type: "string", default: DEFAULT_MERGED_CUTOFF }, repo: { type: "string", multiple: true, default: [] },
     } }));
   } catch { return null; }
-  const { apply, json, "older-than": olderThan } = flags;
+  const { apply, json, "older-than": olderThan, "merged-older-than": mergedOlderThan, repo: repos } = flags;
   const olderThanMs = parseAge(olderThan);
-  return olderThanMs === null || olderThanMs < MIN_CUTOFF_MS ? null : { apply, json, olderThan, olderThanMs };
+  const mergedOlderThanMs = parseAge(mergedOlderThan);
+  if (olderThanMs === null || olderThanMs < MIN_CUTOFF_MS) return null;
+  if (mergedOlderThanMs === null || mergedOlderThanMs < MIN_MERGED_CUTOFF_MS) return null;
+  return { apply, json, olderThan, olderThanMs, mergedOlderThan, mergedOlderThanMs, repos };
 }
 
 /** Bytes of disk the tree at `target` uses; an inode counts once. */
@@ -133,8 +149,8 @@ export function builderBulkTargets(dir: string): BulkTarget[] {
   return targets;
 }
 
-/** Newest file mtime under `root`, skipping node_modules and .next; Infinity when the scan hits its entry cap. */
-export function newestFileMs(root: string, maxEntries: number = SCAN_MAX_ENTRIES): number {
+/** Newest file mtime under `root`, skipping node_modules, .next and the `skip` paths; Infinity when the scan hits its entry cap. */
+export function newestFileMs(root: string, maxEntries: number = SCAN_MAX_ENTRIES, skip: string[] = []): number {
   let newest = 0;
   let seen = 0;
   const stack = [root];
@@ -147,6 +163,7 @@ export function newestFileMs(root: string, maxEntries: number = SCAN_MAX_ENTRIES
       seen += 1;
       if (seen > maxEntries) return Infinity;
       const full = path.join(dir, name);
+      if (skip.includes(full)) continue;
       let info;
       try { info = lstatSync(full); } catch { continue; }
       if (info.isDirectory()) stack.push(full);
@@ -156,13 +173,13 @@ export function newestFileMs(root: string, maxEntries: number = SCAN_MAX_ENTRIES
   return newest;
 }
 
-/** True when an ignored path is one a rebuild recreates (node_modules, web/.next*, dist). */
-export function isAllowedIgnored(file: string): boolean {
-  return ALLOWED_IGNORED.some((pattern) => pattern.test(file));
+/** True when an ignored path is one a rebuild recreates: node_modules and .next* anywhere, and top-level target/ in a Cargo worktree. */
+export function isAllowedIgnored(file: string, { cargo = false }: { cargo?: boolean } = {}): boolean {
+  return ALLOWED_IGNORED.some((pattern) => pattern.test(file)) || (cargo && CARGO_TARGET.test(file));
 }
 
-/** Decide one worktree from its facts. Pure: no I/O. */
-export function worktreeDecision(f: WorktreeFacts, cutoffMs: number): Decision<RefArchive> {
+/** Decide one worktree from its facts; a merged worktree waits only for `mergedCutoffMs`. Pure: no I/O. */
+export function worktreeDecision(f: WorktreeFacts, cutoffMs: number, mergedCutoffMs: number = cutoffMs): Decision<RefArchive> {
   const keep = (reason: string): Decision<RefArchive> => ({ action: "keep", reason, archive: null });
   if (f.main) return keep("main worktree");
   if (f.protected) return keep("protected checkout");
@@ -171,14 +188,15 @@ export function worktreeDecision(f: WorktreeFacts, cutoffMs: number): Decision<R
   if (f.error) return keep(`unreadable: ${f.error}`);
   if (f.dirty > 0) return keep(`dirty: ${f.dirty} changed or untracked file(s)`);
   if (f.ignoredBad?.length) return keep(`ignored outside allowlist: ${f.ignoredBad[0]}`);
-  if (f.reflogOnly?.length) return keep("HEAD reflog holds commits on no ref");
   if (f.inUse) return keep("in use: a live process has its cwd inside");
   if (f.builderOpen) return keep("builder task open");
-  if (f.lastActivityMs >= cutoffMs) return keep("newer than cutoff");
+  if (f.lastActivityMs >= (f.merged ? Math.max(cutoffMs, mergedCutoffMs) : cutoffMs)) return keep(f.merged ? "merged, newer than merged cutoff" : "newer than cutoff");
   if (f.detached && f.archiveSha && f.archiveSha !== f.head) return keep("archive ref points elsewhere");
   const archive = f.detached && !f.archiveSha ? { ref: f.archiveRef, sha: f.head } : null;
-  const reason = f.detached ? "detached" : "clean";
-  return { action: f.prunable ? "prune" : "remove", reason: f.prunable ? "directory missing" : reason, archive };
+  const reason = f.detached ? "detached" : f.merged ? "merged" : "clean";
+  const decision: Decision<RefArchive> = { action: f.prunable ? "prune" : "remove", reason: f.prunable ? "directory missing" : reason, archive };
+  if (f.reflogOnly?.length) decision.reflog = f.reflogOnly.map((sha) => ({ ref: `${f.archiveRef}-reflog/${sha}`, sha }));
+  return decision;
 }
 
 /** Decide one builder dir from its facts. Pure: no I/O. */
@@ -325,7 +343,7 @@ async function gatherBuilder(id: string, ctx: Ctx): Promise<BuilderFacts> {
   return f;
 }
 
-/** Commits in the worktree's HEAD reflog (other than HEAD) that no ref reaches. */
+/** Tips of the worktree's HEAD reflog commits (other than HEAD) that no ref reaches; archiving the tips keeps every such commit. */
 async function reflogOnlyCommits(root: string, admin: string | null, head: string, env: Env): Promise<string[]> {
   if (!admin) return [];
   const log = path.join(admin, "logs", "HEAD");
@@ -338,7 +356,53 @@ async function reflogOnlyCommits(root: string, admin: string | null, head: strin
   shas.delete(head);
   shas.delete("0".repeat(40));
   if (!shas.size) return [];
-  return (await runGit(root, ["rev-list", ...shas, "--not", "--all"], env)).split("\n").filter(Boolean);
+  const unreachable = new Set((await runGit(root, ["rev-list", ...shas, "--not", "--all"], env)).split("\n").filter(Boolean));
+  const entries = [...shas].filter((sha) => unreachable.has(sha));
+  if (!entries.length) return [];
+  return (await runGit(root, ["merge-base", "--independent", ...entries], env)).split("\n").filter(Boolean);
+}
+
+/** True when `head` is in `mainSha`: an ancestor, every commit patch-equivalent, or the tip of a merged PR for `branch`. */
+async function isMerged(root: string, head: string, branch: string | null, ctx: Ctx): Promise<boolean> {
+  if (!ctx.mainSha || !head) return false;
+  if (await isAncestor(root, head, ctx.mainSha, ctx.env)) return true;
+  let cherry: string[] = [];
+  try { cherry = (await runGit(root, ["cherry", ctx.mainSha, head], ctx.env)).split("\n").filter(Boolean); } catch { /* fall through to the PR signal */ }
+  if (cherry.length && cherry.every((line) => line.startsWith("- "))) return true;
+  const name = branch?.replace(/^refs\/heads\//, "");
+  return Boolean(name && ctx.mergedPrs?.get(name)?.has(head));
+}
+
+/** Fetches origin and returns the sha of its default branch; null when there is no origin or the fetch fails. */
+export async function fetchMainSha(root: string, env: Env): Promise<string | null> {
+  try {
+    await runGit(root, ["remote", "get-url", "origin"], env);
+    await runGit(root, ["fetch", "--quiet", "origin"], env);
+  } catch {
+    return null;
+  }
+  let ref = "refs/remotes/origin/main";
+  try { ref = (await runGit(root, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], env)).trim() || ref; } catch { /* no origin/HEAD: use origin/main */ }
+  return revParse(root, `${ref}^{commit}`, env);
+}
+
+/** Merged PR heads from `gh`; null when gh is missing, unauthenticated, or the repo is not on GitHub. */
+export function mergedPrHeads(root: string, env: Env): Promise<MergedPrs | null> {
+  const args = ["pr", "list", "--state", "merged", "--limit", GH_PR_LIMIT, "--json", "headRefName,headRefOid"];
+  return new Promise((resolve) => {
+    execFile("gh", args, { cwd: root, env: gitEnv(env), timeout: GH_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER }, (error, stdout) => {
+      if (error) return resolve(null);
+      try {
+        const heads: MergedPrs = new Map();
+        for (const pr of JSON.parse(stdout) as Array<{ headRefName: string; headRefOid: string }>) {
+          heads.set(pr.headRefName, (heads.get(pr.headRefName) ?? new Set()).add(pr.headRefOid));
+        }
+        resolve(heads);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
 }
 
 async function adminDirOf(wt: WorktreeRecord, root: string, env: Env): Promise<string | null> {
@@ -353,13 +417,18 @@ async function adminDirOf(wt: WorktreeRecord, root: string, env: Env): Promise<s
   }
 }
 
+// The top-level target/ of a Cargo worktree, as a scan skip list.
+function cargoTarget(wtPath: string): string[] {
+  return existsSync(path.join(wtPath, "Cargo.toml")) ? [path.join(wtPath, "target")] : [];
+}
+
 // Newest of: HEAD commit, directory and file mtimes, index, HEAD reflog, and any session seen inside.
 async function activityMs(wt: WorktreeRecord, admin: string | null, ctx: Ctx): Promise<number> {
   const times = [0];
   if (wt.head) {
     try { times.push(Number((await runGit(ctx.root, ["log", "-1", "--format=%ct", wt.head], ctx.env)).trim() || 0) * 1000); } catch { times.push(Infinity); }
   }
-  if (existsSync(wt.path)) times.push(statSync(wt.path).mtimeMs, newestFileMs(wt.path));
+  if (existsSync(wt.path)) times.push(statSync(wt.path).mtimeMs, newestFileMs(wt.path, SCAN_MAX_ENTRIES, cargoTarget(wt.path)));
   if (admin && existsSync(path.join(admin, "index"))) times.push(statSync(path.join(admin, "index")).mtimeMs);
   if (admin && existsSync(path.join(admin, "logs", "HEAD"))) {
     for (const match of readFileSync(path.join(admin, "logs", "HEAD"), "utf8").matchAll(/ (\d{9,11}) [+-]\d{4}\t/g)) times.push(Number(match[1]) * 1000);
@@ -393,10 +462,12 @@ async function gatherWorktree(wt: WorktreeRecord, index: number, worktrees: Work
       const tracked = lines.filter((line) => !line.startsWith("!! "));
       const linkOnly = nodeModulesKind(wt.path) === "link" && tracked.filter((line) => line === "?? node_modules").length === 1;
       f.dirty = tracked.length - (linkOnly ? 1 : 0);
-      f.ignoredBad = ignored.filter((file) => !isAllowedIgnored(file));
+      const cargo = existsSync(path.join(wt.path, "Cargo.toml"));
+      f.ignoredBad = ignored.filter((file) => !isAllowedIgnored(file, { cargo }));
     }
     f.reflogOnly = await reflogOnlyCommits(root, admin, wt.head, env);
     f.lastActivityMs = await activityMs(wt, admin, ctx);
+    f.merged = await isMerged(root, wt.head, wt.branch, ctx);
   } catch (error) {
     f.error = oneLine((error as GitError).stderr || (error as Error).message);
   }
@@ -455,23 +526,26 @@ function addCategory(categories: Record<string, Category>, kind: string, bytes: 
   categories[kind] = { count: entry.count + 1, bytes: entry.bytes + bytes };
 }
 
-/** Plan (and with `apply`, carry out) the prune for one repo and its builder state. */
-export async function pruneRepo({ env, root, olderThanMs, apply, now = Date.now(), cwds = readLiveCwds, sessions = () => [],
-  taskOpen = (state) => taskIsOpen(state, env) }: {
-  env: Env; root: string; olderThanMs: number; apply: boolean; now?: number; cwds?: (() => string[]) | string[];
-  sessions?: () => SessionSeen[]; taskOpen?: (state: Json) => boolean;
+/** Plan (and with `apply`, carry out) the prune for one repo and, unless `builders` is false, its builder state. */
+export async function pruneRepo({ env, root, olderThanMs, mergedOlderThanMs = parseAge(DEFAULT_MERGED_CUTOFF) as number, apply, now = Date.now(),
+  cwds = readLiveCwds, sessions = () => [], taskOpen = (state) => taskIsOpen(state, env), builders: withBuilders = true }: {
+  env: Env; root: string; olderThanMs: number; mergedOlderThanMs?: number; apply: boolean; now?: number; cwds?: (() => string[]) | string[];
+  sessions?: () => SessionSeen[]; taskOpen?: (state: Json) => boolean; builders?: boolean;
 }): Promise<PruneSummary> {
   if (olderThanMs < MIN_CUTOFF_MS) throw new Error("cutoff must be at least 24h");
+  if (mergedOlderThanMs < MIN_MERGED_CUTOFF_MS) throw new Error("merged cutoff must be at least 30m");
   const cutoffMs = now - olderThanMs;
+  const mergedCutoffMs = now - mergedOlderThanMs;
   const liveCwds = () => (typeof cwds === "function" ? cwds() : cwds);
-  const ctx: Ctx = { env, root, liveCwds, sessions, taskOpen, builderWorktrees: new Set() };
-  const summary: PruneSummary = { mode: apply ? "apply" : "dry-run", cutoff: new Date(cutoffMs).toISOString(), reclaimedBytes: 0,
+  const ctx: Ctx = { env, root, liveCwds, sessions, taskOpen, builderWorktrees: new Set(), mainSha: null, mergedPrs: null };
+  const summary: PruneSummary = { mode: apply ? "apply" : "dry-run", cutoff: new Date(cutoffMs).toISOString(),
+    mergedCutoff: new Date(mergedCutoffMs).toISOString(), mergedBase: {}, reclaimedBytes: 0,
     categories: {}, builders: [], worktrees: [], archives: [], skipped: [], skipReasons: {} };
   const skip = (kind: string, key: string, reason: string) => summary.skipped.push({ kind, key, reason });
 
   const buildersRoot = path.join(stateDir(env), "builders");
   const builders: BuilderFacts[] = [];
-  for (const id of builderIds(buildersRoot)) builders.push(await gatherBuilder(id, ctx));
+  for (const id of withBuilders ? builderIds(buildersRoot) : []) builders.push(await gatherBuilder(id, ctx));
   ctx.builderWorktrees = new Set(builders.filter((f) => f.taskOpen && f.worktree).map((f) => f.worktree));
   for (const f of builders) {
     const decision = builderDecision(f, cutoffMs);
@@ -504,33 +578,38 @@ export async function pruneRepo({ env, root, olderThanMs, apply, now = Date.now(
     summary.reclaimedBytes += f.bytes;
   }
 
+  ctx.mainSha = await fetchMainSha(root, env);
+  if (ctx.mainSha) ctx.mergedPrs = await mergedPrHeads(root, env);
+  summary.mergedBase[root] = ctx.mainSha;
   const worktrees = parseWorktreeList(await runGit(root, ["worktree", "list", "--porcelain"], env));
   const keptPrunable: string[] = [];
   for (const [index, wt] of worktrees.entries()) {
     const f = await gatherWorktree(wt, index, worktrees, ctx);
-    const decision = worktreeDecision(f, cutoffMs);
+    const decision = worktreeDecision(f, cutoffMs, mergedCutoffMs);
     if (decision.action === "keep") {
       skip("worktree", wt.path, decision.reason);
       if (wt.prunable && !wt.locked) keptPrunable.push(wt.path);
       continue;
     }
     const bytes = existsSync(wt.path) ? treeBytes(wt.path) : 0;
+    let final = decision;
     try {
       if (apply && decision.action === "remove") {
-        const verdict = await lockedRecheck(wt, index, worktrees, ctx, cutoffMs);
+        const verdict = await lockedRecheck(wt, index, worktrees, ctx, cutoffMs, mergedCutoffMs);
         if (verdict.action !== "remove") {
           skip("worktree", wt.path, verdict.reason);
           continue;
         }
+        final = verdict;
         await removeWorktree(root, wt.path, env);
-      } else if (apply && decision.archive) {
-        await setRef(root, decision.archive.ref, decision.archive.sha, env);
+      } else if (apply) {
+        for (const ref of archivesOf(decision)) await setRef(root, ref.ref, ref.sha, env);
       }
     } catch (error) {
       skip("worktree", wt.path, `remove failed: ${oneLine((error as GitError).stderr || (error as Error).message)}`);
       continue;
     }
-    if (decision.archive) summary.archives.push({ ref: decision.archive.ref, sha: decision.archive.sha, source: wt.path });
+    for (const ref of archivesOf(final)) summary.archives.push({ ref: ref.ref, sha: ref.sha, source: wt.path });
     if (decision.action === "remove") addCategory(summary.categories, "worktrees", bytes);
     summary.worktrees.push({ path: wt.path, branch: wt.branch, detached: wt.detached, bytes: decision.action === "remove" ? bytes : 0, action: decision.action });
     summary.reclaimedBytes += decision.action === "remove" ? bytes : 0;
@@ -543,14 +622,20 @@ export async function pruneRepo({ env, root, olderThanMs, apply, now = Date.now(
   return summary;
 }
 
-// Re-reads every rule under a lock; the lock is released on every path, including a failed archive.
-async function lockedRecheck(wt: WorktreeRecord, index: number, worktrees: WorktreeRecord[], ctx: Ctx, cutoffMs: number): Promise<Decision<RefArchive>> {
+// The detached HEAD archive and the reflog archives a decision writes before removal.
+function archivesOf(decision: Decision<RefArchive>): RefArchive[] {
+  return [...(decision.archive ? [decision.archive] : []), ...(decision.reflog ?? [])];
+}
+
+// Re-reads every rule under a lock and writes the archives; the lock is released on every path, including a failed archive.
+async function lockedRecheck(wt: WorktreeRecord, index: number, worktrees: WorktreeRecord[], ctx: Ctx, cutoffMs: number,
+  mergedCutoffMs: number): Promise<Decision<RefArchive>> {
   const { env, root } = ctx;
   await runGit(root, ["worktree", "lock", "--reason", LOCK_REASON, wt.path], env);
   let verdict: Decision<RefArchive>;
   try {
-    verdict = worktreeDecision(await gatherWorktree(wt, index, worktrees, ctx), cutoffMs);
-    if (verdict.action === "remove" && verdict.archive) await setRef(root, verdict.archive.ref, verdict.archive.sha, env);
+    verdict = worktreeDecision(await gatherWorktree(wt, index, worktrees, ctx), cutoffMs, mergedCutoffMs);
+    if (verdict.action === "remove") for (const ref of archivesOf(verdict)) await setRef(root, ref.ref, ref.sha, env);
   } finally {
     await runGit(root, ["worktree", "unlock", wt.path], env);
   }
@@ -599,7 +684,23 @@ export function renderPrune(summary: PruneSummary): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** `ai-collab prune [--apply] [--older-than 7d] [--json]`. */
+/** Adds `next` into `into`: totals, categories, skip reasons and lists. */
+export function mergeSummaries(into: PruneSummary, next: PruneSummary): PruneSummary {
+  into.reclaimedBytes += next.reclaimedBytes;
+  for (const [kind, entry] of Object.entries(next.categories)) {
+    const have = into.categories[kind] ?? { count: 0, bytes: 0 };
+    into.categories[kind] = { count: have.count + entry.count, bytes: have.bytes + entry.bytes };
+  }
+  for (const [reason, count] of Object.entries(next.skipReasons)) into.skipReasons[reason] = (into.skipReasons[reason] ?? 0) + count;
+  Object.assign(into.mergedBase, next.mergedBase);
+  into.builders.push(...next.builders);
+  into.worktrees.push(...next.worktrees);
+  into.archives.push(...next.archives);
+  into.skipped.push(...next.skipped);
+  return into;
+}
+
+/** `ai-collab prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]`. */
 export async function prune(argv: string[], { env, cfg, out, err }: { env: Env; cfg: { project: string; stateDir: string }; out: Writer; err: Writer }): Promise<number> {
   const flags = parsePruneArgs(argv);
   if (!flags) {
@@ -608,7 +709,17 @@ export async function prune(argv: string[], { env, cfg, out, err }: { env: Env; 
   }
   try {
     const root = projectRoot(cfg.project, env);
-    const summary = await pruneRepo({ env, root, olderThanMs: flags.olderThanMs, apply: flags.apply, sessions: () => sessionRecords(cfg) });
+    const base = { env, olderThanMs: flags.olderThanMs, mergedOlderThanMs: flags.mergedOlderThanMs, apply: flags.apply, sessions: () => sessionRecords(cfg) };
+    const summary = await pruneRepo({ ...base, root });
+    for (const repo of new Set(flags.repos.map((p) => path.resolve(p)))) {
+      if (isProtectedCheckout(repo, root)) continue;
+      try {
+        mergeSummaries(summary, await pruneRepo({ ...base, root: repo, builders: false }));
+      } catch (error) {
+        summary.skipped.push({ kind: "repo", key: repo, reason: `unreadable: ${oneLine((error as GitError).stderr || (error as Error).message)}` });
+        summary.skipReasons.unreadable = (summary.skipReasons.unreadable ?? 0) + 1;
+      }
+    }
     out.write(flags.json ? `${JSON.stringify(summary, null, 2)}\n` : renderPrune(summary));
     err.write(`${summaryLine(summary)}\n`);
     return 0;
