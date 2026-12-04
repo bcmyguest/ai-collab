@@ -347,7 +347,9 @@ function follow(stateDir: string, request: RunRequest, by: string, onUpdate: Upd
     audit(stateDir, { event: "finished", id: request.id, project: request.project, session: request.session, sha256: request.sha256, by, exitCode, signal, timedOut, durationMs: done.durationMs });
     onUpdate();
   };
-  writeResult(stateDir, request.project, request.id, result({}));
+  const initial = result({});
+  shown = initial.stdoutTail + "\0" + initial.stderrTail;
+  writeResult(stateDir, request.project, request.id, initial);
   const poll = setInterval(() => {
     if (!child) {
       const exit = exitOf(stateDir, request);
