@@ -119,6 +119,8 @@ const KEEPALIVE_MS = 25_000;
 // Finished subagent runs the sidebar lists per session.
 const FINISHED_RUNS = 10;
 const PUSH_DELAY_MS = 25;
+// The next flush waits this many times the last flush's cost, so snapshot building takes at most a fifth of the event loop.
+const PUSH_COST_FACTOR = 4;
 const MAX_MESSAGES = 100;
 const SCHEDULE_NAME = /^[a-z0-9-]{1,40}$/;
 // Characters of the replied message sent with a reply; the browser shows the first 80.
@@ -488,6 +490,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   const hiddenProjects = () => new Set([...closedProjectNames(env), ...removed]);
   const projects = new Map();
   let pushTimer: NodeJS.Timeout | null = null;
+  // Milliseconds the last flush took; a busy bus then cannot keep the event loop building snapshots.
+  let pushCost = 0;
   let lastStartAt = 0;
   let closed = false;
   let landing: Landing = { running: false, receipts: [] };
@@ -499,10 +503,12 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (pushTimer) return;
     pushTimer = setTimeout(() => {
       pushTimer = null;
+      const started = Date.now();
       // Clients on the same view share one snapshot per flush: building it is the server's costliest step.
-      const views = new Map<string, Json>();
+      const views = new Map<string, ReturnType<typeof snapshot>>();
       for (const client of clients) if (client.ready) push(client, views);
-    }, PUSH_DELAY_MS);
+      pushCost = Date.now() - started;
+    }, Math.max(PUSH_DELAY_MS, pushCost * PUSH_COST_FACTOR));
     pushTimer.unref?.();
   }
   const runTerminal = runTerminalUi({ env, hosted, broadcast, notify: (project, request) => notifier && buzzes(readAlertLevel(env), "question")
@@ -1427,8 +1433,13 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const kids = childRuns(own);
     const hidden = hiddenProjects();
     const shown = [...projects.values()].filter(item => !hidden.has(item.cfg.project));
+    // Another project's agents and cards, built once per snapshot: each reads that project's whole session registry.
+    const otherAgents = new Map<Json, Json>();
+    const agentsOf = (item: Json) => otherAgents.get(item) ?? otherAgents.set(item, agents(item, lastMessages(item))).get(item);
+    const otherCards = new Map<Json, Json>();
+    const cardsOf = (item: Json) => otherCards.get(item) ?? otherCards.set(item, sessionCards(item, agentsOf(item), mode)).get(item);
     const cards = scope === "home" ? shown.flatMap(item => item === project ? sessionCards(item, list, mode)
-      : item.failed ? [] : sessionCards(item, agents(item, lastMessages(item)), mode))
+      : item.failed ? [] : cardsOf(item))
       : scope === "sessions" ? sessionCards(project, list, mode) : undefined;
     const runs = listRuns(project.cfg);
     const finished = finishedRuns(project);
@@ -1438,10 +1449,10 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       project: project.cfg.project, operator: project.operator.peer, mode, alerts: readAlertLevel(env),
       // Sessions per project as running and inactive, read by the sidebar rows; kept apart from projects. A session
       // whose worktree was deleted has no card, so it is not counted either.
-      projectCounts: Object.fromEntries(shown.map(item => [item.cfg.project, sessionCounts(item === project ? own : item.failed ? [] : sessionCards(item, agents(item, lastMessages(item)), mode))])),
+      projectCounts: Object.fromEntries(shown.map(item => [item.cfg.project, sessionCounts(item === project ? own : item.failed ? [] : cardsOf(item))])),
       // Waiting counts per project, present only when above 0; a failed project has no sessions to count.
       projects: shown.map(item => {
-        const count = item === project ? waiting.size : item.failed ? 0 : waitingIds(item, placed(agents(item, lastMessages(item)))).size;
+        const count = item === project ? waiting.size : item.failed ? 0 : waitingIds(item, placed(agentsOf(item))).size;
         return { id: item.cfg.project, peers: item.cfg.peers, ...(isProjectPaused(item.cfg) ? { paused: true } : {}), ...(count ? { waiting: count } : {}) };
       }),
       // Registered projects marked closed, listed so the sidebar can reopen them.
@@ -1480,7 +1491,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         unavailable: shown.filter(item => item.failed).map(item => item.cfg.project) } : {}),
       // Every scope carries every shown project's decisions, so the bell counts them anywhere.
       decisions: shown.flatMap(item => item.failed ? [] : projectDecisions(item, item === project ? runs : listRuns(item.cfg),
-        item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agents(item, lastMessages(item)))),
+        item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agentsOf(item))),
       ...((scope === "home" ? shown.some(canLand) : canLand(project)) ? { landing } : {}),
       ...(hosted ? { hosted: true } : {}),
       // A tree other than main serves this UI (`ai-collab deploy --from`); the header shows a banner.
@@ -1567,7 +1578,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   }
 
   // Surfaces go before the state frame: a client that stops reading at the state frame must not get frames after it.
-  function push(client: Json, views?: Map<string, Json>) {
+  function push(client: Json, views?: Map<string, ReturnType<typeof snapshot>>) {
     if (client.authorized && !client.authorized()) return client.disconnect();
     const key = JSON.stringify([client.project.cfg.project, client.harness, client.session, client.scope, client.thread, client.history]);
     const current = views?.get(key) ?? snapshot(client);

@@ -216,22 +216,35 @@ export function agentDirectory(cfg: SessionCfg, { all = false, tags = [] }: { al
   }));
 }
 
+/** Job record files grouped by session address, so each session scans only its own instead of the whole registry. */
+function jobFiles(files: string[]): Map<string, string[]> {
+  const grouped = new Map<string, string[]>();
+  for (const file of files) {
+    const at = file.indexOf(".job-");
+    if (at < 1) continue;
+    const address = file.slice(0, at);
+    grouped.set(address, [...(grouped.get(address) ?? []), file]);
+  }
+  return grouped;
+}
+
 export function listSessions(cfg: Pick<SessionCfg, "stateDir" | "project" | "peers">): Session[] {
   let files: string[];
   try { files = readdirSync(registry(cfg)); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
+  const jobs = jobFiles(files);
   return files.filter(file => REGISTRY_FILE.test(file)).flatMap(file => {
     try {
       const session = JSON.parse(readFileSync(join(registry(cfg), file), "utf8")) as Session;
       const [peer, label] = session.id.split("#");
       if (file !== session.id + ".json" || sessionLabel(session.sessionId) !== label ||
           (cfg.peers.length && !cfg.peers.includes(peer))) return [];
-      const jobs = runningJobs(registry(cfg), session.id, files);
+      const running = runningJobs(registry(cfg), session.id, jobs.get(session.id) ?? []);
       return [{
         ...session, peer, session: label,
-        ...(jobs ? { runningJobs: jobs } : {}),
+        ...(running ? { runningJobs: running } : {}),
         online: isOnline(session),
       }];
     } catch {
@@ -247,10 +260,11 @@ export function sessionRecords(cfg: Pick<SessionCfg, "stateDir" | "project">): A
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
+  const byAddress = jobFiles(files);
   return files.filter(file => file.endsWith(".json")).map(file => {
     try {
       const session = JSON.parse(readFileSync(join(registry(cfg), file), "utf8")) as Session;
-      const jobs = runningJobs(registry(cfg), session.id, files);
+      const jobs = runningJobs(registry(cfg), session.id, byAddress.get(session.id) ?? []);
       const live = isRunning({ pid: session.pid as number, start: session.pidStart as string }) || Boolean(jobs);
       return { ...session, live };
     } catch {
