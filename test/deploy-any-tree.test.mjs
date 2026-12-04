@@ -261,3 +261,30 @@ test("a deploy refreshes each installed plugin copy from the deployed tree and l
   assert.equal(existsSync(join(copy, "lib", "stale.ts")), false);
   assert.equal(existsSync(join(root, ".local", "share", "ai-collab", "codex-plugin")), false);
 });
+
+test("a deploy updates the installed Claude and Codex plugins from their refreshed copies", async (t) => {
+  const { root, host, env } = fixture(t);
+  writeFileSync(join(host, "package.json"), JSON.stringify({ files: ["lib"] }));
+  for (const peer of ["claude", "codex"]) mkdirSync(join(root, ".local", "share", "ai-collab", `${peer}-plugin`), { recursive: true });
+  const run = fakeRun({ host });
+  const result = await runDeploy([], { env, host, run });
+  assert.equal(result.status, 0, result.output);
+  const plugin = run.calls.filter((c) => c.file === "claude" || c.file === "codex").map((c) => [c.file, ...c.argv].join(" "));
+  assert.deepEqual(plugin, ["claude plugin marketplace update ai-collab", "claude plugin update ai-collab@ai-collab", "codex plugin add ai-collab@ai-collab"]);
+  assert.match(result.output, /; refreshed claude, codex plugin$/m);
+});
+
+test("a failed installed-plugin update is reported and the deploy still succeeds", async (t) => {
+  const { root, host, env } = fixture(t);
+  writeFileSync(join(host, "package.json"), JSON.stringify({ files: ["lib"] }));
+  mkdirSync(join(root, ".local", "share", "ai-collab", "claude-plugin"), { recursive: true });
+  const inner = fakeRun({ host });
+  const run = async (file, argv, options) => {
+    if (file === "claude") { inner.calls.push({ file, argv }); throw Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }); }
+    return inner(file, argv, options);
+  };
+  run.calls = inner.calls;
+  const result = await runDeploy([], { env, host, run });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /; refreshed claude plugin; claude plugin marketplace update ai-collab failed: spawn claude ENOENT$/m);
+});

@@ -15,6 +15,8 @@ claude plugin marketplace add ~/.local/share/ai-collab/claude-plugin
 claude plugin install ai-collab@ai-collab
 ```
 
+On a rerun, where both print "already", `setup` also runs `claude plugin marketplace update ai-collab` and `claude plugin update ai-collab@ai-collab`, so the installed version follows the copy. `ai-collab deploy` (and auto-deploy) runs the same two after refreshing the copy, and `codex plugin add ai-collab@ai-collab` for an installed Codex copy; the harnesses load the update on restart.
+
 To ship a change from the checkout, refresh the copy; new sessions and `/reload-plugins` read it:
 
 ```sh

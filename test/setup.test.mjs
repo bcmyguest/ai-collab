@@ -96,3 +96,27 @@ test("packPluginCopy copies only the package files list: no node_modules, worktr
   for (const gone of ["node_modules", ".claude", ".git", "web/.next", "test"]) assert.ok(!existsSync(path.join(dest, gone)), gone);
   assert.ok(bytes < PLUGIN_COPY_MAX_BYTES);
 });
+
+test("a rerun with the Claude plugin already installed updates the marketplace and the installed plugin", async () => {
+  const h = harness(["systemctl", "claude"]);
+  const run = h.opts.run;
+  h.opts.run = (cmd, args) => {
+    run(cmd, args);
+    const already = cmd === "claude" && (args[1] === "install" || args[2] === "add");
+    return { code: already ? 1 : 0, stdout: already ? "already installed\n" : "", stderr: "" };
+  };
+  assert.equal(await setup(["--no-ui", "--agent", "claude"], h.opts), 0);
+  const claude = h.calls.filter(c => c.startsWith("claude "));
+  assert.deepEqual(claude.slice(1), ["claude plugin install ai-collab@ai-collab", "claude plugin marketplace update ai-collab", "claude plugin update ai-collab@ai-collab"]);
+});
+
+test("a failed Claude plugin update is reported", async () => {
+  const h = harness(["systemctl", "claude"]);
+  h.opts.run = (cmd, args) => {
+    h.calls.push([cmd, ...args].join(" "));
+    const fail = cmd === "claude" && args[1] === "update";
+    return { code: fail ? 1 : 0, stdout: "", stderr: fail ? "boom\n" : "" };
+  };
+  assert.equal(await setup(["--no-ui", "--agent", "claude"], h.opts), 0);
+  assert.match(h.text(), /claude: .*claude plugin update ai-collab@ai-collab failed: boom/);
+});

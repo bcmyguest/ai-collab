@@ -9,6 +9,13 @@ const NEVER = /(^|\/)(node_modules|\.git|\.next[^/]*)(\/|$)/;
 // Harnesses that run the plugin from a copy under ~/.local/share/ai-collab (lib/setup.ts installPlugin).
 export const COPIED_PLUGINS = ["claude", "codex"];
 
+/** The commands that make an installed plugin load its refreshed copy; Codex re-adding from a local marketplace reinstalls it. */
+export function pluginUpdateCommands(peer: string): string[][] {
+  if (peer === "claude") return [["plugin", "marketplace", "update", "ai-collab"], ["plugin", "update", "ai-collab@ai-collab"]];
+  if (peer === "codex") return [["plugin", "add", "ai-collab@ai-collab"]];
+  return [];
+}
+
 /**
  * Copies only package.json's "files" list (plus the manifest, README and LICENSE) from root into dest, replacing dest.
  * Entries are paths or "dir/*.ext" globs, as npm pack reads them. Throws, leaving dest untouched, past PLUGIN_COPY_MAX_BYTES.
