@@ -65,8 +65,10 @@ async function userMessage(input: UserInput, priority?: Json) {
 }
 
 /** Starts one session's query and message pump; attach() awaits the handshake before the handle is used. */
-function startSession({ query, ctx, nativeId, cwd, model, permission, env, resume, codeMode, managed, launch, lean, allowFullAccess }: Json) {
-  const threadId = `claude#${sessionLabel(nativeId)}`;
+function startSession({ query, ctx, nativeId, address, cwd, model, permission, env, resume, codeMode, managed, launch, lean, allowFullAccess }: Json) {
+  // An owned record keeps its address across a pad restart, which gives the conversation a new native id; run events
+  // under any other threadId are dropped by the runner, leaving the record running with no run.
+  const threadId = address ?? `claude#${sessionLabel(nativeId)}`;
   const inputs = inputQueue();
   const pending = new Map();
   const toolNames = new Map();
@@ -407,7 +409,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       // A restored record holds its sandbox claim under its address; the transcript stays in the sandbox's home.
       const boxed = record.place === "openshell" ? await openBox(record.project, record.cwd, childVars, ctx, record.address) : null;
       const session = startSession({
-        query, ctx, nativeId: record.nativeId, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, resume: true, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
+        query, ctx, nativeId: record.nativeId, address: record.address, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, resume: true, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
       return started(session, "claude resume", boxed, ctx);
     },
@@ -417,7 +419,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       const settings = record.claudePermission ? { permissionMode: record.claudePermission } : runnerSettings;
       const boxed = record.place === "openshell" ? await openBox(record.project, record.cwd, childVars, ctx, record.address) : null;
       const session = startSession({
-        query, ctx, nativeId: randomUUID(), cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
+        query, ctx, nativeId: randomUUID(), address: record.address, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
       return started(session, "claude restart", boxed, ctx);
     },
