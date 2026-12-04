@@ -9,6 +9,7 @@
  *   GET  /file/<id>               attachment bytes
  *   GET  /<topic>/json?poll=1&since=   cached bounded read (NDJSON)
  *   GET  /<t1,t2>/json?since=          streaming subscription (NDJSON until close)
+ *   POST /tasks/<op>              the host task store for sandboxed sessions (lib/task-route.ts)
  *
  * Durability: events and attachments survive a restart, and retention is days instead of ntfy's 12 h
  * cache, so an AFK gap or a runner restart cannot drop an approval or a reply. No rate limits: the
@@ -20,6 +21,7 @@ import { threadRoute, type ThreadStore } from "./thread-routes.ts";
 import { agentsRoute, type AgentDirectory } from "./agents-route.ts";
 import { threadChannelRoute, type ThreadChannelStore } from "./thread-channel-store.ts";
 import { isOperatorCredential } from "./operator-token.ts";
+import { taskRoute, type TaskHost } from "./task-route.ts";
 
 export const DEFAULT_RETENTION_MS = 7 * 24 * 3_600_000;
 const MESSAGE_MAX_BYTES = 64 * 1024;
@@ -206,7 +208,7 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer>
  * (awaited first), fault(req) and onPoll(rec) may return {status, body, headers} to refuse a request, and
  * onPublish, onPoll, onSubscribe, onFileRead observe traffic. Production passes none and keeps no log.
  */
-export function createBusServer({ store, token = "", operatorToken = "", baseUrl = "", hooks = {}, directory = null }: { store: BusStore; token?: string; operatorToken?: string; baseUrl?: string; hooks?: BusHooks; directory?: AgentDirectory | null }) {
+export function createBusServer({ store, token = "", operatorToken = "", baseUrl = "", hooks = {}, directory = null, tasks = null }: { store: BusStore; token?: string; operatorToken?: string; baseUrl?: string; hooks?: BusHooks; directory?: AgentDirectory | null; tasks?: TaskHost | null }) {
   const server = http.createServer(async (req, res) => {
     await hooks.onRequest?.(req);
     const operator = isOperatorCredential(req.headers.authorization, operatorToken);
@@ -338,6 +340,7 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
     }
 
     if (agentsRoute(directory, req, res, url)) return;
+    if (await taskRoute(tasks, req, res, url)) return;
     if (await threadChannelRoute(store, req, res, url)) return;
     if (await threadRoute(store, req, res, url)) return;
     res.writeHead(404);
@@ -355,9 +358,9 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
 }
 
 /** The production bundle: an opened store (Postgres in production) plus the server in front of it. */
-export function openBus({ store, token = "", operatorToken = "", baseUrl = "", directory = null }: { store?: BusStore | null; token?: string; operatorToken?: string; baseUrl?: string; directory?: AgentDirectory | null }) {
+export function openBus({ store, token = "", operatorToken = "", baseUrl = "", directory = null, tasks = null }: { store?: BusStore | null; token?: string; operatorToken?: string; baseUrl?: string; directory?: AgentDirectory | null; tasks?: TaskHost | null }) {
   if (!store) throw new Error("openBus: pass an opened store");
-  const bus = createBusServer({ store, token, operatorToken, baseUrl, directory });
+  const bus = createBusServer({ store, token, operatorToken, baseUrl, directory, tasks });
   return {
     ...bus,
     store,

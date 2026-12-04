@@ -181,6 +181,8 @@ Agents do not wait on a PR: the feature run ends at approval and the lane claims
 
 The PM writes acceptance criteria into each task's detail before it moves to `decided`; the engineer builds to them and the reviewer approves against them, not only against the engineer's tests. The criteria are plain text with no spec format of their own: the PM, engineer and reviewer prompts are the only readers, so an adopted spec tool replaces them by changing those three prompts to read its spec instead of the task detail. When a task fails or its PR is held, the PM sends its dependents (tasks it blocks) back to `open` or closes them.
 
+The PM, lanes and reviewers run in OpenShell by default, so their `task_list`, `task_update` and progress posts reach the host task store through the bus; the runner registers each role's session on the host, which the bus checks before it serves the call ([Sandboxed sessions](tasks.md#sandboxed-sessions)).
+
 ### Merge policy
 
 Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. The sweep re-evaluates every open `team/*` PR into `main` from scratch on each tick, so each push is checked again:

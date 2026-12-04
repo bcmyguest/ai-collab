@@ -2,6 +2,8 @@
 import { sendMessage } from "../messaging.ts";
 import { storedMode } from "../mode.ts";
 import { PROGRESS_MAX, clipProgress, ownedBuilding, recordOwnerProgress } from "../tasks.ts";
+import { onHost } from "../run-terminal.ts";
+import { busTaskCall } from "../task-route.ts";
 import type { SurfaceConfig } from "./types.ts";
 
 export interface ChannelPost {
@@ -33,19 +35,23 @@ export async function postToChannel(
   if (progress !== true) return { sent: true, mode };
   // The post already went out, so a task store fault becomes a note and never a failed (retried) send.
   const notes: string[] = [];
-  let owned: unknown[] = [];
+  let owned = 0;
   try {
-    owned = ownedBuilding(cfg, env);
-    try {
-      await recordOwnerProgress(cfg, body, env);
-    } catch (error) {
-      stderr.write(`ai-collab: task progress not recorded: ${(error as Error).message}\n`);
+    // A sandbox's own store path is empty; the bus records on the host store (docs/tasks.md#sandboxed-sessions).
+    if (!onHost(env)) owned = (await busTaskCall(cfg, "progress", { text: body, session: cfg.session })).owned;
+    else {
+      owned = ownedBuilding(cfg, env).length;
+      try {
+        await recordOwnerProgress(cfg, body, env);
+      } catch (error) {
+        stderr.write(`ai-collab: task progress not recorded: ${(error as Error).message}\n`);
+      }
     }
   } catch (error) {
     stderr.write(`ai-collab: task store unavailable: ${(error as Error).message}\n`);
     notes.push(`task store unavailable: ${(error as Error).message}`);
   }
   if (clipProgress(body).truncated) notes.push(`progress clipped to ${PROGRESS_MAX} characters on its task entries`);
-  if (!owned.length && !notes.some((n) => n.startsWith("task store"))) notes.push("no building task is owned by this session; the note went to the channel only");
+  if (!owned && !notes.some((n) => n.startsWith("task store"))) notes.push("no building task is owned by this session; the note went to the channel only");
   return notes.length ? { sent: true, mode, notes } : { sent: true, mode };
 }

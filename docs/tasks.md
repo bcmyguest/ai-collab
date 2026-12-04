@@ -53,6 +53,21 @@ Import reads the status word of a status cell only when it ends the cell or prec
 - `task_list` (optional `status`): tasks with id, status, owner, run, blockers and the last progress entry.
 - `task_update` (`id`, plus any of `status`, `title`, `detail`, `run`, `owner`, `block_on`, `progress`, `ask` with `options`, `clear_question`): one change; the result returns the task and a note when progress text was clipped.
 
+## Sandboxed sessions
+
+An agent in an OpenShell sandbox has its own `HOME`, so `openTasks` there would open an empty file the host never reads. When `OPENSHELL_SANDBOX` is set (the signal `list_agents` uses), `task_list`, `task_update`, `send_to_all` progress and the CLI's `list`, `show`, `add`, `set`, `block`, `progress`, `ask` and `own` go to the host through the bus instead (`lib/task-route.ts`). The bus process opens the host store with its own environment and is the only writer for sandbox callers; each write takes the store lock like a host write. `remove`, `render`, `import` and the outcome commands run on the host only and fail in a sandbox. Host sessions keep opening the file directly: the CLI and MCP tools then work while the bus is down.
+
+| Route | Body `args` | Answer |
+|---|---|---|
+| `POST /tasks/list` | `task_list` arguments | the `task_list` result |
+| `POST /tasks/update` | `task_update` arguments | the `task_update` result |
+| `POST /tasks/add` | `title`, optional `priority` | `{task}` |
+| `POST /tasks/progress` | `text` | `{owned, recorded}`: building tasks the caller owns, and how many took the note |
+
+The body is `{project, peer, args}`, and `args` carries the caller's `session` label. The bus checks the bus token, then `args` against the tool's input schema (400), then that it serves `project` (404) and that the project's host registry lists `peer#session` (403); the runner records every session it starts in OpenShell there. Progress and question authors are that address, so a caller acts only as a session registered in that project. The bus token is shared, so the check binds a caller to a registered session of the project, not to one process. A store refusal (unknown task, cycle, blank note) answers 422 with the same message the host tool gives.
+
+Builders keep the task tools denied (`lib/builder/policy.ts`): their supervisor owns the task's status, and a builder reads its task from the staged shim.
+
 ## Decisions
 
 An agent that needs the operator to decide puts a question on the task (`task ask` or `task_update` `ask`), optionally with choices. The board shows every unanswered question first, under **Needs you**, and the sidebar Tasks entry counts them. The operator taps a choice or types an answer; `POST /api/decide` (`{project, id, answer}`) stores it as `question.answer` plus a `Decision: …` progress line. No agent turn runs: the next agent run reads the answer from `task_list` and clears the question with `clear_question` once it has acted.
