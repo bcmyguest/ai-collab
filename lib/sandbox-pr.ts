@@ -91,7 +91,7 @@ export function pushableBranch(branch: string): boolean {
  * into main, or updates the open one's body. The note is the PR body; an empty note lets gh fill it from the commits.
  */
 export async function pushSessionPr({ cwd, note = "", syncBack, run = execRun }: {
-  cwd: string; note?: string; syncBack?: () => Promise<unknown>; run?: LandRun;
+  cwd: string; note?: string; syncBack?: () => Promise<void>; run?: LandRun;
 }): Promise<{ url: string; created: boolean; branch: string }> {
   const head = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, encoding: "utf8" });
   const branch = head.status === 0 ? head.stdout.trim() : "";
