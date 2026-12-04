@@ -101,6 +101,12 @@ test("isAllowedIgnored allows node_modules and .next* anywhere and target/ only 
   assert.equal(isAllowedIgnored("AGENTS.local.md"), false);
 });
 
+test("isAllowedIgnored allows dist at any depth", () => {
+  assert.equal(isAllowedIgnored("dist/"), true);
+  assert.equal(isAllowedIgnored("packages/x/dist/"), true);
+  assert.equal(isAllowedIgnored("distro/"), false);
+});
+
 test("isAllowedIgnored allows web/next-env.d.ts at that exact path only", () => {
   assert.equal(isAllowedIgnored("web/next-env.d.ts"), true);
   assert.equal(isAllowedIgnored("next-env.d.ts"), false);
