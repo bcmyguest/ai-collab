@@ -13,6 +13,8 @@ const CALC_SOURCE = `<output aria-label="Display">0</output>
   const apply = { "+": (a, b) => a + b, "×": (a, b) => a * b };
 </script>`;
 const PING_ASK = "ping me when it's done";
+// The queued ping waits on delivery for several seconds; play it fast enough to read as a beat, not a stall.
+const IDLE_FAST = 12;
 const TESTS = "▶ calculator\n  ✔ adds 2 + 3 (0.4ms)\n  ✔ multiplies 12 × 7 (0.1ms)\n  ✔ divides by zero → ∞ (0.1ms)\n  ✔ chains 1 + 2 × 3 (0.1ms)\n  ✔ clears with C (0.1ms)\n  ✔ toggles sign ± (0.1ms)\nℹ tests 6\nℹ pass 6\nℹ fail 0";
 
 const DECISION = { text: "Should C clear only the last entry, or everything?", options: ["Clear everything", "Last entry; AC clears all"], pick: "Clear everything" };
@@ -101,7 +103,7 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
     await page.getByRole("button", { name: /^Send · / }).click();
     await claude.receive(PING_ASK);
     await log.getByText(PING_ASK).last().waitFor();
-  });
+  }, IDLE_FAST);
   await rec.wait(500);
   await log.getByText(PING_ASK).last().waitFor();
   await rec.fast(async () => {
