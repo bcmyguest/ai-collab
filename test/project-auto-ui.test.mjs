@@ -16,10 +16,10 @@ const base = "http://127.0.0.1:8795";
 test("two worktrees with the same origin publish one project in the UI snapshot", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const dir = tempDir(t, "ai-collab-origin-");
+  const dir = tempDir(t, "temmo-origin-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const env = { HOME: dir, AI_COLLAB_STATE_DIR: path.join(dir, "state") };
-  const config = path.join(dir, ".config", "ai-collab");
+  const env = { HOME: dir, TEMMO_STATE_DIR: path.join(dir, "state") };
+  const config = path.join(dir, ".config", "temmo");
   mkdirSync(config, { recursive: true });
   writeFileSync(path.join(config, "defaults.json"), JSON.stringify({ url: fake.url, peers: "claude,codex" }));
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
@@ -53,10 +53,10 @@ test("two worktrees with the same origin publish one project in the UI snapshot"
 test("a project with no projects.json entry is listed under autoProjects; a registered one is not", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-auto-root-");
-  const xdg = tempDir(t, "ai-collab-auto-xdg-");
+  const root = tempDir(t, "temmo-auto-root-");
+  const xdg = tempDir(t, "temmo-auto-xdg-");
   const env = { ...peerEnv(fake, { peer: "alice" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
   const ui = createUi({ cfg: loadConfig(env), env });
   t.after(() => ui.close());
   async function snapshot() {
@@ -68,6 +68,6 @@ test("a project with no projects.json entry is listed under autoProjects; a regi
   }
 
   assert.deepEqual((await snapshot()).autoProjects, ["demo"]);
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   assert.deepEqual((await snapshot()).autoProjects, []);
 });

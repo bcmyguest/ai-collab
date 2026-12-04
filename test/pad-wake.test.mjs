@@ -35,7 +35,7 @@ async function wakeSend(t, { padOff = false } = {}) {
 
 test("a wake sends the pad before the unread messages", async (t) => {
   const text = await wakeSend(t);
-  assert.match(text, /^\[ai-collab\] Your session pad/);
+  assert.match(text, /^\[temmo\] Your session pad/);
   assert.match(text, /## Objective\nfinish the wake feature/);
   assert.match(text, /## Dead ends\ndo not touch delivery/);
   assert.match(text, /body="wake up"/, "the unread message still reaches the woken session");

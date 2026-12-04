@@ -1,4 +1,4 @@
-/** `ai-collab prune`: reclaim disk from settled builder copies and git worktrees; keeps every commit reachable. */
+/** `temmo prune`: reclaim disk from settled builder copies and git worktrees; keeps every commit reachable. */
 import { execFile } from "node:child_process";
 import { parseArgs } from "node:util";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync } from "node:fs";
@@ -24,7 +24,7 @@ const SCAN_MAX_ENTRIES = 50_000;
 const SCAN_SKIP = new Set([".git", "node_modules"]);
 const ALLOWED_IGNORED = [/(^|\/)node_modules(\/|$)/, /(^|\/)\.next[^/]*(\/|$)/, /(^|\/)dist(\/|$)/, /^web\/next-env\.d\.ts$/];
 const CARGO_TARGET = /^target(\/|$)/;
-const LOCK_REASON = "ai-collab prune";
+const LOCK_REASON = "temmo prune";
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime age unit
 const AGE_UNITS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"];
@@ -32,7 +32,7 @@ const GIT_TIMEOUT_MS = 120_000;
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const GH_TIMEOUT_MS = 60_000;
 const GH_PR_LIMIT = "1000";
-const USAGE = "usage: ai-collab prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]"
+const USAGE = "usage: temmo prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]"
   + "   (cutoff at least 24h, merged cutoff at least 30m)";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- builder state.json is JSON read from disk
@@ -700,11 +700,11 @@ export function mergeSummaries(into: PruneSummary, next: PruneSummary): PruneSum
   return into;
 }
 
-/** `ai-collab prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]`. */
+/** `temmo prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]`. */
 export async function prune(argv: string[], { env, cfg, out, err }: { env: Env; cfg: { project: string; stateDir: string }; out: Writer; err: Writer }): Promise<number> {
   const flags = parsePruneArgs(argv);
   if (!flags) {
-    err.write(`ai-collab: ${USAGE}\n`);
+    err.write(`temmo: ${USAGE}\n`);
     return 2;
   }
   try {
@@ -724,7 +724,7 @@ export async function prune(argv: string[], { env, cfg, out, err }: { env: Env; 
     err.write(`${summaryLine(summary)}\n`);
     return 0;
   } catch (error) {
-    err.write(`ai-collab: prune: ${(error as Error).message}\n`);
+    err.write(`temmo: prune: ${(error as Error).message}\n`);
     return 1;
   }
 }

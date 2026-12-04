@@ -13,7 +13,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const ALL = "ai-collab-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const QUESTIONS = [{
@@ -30,7 +30,7 @@ const envelopes = (fake, kind) => fake.state.publishes.map(p => { try { return {
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor", ...extra });
   return { fake, env, cfg: { ...loadConfig(env), session: SESSION } };
 }
 
@@ -89,7 +89,7 @@ test("AFK off: Cursor, a session-less hook, and disabled approvals publish nothi
 });
 
 test("an unreadable mode is not off: a headless session still asks the phone instead of publishing a terminal card", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   // The poll is rate-limited, and nothing on this machine has read the mode: the hook cannot tell, so it must not say off.
   fake.state.limitNext = 50;
@@ -103,7 +103,7 @@ test("an unreadable mode is not off: a headless session still asks the phone ins
 });
 
 test("a recorded mode survives a failed read, so AFK on stays on for a headless session", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   // One good read records the project's mode for sessions whose own read later fails.
   assert.equal((await currentModeKnown(cfg)).mode, "on");
@@ -136,7 +136,7 @@ test("the next tool result with the same tool and summary closes the card; Stop 
 });
 
 test("AFK on keeps the phone wait and records no view-only card", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   assert.deepEqual(await decideApproval(cfg, { host: "claude", key: "permissionrequest", input: BASH }), {});
   assert.equal(envelopes(fake, "approval").length, 1);
@@ -163,7 +163,7 @@ test("the hook script publishes the card, returns {} at once, and a later event 
   await runHook(["--activity", "--host", "claude"], { ...base, hook_event_name: "PostToolUseFailure", ...BASH, error: "rejected" }, env);
   assert.equal(envelopes(fake, "approval-end")[1].id, bash.id);
 
-  const codexEnv = { ...env, AI_COLLAB_PEER: "codex" };
+  const codexEnv = { ...env, TEMMO_PEER: "codex" };
   await runHook(["--host", "codex"], { ...base, session_id: "c-terminal", hook_event_name: "PermissionRequest", tool_name: "shell", tool_input: { command: ["ls"] } }, codexEnv);
   const codex = envelopes(fake, "approval-view")[2];
   await runHook(["--host", "codex"], { ...base, session_id: "c-terminal", hook_event_name: "Stop" }, codexEnv);
@@ -174,7 +174,7 @@ test("the UI shows a view-only card without answers, refuses replies, and closes
   const { fake, cfg } = await setup(t);
   const pushed = [];
   const push = { notify: async (key) => { pushed.push(key); return { sent: 1 }; }, publicKey: () => "", subscribe() {}, unsubscribe: () => 0, subscriptions: () => [] };
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" })), push });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,codex,cursor" })), push });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const base = "http://127.0.0.1:8795";
@@ -215,7 +215,7 @@ test("the UI shows a view-only card without answers, refuses replies, and closes
 
 test("a terminal card never tells the UI AFK is off while the project is away", async (t) => {
   const { fake, cfg } = await setup(t);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,codex,cursor" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const base = "http://127.0.0.1:8795";

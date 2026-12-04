@@ -1,4 +1,4 @@
-// The runner's pump warns a parent once when its running child has had no adapter activity past AI_COLLAB_STALL_MS.
+// The runner's pump warns a parent once when its running child has had no adapter activity past TEMMO_STALL_MS.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -32,16 +32,16 @@ async function until(check, what, ms = 4000) {
 async function withStalledChild(t, envExtra, run) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(fileEnd, "ai-collab-stall-watchdog-");
+  const home = tempDir(fileEnd, "temmo-stall-watchdog-");
   const root = path.join(home, "demo");
   mkdirSync(root);
   gitRepo(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: FAKE_OPENSHELL, AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_OPENSHELL_BIN: FAKE_OPENSHELL, TEMMO_TIMEOUT_MS: "2000",
     ...envExtra,
   };
   const cfg = loadConfig(env, { cwd: root });
@@ -85,7 +85,7 @@ test("a silent child gets its parent one stall notice per stall, and a new stall
   await until(() => stalls(fake).length === 2, "second stall notice");
 }));
 
-test("AI_COLLAB_STALL_MS sets the limit", (t) => withStalledChild(t, { AI_COLLAB_STALL_MS: "60000" }, async ({ fake, runner, advance }) => {
+test("TEMMO_STALL_MS sets the limit", (t) => withStalledChild(t, { TEMMO_STALL_MS: "60000" }, async ({ fake, runner, advance }) => {
   advance(60_001);
   await runner.pump();
   const first = await until(() => stalls(fake)[0], "stall notice");

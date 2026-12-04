@@ -6,7 +6,7 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 const active = (page) => page.evaluate(() => document.activeElement?.id ?? null);
 
 test("the composer keeps focus through a send, by Enter and by the Send button", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 30_000,
 }, async (t) => {
   const fixture = await phoneFixture({ peers: "claude" });

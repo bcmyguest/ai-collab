@@ -9,7 +9,7 @@ import { toolClient } from "../lib/tool-api.ts";
 import { publish } from "../lib/messaging.ts";
 import { createUi } from "../web/server/ui.ts";
 import { MessageProcessor } from "@a2ui/web_core/v0_9";
-import { ChipApi, aiCollabCatalog } from "../web/lib/a2ui-catalog.js";
+import { ChipApi, temmoCatalog } from "../web/lib/a2ui-catalog.js";
 import { runAnswer, runOperations, runOutcome } from "../web/lib/a2ui-run.js";
 import { runTerminalUi } from "../web/server/run-terminal.ts";
 import { ScriptApi } from "../web/lib/a2ui-run-catalog.js";
@@ -20,13 +20,13 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const base = "http://127.0.0.1:8795";
 const SESSION = "0123456789abcdef";
-const ON = { AI_COLLAB_RUN_IN_TERMINAL: "1" };
+const ON = { TEMMO_RUN_IN_TERMINAL: "1" };
 
 // A config with a session, a scratch cwd, and a script that appends one line to a marker file per run.
 function setup(extra = {}) {
   const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), ...ON, ...extra };
   const cfg = loadConfig(env, { session: SESSION });
-  const cwd = tempDir({ after }, "ai-collab-run-");
+  const cwd = tempDir({ after }, "temmo-run-");
   const marker = path.join(cwd, "ran.txt");
   const script = `echo ran >> ${marker}\necho out\necho err >&2\n`;
   return { env, cfg, cwd, marker, script };
@@ -42,7 +42,7 @@ const until = async (check, ms = 5000) => {
 };
 
 test("run_in_terminal is not listed unless the flag is on", () => {
-  const { env } = setup({ AI_COLLAB_RUN_IN_TERMINAL: "0" });
+  const { env } = setup({ TEMMO_RUN_IN_TERMINAL: "0" });
   const names = toolClient({ env, host: "claude" }).listTools().map((tool) => tool.name);
   assert.ok(!names.includes("run_in_terminal"));
   assert.ok(toolClient({ env: { ...env, ...ON }, host: "claude" }).listTools().some((tool) => tool.name === "run_in_terminal"));
@@ -50,7 +50,7 @@ test("run_in_terminal is not listed unless the flag is on", () => {
 
 test("a sandboxed or builder caller cannot list, call, or create a run request", async () => {
   const { env, cfg, cwd, script } = setup();
-  for (const flag of [{ OPENSHELL_SANDBOX: "1" }, { AI_COLLAB_BUILDER: "b1" }, { AI_COLLAB_SANDBOX_OUT: "/out" }]) {
+  for (const flag of [{ OPENSHELL_SANDBOX: "1" }, { TEMMO_BUILDER: "b1" }, { TEMMO_SANDBOX_OUT: "/out" }]) {
     const client = toolClient({ env: { ...env, ...flag }, host: "claude" });
     assert.ok(!client.listTools().some((tool) => tool.name.startsWith("run_in_terminal")));
     await assert.rejects(client.callTool("run_in_terminal", { script, cwd, reason: "x", session: SESSION }), /Unknown tool/);
@@ -120,7 +120,7 @@ test("bus replies and approval answers cannot run a request", async (t) => {
   t.after(() => fake.close());
   const env = { ...peerEnv(fake, { peer: "claude" }), ...ON };
   const cfg = loadConfig(env, { session: SESSION });
-  const cwd = tempDir(t, "ai-collab-run-");
+  const cwd = tempDir(t, "temmo-run-");
   const { id } = createRunRequest(cfg, { script: "touch ran", cwd, reason: "land" }, env);
   const ui = createUi({ cfg, env });
   t.after(() => ui.close());
@@ -141,7 +141,7 @@ test("end to end: the agent requests, the UI shows the script and hash, a click 
   t.after(() => fake.close());
   const env = { ...peerEnv(fake, { peer: "claude" }), ...ON };
   const cfg = loadConfig(env);
-  const cwd = tempDir(t, "ai-collab-run-");
+  const cwd = tempDir(t, "temmo-run-");
   const client = toolClient({ env, host: "claude" });
   const script = "printf 'landed %s\\n' \"$(basename \"$PWD\")\"\nexit 3\n";
   const created = await client.callTool("run_in_terminal", { script, cwd, reason: "Land the branch", session: SESSION });
@@ -214,7 +214,7 @@ test("every run card state passes the A2UI processor with the Script component",
     { status: "done", exitCode: 0, durationMs: 120, stdoutTail: "a", stderrTail: "b" }, { status: "done", timedOut: true, signal: "SIGTERM", durationMs: 5000 },
   ];
   for (const state of states) {
-    const processor = new MessageProcessor([aiCollabCatalog([ChipApi, ScriptApi])]);
+    const processor = new MessageProcessor([temmoCatalog([ChipApi, ScriptApi])]);
     const operations = runOperations({ ...request, ...state });
     assert.deepEqual(processor.processMessagesWithErrors(operations), []);
     // The processor checks structure only; the Script props must also fit the schema the browser binds.
@@ -273,11 +273,11 @@ test("the script gets no UI server variables or secrets", async () => {
   const { env, cfg, cwd } = setup();
   const script = "env\n";
   const { id } = createRunRequest(cfg, { script, cwd, reason: "env" }, env);
-  const uiEnv = { ...env, AI_COLLAB_TOKEN: "tok-secret", AI_COLLAB_UI_ORIGIN: "https://x.ts.net", NODE_ENV: "production", __NEXT_PRIVATE_ORIGIN: "http://x", NEXT_RUNTIME: "nodejs" };
+  const uiEnv = { ...env, TEMMO_TOKEN: "tok-secret", TEMMO_UI_ORIGIN: "https://x.ts.net", NODE_ENV: "production", __NEXT_PRIVATE_ORIGIN: "http://x", NEXT_RUNTIME: "nodejs" };
   decideRun({ stateDir: cfg.stateDir, project: cfg.project, id, decision: "run", sha256: sha256(script), env: uiEnv });
   const done = await waitForRun(cfg, id, 10);
   assert.equal(done.exitCode, 0);
-  for (const name of ["AI_COLLAB_", "NODE_ENV=", "__NEXT", "NEXT_RUNTIME"]) assert.ok(!done.stdoutTail.includes(name), name);
+  for (const name of ["TEMMO_", "NODE_ENV=", "__NEXT", "NEXT_RUNTIME"]) assert.ok(!done.stdoutTail.includes(name), name);
   assert.ok(done.stdoutTail.includes("PATH="));
 });
 

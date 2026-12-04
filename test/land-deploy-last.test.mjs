@@ -40,7 +40,7 @@ async function captureStderr(fn) {
 test("readLastDeploy returns null and warns once when the file holds invalid JSON", async (t) => {
   const stateDir = tempDir(t, "deploy-last-");
   writeFileSync(join(stateDir, "deploy-last.json"), '{"status":"deployed","li');
-  const { value, warnings } = await captureStderr(() => readLastDeploy({ AI_COLLAB_STATE_DIR: stateDir }));
+  const { value, warnings } = await captureStderr(() => readLastDeploy({ TEMMO_STATE_DIR: stateDir }));
   assert.equal(value, null);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /deploy-last\.json/);
@@ -49,7 +49,7 @@ test("readLastDeploy returns null and warns once when the file holds invalid JSO
 
 test("writeLastDeploy replaces the file in one step, so a reader never sees a half write", (t) => {
   const stateDir = tempDir(t, "deploy-last-");
-  const env = { AI_COLLAB_STATE_DIR: stateDir };
+  const env = { TEMMO_STATE_DIR: stateDir };
   writeLastDeploy(env, { status: "deployed", line: "first" });
   // A read-only file stops an in-place write but not a temp-file-and-rename: the record is replaced whole.
   chmodSync(join(stateDir, "deploy-last.json"), 0o444);
@@ -63,7 +63,7 @@ test("deploy --if-moved proceeds when deploy-last.json holds invalid JSON", asyn
   writeFileSync(join(stateDir, "deploy-last.json"), '{"status":"deployed","li');
   let output = "";
   const { value, warnings } = await captureStderr(() => deploy(["--if-moved"], {
-    env: { AI_COLLAB_STATE_DIR: stateDir }, run: hostRun(), hostCheckout: "/host", npm: ["npm"],
+    env: { TEMMO_STATE_DIR: stateDir }, run: hostRun(), hostCheckout: "/host", npm: ["npm"],
     out: { write: (m) => { output += m; } }, err: { write: () => {} }, publish: async () => {},
   }));
   assert.equal(value, 0);
@@ -71,5 +71,5 @@ test("deploy --if-moved proceeds when deploy-last.json holds invalid JSON", asyn
   assert.ok(warnings.length >= 1);
   assert.ok(warnings.every((w) => /deploy-last\.json/.test(w)));
   // The bad file is replaced, so the next --if-moved compares against the real record.
-  assert.equal(readLastDeploy({ AI_COLLAB_STATE_DIR: stateDir }).status, "deployed");
+  assert.equal(readLastDeploy({ TEMMO_STATE_DIR: stateDir }).status, "deployed");
 });

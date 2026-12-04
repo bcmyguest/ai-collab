@@ -13,16 +13,16 @@ const never = async () => { throw new Error("must not run a command"); };
 test("deploy prints the parseArgs message before the usage on an unknown option", async () => {
   const { out, err, io } = writers();
   assert.equal(await deploy(["--forse"], { env: {}, run: never, ...io }), 1);
-  assert.match(err[0], /^ai-collab: deploy: Unknown option '--forse'/);
-  assert.match(err[1], /^Usage: ai-collab deploy/);
+  assert.match(err[0], /^temmo: deploy: Unknown option '--forse'/);
+  assert.match(err[1], /^Usage: temmo deploy/);
   assert.deepEqual(out, []);
 });
 
 test("deploy prints the parseArgs message for a missing option value", async () => {
   const { out, err, io } = writers();
   assert.equal(await deploy(["--from"], { env: {}, run: never, ...io }), 1);
-  assert.match(err[0], /^ai-collab: deploy: Option '--from <value>' argument missing/);
-  assert.match(err[1], /^Usage: ai-collab deploy/);
+  assert.match(err[0], /^temmo: deploy: Option '--from <value>' argument missing/);
+  assert.match(err[1], /^Usage: temmo deploy/);
   assert.deepEqual(out, []);
 });
 
@@ -30,6 +30,6 @@ test("deploy prints only the usage for a flag combination it rejects", async () 
   const { out, err, io } = writers();
   assert.equal(await deploy(["--main", "--from", "feat/x"], { env: {}, run: never, ...io }), 1);
   assert.equal(err.length, 1);
-  assert.match(err[0], /^Usage: ai-collab deploy/);
+  assert.match(err[0], /^Usage: temmo deploy/);
   assert.deepEqual(out, []);
 });

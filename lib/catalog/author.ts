@@ -78,7 +78,7 @@ export function buildAuthorPrompt({ request, name = "", scope = "project", curre
 
   const compose = () => {
     const lines = [
-      "You author teams for ai-collab. Turn the operator's request into one team.dot file.",
+      "You author teams for temmo. Turn the operator's request into one team.dot file.",
       "",
       "Answer with exactly one fenced block and nothing else:",
       "```dot",
@@ -196,9 +196,9 @@ export async function saveAuthoredTeam(cfg: CatalogConfig, { name, dot, scope = 
   return { ...check.pattern, source: "global", file };
 }
 
-/** Harness and model for the writing agent: AI_COLLAB_TEAM_AUTHOR_MODEL, else the house default. */
+/** Harness and model for the writing agent: TEMMO_TEAM_AUTHOR_MODEL, else the house default. */
 export function authorModel(env: NodeJS.ProcessEnv = process.env): AuthorModel {
-  const raw = String(env.AI_COLLAB_TEAM_AUTHOR_MODEL || formatHarnessModel({ harness: "cursor", model: FALLBACK_MODEL })).trim();
+  const raw = String(env.TEMMO_TEAM_AUTHOR_MODEL || formatHarnessModel({ harness: "cursor", model: FALLBACK_MODEL })).trim();
   const [harness] = raw.split(":");
   if (!isHarness(harness)) return { harness: "cursor", model: FALLBACK_MODEL };
   return parseHarnessModel(raw) ?? { harness, model: "" };

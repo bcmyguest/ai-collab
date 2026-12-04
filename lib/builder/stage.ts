@@ -13,21 +13,21 @@ import { APP_IN, CLAUDE_SETTINGS_IN, CLAUDE_MCP_IN, CURSOR_DIR, CODEX_DIR, OPENC
 import { stageToolchain } from "../sandbox-tools.ts";
 import { codexFeaturesToml, stageApp } from "../sandbox-app.ts";
 
-const AI_COLLAB_SHIM = `#!/bin/sh
+const TEMMO_SHIM = `#!/bin/sh
 # Inside a builder sandbox: records task set and task progress for the host to apply after the run.
 case "$1 $2" in
   "task set"|"task progress") ;;
-  "task show") cat "\${AI_COLLAB_BUILDER_TASKS:-${TOOLS}/tasks}/$3.json" 2>/dev/null || { echo "ai-collab: no snapshot of task $3 in this sandbox" >&2; exit 1; }; exit 0 ;;
-  *) echo "ai-collab: inside the builder sandbox only 'task set', 'task progress' and 'task show' work" >&2; exit 2 ;;
+  "task show") cat "\${TEMMO_BUILDER_TASKS:-${TOOLS}/tasks}/$3.json" 2>/dev/null || { echo "temmo: no snapshot of task $3 in this sandbox" >&2; exit 1; }; exit 0 ;;
+  *) echo "temmo: inside the builder sandbox only 'task set', 'task progress' and 'task show' work" >&2; exit 2 ;;
 esac
-d="\${AI_COLLAB_BUILDER_OUT:-${OUT}}/ai-collab"; mkdir -p "$d" || exit 1
+d="\${TEMMO_BUILDER_OUT:-${OUT}}/temmo"; mkdir -p "$d" || exit 1
 printf '%s\\0' "$@" > "$d/$(date +%s%N)-$$"
-echo "ai-collab: recorded; the host applies it when this builder exits"
+echo "temmo: recorded; the host applies it when this builder exits"
 `;
 
 const CAPTURE_SHIM = `#!/bin/sh
 # Saves one hook payload; the host replays it into \`oncebitten capture\` after the run.
-d="\${AI_COLLAB_BUILDER_OUT:-${OUT}}/oncebitten"; mkdir -p "$d" || exit 0
+d="\${TEMMO_BUILDER_OUT:-${OUT}}/oncebitten"; mkdir -p "$d" || exit 0
 cat > "$d/$(date +%s%N)-$$-\${1:-unknown}.json"
 exit 0
 `;
@@ -73,17 +73,17 @@ export async function upload(state: BuilderState, paths: BuilderPaths, staged: B
   const uploaded = await S.stageAndUpload({
     openshell, env, sandbox: state.sandbox, log,
     staged: { clone: staged.clone, tools: staged.tools, home: staged.home, workdir: staged.workdir, node: src.node, gitCore: src.gitCore, npm: src.npm, nodeModules: src.nodeModules, ntfyToken: src.ntfyToken },
-    layout, style: {}, authMissing: `no host ${state.harness} credentials; the harness will ask to log in`, secretTmp: "ai-collab-builder-auth-",
+    layout, style: {}, authMissing: `no host ${state.harness} credentials; the harness will ask to log in`, secretTmp: "temmo-builder-auth-",
   });
   if (layout.auth) staged.authHash = uploaded.authHash;
 }
 
-// Host sources of what the sandbox needs; an AI_COLLAB_BUILDER_* override of "none" leaves one out.
+// Host sources of what the sandbox needs; an TEMMO_BUILDER_* override of "none" leaves one out.
 export function toolSources(state: BuilderState, env: Env) {
   const path = env.PATH || "";
   const pick = (key: string, fallback: () => string) => (env[key] === "none" ? "" : env[key] || fallback());
   const real = (p: string) => { try { return p ? realpathSync(p) : ""; } catch { return ""; } };
-  const node = pick("AI_COLLAB_BUILDER_NODE", () => real(process.execPath));
+  const node = pick("TEMMO_BUILDER_NODE", () => real(process.execPath));
   const npm = node ? join(dirname(dirname(node)), "lib", "node_modules", "npm") : "";
   const home = env.HOME || homedir();
   const configHome = env.XDG_CONFIG_HOME || join(home, ".config");
@@ -93,24 +93,24 @@ export function toolSources(state: BuilderState, env: Env) {
   const claudeHome = env.CLAUDE_CONFIG_DIR || join(home, ".claude");
   const hostHooks = { cursor: join(home, ".cursor", "hooks.json"), codex: join(codexHome, "hooks.json"), claude: join(claudeHome, "settings.json") };
   return {
-    git: pick("AI_COLLAB_BUILDER_GIT", () => real(findExecutable("git", path))),
-    gitCore: pick("AI_COLLAB_BUILDER_GIT_CORE", () => (existsSync("/usr/lib/git-core") ? "/usr/lib/git-core" : "")),
-    oncebitten: pick("AI_COLLAB_BUILDER_ONCEBITTEN", () => real(findOncebitten(env))),
+    git: pick("TEMMO_BUILDER_GIT", () => real(findExecutable("git", path))),
+    gitCore: pick("TEMMO_BUILDER_GIT_CORE", () => (existsSync("/usr/lib/git-core") ? "/usr/lib/git-core" : "")),
+    oncebitten: pick("TEMMO_BUILDER_ONCEBITTEN", () => real(findOncebitten(env))),
     node, npm: node && existsSync(npm) ? npm : "",
-    nodeModules: pick("AI_COLLAB_BUILDER_NODE_MODULES", () => (existsSync(join(state.root, "node_modules")) ? real(join(state.root, "node_modules")) : "")),
-    cursorTree: pick("AI_COLLAB_CURSOR_TREE", () => { const r = real(cursorBin); return r && existsSync(join(dirname(r), "node")) ? dirname(r) : ""; }),
-    codexTree: pick("AI_COLLAB_CODEX_TREE", () => { const r = real(codexBin); return r ? dirname(dirname(r)) : ""; }),
+    nodeModules: pick("TEMMO_BUILDER_NODE_MODULES", () => (existsSync(join(state.root, "node_modules")) ? real(join(state.root, "node_modules")) : "")),
+    cursorTree: pick("TEMMO_CURSOR_TREE", () => { const r = real(cursorBin); return r && existsSync(join(dirname(r), "node")) ? dirname(r) : ""; }),
+    codexTree: pick("TEMMO_CODEX_TREE", () => { const r = real(codexBin); return r ? dirname(dirname(r)) : ""; }),
     cursorAuth: [join(configHome, "cursor", "auth.json"), join(home, ".cursor", "auth.json")].find((p) => existsSync(p)) || "",
     // A CODEX_HOME without a login (a test shell's temp dir, say) falls back to the user's own ~/.codex login.
     codexAuth: [join(codexHome, "auth.json"), join(homedir(), ".codex", "auth.json")].find((p) => existsSync(p)) || "",
-    opencodeBin: pick("AI_COLLAB_OPENCODE_BIN", () => real(findExecutable("opencode", path))),
-    opencodeAuth: pick("AI_COLLAB_BUILDER_OPENCODE_AUTH", () => {
+    opencodeBin: pick("TEMMO_OPENCODE_BIN", () => real(findExecutable("opencode", path))),
+    opencodeAuth: pick("TEMMO_BUILDER_OPENCODE_AUTH", () => {
       const file = join(env.XDG_DATA_HOME || join(home, ".local", "share"), "opencode", "auth.json");
       return existsSync(file) ? file : "";
     }),
-    claudeBin: pick("AI_COLLAB_CLAUDE_BIN", () => real(findExecutable("claude", path))),
+    claudeBin: pick("TEMMO_CLAUDE_BIN", () => real(findExecutable("claude", path))),
     claudeAuth: existsSync(join(claudeHome, ".credentials.json")) ? join(claudeHome, ".credentials.json") : "",
-    ntfyToken: pick("AI_COLLAB_BUILDER_NTFY_TOKEN", () => S.hostTokenFile(env)),
+    ntfyToken: pick("TEMMO_BUILDER_NTFY_TOKEN", () => S.hostTokenFile(env)),
     hostHooks: hostHooks[state.harness as keyof typeof hostHooks],
   };
 }
@@ -184,7 +184,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   const tools = join(paths.stage, "tools");
   mkdirSync(join(tools, "bin"), { recursive: true });
   mkdirSync(join(tools, "tasks"), { recursive: true });
-  writeFileSync(join(tools, "bin", "ai-collab"), AI_COLLAB_SHIM, { mode: 0o755 });
+  writeFileSync(join(tools, "bin", "temmo"), TEMMO_SHIM, { mode: 0o755 });
   writeFileSync(join(tools, "bin", "ob-capture"), CAPTURE_SHIM, { mode: 0o755 });
   for (const t of openTasks(state.project, env).list()) writeFileSync(join(tools, "tasks", `${t.id}.json`), `${JSON.stringify(t, null, 2)}\n`);
   const src = toolSources(state, env);
@@ -206,7 +206,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   if (builderCode) {
     const command = `${TOOLS}/node/bin/node`;
     const args = [`${APP_IN}/${CODE_MCP}`, "--builder-local", workdir];
-    const servers = { "ai-collab-code": state.harness === "cursor"
+    const servers = { "temmo-code": state.harness === "cursor"
       ? { command, args }
       : { type: "local", command: [command, ...args], codemode: false, timeout: { execution: 150_000 } } };
     const cursor = state.harness === "cursor";
@@ -224,7 +224,7 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   if (state.harness === "codex") writeFileSync(join(hookDir, "config.toml"), `${codexFeaturesToml({ hooks: true })}\n[projects."${workdir}"]\ntrust_level = "trusted"\n`);
   // Every publishing sandbox gets the token, not only Claude. tokenFile is the uploaded path, never the host path.
   if (src.ntfyToken || (state.harness === "claude" && src.node)) {
-    const config = join(home, ".config", "ai-collab");
+    const config = join(home, ".config", "temmo");
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: src.ntfyToken ? NTFY_TOKEN_IN : undefined }));
   }
@@ -234,8 +234,8 @@ export async function stage(state: BuilderState, paths: BuilderPaths, { env, log
   // No SSL_CERT_FILE: the login shell points it at the CA that OpenShell terminates TLS with.
   const execEnv = {
     HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, CODEX_HOME: `${HOME_IN}/.codex`, PATH: SANDBOX_PATH, TMPDIR: "/tmp",
-    AI_COLLAB_PROJECT: state.project,
-    AI_COLLAB_BUILDER_OUT: OUT, AI_COLLAB_BUILDER_TASKS: `${TOOLS}/tasks`, AI_COLLAB_BUILDER: state.id, AI_COLLAB_BUILDER_TASK: state.task,
+    TEMMO_PROJECT: state.project,
+    TEMMO_BUILDER_OUT: OUT, TEMMO_BUILDER_TASKS: `${TOOLS}/tasks`, TEMMO_BUILDER: state.id, TEMMO_BUILDER_TASK: state.task,
     ...(src.gitCore ? { GIT_EXEC_PATH: `${TOOLS}/git-core` } : {}),
     ...(toolchain.libs.length ? { LD_LIBRARY_PATH: `${TOOLS}/lib` } : {}),
     ...(state.harness === "claude" ? CLAUDE_ENV : {}),

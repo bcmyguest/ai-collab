@@ -19,15 +19,15 @@ test("mentionedNames reads @harness:model and drops a trailing full stop", () =>
 test("an @harness:model post starts a session with that model, after checking the model list", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-mention-model-");
+  const home = tempDir(t, "temmo-mention-model-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), "#!/bin/sh\n");
   chmodSync(path.join(bin, "codex"), 0o755);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart" });
   const target = `claude#${claude.session}`;
   const starts = [];

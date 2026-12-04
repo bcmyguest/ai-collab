@@ -79,7 +79,7 @@ export function toolWorkers({ script, args = [], watch, pollMs = POLL_MS, onTool
           reject: (error) => { settle(); reject(error); },
         });
         signal?.addEventListener("abort", onAbort, { once: true });
-        if (!send(worker, { type: "call", id, name, args: callArgs })) worker.pending.get(id)?.reject(new Error("ai-collab tool worker is gone; call the tool again"));
+        if (!send(worker, { type: "call", id, name, args: callArgs })) worker.pending.get(id)?.reject(new Error("temmo tool worker is gone; call the tool again"));
       });
     },
     stop: async () => {
@@ -94,7 +94,7 @@ export function toolWorkers({ script, args = [], watch, pollMs = POLL_MS, onTool
     const child = fork(fileURLToPath(path), argv, { stdio: ["ignore", 2, 2, "ipc"] });
     const worker: Worker = { child, tools: [], pending: new Map(), retiring: false };
     return new Promise<Worker>((resolve, reject) => {
-      const timer = setTimeout(() => { child.kill(); reject(new Error("ai-collab tool worker did not start")); }, START_TIMEOUT_MS);
+      const timer = setTimeout(() => { child.kill(); reject(new Error("temmo tool worker did not start")); }, START_TIMEOUT_MS);
       child.on("message", (message: FromWorker) => {
         if (message.type === "tools") { clearTimeout(timer); worker.tools = message.tools; resolve(worker); return; }
         const pending = worker.pending.get(message.id);
@@ -104,8 +104,8 @@ export function toolWorkers({ script, args = [], watch, pollMs = POLL_MS, onTool
       });
       child.once("exit", (code, sig) => {
         clearTimeout(timer);
-        reject(new Error(`ai-collab tool worker exited (${sig ?? code})`));
-        for (const pending of [...worker.pending.values()]) pending.reject(new Error(`ai-collab tool worker exited (${sig ?? code}); call the tool again`));
+        reject(new Error(`temmo tool worker exited (${sig ?? code})`));
+        for (const pending of [...worker.pending.values()]) pending.reject(new Error(`temmo tool worker exited (${sig ?? code}); call the tool again`));
         if (current && !worker.retiring) void current.then((live) => { if (live === worker) current = null; }, () => {});
       });
     });

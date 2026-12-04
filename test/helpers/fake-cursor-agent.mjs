@@ -6,7 +6,7 @@ import { appendFileSync } from "node:fs";
 const log = (entry) => { if (process.env.FAKE_CURSOR_LOG) appendFileSync(process.env.FAKE_CURSOR_LOG, `${JSON.stringify(entry)}\n`); };
 const args = process.argv.slice(2);
 if (!args.length) process.exit(0); // loaded by the test glob; no argv means no-op
-log({ kind: "argv", args, cwd: process.cwd(), owned: process.env.AI_COLLAB_OWNED ?? null });
+log({ kind: "argv", args, cwd: process.cwd(), owned: process.env.TEMMO_OWNED ?? null });
 
 if (args[0] === "--version") { process.stdout.write("2026.11.22-fake\n"); process.exit(0); }
 if (args[0] === "--list-models") {

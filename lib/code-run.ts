@@ -1,8 +1,8 @@
 /**
- * run_code: one JavaScript program runs inside an OpenShell sandbox with a small `ai` client for ai-collab tools, and
+ * run_code: one JavaScript program runs inside an OpenShell sandbox with a small `ai` client for temmo tools, and
  * only its returned value and printed lines come back. The program never runs on the host: without openshell or a
  * sandbox it is refused. ai.* calls travel as JSON lines over the `openshell sandbox exec` stdio (the only channel
- * into a sandbox, lib/sandbox.ts) and the host answers them through the ai-collab MCP server, allowlist first.
+ * into a sandbox, lib/sandbox.ts) and the host answers them through the temmo MCP server, allowlist first.
  *
  * Tools run on the host through lib/tool-api.ts (the MCP server's own client), so the program needs no network.
  * Verified against openshell 0.1.9 on 2026-11-22: the default policy denies egress (fetch fails with EACCES), the image
@@ -44,7 +44,7 @@ export const CODE_TOOLS = [...READ_TOOLS, "send", "task_update"];
 /** Tagged starts always require run_code; machine defaults apply when OpenShell is available. */
 export function readsThroughRunCode(env: Env = process.env): boolean {
   return env[REQUIRE_RUN_CODE_ENV] === "1" || (autoDefaults(env)?.readsThroughRunCode === true
-    && Boolean(env.AI_COLLAB_OPENSHELL_BIN || findExecutable("openshell", env.PATH || "")));
+    && Boolean(env.TEMMO_OPENSHELL_BIN || findExecutable("openshell", env.PATH || "")));
 }
 const toolsFor = (readOnly: boolean): string[] => readOnly ? READ_TOOLS : CODE_TOOLS;
 const READ_SANDBOX_PREFIX = "aic-ro-";
@@ -57,6 +57,7 @@ export const CALLS_MAX = 200;
 /** Clipped text and how many characters were cut. */
 export type Clipped = { text: string; cut: number };
 // The sandbox runs programs only; openshell 0.1.9 caps a sandbox name at 19 characters.
+// The shared run_code sandbox keeps its pre-rename name and folder, so the one already created is reused.
 export const CODE_SANDBOX = "ai-collab-code";
 export const REMOTE_DIR = "/sandbox/.ai-collab-code";
 const STREAM_MAX_BYTES = 4 * 1024 * 1024;
@@ -150,7 +151,7 @@ export function runCodeTool(tools: ToolDef[] = [], { readOnly = false, builder =
     name: readOnly ? RUN_READ_CODE : RUN_CODE,
     ...(readOnly ? { annotations: { readOnlyHint: true } } : {}),
     description: "Run one JavaScript program inside this machine's OpenShell sandbox (never on the host) and get back only what it returns and prints. "
-      + "Use it for fan-out over ai-collab: loop, filter and join in code instead of many tool calls. "
+      + "Use it for fan-out over temmo: loop, filter and join in code instead of many tool calls. "
       + "The program is the body of an async function: use await and `return` a JSON value. Injected: `ai` (below) and `console.log`. "
       + "Each ai.* call resolves to the tool's parsed JSON result and throws on a tool error; `session` is filled in from this call. "
       + `The sandbox has no network and no host files. Limits: timeout_ms (default ${TIMEOUT_DEFAULT_MS}, max ${TIMEOUT_MAX_MS}), ${CALLS_MAX} ai.* calls, output clipped to ${OUTPUT_MAX_CHARS} characters. `
@@ -163,14 +164,14 @@ export function runCodeTool(tools: ToolDef[] = [], { readOnly = false, builder =
         code: { type: "string", minLength: 1, maxLength: CODE_MAX_CHARS, description: "Body of an async JavaScript function; `return` the answer." },
         file: { type: "string", description: "Path to a saved .js or .mjs program inside the session's working folder, instead of code." },
         input: { description: "Any JSON value, bound as `input` before the program runs." },
-        session: { type: "string", pattern: "^[a-f0-9]{16}$", description: "Session label from the ai-collab hook context." },
+        session: { type: "string", pattern: "^[a-f0-9]{16}$", description: "Session label from the temmo hook context." },
         timeout_ms: { type: "integer", minimum: 1000, maximum: TIMEOUT_MAX_MS, default: TIMEOUT_DEFAULT_MS },
       },
     },
   };
 }
 
-/** Why a value breaks a JSON schema (the subset the ai-collab tool schemas use), or "" when it fits. */
+/** Why a value breaks a JSON schema (the subset the temmo tool schemas use), or "" when it fits. */
 export function schemaProblem(schema: Json = {}, value: Json, path = "args"): string {
   if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return `${path} must be one of ${schema.enum.join(", ")}`;
   switch (schema.type) {
@@ -250,13 +251,13 @@ export function hostCaller({ client, session, signal, readOnly = false }: { clie
 
 /** The openshell binary and sandbox a run uses; throws an actionable error when openshell is missing. */
 export function codeSandbox(env: Env = process.env, { readOnly = false }: { readOnly?: boolean } = {}): CodeSandbox {
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || findExecutable("openshell", env.PATH || "");
-  if (!openshell) throw new Error("run_code needs OpenShell, and openshell is not on PATH; nothing ran. Install it (docs/code-mode.md) or use the ai-collab tools directly.");
+  const openshell = env.TEMMO_OPENSHELL_BIN || findExecutable("openshell", env.PATH || "");
+  if (!openshell) throw new Error("run_code needs OpenShell, and openshell is not on PATH; nothing ran. Install it (docs/code-mode.md) or use the temmo tools directly.");
   if (readOnly) return { openshell, name: READ_SANDBOX_PREFIX + randomBytes(6).toString("hex"), policy: READ_POLICY };
-  const name = env.AI_COLLAB_CODE_SANDBOX || CODE_SANDBOX;
-  if (!/^[a-z0-9][a-z0-9-]{0,18}$/.test(name)) throw new Error(`AI_COLLAB_CODE_SANDBOX "${name}" is not a valid sandbox name (1-19 of a-z, 0-9, -); nothing ran.`);
+  const name = env.TEMMO_CODE_SANDBOX || CODE_SANDBOX;
+  if (!/^[a-z0-9][a-z0-9-]{0,18}$/.test(name)) throw new Error(`TEMMO_CODE_SANDBOX "${name}" is not a valid sandbox name (1-19 of a-z, 0-9, -); nothing ran.`);
   if (name.startsWith(READ_SANDBOX_PREFIX)) throw new Error("Sandbox names starting with aic-ro- are reserved for run_read_code");
-  return { openshell, name, policy: env.AI_COLLAB_CODE_POLICY || "" };
+  return { openshell, name, policy: env.TEMMO_CODE_POLICY || "" };
 }
 
 /** A marker of the host node build; a sandbox whose marker differs gets the runtime uploaded again. */
@@ -269,7 +270,7 @@ export function runtimeMarker(nodePath: string): string {
  * Makes sure the sandbox exists and holds the node runtime (node, missing libraries, marker) under REMOTE_DIR/rt.
  * Throws an Error the model can act on; never runs anything on the host but openshell and ldd.
  */
-export async function prepareSandbox({ env = process.env, nodePath = env.AI_COLLAB_CODE_NODE || process.execPath, run, ensure, upload, libs = sharedLibs, sandbox = codeSandbox(env) }: {
+export async function prepareSandbox({ env = process.env, nodePath = env.TEMMO_CODE_NODE || process.execPath, run, ensure, upload, libs = sharedLibs, sandbox = codeSandbox(env) }: {
   env?: Env; nodePath?: string; run?: SandboxLib["runTool"]; ensure?: SandboxLib["ensureSandbox"]; upload?: SandboxLib["uploadTree"];
   libs?: (nodePath: string, env: Env) => Promise<string[]>; sandbox?: CodeSandbox;
 } = {}): Promise<{ openshell: string; name: string }> {
@@ -286,7 +287,7 @@ export async function prepareSandbox({ env = process.env, nodePath = env.AI_COLL
   const marker = runtimeMarker(nodePath);
   const seen = await run(openshell, ["sandbox", "exec", "--no-tty", "-n", name, "--", "cat", `${REMOTE_DIR}/rt/MARKER`], { env, timeoutMs: 30_000 });
   if (seen.code === 0 && seen.stdout.trim() === marker) return { openshell, name };
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-code-rt-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-code-rt-"));
   try {
     const rt = join(dir, "rt");
     mkdirSync(join(rt, "lib"), { recursive: true });
@@ -306,7 +307,7 @@ export async function prepareSandbox({ env = process.env, nodePath = env.AI_COLL
 export async function removeCodeSandbox({ openshell, name }: CodeSandbox, env: Env = process.env): Promise<void> {
   const { destroyOwnedSandboxes } = await sandboxLib();
   const result = await destroyOwnedSandboxes({ openshell, env, project: RUN_CODE, kind: "code", owner: name, legacyNames: [name] });
-  if (!result.ok) process.stderr.write(`ai-collab: could not delete code sandbox ${name}: ${result.detail}\n`);
+  if (!result.ok) process.stderr.write(`temmo: could not delete code sandbox ${name}: ${result.detail}\n`);
 }
 
 /** The argv that runs the bootstrap in the sandbox. */

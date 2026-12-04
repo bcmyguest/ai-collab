@@ -1,4 +1,4 @@
-/** `ai-collab sandbox-hosts ...`: list, add or remove personal web hosts for OpenShell sandboxes. */
+/** `temmo sandbox-hosts ...`: list, add or remove personal web hosts for OpenShell sandboxes. */
 import {
   addSandboxHosts,
   formatHostSpec,
@@ -9,8 +9,8 @@ import {
 
 type Writer = { write: (chunk: string) => void };
 
-const USAGE = `usage: ai-collab sandbox-hosts <list|add|remove> [host[:port]...]
-  list                 print personal sandbox web hosts (from ~/.config/ai-collab/sandbox-hosts.json)
+const USAGE = `usage: temmo sandbox-hosts <list|add|remove> [host[:port]...]
+  list                 print personal sandbox web hosts (from ~/.config/temmo/sandbox-hosts.json)
   add <host[:port]>... append hosts; regenerating sandbox policy never overwrites that file
   remove <host[:port]>...
                        drop hosts from the file
@@ -25,7 +25,7 @@ export function sandboxHostsCli(argv: string[], { env, out, err }: { env: NodeJS
     return 0;
   }
   if (sub === "list") {
-    if (rest.length) { err.write(`ai-collab: ${USAGE}\n`); return 1; }
+    if (rest.length) { err.write(`temmo: ${USAGE}\n`); return 1; }
     const hosts = readSandboxHosts(env);
     const file = sandboxHostsPath(env);
     if (!hosts.length) {
@@ -36,9 +36,9 @@ export function sandboxHostsCli(argv: string[], { env, out, err }: { env: NodeJS
     return 0;
   }
   if (sub === "add") {
-    if (!rest.length) { err.write("ai-collab: usage: sandbox-hosts add <host[:port]>...\n"); return 1; }
+    if (!rest.length) { err.write("temmo: usage: sandbox-hosts add <host[:port]>...\n"); return 1; }
     const result = addSandboxHosts(rest, env);
-    if ("error" in result) { err.write(`ai-collab: sandbox-hosts: ${result.error}\n`); return 1; }
+    if ("error" in result) { err.write(`temmo: sandbox-hosts: ${result.error}\n`); return 1; }
     if (!result.added.length) {
       out.write(`already listed: ${rest.map((s) => s.trim()).join(", ")} (${sandboxHostsPath(env)})\n`);
       return 0;
@@ -48,9 +48,9 @@ export function sandboxHostsCli(argv: string[], { env, out, err }: { env: NodeJS
     return 0;
   }
   if (sub === "remove") {
-    if (!rest.length) { err.write("ai-collab: usage: sandbox-hosts remove <host[:port]>...\n"); return 1; }
+    if (!rest.length) { err.write("temmo: usage: sandbox-hosts remove <host[:port]>...\n"); return 1; }
     const result = removeSandboxHosts(rest, env);
-    if ("error" in result) { err.write(`ai-collab: sandbox-hosts: ${result.error}\n`); return 1; }
+    if ("error" in result) { err.write(`temmo: sandbox-hosts: ${result.error}\n`); return 1; }
     if (!result.removed.length) {
       out.write(`not listed: ${rest.map((s) => s.trim()).join(", ")}\n`);
       return 0;
@@ -59,6 +59,6 @@ export function sandboxHostsCli(argv: string[], { env, out, err }: { env: NodeJS
     out.write("takes effect on the next sandbox create, reuse, or deploy\n");
     return 0;
   }
-  err.write(`ai-collab: sandbox-hosts: unknown command "${sub}"\n${USAGE}\n`);
+  err.write(`temmo: sandbox-hosts: unknown command "${sub}"\n${USAGE}\n`);
   return 1;
 }

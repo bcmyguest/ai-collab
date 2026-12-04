@@ -1,4 +1,4 @@
-// `ai-collab builder`: a sandboxed builder end to end against fake openshell, systemd-run, agent and oncebitten.
+// `temmo builder`: a sandboxed builder end to end against fake openshell, systemd-run, agent and oncebitten.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -41,16 +41,16 @@ for (const f of [OPENSHELL, SYSTEMD, AGENT, ONCEBITTEN]) chmodSync(f, 0o755);
 
 // A git repo registered as project "demo", one task, fakes on PATH, and a Cursor install tree.
 function lab(extra = {}) {
-  const home = tempDir({ after }, "ai-collab-builder-");
+  const home = tempDir({ after }, "temmo-builder-");
   const root = path.join(home, "repo");
   const bin = path.join(home, "bin");
   const tree = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
-  for (const dir of [root, bin, tree, path.join(home, ".config", "ai-collab"), path.join(home, ".config", "cursor")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [root, bin, tree, path.join(home, ".config", "temmo"), path.join(home, ".config", "cursor")]) mkdirSync(dir, { recursive: true });
   symlinkSync(SYSTEMD, path.join(bin, "systemd-run"));
   symlinkSync(SYSTEMD, path.join(bin, "systemctl"));
   for (const f of ["cursor-agent", "node"]) writeFileSync(path.join(tree, f), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(path.join(home, ".config", "cursor", "auth.json"), `{"token":"${TOKEN}"}\n`, { mode: 0o600 });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env: { ...process.env, HOME: home } });
   git("init", "-q", "-b", "main");
   git("config", "user.name", "Test");
@@ -60,10 +60,10 @@ function lab(extra = {}) {
   git("commit", "-q", "-m", "init");
   const env = {
     PATH: `${bin}:${process.env.PATH}`, GIT_EXEC_PATH: process.env.GIT_EXEC_PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), XDG_CONFIG_HOME: path.join(home, ".config"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_BUILDER_WORKTREES: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: tree, AI_COLLAB_ONCEBITTEN_BIN: ONCEBITTEN,
-    AI_COLLAB_BUILDER_NODE: "none", AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none", AI_COLLAB_BUILDER_GIT_CORE: "none",
-    AI_COLLAB_BUILDER_ONCEBITTEN: "none",
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_BUILDER_WORKTREES: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: tree, TEMMO_ONCEBITTEN_BIN: ONCEBITTEN,
+    TEMMO_BUILDER_NODE: "none", TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none", TEMMO_BUILDER_GIT_CORE: "none",
+    TEMMO_BUILDER_ONCEBITTEN: "none",
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_SANDBOX_CURSOR_BIN: AGENT, FAKE_BUILDER_LOG: path.join(home, "agent.log"), FAKE_BUILDER_TASK: "smoke-task",
     FAKE_SYSTEMD_LOG: path.join(home, "systemd.log"), FAKE_SYSTEMD_UNIT_LOG: path.join(home, "unit.log"),
@@ -113,12 +113,12 @@ test("MCP builder_start runs the agent in its own sandbox and lands its commit o
   await assert.rejects(client.callTool("builder_start", { ...args, brief: "--config=value" }), /Start the builder brief/);
   await assert.rejects(client.callTool("builder_start", { ...args, harness: "codex", brief: "a".repeat(4000) }), /brief and sandbox notes/);
   await assert.rejects(hostCaller({ client, session })("builder_start", args), /not available in run_code/);
-  const sandbox = toolClient({ env: { ...l.env, AI_COLLAB_BUILDER: "parent" }, cwd: l.root });
+  const sandbox = toolClient({ env: { ...l.env, TEMMO_BUILDER: "parent" }, cwd: l.root });
   assert.ok(!sandbox.listTools().some((tool) => tool.name === "builder_start"));
   await assert.rejects(sandbox.callTool("builder_start", args), /Unknown tool/);
   assert.equal(existsSync(builderPaths("smoke-task", l.env).worktree), false);
 
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { cwd: l.root, env: l.env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -146,7 +146,7 @@ test("builder start runs the agent in its own sandbox and lands its commit on th
   assert.equal(res.code, 0, res.err);
   assert.match(res.out, new RegExp(`^builder-smoke-task\tsmoke-task\t${SANDBOX}\t.*ai-collab-wt-smoke-task\tbuilder/smoke-task\n$`));
   const [run] = readJsonLines(l.env.FAKE_SYSTEMD_LOG).filter((a) => a[0] === "systemd-run");
-  for (const flag of ["--user", "--collect", "--unit=builder-smoke-task", `--working-directory=${path.join(l.home, "ai-collab-wt-smoke-task")}`, "--setenv=AI_COLLAB_PROJECT=demo", "--setenv=AI_COLLAB_BUILDER_TASK=smoke-task"]) assert.ok(run.includes(flag), flag);
+  for (const flag of ["--user", "--collect", "--unit=builder-smoke-task", `--working-directory=${path.join(l.home, "ai-collab-wt-smoke-task")}`, "--setenv=TEMMO_PROJECT=demo", "--setenv=TEMMO_BUILDER_TASK=smoke-task"]) assert.ok(run.includes(flag), flag);
   assert.deepEqual(run.slice(-3), ["builder", "run", "smoke-task"]);
   const uploads = readJsonLines(taskFile + ".uploads");
   assert.ok(uploads.length > 0);
@@ -209,7 +209,7 @@ test("an interrupted standalone agent is collected without launching it again", 
   assert.equal(readJsonLines(l.env.FAKE_BUILDER_LOG).length, 1);
 
   delete l.env.FAKE_BUILDER_CUT_AFTER_AGENT;
-  const cli = path.join(HERE, "../scripts/ai-collab.mjs");
+  const cli = path.join(HERE, "../scripts/temmo.mjs");
   execFileSync(process.execPath, [cli, "builder", "run", "smoke-task"], { env: l.env });
   execFileSync(process.execPath, [cli, "builder", "run", "smoke-task"], { env: l.env });
   assert.match(wtGit(l, "log", "-1", "--format=%s"), /docs: add a line/);
@@ -239,7 +239,7 @@ test("a Cursor builder reaches a fake API with process inspection enabled and la
   const run = readJsonLines(l.env.FAKE_OPENSHELL_LOG).find((a) => a[1] === "exec" && a.includes("cursor-agent"));
   assert.ok(run, "no exec of cursor-agent");
   assert.equal(run[run.indexOf("CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1") - 1], "--env");
-  assert.equal(run[run.indexOf("AI_COLLAB_PROJECT=demo") - 1], "--env");
+  assert.equal(run[run.indexOf("TEMMO_PROJECT=demo") - 1], "--env");
   assert.deepEqual(requests, [["GET", "/probe", "api2.cursor.sh"]]);
   assert.equal(wtGit(l, "rev-list", "--count", "main..HEAD").trim(), "1");
   assert.equal(task(l).status, "review");
@@ -302,7 +302,7 @@ test("an unavailable configured checker blocks a landed branch", async () => {
   writeFileSync(path.join(l.root, ".oncebitten", "rules.lock"), 'source = ["configured"]\n');
   l.git("add", "-A");
   l.git("commit", "-qm", "configure rules");
-  l.env.AI_COLLAB_ONCEBITTEN_BIN = path.join(l.home, "missing-checker");
+  l.env.TEMMO_ONCEBITTEN_BIN = path.join(l.home, "missing-checker");
   await withTask(l);
   assert.equal((await l.cli("builder", "start", "--task", "smoke-task", "--harness", "cursor", "--brief", l.brief)).code, 0);
   assert.equal(task(l).status, "blocked");
@@ -357,7 +357,7 @@ test("builder list shows live builders and stop ends only builders it started", 
   assert.equal((await l.cli("builder", "list")).out, `builder-smoke-task\tsmoke-task\t${SANDBOX}\tfinished\tactive\n`);
   const unknown = await l.cli("builder", "stop", "agents");
   assert.equal(unknown.code, 1);
-  assert.match(unknown.err, /no builder agents started by ai-collab builder start/);
+  assert.match(unknown.err, /no builder agents started by temmo builder start/);
   assert.ok(!readJsonLines(l.env.FAKE_SYSTEMD_LOG).some((a) => a[0] === "systemctl" && a.includes("stop")));
   const stop = await l.cli("builder", "stop", "smoke-task");
   assert.equal(stop.code, 0);
@@ -383,7 +383,7 @@ test("harness argv, policy, hooks and recorded calls", () => {
   assert.ok(policy.network_policies.codex.endpoints.some((e) => e.host === "chatgpt.com"));
   assert.deepEqual(policy.network_policies.ai_collab.binaries.map((b) => b.path), ["/sandbox/codex/r/bin/codex", "/sandbox/tools/node/bin/node"]);
   assert.deepEqual(captureHooks("codex", ["UserPromptSubmit"]), { hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "/sandbox/tools/bin/ob-capture codex" }] }] } });
-  const dir = tempDir({ after }, "ai-collab-builder-hooks-");
+  const dir = tempDir({ after }, "temmo-builder-hooks-");
   const file = path.join(dir, "hooks.json");
   writeFileSync(file, JSON.stringify({ hooks: { stop: [{ command: "x" }], postToolUse: [{ command: "'/h/.cargo/bin/oncebitten' capture --host cursor" }], preToolUse: [{ command: "oncebitten steer --host cursor" }] } }));
   assert.deepEqual(hostCaptureEvents("cursor", file), ["postToolUse"]);
@@ -412,7 +412,7 @@ test("sharedLibs lists a binary's libraries without glibc's own", async () => {
 });
 
 test("sandbox staging discovers oncebitten in Cargo's bin directory when the service PATH omits it", (t) => {
-  const home = tempDir(t, "ai-collab-oncebitten-home-");
+  const home = tempDir(t, "temmo-oncebitten-home-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const state = { harness: "codex", root: home };
   const env = { HOME: home, PATH: "/usr/bin:/bin" };
@@ -423,7 +423,7 @@ test("sandbox staging discovers oncebitten in Cargo's bin directory when the ser
   }
   assert.equal(toolSources(state, env).oncebitten, ONCEBITTEN);
   assert.equal(toolSources(state, { ...env, HOME: path.join(home, "other"), CARGO_HOME: path.join(home, "custom-cargo") }).oncebitten, ONCEBITTEN);
-  assert.equal(toolSources(state, { ...env, AI_COLLAB_BUILDER_ONCEBITTEN: "none" }).oncebitten, "");
+  assert.equal(toolSources(state, { ...env, TEMMO_BUILDER_ONCEBITTEN: "none" }).oncebitten, "");
 });
 
 test("a CODEX_HOME with no login falls back to the user's ~/.codex login", async (t) => {
@@ -431,7 +431,7 @@ test("a CODEX_HOME with no login falls back to the user's ~/.codex login", async
   const { homedir } = await import("node:os");
   const { existsSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const empty = tempDir(t, "ai-collab-codex-home-");
+  const empty = tempDir(t, "temmo-codex-home-");
   const src = toolSources({ harness: "codex", root: empty }, { PATH: "", HOME: empty, CODEX_HOME: empty });
   const own = join(homedir(), ".codex", "auth.json");
   assert.equal(src.codexAuth, existsSync(own) ? own : "");
@@ -440,14 +440,14 @@ test("a CODEX_HOME with no login falls back to the user's ~/.codex login", async
 async function ownedBuilderTest(t, prompt, { restart = false, restartFallback = false } = {}) {
   const ntfy = await startFakeNtfy();
   t.after(() => ntfy.close());
-  const l = lab({ AI_COLLAB_URL: ntfy.url, AI_COLLAB_PEERS: "claude,codex,operator" });
+  const l = lab({ TEMMO_URL: ntfy.url, TEMMO_PEERS: "claude,codex,operator" });
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   writeFileSync(path.join(tree, "bin", "codex"),
     '#!/bin/sh\nexec node "' + path.join(HERE, "helpers", "fake-codex-app-server.mjs") + '" "$@"\n', { mode: 0o755 });
   Object.assign(l.env, {
-    AI_COLLAB_CODEX_TREE: tree,
-    AI_COLLAB_RUNNER_SOCKET: path.join(l.home, "s"),
+    TEMMO_CODEX_TREE: tree,
+    TEMMO_RUNNER_SOCKET: path.join(l.home, "s"),
     FAKE_CODEX_LOG: path.join(l.home, "codex.log"),
     ...(restartFallback ? { FAKE_BUILDER_MODE: "restart" } : {}),
   });
@@ -463,7 +463,7 @@ async function ownedBuilderTest(t, prompt, { restart = false, restartFallback = 
   });
   let runner = makeRunner();
   t.after(() => runner.stop());
-  const control = await listenControl(runner, l.env.AI_COLLAB_RUNNER_SOCKET);
+  const control = await listenControl(runner, l.env.TEMMO_RUNNER_SOCKET);
   t.after(() => control.close());
   const worktrees = l.git("worktree", "list", "--porcelain");
   await assert.rejects(runner.start({ project: "demo", harness: "codex", place: "openshell", prompt: "Build" }),
@@ -603,13 +603,13 @@ test("runner-owned Codex retries a usage limit with Cursor", (t) => ownedBuilder
 
 test("Codex builder uses the standalone unit when the control socket is absent", async () => {
   const l = lab();
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\n[ "$1" = exec ] || exit 1\nprintf "built\\n" >> notes.md\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
+  l.env.TEMMO_CODEX_TREE = tree;
   await withTask(l);
   const res = await l.cli("builder", "start", "--task", "smoke-task", "--harness", "codex", "--brief", l.brief);
   assert.equal(res.code, 0, res.err);
@@ -648,15 +648,15 @@ test("a Cursor plan limit with no usage-limit wording blocks the task like a usa
 });
 
 test("a corrupt Cursor limit record is no limit: a Codex retry still reaches Cursor", async () => {
-  const l = lab({ AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  const l = lab({ TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\necho "Usage limit reached" >&2\nexit 1\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
-  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"] }));
+  l.env.TEMMO_CODEX_TREE = tree;
+  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"] }));
   const record = cursorLimitPath("deepseek-v41-flash-1017-high", l.env).state;
   mkdirSync(path.dirname(record), { recursive: true });
   writeFileSync(record, "{not json");
@@ -668,15 +668,15 @@ test("a corrupt Cursor limit record is no limit: a Codex retry still reaches Cur
 });
 
 test("a Codex retry that also hits its limit goes on to Cursor", async () => {
-  const l = lab({ AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  const l = lab({ TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\necho "Usage limit reached" >&2\nexit 1\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
-  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "codex:gpt-5-mini" }));
+  l.env.TEMMO_CODEX_TREE = tree;
+  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "codex:gpt-5-mini" }));
   await withTask(l);
   const res = await l.cli("builder", "start", "--task", "smoke-task", "--brief", l.brief);
   assert.equal(res.code, 0, res.err);
@@ -699,21 +699,21 @@ for (const line of [
 }
 
 test("a harness found only in a home bin directory is not retried: the chain moves on", async () => {
-  const l = lab({ AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
+  const l = lab({ TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
   // The test PATH has no claude: the binary below sits in ~/.local/bin, which childPath searches and the staging lookup does not.
   const systemPath = ["/usr/local/bin", "/usr/bin", "/bin"].filter((dir) => !existsSync(path.join(dir, "claude"))).join(":");
   symlinkSync(process.execPath, path.join(l.home, "bin", "node"));
   l.env.PATH = `${path.join(l.home, "bin")}:${systemPath}`;
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\necho "Usage limit reached" >&2\nexit 1\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
+  l.env.TEMMO_CODEX_TREE = tree;
   mkdirSync(path.join(l.home, ".local", "bin"), { recursive: true });
   writeFileSync(path.join(l.home, ".local", "bin", "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "claude:opus" }));
+  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "claude:opus" }));
   await withTask(l);
   const res = await l.cli("builder", "start", "--task", "smoke-task", "--brief", l.brief);
   assert.equal(res.code, 0, res.err);
@@ -733,14 +733,14 @@ for (const [label, lines, retries] of [
 ]) {
   test(`Codex stderr: ${label}`, async () => {
     const l = lab();
-    l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+    l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
     const tree = path.join(l.home, "codex-release");
     mkdirSync(path.join(tree, "bin"), { recursive: true });
     const codex = path.join(tree, "bin", "codex");
     writeFileSync(codex, `#!/bin/sh\n${lines.map((line) => `echo "${line}" >&2`).join("\n")}\nexit 1\n`, { mode: 0o755 });
     symlinkSync(codex, path.join(l.home, "bin", "codex"));
-    l.env.AI_COLLAB_CODEX_TREE = tree;
-    writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"] }));
+    l.env.TEMMO_CODEX_TREE = tree;
+    writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"] }));
     await withTask(l);
     const res = await l.cli("builder", "start", "--task", "smoke-task", "--brief", l.brief);
     assert.equal(res.code, 0, res.err);
@@ -756,14 +756,14 @@ for (const [label, stream, failDownload] of [
 ]) {
   test("standalone Codex fallback " + label, async () => {
     const l = lab(failDownload ? { FAKE_FAIL_RETRY_DOWNLOAD: "1" } : {});
-    l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+    l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
     const tree = path.join(l.home, "codex-release");
     mkdirSync(path.join(tree, "bin"), { recursive: true });
     const codex = path.join(tree, "bin", "codex");
     writeFileSync(codex, '#!/bin/sh\necho "Codex partial edit" >> notes.md\necho "ERROR: Usage limit reached"' + (stream === "stderr" ? " >&2" : "") + '\nexit 1\n', { mode: 0o755 });
     symlinkSync(codex, path.join(l.home, "bin", "codex"));
-    l.env.AI_COLLAB_CODEX_TREE = tree;
-    writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex", "cursor"] }));
+    l.env.TEMMO_CODEX_TREE = tree;
+    writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex", "cursor"] }));
     await withTask(l);
     const res = await l.cli("builder", "start", "--task", "smoke-task", "--brief", l.brief);
     assert.equal(res.code, 0, res.err);
@@ -787,17 +787,17 @@ for (const [label, stream, failDownload] of [
 
 for (const harness of ["cursor", "opencode"]) {
   test(`${harness} stages a local code MCP server in the builder sandbox`, async () => {
-    const l = lab({ AI_COLLAB_BUILDER_NODE: process.execPath, AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
+    const l = lab({ TEMMO_BUILDER_NODE: process.execPath, TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
     await withTask(l);
     const started = await l.cli("builder", "start", "--task", "smoke-task", "--harness", harness, "--brief", l.brief);
     assert.equal(started.code, 0, started.err);
     const home = path.join(l.home, "sandboxes", SANDBOX, "home");
     const cursor = harness === "cursor";
     const config = JSON.parse(readFileSync(path.join(home, cursor ? ".cursor/mcp.json" : ".config/opencode/opencode.json"), "utf8"));
-    const server = (cursor ? config.mcpServers : config.mcp.servers)["ai-collab-code"];
+    const server = (cursor ? config.mcpServers : config.mcp.servers)["temmo-code"];
     assert.deepEqual(cursor ? [server.command, ...server.args] : server.command, [
       "/sandbox/tools/node/bin/node",
-      "/sandbox/tools/ai-collab/scripts/ai-collab-code-mcp.mjs",
+      "/sandbox/tools/temmo/scripts/temmo-code-mcp.mjs",
       "--builder-local",
       "/sandbox/work/ai-collab-wt-smoke-task",
     ]);
@@ -813,15 +813,15 @@ for (const harness of ["cursor", "opencode"]) {
 }
 
 test("defaults.json limitFallback picks the harness a Codex usage limit retries with", async () => {
-  const l = lab({ AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  const l = lab({ TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT });
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
   const tree = path.join(l.home, "codex-release");
   mkdirSync(path.join(tree, "bin"), { recursive: true });
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\necho "Usage limit reached" >&2\nexit 1\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
-  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "opencode:opencode/deepseek-v4.1-flash-free" }));
+  l.env.TEMMO_CODEX_TREE = tree;
+  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "opencode:opencode/deepseek-v4.1-flash-free" }));
   await withTask(l);
   const res = await l.cli("builder", "start", "--task", "smoke-task", "--brief", l.brief);
   assert.equal(res.code, 0, res.err);
@@ -830,9 +830,9 @@ test("defaults.json limitFallback picks the harness a Codex usage limit retries 
 });
 
 test("a Codex usage limit skips a Cursor model that is already limited and retries with OpenCode", async () => {
-  const l = lab({ AI_COLLAB_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT, FAKE_BUILDER_MODE: "cursor-limit" });
-  l.env.AI_COLLAB_RUNNER_SOCKET = path.join(l.home, "missing.sock");
-  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "cursor:deepseek-v41-flash-1017-high" }));
+  const l = lab({ TEMMO_OPENCODE_BIN: AGENT, FAKE_SANDBOX_OPENCODE_BIN: AGENT, FAKE_BUILDER_MODE: "cursor-limit" });
+  l.env.TEMMO_RUNNER_SOCKET = path.join(l.home, "missing.sock");
+  writeFileSync(path.join(l.env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify({ builderOrder: ["codex"], limitFallback: "cursor:deepseek-v41-flash-1017-high" }));
   await withTask(l);
   const blocked = await l.cli("builder", "start", "--task", "smoke-task", "--harness", "cursor", "--brief", l.brief);
   assert.equal(blocked.code, 0, blocked.err);
@@ -842,7 +842,7 @@ test("a Codex usage limit skips a Cursor model that is already limited and retri
   const codex = path.join(tree, "bin", "codex");
   writeFileSync(codex, '#!/bin/sh\necho "Usage limit reached" >&2\nexit 1\n', { mode: 0o755 });
   symlinkSync(codex, path.join(l.home, "bin", "codex"));
-  l.env.AI_COLLAB_CODEX_TREE = tree;
+  l.env.TEMMO_CODEX_TREE = tree;
   l.env.FAKE_BUILDER_MODE = "commit";
   l.env.FAKE_BUILDER_TASK = "second-task";
   assert.equal((await l.cli("task", "add", "Second task")).code, 0);

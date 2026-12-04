@@ -6,11 +6,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const BUS = fileURLToPath(new URL("../scripts/ai-collab-bus.mjs", import.meta.url));
+const BUS = fileURLToPath(new URL("../scripts/temmo-bus.mjs", import.meta.url));
 
 test("the bus script exits 1 when main refuses to start", (t) => {
   const dir = tempDir(t, "bus-exit-");
-  const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: path.join(dir, "config"), AI_COLLAB_STATE_DIR: path.join(dir, "state") };
+  const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: path.join(dir, "config"), TEMMO_STATE_DIR: path.join(dir, "state") };
   const run = spawnSync(process.execPath, [BUS], { env, encoding: "utf8", timeout: 15000 });
   assert.match(run.stderr, /no token/);
   assert.equal(run.status, 1);

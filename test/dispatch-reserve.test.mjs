@@ -18,7 +18,7 @@ const CLAUDE_ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c";
 async function setup(t, { harness = "codex", sessionId = CODEX_ID, cwd = "/tmp", run, claude, env, now } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const base = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,codex,claude" });
+  const base = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,codex,claude" });
   const cfg = loadConfig(base);
   const label = sessionLabel(sessionId);
   const address = `${harness}#${label}`;
@@ -27,8 +27,8 @@ async function setup(t, { harness = "codex", sessionId = CODEX_ID, cwd = "/tmp",
   writeState(join(registry, `${address}.json`), {
     id: address, sessionId, cwd, harness, event: "Stop", seenAt: Date.now(), pid: process.pid, pidStart: processStart(process.pid),
   });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: base.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const target = loadConfig({ ...base, AI_COLLAB_PEER: harness }, { session: label });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: base.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const target = loadConfig({ ...base, TEMMO_PEER: harness }, { session: label });
   const dispatcher = createDispatcher({
     projects: () => [cfg],
     env: env ?? { HOME: cfg.stateDir },
@@ -94,7 +94,7 @@ test("a Claude session that refuses the message keeps it for the hooks", async (
   const claude = fakeClaudeHome(t, { sessionId: CLAUDE_ID, socket: sock.path });
   sock.state.transcript = claude.transcript;
   const { bob, target, address, dispatcher } = await setup(t, {
-    harness: "claude", sessionId: CLAUDE_ID, cwd: claude.cwd, env: { HOME: claude.home, AI_COLLAB_CLAUDE_CONFIRM_MS: "300", AI_COLLAB_CLAUDE_WATCH_MS: "0" },
+    harness: "claude", sessionId: CLAUDE_ID, cwd: claude.cwd, env: { HOME: claude.home, TEMMO_CLAUDE_CONFIRM_MS: "300", TEMMO_CLAUDE_WATCH_MS: "0" },
   });
   await sendMessage(bob, address, "refused by claude");
   assert.equal((await dispatcher.tick()).delivered, 0);
@@ -109,7 +109,7 @@ test("a Claude session that confirms the message gets it once", async (t) => {
   const claude = fakeClaudeHome(t, { sessionId: CLAUDE_ID, socket: sock.path });
   sock.state.transcript = claude.transcript;
   const { bob, target, address, dispatcher } = await setup(t, {
-    harness: "claude", sessionId: CLAUDE_ID, cwd: claude.cwd, env: { HOME: claude.home, AI_COLLAB_CLAUDE_CONFIRM_MS: "3000" },
+    harness: "claude", sessionId: CLAUDE_ID, cwd: claude.cwd, env: { HOME: claude.home, TEMMO_CLAUDE_CONFIRM_MS: "3000" },
   });
   await sendMessage(bob, address, "delivered once");
   assert.equal((await dispatcher.tick()).delivered, 1);

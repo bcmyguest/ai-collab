@@ -29,8 +29,8 @@ function forgedCard(id, change, summary) {
 
 async function setup(t) {
   const fake = await startFakeNtfy();
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "codex", XDG_CONFIG_HOME: tempDir(t, "ai-collab-config-") });
-  env.AI_COLLAB_RUNNER_SOCKET = join(tempDir(t, "no-runner-"), "runner.sock");
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "codex", XDG_CONFIG_HOME: tempDir(t, "temmo-config-") });
+  env.TEMMO_RUNNER_SOCKET = join(tempDir(t, "no-runner-"), "runner.sock");
   const cfg = loadConfig(env);
   const ui = createUi({ cfg, env });
   const ctrl = new AbortController();
@@ -92,7 +92,7 @@ test("a second card under the same id is refused on the phone and in the termina
   assert.equal(found.duplicate, true);
   const err = [];
   const code = await sandboxCli(["approve", id], {
-    env: { ...env, AI_COLLAB_MANAGED: "" }, cfg, out: { write() {} }, err: { write: s => err.push(s) }, stdin: { isTTY: true },
+    env: { ...env, TEMMO_MANAGED: "" }, cfg, out: { write() {} }, err: { write: s => err.push(s) }, stdin: { isTTY: true },
   });
   assert.equal(code, 1);
   assert.match(err.join(""), /two cards share/);

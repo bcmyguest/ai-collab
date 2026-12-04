@@ -10,7 +10,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const linux = existsSync("/proc/self/stat");
 
 function tmp(t) {
-  const dir = tempDir({ after }, "ai-collab-harness-proc-");
+  const dir = tempDir({ after }, "temmo-harness-proc-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

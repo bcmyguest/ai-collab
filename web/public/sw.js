@@ -1,4 +1,4 @@
-// AI Collab service worker: shows Web Push notifications and opens the UI at the item's thread on tap.
+// Temmo service worker: shows Web Push notifications and opens the UI at the item's thread on tap.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 
@@ -7,7 +7,7 @@ self.addEventListener("push", event => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : "" }; }
   const tag = typeof data.tag === "string" && data.tag ? data.tag : undefined;
   const important = data.important === true;
-  event.waitUntil(self.registration.showNotification(String(data.title || "AI Collab"), {
+  event.waitUntil(self.registration.showNotification(String(data.title || "Temmo"), {
     body: String(data.body || ""), tag, renotify: Boolean(tag && important), requireInteraction: important,
     data: { url: typeof data.url === "string" ? data.url : "/" },
   }));
@@ -22,7 +22,7 @@ self.addEventListener("notificationclick", event => {
     const open = windows.find(client => new URL(client.url).origin === self.location.origin);
     if (!open) return self.clients.openWindow(url.href);
     await open.focus();
-    open.postMessage({ type: "ai-collab-open", hash: url.hash });
+    open.postMessage({ type: "temmo-open", hash: url.hash });
   })());
 });
 

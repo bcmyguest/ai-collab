@@ -14,7 +14,7 @@ const self = () => {
 
 // A registry with one entry per session id; running ones record this process.
 function setup(t, sessions) {
-  const stateDir = tempDir({ after }, "ai-collab-dispose-");
+  const stateDir = tempDir({ after }, "temmo-dispose-");
   t.after(() => rmSync(stateDir, { recursive: true, force: true }));
   const cfg = { stateDir, project: "demo", peers: [] };
   mkdirSync(path.join(stateDir, "demo", "registry"), { recursive: true });
@@ -51,7 +51,7 @@ test("dispose refuses bad addresses and unknown sessions", (t) => {
 test("sessionPlace names the folder, worktree, openshell, or shortened path", () => {
   const root = "/work/demo";
   assert.equal(sessionPlace({ cwd: root }, root), "folder");
-  assert.equal(sessionPlace({ cwd: `${root}/.claude/worktrees/ai-collab-codex-1` }, root), "worktree ai-collab-codex-1");
+  assert.equal(sessionPlace({ cwd: `${root}/.claude/worktrees/temmo-codex-1` }, root), "worktree temmo-codex-1");
   assert.equal(sessionPlace({ cwd: `${root}/.claude/worktrees/a/sub` }, root), "worktree a");
   assert.equal(sessionPlace({ cwd: "/elsewhere/.claude/worktrees/feat" }, root), "worktree feat");
   assert.equal(sessionPlace({ cwd: root, sandbox: "box" }, root), "openshell");

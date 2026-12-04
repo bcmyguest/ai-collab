@@ -16,9 +16,9 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 test("a runner worktree start uses the picked base and branch, or the picked existing worktree", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-runner-pick-");
+  const home = tempDir(t, "temmo-runner-pick-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   const git = (...args) => execFileSync("git", ["-C", root, ...ID, ...args], { encoding: "utf8" });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   git("commit", "--quiet", "--allow-empty", "-m", "one");
@@ -27,10 +27,10 @@ test("a runner worktree start uses the picked base and branch, or the picked exi
   git("commit", "--quiet", "--allow-empty", "-m", "two");
   const linked = path.join(home, "linked");
   git("worktree", "add", "--quiet", linked, "older");
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const adapter = createFakeAdapter({ harness: "codex" });
   const runner = createRunner({ projects: [loadConfig(env, { cwd: root })], adapters: new Map([["codex", adapter]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 2000, now: () => 1_800_000_000_000 });

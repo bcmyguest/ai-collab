@@ -19,7 +19,7 @@ const definition = {
 };
 
 function fixture() {
-  const home = tempDir({ after }, "ai-collab-pattern-workflow-");
+  const home = tempDir({ after }, "temmo-pattern-workflow-");
   const cfg = { project: "demo", peer: "operator", session: "", stateDir: path.join(home, "state"), peers: [] };
   const launches = [];
   const start = async (_cfg, options) => {

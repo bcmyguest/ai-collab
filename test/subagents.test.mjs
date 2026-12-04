@@ -11,7 +11,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { firstUpdate } from "./helpers/ui-stream.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const base = "http://127.0.0.1:8795";
 
 function runHook(host, input, env) {
@@ -57,7 +57,7 @@ test("UI rows carry the subagent run; grouping folds each run into one row outsi
   const sub = { session_id: "s-parent", cwd: "/tmp", agent_id: "agent-7", agent_type: "Explore" };
   await runHook("claude", { ...sub, hook_event_name: "SubagentStart" }, env);
   await runHook("claude", { ...sub, hook_event_name: "PreToolUse", tool_name: "Grep", tool_input: { pattern: "x" }, tool_use_id: "toolu_1" }, env);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const response = ui.events(new Request(`${base}/api/events?view=activity`, { signal: ctrl.signal }));
@@ -88,7 +88,7 @@ test("UI rows carry the subagent run; grouping folds each run into one row outsi
 test("a run seen only through PostToolUse counts its steps and ends on the parent's task notification", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude" });
   const parent = { session_id: "s-parent", cwd: "/tmp", transcript_path: "/tmp/none.jsonl" };
   const sub = { ...parent, agent_id: "a7797af9c80e46d58", agent_type: "Explore" };
   // Real Claude 2.1.330 topics held no async PreToolUse or SubagentStart/Stop rows; these sync hooks did arrive.
@@ -100,7 +100,7 @@ test("a run seen only through PostToolUse counts its steps and ends on the paren
     { ...sub, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: "/tmp/a.js" }, tool_response: { file: { content: "x" } }, tool_use_id: "toolu_s2" },
     { ...sub, hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "/tmp/a.js" }, tool_response: "ok", tool_use_id: "toolu_s3" },
   ]) await runHook("claude", input, env);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const response = ui.events(new Request(`${base}/api/events?view=activity`, { signal: ctrl.signal }));

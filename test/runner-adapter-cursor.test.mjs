@@ -19,14 +19,14 @@ chmodSync(CURSOR, 0o755);
 chmodSync(OPENSHELL, 0o755);
 
 function sandboxEnv(extra = {}) {
-  const home = tempDir({ after }, "ai-collab-cursor-");
+  const home = tempDir({ after }, "temmo-cursor-");
   const root = path.join(home, "demo");
   mkdirSync(root);
   const env = {
     PATH: process.env.PATH,
     HOME: home,
-    AI_COLLAB_CURSOR_BIN: CURSOR,
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
+    TEMMO_CURSOR_BIN: CURSOR,
+    TEMMO_OPENSHELL_BIN: OPENSHELL,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"),
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
@@ -65,7 +65,7 @@ test("sandboxName and acpArgs build the OpenShell name and the acp argv", () => 
   assert.deepEqual(acpArgs({ force: true }), ["--force", "acp"]);
   assert.deepEqual(acpArgs({ model: "composer-2.5" }), ["--model", "composer-2.5", "acp"]);
   assert.deepEqual(execArgv({ openshell: "openshell", sandbox: "s", args: ["acp", "--force"] }), [
-    "openshell", "sandbox", "exec", "--no-tty", "-n", "s", "--env", "AI_COLLAB_OWNED=cursor", "--", "cursor-agent", "acp", "--force",
+    "openshell", "sandbox", "exec", "--no-tty", "-n", "s", "--env", "TEMMO_OWNED=cursor", "--", "cursor-agent", "acp", "--force",
   ]);
 });
 
@@ -77,7 +77,7 @@ test("available reports the CLI version, and a missing binary as not ok", async 
   const ok = await adapter.available(t.env);
   assert.equal(ok.ok, true);
   assert.match(ok.detail, /fake/);
-  const missing = await cursorAdapter({ env: { AI_COLLAB_CURSOR_BIN: "/nonexistent/cursor-agent" } }).available({});
+  const missing = await cursorAdapter({ env: { TEMMO_CURSOR_BIN: "/nonexistent/cursor-agent" } }).available({});
   assert.equal(missing.ok, false);
 });
 
@@ -184,7 +184,7 @@ test("full-access creates the project sandbox and runs acp --force inside it", a
   assert.deepEqual(calls[0], ["sandbox", "list", "-o", "json"]);
   assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "ai-collab.managed=true", "--label", "ai-collab.project=demo", "--label", "ai-collab.kind=session", "--label", "ai-collab.owner=demo", "--label", `ai-collab.version=${VERSION}`]);
   const exec = calls.find((c) => c[1] === "exec" && c.includes("acp"));
-  assert.deepEqual(exec.slice(0, 7), ["sandbox", "exec", "--no-tty", "-n", "ai-collab-demo", "--env", "AI_COLLAB_OWNED=cursor"]);
+  assert.deepEqual(exec.slice(0, 7), ["sandbox", "exec", "--no-tty", "-n", "ai-collab-demo", "--env", "TEMMO_OWNED=cursor"]);
   assert.deepEqual(exec.slice(exec.indexOf("--") + 1), ["cursor-agent", "--force", "acp"]);
   assert.deepEqual(cursorArgvs(t).at(-1).args, ["--force", "acp"]);
   await handle.send({ text: "inside" });

@@ -44,11 +44,11 @@ export async function postToChannel(
       try {
         await recordOwnerProgress(cfg, body, env);
       } catch (error) {
-        stderr.write(`ai-collab: task progress not recorded: ${(error as Error).message}\n`);
+        stderr.write(`temmo: task progress not recorded: ${(error as Error).message}\n`);
       }
     }
   } catch (error) {
-    stderr.write(`ai-collab: task store unavailable: ${(error as Error).message}\n`);
+    stderr.write(`temmo: task store unavailable: ${(error as Error).message}\n`);
     notes.push(`task store unavailable: ${(error as Error).message}`);
   }
   if (clipProgress(body).truncated) notes.push(`progress clipped to ${PROGRESS_MAX} characters on its task entries`);

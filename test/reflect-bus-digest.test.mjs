@@ -23,23 +23,23 @@ async function sandboxedEnd(t) {
   mkdirSync(projectRoot, { recursive: true });
   const env = {
     PATH: process.env.PATH, HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"),
-    AI_COLLAB_STATE_DIR: join(root, "state"), AI_COLLAB_URL: fake.url, AI_COLLAB_PEERS: "opencode,cursor", AI_COLLAB_ACTIVITY: "on", AI_COLLAB_TIMEOUT_MS: "2000",
+    TEMMO_STATE_DIR: join(root, "state"), TEMMO_URL: fake.url, TEMMO_PEERS: "opencode,cursor", TEMMO_ACTIVITY: "on", TEMMO_TIMEOUT_MS: "2000",
   };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: projectRoot, project: "proj" }]));
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: projectRoot, project: "proj" }]));
   const address = `opencode#${LABEL}`;
-  mkdirSync(join(env.AI_COLLAB_STATE_DIR, "proj", "registry"), { recursive: true });
-  writeFileSync(join(env.AI_COLLAB_STATE_DIR, "proj", "registry", `${address}.json`), JSON.stringify({
+  mkdirSync(join(env.TEMMO_STATE_DIR, "proj", "registry"), { recursive: true });
+  writeFileSync(join(env.TEMMO_STATE_DIR, "proj", "registry", `${address}.json`), JSON.stringify({
     id: address, sessionId: NATIVE, cwd: projectRoot, harness: "opencode", event: "ended", seenAt: NOW - 60_000, sandbox: true,
   }));
-  const bus = { ...loadConfig({ ...env, AI_COLLAB_PROJECT: "proj", AI_COLLAB_PEER: "opencode" }, { cwd: projectRoot }), session: LABEL };
+  const bus = { ...loadConfig({ ...env, TEMMO_PROJECT: "proj", TEMMO_PEER: "opencode" }, { cwd: projectRoot }), session: LABEL };
   return { env, bus, address };
 }
 
 test("a sandboxed session with no host transcript is reflected from its bus activity", async (t) => {
   const { env, bus } = await sandboxedEnd(t);
   await publishActivity(bus, "opencode", [
-    { type: "prompt", input: "make CI pass without bench/realvuln\n<ai-collab-lessons>When x: y</ai-collab-lessons>" },
+    { type: "prompt", input: "make CI pass without bench/realvuln\n<temmo-lessons>When x: y</temmo-lessons>" },
     { type: "tool_call", tool: "shell", input: { command: "pytest -q" }, callId: "c1" },
     { type: "error", tool: "shell", output: "FileNotFoundError: bench/realvuln/config/cwe-families.json", callId: "c1" },
     { type: "text", output: "Marked the realvuln tests as artifacts; CI passes.", callId: "m1" },
@@ -55,7 +55,7 @@ test("a sandboxed session with no host transcript is reflected from its bus acti
   assert.match(prompt, /tool error: shell FileNotFoundError/);
   assert.match(prompt, /assistant: Marked the realvuln tests as artifacts; CI passes\.$/);
   assert.doesNotMatch(prompt, /When x: y/, "the start's lesson note is not read back");
-  assert.deepEqual(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "opencode")).map((l) => l.lesson), ["mark them artifacts"]);
+  assert.deepEqual(readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "opencode")).map((l) => l.lesson), ["mark them artifacts"]);
 });
 
 test("an OpenCode reflector runs in the read-only plan agent", async (t) => {
@@ -63,7 +63,7 @@ test("an OpenCode reflector runs in the read-only plan agent", async (t) => {
   await publishActivity(bus, "opencode", [{ type: "prompt", input: "fix it" }]);
   const calls = [];
   const run = async (file, args) => { calls.push([file, args]); return { code: 0, stdout: "[]", stderr: "" }; };
-  await reflectSweep({ env: { ...env, AI_COLLAB_REFLECT_MODEL: "opencode:halogen/halogen-qwen3.8-flash-next" }, now: () => NOW, run });
+  await reflectSweep({ env: { ...env, TEMMO_REFLECT_MODEL: "opencode:halogen/halogen-qwen3.8-flash-next" }, now: () => NOW, run });
   assert.equal(calls.length, 1);
   const [, args] = calls[0];
   assert.deepEqual(args.slice(0, -1), ["run", "-m", "halogen/halogen-qwen3.8-flash-next", "--agent", "plan"]);

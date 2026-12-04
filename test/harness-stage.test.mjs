@@ -10,7 +10,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const BIN = fileURLToPath(new URL("../harness-core/bin/harness.mjs", import.meta.url));
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const ID = "44444444-4444-4444-8444-444444444444";
 
 function runHook(args, input, env) {
@@ -36,9 +36,9 @@ test("stageForCommand maps commit, push and land commands", () => {
     ["cd x && git push -u origin HEAD", "push"],
     ["git -C /tmp/repo push origin main", "push"],
     ["rtk git push", "push"],
-    ["ai-collab land request", "pr"],
-    ["ai-collab land finish branch --proof p.md", "pr"],
-    ["cd ai-collab && ai-collab land request", "pr"],
+    ["temmo land request", "pr"],
+    ["temmo land finish branch --proof p.md", "pr"],
+    ["cd temmo && temmo land request", "pr"],
   ];
   for (const [cmd, stage] of hits) assert.equal(stageForCommand(cmd), stage, cmd);
 });
@@ -52,8 +52,8 @@ test("stageForCommand returns null for anything that is not commit, push or land
     "git status",
     "ls",
     "npm test",
-    "ai-collab send all hi",
-    "ai-collab task list",
+    "temmo send all hi",
+    "temmo task list",
     "",
   ];
   for (const cmd of misses) assert.equal(stageForCommand(cmd), null, cmd);
@@ -129,7 +129,7 @@ test("the read-gate hook shows the stage file at ship time and nothing else", as
   assert.match(context(commit), /SIGN OFF BEFORE COMMITTING/);
   assert.equal(commit.hookSpecificOutput.hookEventName, "PreToolUse");
 
-  const pr = await gate({ tool_name: "mcp__plugin_ai-collab_ai-collab__request_pr", tool_input: {} });
+  const pr = await gate({ tool_name: "mcp__plugin_temmo_temmo__request_pr", tool_input: {} });
   assert.match(context(pr), /\[harness\] pr stage \(.*\.harness\/stages\/pr\.md\):/);
   assert.match(context(pr), /FILL THE TEMPLATE/);
 
@@ -169,7 +169,7 @@ test("Codex, Cursor, OpenCode and Pi get the stage once, as a denial, then the c
     assert.equal(reasonOf(await call({})), "", `${host}: the second push passes`);
   }
   const opencode = env("opencode");
-  const pr = await runHook(["--read-gate", "--host", "opencode"], { session_id: ID, cwd: repo, hook_event_name: "PreToolUse", tool_name: "ai-collab_request_pr", tool_input: {} }, opencode);
+  const pr = await runHook(["--read-gate", "--host", "opencode"], { session_id: ID, cwd: repo, hook_event_name: "PreToolUse", tool_name: "temmo_request_pr", tool_input: {} }, opencode);
   assert.match(reasonOf(pr), /FILL THE TEMPLATE/, "an MCP request_pr under any prefix maps to the pr stage");
   const ls = await runHook(["--read-gate", "--host", "pi"], { session_id: ID, cwd: repo, hook_event_name: "PreToolUse", tool_name: "bash", tool_input: { command: "ls" } }, env("pi"));
   assert.equal(reasonOf(ls), "", "ls is never denied");

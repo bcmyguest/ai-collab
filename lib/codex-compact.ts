@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 const TIMEOUT_MS = 5 * 60_000;
-export const CLIENT = { name: "ai-collab", title: null, version: "0.3.0" };
+export const CLIENT = { name: "temmo", title: null, version: "0.3.0" };
 
 // oxlint-disable-next-line typescript/no-explicit-any -- JSON-RPC messages and results are app-server JSON
 type Json = any;

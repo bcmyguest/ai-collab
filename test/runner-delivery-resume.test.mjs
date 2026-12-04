@@ -36,7 +36,7 @@ function deps(pushes, { busy = async () => false, acked = async () => false, tex
 
 // Runs the first push, then crashes the runner after the second attempt's reserve step, before its push step.
 async function crashBeforeSecondPush(t, pushes) {
-  const db = path.join(tempDir(t, "ai-collab-resume-"), "runner.db");
+  const db = path.join(tempDir(t, "temmo-resume-"), "runner.db");
   const durable = openDurable(db);
   let closing = null;
   const textFor = (scfg, m, attempt) => {

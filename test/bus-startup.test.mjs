@@ -1,5 +1,5 @@
 // The bus runs on Postgres only: the store switch refuses sqlite, a missing Postgres stops the start with a
-// pointer at `ai-collab postgres up`.
+// pointer at `temmo postgres up`.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { resolveBusStoreKind } from "../lib/bus.ts";
 import { openPostgresBusStore } from "../lib/bus-postgres.ts";
 import { pgUrl } from "../lib/postgres.ts";
-import { main } from "../scripts/ai-collab-bus.mjs";
+import { main } from "../scripts/temmo-bus.mjs";
 import { dbosTestDb } from "./helpers/dbos-env.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
@@ -23,9 +23,9 @@ function isolatedEnv(t, extra = {}) {
     env: {
       HOME: dir,
       XDG_CONFIG_HOME: path.join(dir, "config"),
-      AI_COLLAB_STATE_DIR: path.join(dir, "state"),
-      AI_COLLAB_BUS_TOKEN: "tk_bus_startup",
-      AI_COLLAB_PG_PASSWORD_FILE: path.join(dir, "pg-password"),
+      TEMMO_STATE_DIR: path.join(dir, "state"),
+      TEMMO_BUS_TOKEN: "tk_bus_startup",
+      TEMMO_PG_PASSWORD_FILE: path.join(dir, "pg-password"),
       ...extra,
     },
   };
@@ -49,32 +49,32 @@ async function closedPort() {
 test("resolveBusStoreKind defaults to postgres and refuses the retired sqlite store", () => {
   assert.equal(resolveBusStoreKind({}, {}), "postgres");
   assert.equal(resolveBusStoreKind({}, { busStore: "postgres" }), "postgres");
-  assert.throws(() => resolveBusStoreKind({ AI_COLLAB_BUS_STORE: "sqlite" }, {}), /retired.*set busStore to postgres/);
+  assert.throws(() => resolveBusStoreKind({ TEMMO_BUS_STORE: "sqlite" }, {}), /retired.*set busStore to postgres/);
   assert.throws(() => resolveBusStoreKind({}, { busStore: "sqlite" }), /retired/);
-  assert.throws(() => resolveBusStoreKind({ AI_COLLAB_BUS_STORE: "redis" }, {}), /unknown store redis/);
+  assert.throws(() => resolveBusStoreKind({ TEMMO_BUS_STORE: "redis" }, {}), /unknown store redis/);
 });
 
 test("the bus refuses to start with busStore sqlite", async (t) => {
-  const { env } = isolatedEnv(t, { AI_COLLAB_BUS_STORE: "sqlite" });
+  const { env } = isolatedEnv(t, { TEMMO_BUS_STORE: "sqlite" });
   const { code, text } = await runMain(env);
   assert.equal(code, 1);
   assert.match(text, /SQLite store \(bus\.db\) is retired/);
 });
 
-test("the bus refuses to start without a Postgres password and points at ai-collab postgres up", async (t) => {
+test("the bus refuses to start without a Postgres password and points at temmo postgres up", async (t) => {
   const { env } = isolatedEnv(t);
   const { code, text } = await runMain(env);
   assert.equal(code, 1);
-  assert.match(text, /no Postgres password at .*pg-password.*run `ai-collab postgres up`/);
+  assert.match(text, /no Postgres password at .*pg-password.*run `temmo postgres up`/);
 });
 
-test("the bus refuses to start when Postgres is unreachable and points at ai-collab postgres up", async (t) => {
+test("the bus refuses to start when Postgres is unreachable and points at temmo postgres up", async (t) => {
   const port = await closedPort();
-  const { env } = isolatedEnv(t, { AI_COLLAB_PG_PORT: String(port) });
-  writeFileSync(env.AI_COLLAB_PG_PASSWORD_FILE, "pw", { mode: 0o600 });
+  const { env } = isolatedEnv(t, { TEMMO_PG_PORT: String(port) });
+  writeFileSync(env.TEMMO_PG_PASSWORD_FILE, "pw", { mode: 0o600 });
   const { code, text } = await runMain(env);
   assert.equal(code, 1);
-  assert.match(text, new RegExp(`no Postgres on 127\\.0\\.0\\.1:${port}.*run \`ai-collab postgres up\``));
+  assert.match(text, new RegExp(`no Postgres on 127\\.0\\.0\\.1:${port}.*run \`temmo postgres up\``));
 });
 
 test("postgres store isEmpty turns false after the first publish", { skip: !pgUp && "Postgres not reachable" }, async () => {

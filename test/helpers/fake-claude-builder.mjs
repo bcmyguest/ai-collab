@@ -19,4 +19,4 @@ execFileSync("git", ["add", "-A"]);
 execFileSync("git", ["commit", "-q", "-m", "docs: claude line"]);
 if (process.env.FAKE_CLAUDE_REFRESH) writeFileSync(join(process.env.HOME, ".claude", ".credentials.json"), process.env.FAKE_CLAUDE_REFRESH);
 if (process.env.FAKE_HOST_CREDS_TOUCH) writeFileSync(process.env.FAKE_HOST_CREDS_TOUCH, '{"host":"changed"}\n');
-execFileSync(join(sandbox, "tools", "bin", "ai-collab"), ["task", "set", process.env.FAKE_BUILDER_TASK, "status=done"]);
+execFileSync(join(sandbox, "tools", "bin", "temmo"), ["task", "set", process.env.FAKE_BUILDER_TASK, "status=done"]);

@@ -3,11 +3,11 @@ import { basename } from "node:path";
 import { harnessOfBinary } from "./harness.ts";
 
 /** Set to "1" to let one process run an unsandboxed agent harness with approvals off on the host. */
-export const ALLOW_HOST_AGENT_ENV = "AI_COLLAB_ALLOW_HOST_AGENT";
-/** "1" marks a process as part of a session ai-collab started (team, pattern, builder or spawned agent). */
-export const MANAGED_ENV = "AI_COLLAB_MANAGED";
-export const SHELL_START_DENIED = "Starting a harness from the shell is off in sessions ai-collab starts. Use the ai-collab spawn_agent tool "
-  + "(or `ai-collab spawn`); the child reports back to you by message.";
+export const ALLOW_HOST_AGENT_ENV = "TEMMO_ALLOW_HOST_AGENT";
+/** "1" marks a process as part of a session temmo started (team, pattern, builder or spawned agent). */
+export const MANAGED_ENV = "TEMMO_MANAGED";
+export const SHELL_START_DENIED = "Starting a harness from the shell is off in sessions temmo starts. Use the temmo spawn_agent tool "
+  + "(or `temmo spawn`); the child reports back to you by message.";
 // Flags that turn a harness's approvals or own sandbox off, per harness (each CLI's --help, 2026-11-22).
 // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime harness name
 const UNSAFE_FLAGS: Record<string, string[]> = {
@@ -55,7 +55,7 @@ export function unsafeAgentFlags(argv: unknown): string[] {
 
 /**
  * Why argv may not run here, or "" when it may: a harness with approvals off runs only inside a sandbox, unless
- * AI_COLLAB_ALLOW_HOST_AGENT=1 is set in the caller's environment.
+ * TEMMO_ALLOW_HOST_AGENT=1 is set in the caller's environment.
  */
 export function hostAgentRefusal(argv: unknown, { sandboxed = false, env = process.env }: HostAgentOptions = {}): string {
   if (sandboxed || env[ALLOW_HOST_AGENT_ENV] === "1") return "";

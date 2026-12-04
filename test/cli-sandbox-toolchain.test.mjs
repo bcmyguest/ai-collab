@@ -16,7 +16,7 @@ const BOX = harnessSandboxName("claude", "demo");
 
 // A git worktree with a package-lock.json and node_modules, a fake node install with npm beside it, and a fake git-core.
 function lab() {
-  const home = tempDir(fileEnd, "ai-collab-toolchain-");
+  const home = tempDir(fileEnd, "temmo-toolchain-");
   const root = path.join(home, "repo");
   mkdirSync(path.join(root, "node_modules", "dep"), { recursive: true });
   writeFileSync(path.join(root, "node_modules", "dep", "index.js"), "module.exports = 1;\n");
@@ -36,8 +36,8 @@ function lab() {
   const claude = path.join(home, "claude-2.1.0");
   writeFileSync(claude, "#!/bin/sh\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CLAUDE_BIN: claude,
-    AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_GIT_CORE: path.join(home, "git-core"),
+    PATH: process.env.PATH, HOME: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CLAUDE_BIN: claude,
+    TEMMO_BUILDER_NODE: node, TEMMO_BUILDER_GIT_CORE: path.join(home, "git-core"),
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env };

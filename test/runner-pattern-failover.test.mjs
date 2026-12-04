@@ -31,15 +31,15 @@ function brokenAdapter(harness) {
 async function withRunner(fn) {
   const fake = await startFakeNtfy();
   const base = setup(fake);
-  const env = { ...base.env, AI_COLLAB_PEERS: "cursor,claude,operator,runner" };
+  const env = { ...base.env, TEMMO_PEERS: "cursor,claude,operator,runner" };
   const ctx = { ...base, env, cfg: loadConfig(env, { cwd: base.root }) };
   let runner, control;
   try {
     const git = (...args) => execFileSync("git", ["-C", ctx.root, ...args], { env: ctx.env, stdio: "ignore" });
     git("init");
     git("-c", "user.name=Tests", "-c", "user.email=tests@example.test", "commit", "--allow-empty", "-m", "initial");
-    mkdirSync(join(ctx.home, ".config", "ai-collab"), { recursive: true });
-    writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: [] }));
+    mkdirSync(join(ctx.home, ".config", "temmo"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: [] }));
     await saveTeamText(ctx.cfg, "duo", `digraph duo {
       pm [agent=cursor, prompt="Plan", fallback=claude];
       pm -> done [on="planned"];
@@ -79,7 +79,7 @@ test("the reaper settles a running run whose live role sat idle past the idle li
     await until(() => listOwned(ctx.cfg).find((item) => item.address === run.instances.pm[0] && item.status === "idle"), "replacement idle");
     assert.deepEqual(await runner.reapPatternRuns(), []);
     // An idle limit of 0.36 s stands in for hours.
-    writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: [], patternIdleHours: 0.0001 }));
+    writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: [], patternIdleHours: 0.0001 }));
     await new Promise((resolve) => setTimeout(resolve, 500));
     const acted = await runner.reapPatternRuns();
     assert.equal(acted.length, 1);

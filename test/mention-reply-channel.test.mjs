@@ -58,7 +58,7 @@ test("a reply to a project-chat mention from another session stays out of the pr
   // Carol's session answers bob's mention on the wire; replyToOperator only lets the addressed session reply.
   const carol = { ...loadConfig(peerEnv(fake, { peer: "carol" })), session: "0000000000000002" };
   const wire = encodeEnvelope("msg", { from: "carol", session: carol.session, to: "operator", operatorThread: true, replyTo: sent.id, ts: new Date().toISOString(), body: "all green" }, carol.wire);
-  await publish(carol, inboxTopic(cfg.project, "carol"), wire, { title: "ai-collab from carol" });
+  await publish(carol, inboxTopic(cfg.project, "carol"), wire, { title: "temmo from carol" });
   const ui = createUi({ cfg, env: peerEnv(fake, { peer: "operator" }) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// ai-collab-bus entry: the local message bus.
-// Reads url/token from defaults.json (or AI_COLLAB_BUS_* env), serves Postgres-backed events on loopback,
+// temmo-bus entry: the local message bus.
+// Reads url/token from defaults.json (or TEMMO_BUS_* env), serves Postgres-backed events on loopback,
 // and prunes past retention hourly. Sandboxes reach it through host.openshell.internal.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,8 +16,8 @@ import { threadSessionsOf } from "../lib/threads.ts";
 import { ensureOperatorToken } from "../lib/operator-token.ts";
 
 function busToken(env) {
-  if (env.AI_COLLAB_BUS_TOKEN !== undefined) return env.AI_COLLAB_BUS_TOKEN.trim();
-  let file = env.AI_COLLAB_BUS_TOKEN_FILE;
+  if (env.TEMMO_BUS_TOKEN !== undefined) return env.TEMMO_BUS_TOKEN.trim();
+  let file = env.TEMMO_BUS_TOKEN_FILE;
   if (!file) {
     try {
       const defaults = JSON.parse(readFileSync(path.join(configDir(env), "defaults.json"), "utf8"));
@@ -37,7 +37,7 @@ function busDefaults(env) {
 }
 
 function busPort(env) {
-  if (env.AI_COLLAB_BUS_PORT) return Number(env.AI_COLLAB_BUS_PORT);
+  if (env.TEMMO_BUS_PORT) return Number(env.TEMMO_BUS_PORT);
   try {
     const defaults = JSON.parse(readFileSync(path.join(configDir(env), "defaults.json"), "utf8"));
     if (typeof defaults.url === "string") return new URL(defaults.url).port ? Number(new URL(defaults.url).port) : 8794;
@@ -62,10 +62,10 @@ export async function backfillThreads(threads, env, log) {
 }
 
 export async function main(env = process.env, { err = process.stderr } = {}) {
-  const log = (message) => err.write(`ai-collab-bus: ${message}\n`);
+  const log = (message) => err.write(`temmo-bus: ${message}\n`);
   const token = busToken(env);
   if (!token) {
-    log("no token: set tokenFile in defaults.json, or AI_COLLAB_BUS_TOKEN / AI_COLLAB_BUS_TOKEN_FILE");
+    log("no token: set tokenFile in defaults.json, or TEMMO_BUS_TOKEN / TEMMO_BUS_TOKEN_FILE");
     return 1;
   }
   // Only the UI server reads this file; an event it publishes is stamped verified (docs/security.md#operator-verified-messages).
@@ -74,15 +74,15 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     log(`operator token: ${error.message}`);
     return 1;
   }
-  const dataDir = env.AI_COLLAB_BUS_DATA || path.join(stateDir(env), "bus");
-  const retentionMs = Number(env.AI_COLLAB_BUS_RETENTION_HOURS ? Number(env.AI_COLLAB_BUS_RETENTION_HOURS) * 3_600_000 : DEFAULT_RETENTION_MS);
+  const dataDir = env.TEMMO_BUS_DATA || path.join(stateDir(env), "bus");
+  const retentionMs = Number(env.TEMMO_BUS_RETENTION_HOURS ? Number(env.TEMMO_BUS_RETENTION_HOURS) * 3_600_000 : DEFAULT_RETENTION_MS);
   let kind;
   try { kind = resolveBusStoreKind(env, busDefaults(env)); } catch (error) {
     log(error.message);
     return 1;
   }
-  const pgAt = `${env.AI_COLLAB_PG_HOST || "127.0.0.1"}:${env.AI_COLLAB_PG_PORT || "5432"}`;
-  const noPostgres = (why) => log(`${why}; the bus stores events in Postgres: run \`ai-collab postgres up\`, then restart ai-collab-bus`);
+  const pgAt = `${env.TEMMO_PG_HOST || "127.0.0.1"}:${env.TEMMO_PG_PORT || "5432"}`;
+  const noPostgres = (why) => log(`${why}; the bus stores events in Postgres: run \`temmo postgres up\`, then restart temmo-bus`);
   // Checked before pgUrl, which would create a fresh password that the running container does not know.
   if (!existsSync(pgPasswordFile(env))) {
     noPostgres(`no Postgres password at ${pgPasswordFile(env)}`);
@@ -100,7 +100,7 @@ export async function main(env = process.env, { err = process.stderr } = {}) {
     return 1;
   }
   if (store.threads) await backfillThreads(store.threads, env, log);
-  const bus = openBus({ token, operatorToken, baseUrl: env.AI_COLLAB_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env), tasks: { env } });
+  const bus = openBus({ token, operatorToken, baseUrl: env.TEMMO_BUS_BASE_URL || "", store, directory: hostAgentDirectory(env), tasks: { env } });
   const port = busPort(env);
   const url = await bus.listen(port, "127.0.0.1");
   const prune = async () => { try { const { events, files } = await bus.prune(); if (events || files) log(`pruned ${events} event(s), ${files} file(s)`); } catch (error) { log(`prune failed: ${error.message}`); } };

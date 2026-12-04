@@ -17,7 +17,7 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], { encoding: "utf8" }).trim();
 
 function lab() {
-  const home = tempDir({ after }, "ai-collab-cursor-git-");
+  const home = tempDir({ after }, "temmo-cursor-git-");
   const root = path.join(home, "repo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   for (const dir of [root, version]) mkdirSync(dir, { recursive: true });
@@ -30,7 +30,7 @@ function lab() {
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(path.join(version, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };

@@ -37,7 +37,7 @@ test("a busy target is not sent another copy of an unanswered expect_reply messa
   const freeAt = Date.now() + 300;
   // The target works on the first copy for 300 ms, 15 redeliver periods.
   const busy = async () => Date.now() < freeAt;
-  const durable = openDurable(path.join(tempDir(t, "ai-collab-busy-"), "runner.db"));
+  const durable = openDurable(path.join(tempDir(t, "temmo-busy-"), "runner.db"));
   durable.register("delivery", deliveryWorkflow(deps(pushes, busy)));
   const output = await durable.startWorkflowOnce("delivery", "delivery:opencode#abc:m1", { project: "demo", address: SESSION.id, message });
   await durable.close();
@@ -65,7 +65,7 @@ test("each target poll probes the live set once and passes it to ready and busy"
     busy: async (session, active) => { busyArgs.push(active); return Date.now() < start + 200; },
     acked: async () => false,
   };
-  const durable = openDurable(path.join(tempDir(t, "ai-collab-busy-"), "runner.db"));
+  const durable = openDurable(path.join(tempDir(t, "temmo-busy-"), "runner.db"));
   durable.register("delivery", deliveryWorkflow(deps2));
   await durable.startWorkflowOnce("delivery", "delivery:opencode#abc:m1", { project: "demo", address: SESSION.id, message });
   await durable.close();
@@ -79,7 +79,7 @@ test("an answer during the busy wait ends redelivery with no further copy", asyn
   const start = Date.now();
   const busy = async () => Date.now() < start + 300;
   const answerAt = start + 100;
-  const durable = openDurable(path.join(tempDir(t, "ai-collab-busy-"), "runner.db"));
+  const durable = openDurable(path.join(tempDir(t, "temmo-busy-"), "runner.db"));
   durable.register("delivery", deliveryWorkflow({ ...deps(pushes, busy), acked: async () => Date.now() >= answerAt }));
   const output = await durable.startWorkflowOnce("delivery", "delivery:opencode#abc:m1", { project: "demo", address: SESSION.id, message });
   await durable.close();

@@ -14,14 +14,14 @@ import { tempDir } from "./helpers/tmp.mjs";
 const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-pattern-edit-");
+  const home = tempDir({ after }, "temmo-pattern-edit-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
   return { env, cfg: loadConfig(env) };
 }
 
@@ -96,19 +96,19 @@ test("saving a team's name as a pattern converts the team and removes it", async
 });
 
 test("a project team can be copied into a second project and then appears as a mention target there", async (t) => {
-  const home = tempDir(t, "ai-collab-pattern-copy-");
+  const home = tempDir(t, "temmo-pattern-copy-");
   const alpha = path.join(home, "alpha");
   const beta = path.join(home, "beta");
   mkdirSync(alpha);
   mkdirSync(beta);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root: alpha, project: "alpha", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
     { root: beta, project: "beta", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const base = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
-  const envA = { ...base, AI_COLLAB_PROJECT: "alpha" };
-  const envB = { ...base, AI_COLLAB_PROJECT: "beta" };
+  const base = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
+  const envA = { ...base, TEMMO_PROJECT: "alpha" };
+  const envB = { ...base, TEMMO_PROJECT: "beta" };
   const cfgA = loadConfig(envA);
   const cfgB = loadConfig(envB);
   const text = `digraph "crew" {

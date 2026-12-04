@@ -29,7 +29,7 @@ export type IdleOutcome = { status: "idle" | "ended" | "timeout"; address: strin
 
 /** A claimed message as tool output: the body cleaned and capped, plus how to answer it. */
 export function messageView(m: InboxMessage): MessageView {
-  // ai-collab's own machinery reaches this inbox under the operator's address; nothing is expected back.
+  // temmo's own machinery reaches this inbox under the operator's address; nothing is expected back.
   if (m.system) return { ...m, body: cleanBody(m.body), answer_with: "no reply expected" };
   const respond = m.operatorThread ? "reply_to_operator or respond" : m.from === "ntfy" ? "send to all with reply_to" : "respond";
   const source = m.verified === true ? { source: `${VERIFIED_TAG} ${VERIFIED_SOURCE}` } : {};
@@ -189,7 +189,7 @@ async function findReceived(cfg: Cfg, id: string): Promise<{ broadcast: boolean;
  * a broadcast or operator message on the shared channel, a peer message to its sender's session.
  */
 export async function respond(cfg: Cfg, id: unknown, state: string, body: unknown = ""): Promise<{ sent: true; to: string; state: string }> {
-  if (!cfg.session) throw new Error("Pass the session label supplied by the ai-collab hook");
+  if (!cfg.session) throw new Error("Pass the session label supplied by the temmo hook");
   if (typeof id !== "string" || !MESSAGE_ID.test(id)) throw new Error("Invalid message ID");
   if (!RESPOND_STATES.includes(state)) throw new Error("state must be working, reply, done or declined");
   const text = typeof body === "string" && body.trim() ? body : state;

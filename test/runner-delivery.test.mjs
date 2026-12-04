@@ -5,7 +5,7 @@ import { openDurable } from "../lib/durable.ts";
 import { deliveryWorkflow } from "../runner/delivery.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dbFile = () => path.join(tempDir({ after }, "ai-collab-delivery-"), "runner.db");
+const dbFile = () => path.join(tempDir({ after }, "temmo-delivery-"), "runner.db");
 const SESSION = { id: "codex#abc", harness: "codex", sessionId: "t1", online: true, peer: "codex", session: "abc" };
 const message = (over = {}) => ({ id: "m1", from: "operator", body: "hi", ...over });
 

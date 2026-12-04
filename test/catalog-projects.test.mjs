@@ -14,13 +14,13 @@ import { tempDir } from "./helpers/tmp.mjs";
 const WRITER = fileURLToPath(new URL("./helpers/team-writer.mjs", import.meta.url));
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-catalog-projects-");
+  const home = tempDir({ after }, "temmo-catalog-projects-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  const projectsFile = path.join(home, ".config", "ai-collab", "projects.json");
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  const projectsFile = path.join(home, ".config", "temmo", "projects.json");
   writeFileSync(projectsFile, JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex" }]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex" };
   return { env, cfg: loadConfig(env), projectsFile, root };
 }
 

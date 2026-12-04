@@ -31,8 +31,8 @@ test("setup installs the bus service, stores a private token, writes defaults.js
   assert.match(unit, /ExecStart=\S+ .*scripts\/temmo-bus\.mjs/);
   assert.match(unit, /Environment=TEMMO_BUS_PORT=8794/);
   assert.ok(h.calls.includes("systemctl --user enable --now temmo-bus"));
-  assert.ok(h.calls.includes("claude plugin install ai-collab@ai-collab"));
-  assert.ok(h.calls.includes("codex plugin add ai-collab@ai-collab"));
+  assert.ok(h.calls.includes("claude plugin install temmo@temmo"));
+  assert.ok(h.calls.includes("codex plugin add temmo@temmo"));
   assert.doesNotMatch(h.text(), new RegExp(token.trim()));
   assert.match(h.text(), /tailscale serve/);
 });
@@ -73,7 +73,7 @@ test("run from the npx cache, setup copies itself to a stable folder and reruns 
   const app = path.join(h.home, ".local", "share", "temmo", "app");
   assert.ok(existsSync(path.join(app, "package.json")));
   assert.ok(!existsSync(path.join(app, "node_modules")), "dependencies are installed fresh, not copied");
-  assert.deepEqual(h.calls.map(c => c.replace(process.execPath, "node")), ["npm install --omit=dev --no-audit --no-fund", `node ${path.join(app, "scripts", "ai-collab.mjs")} setup --agent cursor`]);
+  assert.deepEqual(h.calls.map(c => c.replace(process.execPath, "node")), ["npm install --omit=dev --no-audit --no-fund", `node ${path.join(app, "scripts", "temmo.mjs")} setup --agent cursor`]);
 });
 
 test("setup adds a clean plugin copy as the Claude and Codex marketplace, never the checkout itself", async () => {
@@ -90,7 +90,7 @@ test("packPluginCopy copies only the package files list: no node_modules, worktr
   const root = path.resolve(new URL("..", import.meta.url).pathname);
   const dest = path.join(tempDir(t, "temmo-pack-"), "claude-plugin");
   const { bytes } = packPluginCopy(root, dest);
-  for (const file of [".claude-plugin/plugin.json", ".mcp.json", "package.json", "scripts/ai-collab-code-mcp.mjs", "hooks/hooks.json"]) {
+  for (const file of [".claude-plugin/plugin.json", ".mcp.json", "package.json", "scripts/temmo-code-mcp.mjs", "hooks/hooks.json"]) {
     assert.ok(existsSync(path.join(dest, file)), file);
   }
   for (const gone of ["node_modules", ".claude", ".git", "web/.next", "test"]) assert.ok(!existsSync(path.join(dest, gone)), gone);
@@ -107,7 +107,7 @@ test("a rerun with the Claude plugin already installed updates the marketplace a
   };
   assert.equal(await setup(["--no-ui", "--agent", "claude"], h.opts), 0);
   const claude = h.calls.filter(c => c.startsWith("claude "));
-  assert.deepEqual(claude.slice(1), ["claude plugin install ai-collab@ai-collab", "claude plugin marketplace update ai-collab", "claude plugin update ai-collab@ai-collab"]);
+  assert.deepEqual(claude.slice(1), ["claude plugin install temmo@temmo", "claude plugin marketplace update temmo", "claude plugin update temmo@temmo"]);
 });
 
 test("a failed Claude plugin update is reported", async () => {
@@ -118,5 +118,5 @@ test("a failed Claude plugin update is reported", async () => {
     return { code: fail ? 1 : 0, stdout: "", stderr: fail ? "boom\n" : "" };
   };
   assert.equal(await setup(["--no-ui", "--agent", "claude"], h.opts), 0);
-  assert.match(h.text(), /claude: .*claude plugin update ai-collab@ai-collab failed: boom/);
+  assert.match(h.text(), /claude: .*claude plugin update temmo@temmo failed: boom/);
 });

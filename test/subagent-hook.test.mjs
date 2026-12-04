@@ -11,7 +11,7 @@ import { MANAGED_ENV, SHELL_START_DENIED, SUBAGENT_DENIED } from "../lib/subagen
 import { job } from "../lib/job.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {
@@ -24,11 +24,11 @@ function runHook(args, input, env) {
 }
 
 function setup(t) {
-  const home = tempDir({ after }, "ai-collab-subagent-hook-");
+  const home = tempDir({ after }, "temmo-subagent-hook-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "cursor",
-    AI_COLLAB_STATE_DIR: join(home, "state"), AI_COLLAB_TIMEOUT_MS: "500", AI_COLLAB_ACTIVITY: "off",
+    PATH: process.env.PATH, HOME: home, TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "cursor",
+    TEMMO_STATE_DIR: join(home, "state"), TEMMO_TIMEOUT_MS: "500", TEMMO_ACTIVITY: "off",
   };
   return { home, env };
 }
@@ -62,7 +62,7 @@ test("cursor subagentStart is denied by a live managed owned record", async (t) 
   const { home, env } = setup(t);
   const conversation = "c0ffee00-1111-2222-3333-444455556666";
   const label = sessionLabel(conversation);
-  const cfg = loadConfig({ ...env, AI_COLLAB_SESSION: label }, { cwd: home, host: "cursor", session: label });
+  const cfg = loadConfig({ ...env, TEMMO_SESSION: label }, { cwd: home, host: "cursor", session: label });
   const input = { hook_event_name: "subagentStart", conversation_id: conversation, workspace_roots: [home], cursor_version: "2026.11.22" };
   const base = { v: 1, label, address: `cursor#${label}`, harness: "cursor", project: "demo", cwd: home, approvals: [] };
 

@@ -17,14 +17,14 @@ function check(name, actual) {
   assert.equal(text, readFileSync(golden(name), "utf8"), `${name} differs from the golden`);
 }
 
-test("ai-collab MCP tools and initialize match the golden", { timeout: 15000 }, async () => {
-  check("mcp-ai-collab.json", await snapshotMcp(script("ai-collab-mcp.mjs"), { args: ["claude"], env: quietEnv() }));
+test("temmo MCP tools and initialize match the golden", { timeout: 15000 }, async () => {
+  check("mcp-temmo.json", await snapshotMcp(script("temmo-mcp.mjs"), { args: ["claude"], env: quietEnv() }));
 });
 
-test("ai-collab MCP tools with reads through run_code match the golden", { timeout: 15000 }, async () => {
-  check("mcp-ai-collab-run-code-first.json", await snapshotMcp(script("ai-collab-mcp.mjs"), { args: ["claude"], env: quietEnv({ AI_COLLAB_REQUIRE_RUN_CODE: "1" }) }));
+test("temmo MCP tools with reads through run_code match the golden", { timeout: 15000 }, async () => {
+  check("mcp-temmo-run-code-first.json", await snapshotMcp(script("temmo-mcp.mjs"), { args: ["claude"], env: quietEnv({ TEMMO_REQUIRE_RUN_CODE: "1" }) }));
 });
 
-test("ai-collab-code MCP tools match the golden", { timeout: 15000 }, async () => {
-  check("mcp-ai-collab-code.json", await snapshotMcp(script("ai-collab-code-mcp.mjs"), { args: ["claude"], env: quietEnv() }));
+test("temmo-code MCP tools match the golden", { timeout: 15000 }, async () => {
+  check("mcp-temmo-code.json", await snapshotMcp(script("temmo-code-mcp.mjs"), { args: ["claude"], env: quietEnv() }));
 });

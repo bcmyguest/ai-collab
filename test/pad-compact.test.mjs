@@ -9,7 +9,7 @@ import { writeOwned } from "../lib/sessions/registry.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { peerEnv } from "./helpers/env.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {
@@ -27,7 +27,7 @@ async function setup(t, extra = {}) {
   // LD_LIBRARY_PATH keeps the hook child alive on hosts whose node needs it (this sandbox); unset elsewhere.
   const env = { ...peerEnv(fake, { peer: "alice", ...extra }), ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) };
   const session = sessionLabel("s-1");
-  return { env, session, cfg: { stateDir: env.AI_COLLAB_STATE_DIR, project: "demo", peer: "alice", session } };
+  return { env, session, cfg: { stateDir: env.TEMMO_STATE_DIR, project: "demo", peer: "alice", session } };
 }
 
 const sessionStart = (env, source) => runHook(["--host", "claude"], { hook_event_name: "SessionStart", source, session_id: "s-1", cwd: "/tmp" }, env);

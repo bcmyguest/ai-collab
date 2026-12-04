@@ -1,4 +1,4 @@
-// Deploy holds for running turns but lets a stalled one pass: inFlight drops sessions idle past AI_COLLAB_STALL_MS.
+// Deploy holds for running turns but lets a stalled one pass: inFlight drops sessions idle past TEMMO_STALL_MS.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { inFlight } from "../lib/deploy-tree.ts";
@@ -13,7 +13,7 @@ test("inFlight drops running sessions idle past the stall limit and keeps the re
     { session: "codex#0000000000000003", status: "running" },
     { session: "codex#0000000000000004", status: "idle", lastActivityAt: now },
   );
-  assert.deepEqual(await inFlight({ AI_COLLAB_STALL_MS: "60000" }, { request }), ["codex#0000000000000001", "codex#0000000000000003"]);
+  assert.deepEqual(await inFlight({ TEMMO_STALL_MS: "60000" }, { request }), ["codex#0000000000000001", "codex#0000000000000003"]);
 });
 
 test("the stall limit defaults to 30 minutes", async () => {

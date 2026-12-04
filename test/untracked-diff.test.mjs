@@ -10,7 +10,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8" });
 
 test("untracked files diff as new files; ignored, oversized and past-the-cap files stay out; the index is untouched", async (t) => {
-  const repo = tempDir(t, "ai-collab-untracked-");
+  const repo = tempDir(t, "temmo-untracked-");
   writeFileSync(path.join(repo, ".gitignore"), "*.log\n");
   git(repo, "init", "-q", "-b", "main");
   git(repo, "add", ".");

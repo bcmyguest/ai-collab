@@ -31,7 +31,7 @@ const quiet = { emit: () => {}, log: () => {}, signal: new AbortController().sig
 
 // A git repo, and fake host node (with npm beside it), git-core, oncebitten, claude, codex and cursor installs.
 function lab() {
-  const home = tempDir({ after }, "ai-collab-sandbox-contract-");
+  const home = tempDir({ after }, "temmo-sandbox-contract-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
@@ -50,15 +50,15 @@ function lab() {
   mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), '{"provider":{}}\n');
   // A host bus token, so a publishing sandbox stages its defaults.json (the cursor session checks it).
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(path.join(home, "bus-token"), "contract-token\n", { mode: 0o600 });
-  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ tokenFile: path.join(home, "bus-token") }));
+  writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ tokenFile: path.join(home, "bus-token") }));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE, AI_COLLAB_CLAUDE_BIN: script(path.join(home, "claude-2.1.0")),
-    AI_COLLAB_CODEX_TREE: path.join(home, "codex-release"), AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_CURSOR_TREE: cursorTree, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
-    AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_GIT_CORE: path.join(home, "git-core"), AI_COLLAB_BUILDER_ONCEBITTEN: script(path.join(home, "oncebitten")),
-    AI_COLLAB_BUILDER_NODE_MODULES: "none", FAKE_CURSOR_LOG: path.join(home, "cursor.log"),
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_OPENCODE_BIN: SERVE, TEMMO_CLAUDE_BIN: script(path.join(home, "claude-2.1.0")),
+    TEMMO_CODEX_TREE: path.join(home, "codex-release"), TEMMO_CURSOR_BIN: CURSOR, TEMMO_CURSOR_TREE: cursorTree, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
+    TEMMO_BUILDER_NODE: node, TEMMO_BUILDER_GIT_CORE: path.join(home, "git-core"), TEMMO_BUILDER_ONCEBITTEN: script(path.join(home, "oncebitten")),
+    TEMMO_BUILDER_NODE_MODULES: "none", FAKE_CURSOR_LOG: path.join(home, "cursor.log"),
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env, head: git(root, "rev-parse", "HEAD") };
@@ -98,7 +98,7 @@ const SESSIONS = {
     return { box: cursorSandboxName("demo"), close: () => h.close() };
   },
   opencode: async (t) => {
-    const env = { ...t.env, AI_COLLAB_OPENSHELL_BIN: FORWARD };
+    const env = { ...t.env, TEMMO_OPENSHELL_BIN: FORWARD };
     const h = await openCodeAdapter({ env }).open({ project: "demo", cwd: t.root, place: "openshell", permissionMode: "full-access", permission: { autoReply: ["*"] }, model: "halogen/x", env }, quiet);
     return { box: opencodeSandboxName("demo"), close: () => h.close?.() };
   },
@@ -114,7 +114,7 @@ for (const [kind, open] of Object.entries(SESSIONS)) {
     try {
       assertCommon(inBox("tools", "bin"), kind);
       await assertGitLibs(inBox("tools", "lib"), kind, t.env);
-      if (kind === "cursor") assertDefaultsPeers(inBox("home", ".config", "ai-collab", "defaults.json"), kind);
+      if (kind === "cursor") assertDefaultsPeers(inBox("home", ".config", "temmo", "defaults.json"), kind);
       assert.ok(existsSync(path.join(inside, ".git", "HEAD")), `${kind}: the worktree goes in as a clone with its own .git`);
       assert.equal(execFileSync(inBox("tools", "bin", "git"), ["-C", inside, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim(), "main", `${kind}: the uploaded git reads the clone`);
       writeFileSync(path.join(inside, "committed.txt"), "one\n");
@@ -140,7 +140,7 @@ test("a scheduled run's staged tools have the common tools", async () => {
   const staged = await stageScheduled({ cwd: t.root, project: "demo", harness: "claude", dir, env: t.env, log: () => {} });
   assertCommon(path.join(staged.tools, "bin"), "scheduled run");
   await assertGitLibs(path.join(staged.tools, "lib"), "scheduled run", t.env);
-  assertDefaultsPeers(path.join(staged.home, ".config", "ai-collab", "defaults.json"), "scheduled run");
+  assertDefaultsPeers(path.join(staged.home, ".config", "temmo", "defaults.json"), "scheduled run");
 });
 
 test("a builder's staged tools have the common tools", async () => {
@@ -150,5 +150,5 @@ test("a builder's staged tools have the common tools", async () => {
   await stageBuilder({ root: t.root, worktree: t.root, branch: "builder", base: t.head, harness: "claude", project: "demo" }, paths, { env: t.env, log: () => {} });
   assertCommon(path.join(paths.stage, "tools", "bin"), "builder");
   await assertGitLibs(path.join(paths.stage, "tools", "lib"), "builder", t.env);
-  assertDefaultsPeers(path.join(paths.stage, "home", ".config", "ai-collab", "defaults.json"), "builder");
+  assertDefaultsPeers(path.join(paths.stage, "home", ".config", "temmo", "defaults.json"), "builder");
 });

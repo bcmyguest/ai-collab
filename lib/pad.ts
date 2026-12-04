@@ -202,5 +202,5 @@ export function padText(pad: Pad | null): string {
     return text ? `## ${HEADINGS[key]}\n${text}` : "";
   }).filter(Boolean);
   if (!parts.length) return "";
-  return ["[ai-collab] Your session pad: your own notes and the runner's record, kept across compaction, wake and restart. Trust it over your memory of the conversation.", ...parts].join("\n\n");
+  return ["[temmo] Your session pad: your own notes and the runner's record, kept across compaction, wake and restart. Trust it over your memory of the conversation.", ...parts].join("\n\n");
 }

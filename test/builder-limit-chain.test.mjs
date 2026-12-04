@@ -7,9 +7,9 @@ import { fallbackAttempts } from "../lib/builder.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function configDir(limitFallback) {
-  const home = tempDir({ after }, "ai-collab-builder-chain-");
-  mkdirSync(path.join(home, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, "ai-collab", "defaults.json"), JSON.stringify({ limitFallback }));
+  const home = tempDir({ after }, "temmo-builder-chain-");
+  mkdirSync(path.join(home, "temmo"), { recursive: true });
+  writeFileSync(path.join(home, "temmo", "defaults.json"), JSON.stringify({ limitFallback }));
   return { XDG_CONFIG_HOME: home };
 }
 

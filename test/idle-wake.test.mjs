@@ -16,7 +16,7 @@ import { statePath, writeState } from "../lib/state.ts";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const SESSION_ID = "99999999-2222-3333-4444-555555555555";
 const LABEL = sessionLabel(SESSION_ID);
 const ALL = "ai-collab-demo--to--all";
@@ -24,9 +24,9 @@ const ALL = "ai-collab-demo--to--all";
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,bob", AI_COLLAB_ACTIVITY: "off", AI_COLLAB_AFK_WAIT_S: "8" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,bob", TEMMO_ACTIVITY: "off", TEMMO_AFK_WAIT_S: "8" });
   const cfg = loadConfig(env, { session: LABEL });
-  const operator = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,bob", AI_COLLAB_STATE_DIR: env.AI_COLLAB_STATE_DIR }));
+  const operator = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,bob", TEMMO_STATE_DIR: env.TEMMO_STATE_DIR }));
   fake.inject(ALL, JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
   await claimInbox(cfg);
   return { env, cfg, operator, fake };
@@ -161,12 +161,12 @@ test("the hold status gives way to start on the session's next tool call", { tim
   assert.equal(await lastStatus(cfg), "hold");
 });
 
-test("the hold status stays while the session waits on the ai-collab wait tools", { timeout: 30000 }, async (t) => {
+test("the hold status stays while the session waits on the temmo wait tools", { timeout: 30000 }, async (t) => {
   const { env, cfg } = await setup(t);
   const { publishStatus } = await import("../lib/messaging.ts");
   noteHeld(cfg);
   await publishStatus(cfg, { event: "hold", harness: "claude" });
-  for (const tool of ["mcp__plugin_ai-collab_ai-collab__wait_for_answer", "mcp__ai-collab__wait_for_operator"]) {
+  for (const tool of ["mcp__plugin_temmo_temmo__wait_for_answer", "mcp__temmo__wait_for_operator"]) {
     for (const event of ["PreToolUse", "PostToolUse"]) {
       await runHook(env, ["--activity", "--host", "claude"], { hook_event_name: event, session_id: SESSION_ID, cwd: "/tmp", tool_name: tool, tool_input: { id: "q1" } });
       assert.equal(await lastStatus(cfg), "hold", `${event} ${tool}`);
@@ -225,7 +225,7 @@ test("a marker whose pid now belongs to another process (wrong start tick) does 
 test("a message that lands as the Stop hook starts reaches the hold, not the waiter armed at the prompt", { timeout: 40000 }, async (t) => {
   const { env, cfg, operator } = await setup(t);
   await requestWait(cfg);
-  const waiter = startRewake(t, { ...env, AI_COLLAB_WAITER_MAX_S: "30" }, { hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp" });
+  const waiter = startRewake(t, { ...env, TEMMO_WAITER_MAX_S: "30" }, { hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp" });
   // The waiter streams the inbox by now.
   await delay(1500);
   const hook = runHook(env, ["--host", "claude"], { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp", stop_hook_active: false });
@@ -241,7 +241,7 @@ for (const offset of [0, 100, 200]) {
   test(`a message ${offset} ms after Stop reaches the hold while the waiter started at Stop replaces the prompt's waiter`, { timeout: 40000 }, async (t) => {
     const { env, cfg, operator } = await setup(t);
     await requestWait(cfg);
-    const waiterEnv = { ...env, AI_COLLAB_WAITER_MAX_S: "30" };
+    const waiterEnv = { ...env, TEMMO_WAITER_MAX_S: "30" };
     const old = startRewake(t, waiterEnv, { hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp" });
     await delay(1500);
     const hook = runHook(env, ["--host", "claude"], { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp", stop_hook_active: false });
@@ -277,7 +277,7 @@ test("the Stop hook is marked as running before it records the session",{ timeou
 test("a waiter started at Stop leaves a waiting message alone until the Stop hook has marked itself", { timeout: 30000 }, async (t) => {
   const { env, cfg, operator } = await setup(t);
   await sendMessage(operator, `claude#${LABEL}`, "waiting at stop", { operatorThread: true });
-  const waiter = startRewake(t, { ...env, AI_COLLAB_WAITER_MAX_S: "20" }, { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp" });
+  const waiter = startRewake(t, { ...env, TEMMO_WAITER_MAX_S: "20" }, { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp" });
   // The Stop hook marks itself inside the waiter's grace window.
   await delay(1000);
   const own = writeMarker(cfg, process.pid);

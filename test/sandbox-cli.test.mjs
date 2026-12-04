@@ -1,4 +1,4 @@
-// ai-collab sandbox: the operator's terminal mirror of the card, and the gate that keeps agents out of the decision.
+// temmo sandbox: the operator's terminal mirror of the card, and the gate that keeps agents out of the decision.
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -78,7 +78,7 @@ test("approve and deny refuse a managed agent env and a piped stdin", async (t) 
   const { env, cfg } = hostEnv(fake, t);
   const res = await proposeSandboxChange({ ...loadConfig(peerEnv(fake, { peer: "codex" })), session: "0123456789abcdef" },
     { add_hosts: ["api.example.com:443"], reason: "api" });
-  const managed = { ...env, AI_COLLAB_MANAGED: "1" };
+  const managed = { ...env, TEMMO_MANAGED: "1" };
   const byAgent = await run(["approve", res.id], { env: managed, cfg, deps: { reapply }, stdin: TTY });
   assert.equal(byAgent.code, 1);
   assert.match(byAgent.err, /approve from the UI or an interactive terminal/);

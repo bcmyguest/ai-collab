@@ -23,16 +23,16 @@ const PLACES = ["folder", "worktree", "openshell"];
 async function lab(t, child, { openshell = OPENSHELL } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(fileEnd, "ai-collab-spawn-cc-openshell-");
+  const home = tempDir(fileEnd, "temmo-spawn-cc-openshell-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   execFileSync("git", ["-C", root, ...ID, "commit", "--quiet", "--allow-empty", "-m", "init"]);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, "data"),
-    XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: openshell, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    XDG_STATE_HOME: path.join(home, "state"), TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_OPENSHELL_BIN: openshell, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   const adapters = {

@@ -24,7 +24,7 @@ console.log("Started background session ${ID}");
 async function world(t, defaults) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-tag-perm-");
+  const home = tempDir({ after }, "temmo-tag-perm-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "claude"), "#!/bin/sh\nexit 0\n");
@@ -33,12 +33,12 @@ async function world(t, defaults) {
   const worktree = path.join(root, ".claude", "worktrees", "wt-tag");
   mkdirSync(worktree, { recursive: true });
   const xdg = path.join(home, "config");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
-  if (defaults) writeFileSync(path.join(xdg, "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  if (defaults) writeFileSync(path.join(xdg, "temmo", "defaults.json"), JSON.stringify(defaults));
   const env = {
-    ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude", XDG_CONFIG_HOME: xdg }),
-    HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), AI_COLLAB_SCOPE: "off", AI_COLLAB_UI_ORIGIN: "x",
+    ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude", XDG_CONFIG_HOME: xdg }),
+    HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), TEMMO_SCOPE: "off", TEMMO_UI_ORIGIN: "x",
   };
   const thread = { id: THREAD, project: "demo", title: "Tagged work", worktree, branch: "feat/tag", status: "active", sessions: [] };
   const store = {
@@ -77,17 +77,17 @@ test("a configured claudePermissionMode still decides a tag start's mode", async
 });
 
 test("a Claude CLI start in OpenShell runs with bypassPermissions", async (t) => {
-  const home = tempDir({ after }, "ai-collab-openshell-perm-");
+  const home = tempDir({ after }, "temmo-openshell-perm-");
   const bin = path.join(home, "bin");
   const record = path.join(home, "record");
   const root = path.join(home, "project");
-  for (const dir of [bin, record, root, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, record, root, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   for (const name of ["claude", "openshell"]) {
     writeFileSync(path.join(bin, name), FAKE(name));
     chmodSync(path.join(bin, name), 0o755);
   }
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
-  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, AI_COLLAB_OPENSHELL_SANDBOX: "dev-box", AI_COLLAB_SCOPE: "off" };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, TEMMO_OPENSHELL_SANDBOX: "dev-box", TEMMO_SCOPE: "off" };
   const result = await startSession({ project: "demo", stateDir: path.join(home, "state"), peers: [] }, { harness: "claude", prompt: "hi", place: "openshell", env });
   assert.equal(result.status, "started", result.detail);
   const [argv] = readFileSync(path.join(record, "openshell.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));

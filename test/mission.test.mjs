@@ -31,14 +31,14 @@ test("the repository mission can be loaded by scheduled PM ticks", () => {
 });
 
 function project() {
-  const home = tempDir({ after }, "ai-collab-mission-");
+  const home = tempDir({ after }, "temmo-mission-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "cursor", AI_COLLAB_STATE_DIR: path.join(home, "state"),
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "cursor", TEMMO_STATE_DIR: path.join(home, "state"),
   };
   const out = [];
   const err = [];
@@ -124,7 +124,7 @@ test("the mission CLI rejects a bad index, a bad subcommand and a missing file",
   for (const argv of [["done-goal", "0"], ["done-goal", "9"], ["remove-rule", "x"], ["done-goal"], ["add-goal", "   "]]) {
     const result = await cli(...argv);
     assert.equal(result.code, 1, argv.join(" "));
-    assert.match(result.err, /^ai-collab: (usage: )?mission /);
+    assert.match(result.err, /^temmo: (usage: )?mission /);
   }
   assert.equal(readFileSync(file, "utf8"), before);
   assert.equal((await cli("bogus")).code, 1);
@@ -135,12 +135,12 @@ test("the mission CLI prints its commands for --help and help, and for a command
   for (const argv of [["--help"], ["-h"], ["help"]]) {
     const result = await cli(...argv);
     assert.equal(result.code, 0);
-    assert.match(result.out, /^usage: ai-collab mission <command>/);
+    assert.match(result.out, /^usage: temmo mission <command>/);
     assert.match(result.out, /usage: mission add-goal/);
   }
   const one = await cli("add-goal", "--help");
   assert.deepEqual([one.code, one.err], [0, ""]);
-  assert.equal(one.out, 'ai-collab: usage: mission add-goal "<text>"\n');
+  assert.equal(one.out, 'temmo: usage: mission add-goal "<text>"\n');
 });
 
 test("withMission appends the file to a harness prompt and leaves a plain script alone", () => {

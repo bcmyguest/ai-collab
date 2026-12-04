@@ -78,9 +78,9 @@ export function configDir(env: NodeJS.ProcessEnv = process.env): string {
   return appDir("config", env);
 }
 
-/** The state directory: AI_COLLAB_STATE_DIR, else $XDG_STATE_HOME/ai-collab. */
+/** The state directory: TEMMO_STATE_DIR, else $XDG_STATE_HOME/temmo. */
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env.AI_COLLAB_STATE_DIR || appDir("state", env);
+  return env.TEMMO_STATE_DIR || appDir("state", env);
 }
 
 /** defaults.json: url, tokenFile, peers and other settings shared by every auto-joined git repo; null when absent. */
@@ -89,9 +89,9 @@ export function autoDefaults(env: NodeJS.ProcessEnv = process.env): Json {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
 
-/** Whether the host deploys origin/main on a timer: AI_COLLAB_AUTO_DEPLOY when set, else defaults.json autoDeploy; off by default. */
+/** Whether the host deploys origin/main on a timer: TEMMO_AUTO_DEPLOY when set, else defaults.json autoDeploy; off by default. */
 export function autoDeployEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.AI_COLLAB_AUTO_DEPLOY !== undefined && env.AI_COLLAB_AUTO_DEPLOY !== "") return /^(1|true|on|yes)$/i.test(env.AI_COLLAB_AUTO_DEPLOY.trim());
+  if (env.TEMMO_AUTO_DEPLOY !== undefined && env.TEMMO_AUTO_DEPLOY !== "") return /^(1|true|on|yes)$/i.test(env.TEMMO_AUTO_DEPLOY.trim());
   return autoDefaults(env)?.autoDeploy === true;
 }
 
@@ -124,18 +124,18 @@ export function claudePermissionSetting(env: NodeJS.ProcessEnv = process.env) {
 // How long a running session may go with no adapter event before the runner warns its parent and deploy stops holding for it.
 export const STALL_MS_DEFAULT = 1_800_000;
 
-/** Milliseconds of silence that marks a running turn stalled: AI_COLLAB_STALL_MS, default 30 min; anything else falls back. */
+/** Milliseconds of silence that marks a running turn stalled: TEMMO_STALL_MS, default 30 min; anything else falls back. */
 export function stallLimitMs(env: NodeJS.ProcessEnv = process.env): number {
-  const value = Number(env.AI_COLLAB_STALL_MS);
+  const value = Number(env.TEMMO_STALL_MS);
   return Number.isFinite(value) && value > 0 ? value : STALL_MS_DEFAULT;
 }
 
 // The context token count at which a session restarts with its pad (roadmap stage 3, decision 5); 0 disables the restart.
 export const PAD_RESTART_TOKENS_DEFAULT = 50_000;
 
-/** Context tokens that trigger a pad restart: AI_COLLAB_PAD_RESTART_TOKENS, default 50 000; 0 disables, anything else falls back. */
+/** Context tokens that trigger a pad restart: TEMMO_PAD_RESTART_TOKENS, default 50 000; 0 disables, anything else falls back. */
 export function padRestartTokens(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = String(env.AI_COLLAB_PAD_RESTART_TOKENS ?? "").trim();
+  const raw = String(env.TEMMO_PAD_RESTART_TOKENS ?? "").trim();
   if (raw === "" || !/^\d+$/.test(raw)) return PAD_RESTART_TOKENS_DEFAULT;
   const value = Number(raw);
   return Number.isSafeInteger(value) ? value : PAD_RESTART_TOKENS_DEFAULT;
@@ -310,12 +310,12 @@ function projectSettings(env: NodeJS.ProcessEnv, cwd: string): Json {
     const origin = found ? originIdentity(found) : "";
     const registered = found && explicit.find((p) => gitRoot(p.root) === found || (origin && originIdentity(p.root) === origin));
     if (registered) return registered;
-    // Repos auto-join when defaults.json exists, unless the repo has .ai-collab-off.
+    // Repos auto-join when defaults.json exists, unless the repo has .temmo-off.
     // A repo at the home folder itself (dotfiles) never joins: harnesses that run hooks from home would all land there.
     const defaults = autoDefaults(env);
     const root = defaults && found && path.resolve(found) !== path.resolve(env.HOME || homedir()) ? found : "";
     const project = root ? autoProjectName(root, origin) : "";
-    return project && !existsSync(path.join(root, ".ai-collab-off")) ? { ...defaults, root, project, auto: true } : {};
+    return project && !existsSync(path.join(root, ".temmo-off")) ? { ...defaults, root, project, auto: true } : {};
   } catch {
     return {};
   }
@@ -323,87 +323,87 @@ function projectSettings(env: NodeJS.ProcessEnv, cwd: string): Json {
 
 /**
  * The environment a hook or MCP server of this harness should load its identity from. A child agent inherits its
- * parent's shell environment, so a session never takes AI_COLLAB_SESSION from it (hooks know their own session),
- * and a child (AI_COLLAB_PARENT set) takes its harness as its peer name instead of an inherited AI_COLLAB_PEER.
+ * parent's shell environment, so a session never takes TEMMO_SESSION from it (hooks know their own session),
+ * and a child (TEMMO_PARENT set) takes its harness as its peer name instead of an inherited TEMMO_PEER.
  */
 export function ownEnv(env: NodeJS.ProcessEnv, host: string): NodeJS.ProcessEnv {
   const out = { ...env };
   // Cursor's agent shell exports its conversation ID, so a harness started from it names its Cursor parent.
-  if (!out.AI_COLLAB_PARENT && host && host !== "cursor" && out.CURSOR_CONVERSATION_ID) out.AI_COLLAB_PARENT = `cursor#${sessionLabel(out.CURSOR_CONVERSATION_ID)}`;
+  if (!out.TEMMO_PARENT && host && host !== "cursor" && out.CURSOR_CONVERSATION_ID) out.TEMMO_PARENT = `cursor#${sessionLabel(out.CURSOR_CONVERSATION_ID)}`;
   if (!parentAddress(out) || !isValidName(host)) return out;
-  delete out.AI_COLLAB_SESSION;
+  delete out.TEMMO_SESSION;
   if (host !== "cursor") delete out.CURSOR_CONVERSATION_ID;
-  out.AI_COLLAB_PEER = host;
+  out.TEMMO_PEER = host;
   return out;
 }
 
-/** The address of the agent that started this one (AI_COLLAB_PARENT), or "" when unset or malformed. */
+/** The address of the agent that started this one (TEMMO_PARENT), or "" when unset or malformed. */
 export function parentAddress(env: NodeJS.ProcessEnv): string {
-  const value = String(env.AI_COLLAB_PARENT || "").trim();
+  const value = String(env.TEMMO_PARENT || "").trim();
   const [peer, label, ...extra] = value.split("#");
   return isValidName(peer) && peer !== "all" && SESSION_LABEL.test(label || "") && !extra.length ? value : "";
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, { cwd = process.cwd(), host = "", session = "" }: { cwd?: string; host?: string; session?: string } = {}): LoadedConfig | DisabledConfig {
   const settings = projectSettings(env, cwd);
-  let token = env.AI_COLLAB_TOKEN;
-  if (token === undefined && !env.AI_COLLAB_URL && typeof settings.tokenFile === "string" && path.isAbsolute(settings.tokenFile)) {
+  let token = env.TEMMO_TOKEN;
+  if (token === undefined && !env.TEMMO_URL && typeof settings.tokenFile === "string" && path.isAbsolute(settings.tokenFile)) {
     try {
       token = readFileSync(settings.tokenFile, "utf8");
     } catch {
       return { enabled: false, reason: "could not read configured bus token file" };
     }
   }
-  const label = session || env.AI_COLLAB_SESSION || sessionLabel(env.CURSOR_CONVERSATION_ID);
+  const label = session || env.TEMMO_SESSION || sessionLabel(env.CURSOR_CONVERSATION_ID);
   // The project root rides along whenever it matches the resolved project, so surfaces can live in the project.
-  const project = String(env.AI_COLLAB_PROJECT || settings.project || "").trim();
+  const project = String(env.TEMMO_PROJECT || settings.project || "").trim();
   const root = typeof settings.root === "string" && project && project === settings.project ? settings.root : "";
   const cfg: LoadedConfig = {
-    url: String(env.AI_COLLAB_URL || settings.url || DEFAULT_URL).trim().replace(/\/+$/, ""),
+    url: String(env.TEMMO_URL || settings.url || DEFAULT_URL).trim().replace(/\/+$/, ""),
     token: String(token || "").trim(),
-    ...(!settings.auto && isGithubLogin(settings.owner) && !env.AI_COLLAB_PROJECT ? { owner: settings.owner.toLowerCase() } : {}),
+    ...(!settings.auto && isGithubLogin(settings.owner) && !env.TEMMO_PROJECT ? { owner: settings.owner.toLowerCase() } : {}),
     project,
-    peer: String(env.AI_COLLAB_PEER || (settings.project && (host || (env.CURSOR_CONVERSATION_ID ? "cursor" : ""))) || "").trim(),
+    peer: String(env.TEMMO_PEER || (settings.project && (host || (env.CURSOR_CONVERSATION_ID ? "cursor" : ""))) || "").trim(),
     peers: [],
     session: SESSION_LABEL.test(label) ? label : "",
     stateDir: stateDir(env),
-    timeoutMs: intEnv(env.AI_COLLAB_TIMEOUT_MS, 2000, 200, 15000),
-    pollIntervalMs: intEnv(env.AI_COLLAB_POLL_INTERVAL_MS, 10000, 0, 3600000),
-    afkWaitS: intEnv(env.AI_COLLAB_AFK_WAIT_S ?? settings.afkWaitSeconds, AFK_WAIT_DEFAULT_S, 0, 86400),
-    stopCap: intEnv(env.AI_COLLAB_STOP_CAP, 5, 0, 50),
-    stopPollMs: intEnv(env.AI_COLLAB_STOP_POLL_MS, 5000, 50, 60000),
-    importantMaxS: intEnv(env.AI_COLLAB_IMPORTANT_MAX_S, 86400, 0, 7 * 86400),
-    approvalS: intEnv(env.AI_COLLAB_APPROVAL_S, APPROVAL_DEFAULT_S, 0, APPROVAL_MAX_S),
-    activity: !/^(off|0|false|no)$/i.test(String(env.AI_COLLAB_ACTIVITY ?? settings.activity ?? "on").trim()),
-    wire: String(env.AI_COLLAB_WIRE ?? settings.wire ?? "agui").trim() === "agui" ? "agui" : "legacy",
+    timeoutMs: intEnv(env.TEMMO_TIMEOUT_MS, 2000, 200, 15000),
+    pollIntervalMs: intEnv(env.TEMMO_POLL_INTERVAL_MS, 10000, 0, 3600000),
+    afkWaitS: intEnv(env.TEMMO_AFK_WAIT_S ?? settings.afkWaitSeconds, AFK_WAIT_DEFAULT_S, 0, 86400),
+    stopCap: intEnv(env.TEMMO_STOP_CAP, 5, 0, 50),
+    stopPollMs: intEnv(env.TEMMO_STOP_POLL_MS, 5000, 50, 60000),
+    importantMaxS: intEnv(env.TEMMO_IMPORTANT_MAX_S, 86400, 0, 7 * 86400),
+    approvalS: intEnv(env.TEMMO_APPROVAL_S, APPROVAL_DEFAULT_S, 0, APPROVAL_MAX_S),
+    activity: !/^(off|0|false|no)$/i.test(String(env.TEMMO_ACTIVITY ?? settings.activity ?? "on").trim()),
+    wire: String(env.TEMMO_WIRE ?? settings.wire ?? "agui").trim() === "agui" ? "agui" : "legacy",
     enabled: false,
     reason: "",
-    ...(settings.auto && !env.AI_COLLAB_PROJECT ? { auto: true } : {}),
+    ...(settings.auto && !env.TEMMO_PROJECT ? { auto: true } : {}),
     ...(root ? { root } : {}),
   };
 
   const problems: string[] = [];
-  if (!cfg.project || !cfg.peer) problems.push("set AI_COLLAB_PROJECT and AI_COLLAB_PEER to enable");
+  if (!cfg.project || !cfg.peer) problems.push("set TEMMO_PROJECT and TEMMO_PEER to enable");
   if (cfg.project && !isValidName(cfg.project)) {
-    problems.push("AI_COLLAB_PROJECT must be 1-24 chars of a-z, 0-9 and single hyphens");
+    problems.push("TEMMO_PROJECT must be 1-24 chars of a-z, 0-9 and single hyphens");
   }
   if (cfg.peer && (!isValidName(cfg.peer) || cfg.peer === "all")) {
-    problems.push("AI_COLLAB_PEER must be 1-24 chars of a-z, 0-9 and single hyphens, not 'all'");
+    problems.push("TEMMO_PEER must be 1-24 chars of a-z, 0-9 and single hyphens, not 'all'");
   }
 
-  const listed = String(env.AI_COLLAB_PEERS || settings.peers || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const listed = String(env.TEMMO_PEERS || settings.peers || "").split(",").map((s) => s.trim()).filter(Boolean);
   const invalid = listed.filter((p) => !isValidName(p) || p === "all");
-  if (invalid.length) problems.push(`AI_COLLAB_PEERS has invalid name(s): ${invalid.join(", ")}`);
+  if (invalid.length) problems.push(`TEMMO_PEERS has invalid name(s): ${invalid.join(", ")}`);
   cfg.peers = [...new Set(listed)];
 
   try {
     const u = new URL(cfg.url);
-    if (!/^https?:$/.test(u.protocol)) problems.push("AI_COLLAB_URL must be http or https");
+    if (!/^https?:$/.test(u.protocol)) problems.push("TEMMO_URL must be http or https");
   } catch {
-    problems.push("AI_COLLAB_URL is not a valid URL");
+    problems.push("TEMMO_URL is not a valid URL");
   }
 
-  // A parent that is this very session (its own Bash exports AI_COLLAB_PARENT for its children) is no parent.
+  // A parent that is this very session (its own Bash exports TEMMO_PARENT for its children) is no parent.
   const parent = parentAddress(env);
   cfg.parent = parent && parent !== `${cfg.peer}#${cfg.session}` ? parent : "";
 
@@ -414,7 +414,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, { cwd = process
 
 /** One config per projects.json entry, loaded from that entry's root; per-session env vars are ignored. */
 export function loadProjects(env: NodeJS.ProcessEnv = process.env, { host = "" }: { host?: string } = {}): LoadedConfig[] {
-  const { AI_COLLAB_PROJECT, AI_COLLAB_PEER, AI_COLLAB_PEERS, AI_COLLAB_SESSION, ...shared } = env;
+  const { TEMMO_PROJECT, TEMMO_PEER, TEMMO_PEERS, TEMMO_SESSION, ...shared } = env;
   const found = new Map<string, LoadedConfig>();
   for (const entry of listProjects(env)) {
     if (!isValidName(entry.project)) continue;

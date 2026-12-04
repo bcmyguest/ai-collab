@@ -54,7 +54,7 @@ test("the stored level defaults to all, reads a valid level, and rejects an unkn
   assert.throws(() => writeAlertLevel(env, "loud"), { status: 400 });
   assert.equal(readAlertLevel(env), "questions");
   const bad = tempDir(t, "alerts-bad-");
-  mkdirSync(path.join(bad, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(bad, "ai-collab", "alerts.json"), JSON.stringify({ level: "loud" }));
+  mkdirSync(path.join(bad, "temmo"), { recursive: true });
+  writeFileSync(path.join(bad, "temmo", "alerts.json"), JSON.stringify({ level: "loud" }));
   assert.equal(readAlertLevel({ XDG_CONFIG_HOME: bad }), "all");
 });

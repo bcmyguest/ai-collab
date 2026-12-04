@@ -2,7 +2,7 @@
 import { Component, createContext, useContext, useMemo, useRef } from "react";
 import { A2uiSurface } from "@a2ui/react/v0_9";
 import { MessageProcessor } from "@a2ui/web_core/v0_9";
-import { aiCollabCatalog } from "@/lib/a2ui-catalog";
+import { temmoCatalog } from "@/lib/a2ui-catalog";
 import { cn } from "@/lib/utils";
 import { OptionPicker } from "./option-picker";
 import { ButtonImpl, ChipImpl, TextFieldImpl } from "./controls";
@@ -23,7 +23,7 @@ const THEME = {
   "--a2ui-font-size": "0.875rem", "--a2ui-line-height-body": "1.45",
   "--a2ui-button-font-weight": "500", "--a2ui-button-border-radius": "var(--radius-md)",
 };
-const catalog = aiCollabCatalog([OptionPicker, ButtonImpl, TextFieldImpl, ChipImpl, ScriptImpl]);
+const catalog = temmoCatalog([OptionPicker, ButtonImpl, TextFieldImpl, ChipImpl, ScriptImpl]);
 // Surfaces by id from the AG-UI stream, and the submit that posts a surface action (null when signed out).
 export const SurfaceContext = createContext({ surfaces: {}, submit: null, disabled: false });
 

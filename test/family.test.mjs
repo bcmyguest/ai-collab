@@ -13,8 +13,8 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
-const MCP = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
+const MCP = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
 const PARENT_ID = "11111111-1111-4111-8111-111111111111";
 const CHILD_ID = "22222222-2222-4222-8222-222222222222";
 const PARENT = `claude#${sessionLabel(PARENT_ID)}`;
@@ -35,39 +35,39 @@ const context = (out) => out.hookSpecificOutput?.additionalContext || out.additi
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor" });
   return { fake, env };
 }
 
 test("a child never takes its parent's identity from the inherited environment", () => {
-  const inherited = { AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude", AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa", AI_COLLAB_PARENT: "claude#aaaaaaaaaaaaaaaa" };
+  const inherited = { TEMMO_PROJECT: "demo", TEMMO_PEER: "claude", TEMMO_SESSION: "aaaaaaaaaaaaaaaa", TEMMO_PARENT: "claude#aaaaaaaaaaaaaaaa" };
   const env = ownEnv(inherited, "codex");
-  assert.equal(env.AI_COLLAB_PEER, "codex");
-  assert.equal(env.AI_COLLAB_SESSION, undefined);
+  assert.equal(env.TEMMO_PEER, "codex");
+  assert.equal(env.TEMMO_SESSION, undefined);
   const cfg = loadConfig(env, { host: "codex", session: "bbbbbbbbbbbbbbbb" });
   assert.deepEqual([cfg.peer, cfg.session, cfg.parent], ["codex", "bbbbbbbbbbbbbbbb", "claude#aaaaaaaaaaaaaaaa"]);
-  // The parent's own shell carries AI_COLLAB_PARENT=itself: that is no parent.
+  // The parent's own shell carries TEMMO_PARENT=itself: that is no parent.
   assert.equal(loadConfig({ ...inherited }, { host: "claude", session: "aaaaaaaaaaaaaaaa" }).parent, "");
-  assert.equal(loadConfig({ ...inherited, AI_COLLAB_PARENT: "claude#nothex; rm" }).parent, "");
+  assert.equal(loadConfig({ ...inherited, TEMMO_PARENT: "claude#nothex; rm" }).parent, "");
   // Cursor's agent shell exports its conversation ID; a harness started there names its Cursor parent and drops the ID.
-  const fromCursor = ownEnv({ AI_COLLAB_PROJECT: "demo", CURSOR_CONVERSATION_ID: "conv-1" }, "claude");
-  assert.equal(fromCursor.AI_COLLAB_PARENT, `cursor#${sessionLabel("conv-1")}`);
+  const fromCursor = ownEnv({ TEMMO_PROJECT: "demo", CURSOR_CONVERSATION_ID: "conv-1" }, "claude");
+  assert.equal(fromCursor.TEMMO_PARENT, `cursor#${sessionLabel("conv-1")}`);
   assert.equal(fromCursor.CURSOR_CONVERSATION_ID, undefined);
-  assert.equal(ownEnv({ CURSOR_CONVERSATION_ID: "conv-1" }, "cursor").AI_COLLAB_PARENT, undefined);
-  assert.deepEqual(ownEnv({ AI_COLLAB_PEER: "x", AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa" }, "codex"), { AI_COLLAB_PEER: "x", AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa" });
+  assert.equal(ownEnv({ CURSOR_CONVERSATION_ID: "conv-1" }, "cursor").TEMMO_PARENT, undefined);
+  assert.deepEqual(ownEnv({ TEMMO_PEER: "x", TEMMO_SESSION: "aaaaaaaaaaaaaaaa" }, "codex"), { TEMMO_PEER: "x", TEMMO_SESSION: "aaaaaaaaaaaaaaaa" });
 });
 
 test("parent exports its address, the child greets it once, and both can message each other", async (t) => {
   const { fake, env } = await setup(t);
-  const envFile = path.join(tempDir({ after }, "ai-collab-envfile-"), "env.sh");
+  const envFile = path.join(tempDir({ after }, "temmo-envfile-"), "env.sh");
   const parent = await runHook(["--host", "claude"], { hook_event_name: "SessionStart", session_id: PARENT_ID, cwd: "/tmp/proj" }, { ...env, CLAUDE_ENV_FILE: envFile });
-  assert.equal(readFileSync(envFile, "utf8"), `export AI_COLLAB_PARENT=${PARENT}\n`);
-  assert.match(context(parent), /call the ai-collab spawn_agent tool/);
+  assert.equal(readFileSync(envFile, "utf8"), `export TEMMO_PARENT=${PARENT}\n`);
+  assert.match(context(parent), /call the temmo spawn_agent tool/);
   await runHook(["--host", "claude"], { hook_event_name: "SessionStart", session_id: PARENT_ID, cwd: "/tmp/proj", source: "resume" }, { ...env, CLAUDE_ENV_FILE: envFile });
   assert.equal(readFileSync(envFile, "utf8").split("\n").filter(Boolean).length, 1, "exported once");
 
-  // The child inherits the parent's shell: AI_COLLAB_PARENT plus, worst case, the parent's own AI_COLLAB_PEER and AI_COLLAB_SESSION.
-  const childEnv = { ...env, AI_COLLAB_PARENT: PARENT, AI_COLLAB_SESSION: sessionLabel(PARENT_ID) };
+  // The child inherits the parent's shell: TEMMO_PARENT plus, worst case, the parent's own TEMMO_PEER and TEMMO_SESSION.
+  const childEnv = { ...env, TEMMO_PARENT: PARENT, TEMMO_SESSION: sessionLabel(PARENT_ID) };
   const start = { hook_event_name: "SessionStart", session_id: CHILD_ID, cwd: "/home/someone/secret/proj" };
   const child = await runHook(["--host", "codex"], start, childEnv);
   assert.match(context(child), new RegExp(`started by the agent ${PARENT}; your address is ${CHILD}`));
@@ -79,18 +79,18 @@ test("parent exports its address, the child greets it once, and both can message
   const greetings = (await claimInbox(parentCfg)).filter(m => m.body.startsWith("started:"));
   assert.deepEqual(greetings.map(m => [m.from, m.to, m.body]), [[CHILD, PARENT, `started: ${CHILD} (codex, proj)`]]);
   assert.doesNotMatch(JSON.stringify(fake.state.publishes), /secret/, "the cwd path is never published");
-  const registry = path.join(env.AI_COLLAB_STATE_DIR, "demo", "registry");
+  const registry = path.join(env.TEMMO_STATE_DIR, "demo", "registry");
   assert.equal(JSON.parse(readFileSync(path.join(registry, `${CHILD}.json`), "utf8")).parent, PARENT);
 
   // Parent → child through the CLI, received at the child's next hook; child → parent through MCP send_to_peer.
   const out = [];
-  const io = { env: { ...env, AI_COLLAB_SESSION: sessionLabel(PARENT_ID) }, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) } };
+  const io = { env: { ...env, TEMMO_SESSION: sessionLabel(PARENT_ID) }, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) } };
   assert.equal(await runCli(["send", CHILD, "please run the tests"], io), 0);
-  const next = await runHook(["--host", "codex"], { hook_event_name: "UserPromptSubmit", session_id: CHILD_ID, cwd: "/tmp/proj", prompt: "[ai-collab] go" }, { ...childEnv, AI_COLLAB_POLL_INTERVAL_MS: "0" });
+  const next = await runHook(["--host", "codex"], { hook_event_name: "UserPromptSubmit", session_id: CHILD_ID, cwd: "/tmp/proj", prompt: "[temmo] go" }, { ...childEnv, TEMMO_POLL_INTERVAL_MS: "0" });
   assert.match(context(next), new RegExp(`from=${PARENT} to=${CHILD} .*please run the tests`));
 
   out.length = 0;
-  assert.equal(await runCli(["sessions"], { ...io, env: { ...env, AI_COLLAB_PEER: undefined } }), 0);
+  assert.equal(await runCli(["sessions"], { ...io, env: { ...env, TEMMO_PEER: undefined } }), 0);
   const line = out.join("").split("\n").find(l => l.startsWith(CHILD));
   assert.match(line, new RegExp(`codex\\t(online|offline)\\tactive \\S+\\tparent ${PARENT}\\t/tmp/proj\\tcodex exec --dangerously-bypass-hook-trust --skip-git-repo-check resume ${CHILD_ID}`));
 

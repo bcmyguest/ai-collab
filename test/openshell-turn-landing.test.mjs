@@ -66,21 +66,21 @@ function sandboxedClaude(env) {
 async function lab(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(fileEnd, "ai-collab-turn-landing-");
+  const home = tempDir(fileEnd, "temmo-turn-landing-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   git(root, "config", "user.name", "Test");
   git(root, "config", "user.email", "test@example.invalid");
   git(root, "commit", "--quiet", "--allow-empty", "-m", "init");
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const claudeBin = path.join(home, "claude-bin");
   writeFileSync(claudeBin, "#!/bin/sh\n", { mode: 0o755 });
   const log = path.join(home, "openshell.log");
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: log, AI_COLLAB_CLAUDE_BIN: claudeBin,
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "claude,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: log, TEMMO_CLAUDE_BIN: claudeBin,
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "claude,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   const runner = createRunner({ projects: [cfg], adapters: new Map([["claude", sandboxedClaude(env)]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 15000 });
@@ -100,7 +100,7 @@ test("a plain OpenShell session's commits land on its host worktree branch at th
   await until(() => existsSync(path.join(worktree, "one.txt")), "the first commit on the host worktree");
   const branch = git(worktree, "rev-parse", "--abbrev-ref", "HEAD");
   const landed = await until(() => fake.state.publishes.find((p) => p.message.includes("landed 1 commit from the sandbox")), "the landing note");
-  assert.ok(landed.message.includes(`on branch ${branch}; open its PR with: ai-collab land request ${branch}`), landed.message);
+  assert.ok(landed.message.includes(`on branch ${branch}; open its PR with: temmo land request ${branch}`), landed.message);
   assert.equal(git(worktree, "log", "--format=%s", "-1"), "add one.txt");
   assert.equal(calls().filter((c) => c[1] === "download").every((c) => !c[3].endsWith("/work") && c[3].startsWith("/sandbox/out/")), true, "only the bundle directory came down, never the clone");
   await runner.send(session, { text: "commit two.txt" });

@@ -35,11 +35,11 @@ test("a command with no resumed session, a wrapper binary or a bad id names none
 
 test("a schedule folder resolves to the deepest registered project holding it", () => {
   const projects = [
-    { project: "ai-collab", root: "/home/b/ai-collab" },
+    { project: "temmo", root: "/home/b/ai-collab" },
     { project: "mono", root: "/home/b" },
   ];
-  assert.equal(projectOfFolder("/home/b/ai-collab", projects), "ai-collab");
-  assert.equal(projectOfFolder("/home/b/ai-collab/sub", projects), "ai-collab");
+  assert.equal(projectOfFolder("/home/b/ai-collab", projects), "temmo");
+  assert.equal(projectOfFolder("/home/b/ai-collab/sub", projects), "temmo");
   assert.equal(projectOfFolder("/home/b/other", projects), "mono");
   assert.equal(projectOfFolder("/srv/elsewhere", projects), "");
   assert.equal(projectOfFolder("/home/b/ai-collab-evil", projects), "mono");
@@ -49,20 +49,20 @@ test("a schedule folder resolves to the deepest registered project holding it", 
 test("a run link opens the session timeline cut to the run's window", () => {
   const startedAt = Date.UTC(2026, 10, 22, 18, 0, 0);
   const run = { id: `pm@${new Date(startedAt).toISOString()}`, status: "SUCCESS", startedAt, finishedAt: startedAt + 120_000, session: { harness: "cursor", session: LABEL } };
-  const link = runLink(run, "ai-collab");
+  const link = runLink(run, "temmo");
   assert.match(link, /^#/);
   const selected = parseSelection(link.slice(1));
   assert.deepEqual(selected, {
-    project: "ai-collab", level: "session", harness: "cursor", session: "cursor#" + LABEL, tab: "activity",
+    project: "temmo", level: "session", harness: "cursor", session: "cursor#" + LABEL, tab: "activity",
     run: "", window: { from: startedAt - RUN_WINDOW_SLACK_MS, to: startedAt + 120_000 + RUN_WINDOW_SLACK_MS },
   });
   // The run's own project wins over the sheet's, so a link from Home reaches the right project.
-  assert.equal(parseSelection(runLink({ ...run, project: "mono" }, "ai-collab").slice(1)).project, "mono");
+  assert.equal(parseSelection(runLink({ ...run, project: "mono" }, "temmo").slice(1)).project, "mono");
 });
 
 test("a run without a session or a start time has no link, and a run without an end uses its start", () => {
-  assert.equal(runLink({ id: "x", status: "SUCCESS" }, "ai-collab"), "");
-  assert.equal(runLink({ id: "x", status: "SUCCESS", session: { harness: "cursor", session: LABEL } }, "ai-collab"), "");
+  assert.equal(runLink({ id: "x", status: "SUCCESS" }, "temmo"), "");
+  assert.equal(runLink({ id: "x", status: "SUCCESS", session: { harness: "cursor", session: LABEL } }, "temmo"), "");
   const startedAt = 1_700_000_000_000;
   const run = { startedAt, session: { harness: "cursor", session: LABEL } };
   assert.deepEqual(runWindow(run), { project: "", harness: "cursor", session: "cursor#" + LABEL, from: startedAt - RUN_WINDOW_SLACK_MS, to: startedAt + RUN_WINDOW_SLACK_MS });
@@ -101,8 +101,8 @@ test("neighbouring runs of one schedule get disjoint windows, at the midpoint be
 test("a run from a runner that predates run detail lists without a window or a link", () => {
   // The old shape: no startedAt, no session; the row still renders, just without a timeline link.
   const old = { id: "pm@2026-11-22T18:00:00.000Z", status: "SUCCESS", scheduledTime: "2026-11-22T18:00:00.000Z", updatedAt: 1_700_000_000_000, output: {}, error: null };
-  assert.equal(runWindow(old, "ai-collab"), null);
-  assert.equal(runLink(old, "ai-collab"), "");
+  assert.equal(runWindow(old, "temmo"), null);
+  assert.equal(runLink(old, "temmo"), "");
   assert.equal(runLabel(old), "");
 });
 

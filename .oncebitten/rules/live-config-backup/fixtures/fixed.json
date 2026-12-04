@@ -1,1 +1,1 @@
-{"event": "tool", "tool": "Bash", "command": "cat ~/.config/ai-collab/defaults.json"}
+{"event": "tool", "tool": "Bash", "command": "cat ~/.config/temmo/defaults.json"}

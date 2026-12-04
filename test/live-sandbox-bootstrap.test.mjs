@@ -10,9 +10,9 @@ import { tempDir } from "./helpers/tmp.mjs";
 const matrix = ["claude", "codex", "cursor-agent", "opencode"];
 
 test("live OpenShell schedule bootstrap matrix", {
-  skip: process.env.AI_COLLAB_LIVE_SANDBOX_BOOTSTRAP !== "1",
+  skip: process.env.TEMMO_LIVE_SANDBOX_BOOTSTRAP !== "1",
 }, async (t) => {
-  const openshell = process.env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = process.env.TEMMO_OPENSHELL_BIN || "openshell";
   const listSandboxes = async () => {
     const result = await runTool(openshell, ["sandbox", "list", "-o", "json"], { env: process.env });
     assert.equal(result.code, 0, `${openshell} sandbox list failed: ${result.stderr.trim()}`);
@@ -43,7 +43,7 @@ test("live OpenShell schedule bootstrap matrix", {
           project: basename(cwd),
           command: [command, "--version"],
         }, {
-          env: { ...process.env, AI_COLLAB_STATE_DIR: join(cwd, "state") },
+          env: { ...process.env, TEMMO_STATE_DIR: join(cwd, "state") },
           log: (line) => logs.push(line),
           stdout: { write: (chunk) => { stdout += chunk; } },
           stderr: { write: (chunk) => { stderr += chunk; } },

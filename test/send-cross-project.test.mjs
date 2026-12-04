@@ -22,7 +22,7 @@ async function twoProjects(t) {
   t.after(() => fake.close());
   const stateDir = tempDir(t, "xproj-");
   const parent = { ...loadConfig(peerEnv(fake, { peer: "alice", stateDir })), session: PARENT };
-  const child = { ...loadConfig(peerEnv(fake, { peer: "bob", stateDir, AI_COLLAB_PROJECT: "other" })), session: CHILD };
+  const child = { ...loadConfig(peerEnv(fake, { peer: "bob", stateDir, TEMMO_PROJECT: "other" })), session: CHILD };
   register(stateDir, "demo", `alice#${PARENT}`);
   register(stateDir, "other", `bob#${CHILD}`);
   return { fake, stateDir, parent, child };

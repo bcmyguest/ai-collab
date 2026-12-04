@@ -1,4 +1,4 @@
-// A tag start the operator wrote that starts nothing says so in the chat, as an ai-collab system message (the same kind a
+// A tag start the operator wrote that starts nothing says so in the chat, as a temmo system message (the same kind a
 // failed pattern run posts), not only in the small per-message note: a paused project, a refused model, a session that ends
 // on a usage limit before it replies.
 import assert from "node:assert/strict";
@@ -34,11 +34,11 @@ const CODEX_LOG = [
 async function world(t, { peers = "claude,codex,opencode" } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-start-refusal-");
+  const home = tempDir({ after }, "temmo-start-refusal-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: peers }), HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), AI_COLLAB_SCOPE: "off", AI_COLLAB_UI_ORIGIN: "x" };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: peers }), HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), TEMMO_SCOPE: "off", TEMMO_UI_ORIGIN: "x" };
   const installed = (name, script) => { writeFileSync(path.join(bin, name), script); chmodSync(path.join(bin, name), 0o755); };
   return { fake, home, bin, env, stateDir, installed, cfg: loadConfig(env) };
 }
@@ -81,7 +81,7 @@ test("a paused tag start posts a system message naming the tag and the reason, a
 test("a refused tag start in a session's chat posts the system message in that chat; an unknown model and a missing harness say so", async (t) => {
   const { fake, home, env, cfg, installed } = await world(t);
   installed("codex", "#!/bin/sh\n");
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart" });
   const address = `claude#${claude.session}`;
   const ui = createUi({ cfg, env, models: async () => ({ codex: ["gpt-6.2-sol"] }), start: async () => ({ status: "starting" }) });
@@ -115,9 +115,9 @@ test("a second tag start inside ten seconds and a failed start each post a syste
 test("a started tag session that ends on a Codex usage limit posts a limit system message with the reset time", async (t) => {
   const { fake, home, env, cfg, installed } = await world(t);
   const root = path.join(home, "project");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
   // The real launcher runs this stand-in `codex exec`: the log of the 16:34 session, then exit 1 as the CLI did.
   installed("codex", `#!/usr/bin/env node\nconsole.log(${JSON.stringify(CODEX_LOG)});\nprocess.exit(1);\n`);
   const ui = createUi({ cfg, env, models: async () => ({ codex: ["gpt-6.2-sol"] }) });

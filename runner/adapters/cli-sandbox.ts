@@ -34,13 +34,13 @@ export const CLAUDE_IN = `${CLAUDE_DIR}/claude`;
 const BASE_ENV = { HOME: HOME_IN, XDG_CONFIG_HOME: `${HOME_IN}/.config`, TMPDIR: "/tmp" };
 // Documented in code.claude.com/docs/en/env-vars; the policy allows only Claude's API hosts, so other traffic would hang.
 const CLAUDE_QUIET = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_AUTOUPDATER: "1" };
-// SDK and ai-collab variables a sandboxed Claude keeps from the env the SDK hands its spawner; secrets never.
-const CLAUDE_PASS = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_|AI_COLLAB_(OWNED|PARENT|MANAGED)$)/;
+// SDK and temmo variables a sandboxed Claude keeps from the env the SDK hands its spawner; secrets never.
+const CLAUDE_PASS = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_|TEMMO_(OWNED|PARENT|MANAGED)$)/;
 const SECRET = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/;
 const EXIT_WAIT_MS = 5_000;
 const STDERR_LINE_MAX = 500;
 
-const selfNote = (address: string) => `\n\n[ai-collab] Your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools.`;
+const selfNote = (address: string) => `\n\n[temmo] Your address is ${address}; pass session "${address.split("#")[1]}" to temmo tools.`;
 
 const real = (file: string) => { try { return file ? realpathSync(file) : ""; } catch { return ""; } };
 
@@ -56,10 +56,10 @@ export function withSelfNote(handle: { send: (input: Json) => Promise<Json> }, a
   };
 }
 
-/** The Claude Code binary a sandbox gets: AI_COLLAB_CLAUDE_BIN, else the SDK's bundled Linux binary, else `claude` on PATH. */
+/** The Claude Code binary a sandbox gets: TEMMO_CLAUDE_BIN, else the SDK's bundled Linux binary, else `claude` on PATH. */
 export function claudeInstall(env: NodeJS.ProcessEnv): Install {
-  const local = env.AI_COLLAB_CLAUDE_BIN || bundledClaude() || real(findExecutable("claude", env.PATH ?? ""));
-  if (!local) throw new Error("no Claude Code binary to upload into OpenShell; set AI_COLLAB_CLAUDE_BIN");
+  const local = env.TEMMO_CLAUDE_BIN || bundledClaude() || real(findExecutable("claude", env.PATH ?? ""));
+  if (!local) throw new Error("no Claude Code binary to upload into OpenShell; set TEMMO_CLAUDE_BIN");
   return { local, file: true, dir: CLAUDE_DIR, bin: CLAUDE_IN, binaries: [CLAUDE_IN] };
 }
 
@@ -69,18 +69,18 @@ function bundledClaude() {
   try { return createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`); } catch { return ""; }
 }
 
-/** The Codex install a sandbox gets: AI_COLLAB_CODEX_TREE, else the release tree holding the host `codex` (bin/codex inside), as builders upload it. */
+/** The Codex install a sandbox gets: TEMMO_CODEX_TREE, else the release tree holding the host `codex` (bin/codex inside), as builders upload it. */
 export function codexInstall(env: NodeJS.ProcessEnv): Install {
   const found = real(findExecutable("codex", env.PATH ?? ""));
-  const tree = env.AI_COLLAB_CODEX_TREE || (found ? dirname(dirname(found)) : "");
-  if (!tree || !existsSync(join(tree, "bin", "codex"))) throw new Error("no Codex install to upload into OpenShell; set AI_COLLAB_CODEX_TREE to a tree with bin/codex");
+  const tree = env.TEMMO_CODEX_TREE || (found ? dirname(dirname(found)) : "");
+  if (!tree || !existsSync(join(tree, "bin", "codex"))) throw new Error("no Codex install to upload into OpenShell; set TEMMO_CODEX_TREE to a tree with bin/codex");
   const inTree = `${CODEX_DIR}/${basename(tree)}`;
   return { local: tree, file: false, dir: CODEX_DIR, bin: `${inTree}/bin/codex`, binaries: executables(join(tree, "bin")).map((f) => `${inTree}/bin/${f}`) };
 }
 
 /** The env a sandboxed Codex app-server runs with: the sandbox home and its CODEX_HOME, the owned marker, and the managed marker for a managed session. */
 export function codexSandboxEnv(managed: boolean) {
-  return { ...BASE_ENV, CODEX_HOME: `${HOME_IN}/.codex`, AI_COLLAB_OWNED: "codex", ...(managed ? { [MANAGED_ENV]: "1" } : {}) };
+  return { ...BASE_ENV, CODEX_HOME: `${HOME_IN}/.codex`, TEMMO_OWNED: "codex", ...(managed ? { [MANAGED_ENV]: "1" } : {}) };
 }
 
 /** The env a sandboxed Claude runs with: the SDK's own variables (no secrets), the sandbox home and the quiet switches. */
@@ -128,7 +128,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
   env?: NodeJS.ProcessEnv; harness: "claude" | "codex" | "pi"; label: string; trailer: string; install: (env: NodeJS.ProcessEnv) => Install;
   policy?: (inst: Install, home: string) => Json; stage?: (sandbox: string, home: string, log: Log) => Promise<void>;
 }) {
-  const openshell = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshell = env.TEMMO_OPENSHELL_BIN || "openshell";
   const boxes = new Map<string, Box>(); // sandbox name -> its staged state, for this runner's lifetime
   const ledger = createClaimLedger(); // which sessions (and restored records) hold each sandbox
   const landing = { label, trailer };
@@ -138,7 +138,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
   // Creates or reuses the sandbox under the harness policy, uploads the CLI when missing, and the harness's own login.
   async function startBox(box: Box, home: string, log: Log) {
     const inst = install(env);
-    const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
+    const dir = mkdtempSync(join(tmpdir(), `temmo-${harness}-policy-`));
     try {
       const policy = join(dir, "policy.yaml");
       const body = policyFor ? policyFor(inst, home) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });
@@ -154,11 +154,11 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       await whenSandboxReady(() => uploadTree({ openshell, env, sandbox: box.name, local: inst.local, remote: inst.dir, gitIgnore: false }));
     }
     await uploadToolchain({ openshell, env, sandbox: box.name, label, log });
-    // The app and bus config, so the session's ai-collab MCP servers start under the staged node and reach the host bus.
+    // The app and bus config, so the session's temmo MCP servers start under the staged node and reach the host bus.
     await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness });
     await stage?.(box.name, home, log);
     for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
-      await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `ai-collab-${harness}-secret-` })
+      await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `temmo-${harness}-secret-` })
         .catch((error: Error) => log(`${label}: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
     }
     box.bin = inst.bin;
@@ -240,7 +240,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
       const names = projects.map((project) => harnessSandboxName(harness, project));
       if (!names.length) return;
       const inst = install(env);
-      const dir = mkdtempSync(join(tmpdir(), `ai-collab-${harness}-policy-`));
+      const dir = mkdtempSync(join(tmpdir(), `temmo-${harness}-policy-`));
       try {
         const policy = join(dir, "policy.yaml");
         const body = policyFor ? policyFor(inst, env.HOME || homedir()) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });

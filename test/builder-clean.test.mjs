@@ -41,13 +41,13 @@ test("worktreeIsProtected refuses the main checkout and the serving checkout", (
 });
 
 test("cleanBuilders removes the selected state dir and its worktree without touching a protected checkout", async (t) => {
-  const home = tempDir(t, "ai-collab-builder-clean-");
+  const home = tempDir(t, "temmo-builder-clean-");
   const repo = path.join(home, "repo");
   const env = {
     ...process.env,
     HOME: home,
-    AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_BUILDER_WORKTREES: home,
+    TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_BUILDER_WORKTREES: home,
   };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
@@ -98,8 +98,8 @@ test("cleanBuilders removes the selected state dir and its worktree without touc
 });
 
 test("builderLiveRefusal allows one live builder and refuses a third", (t) => {
-  const home = tempDir(t, "ai-collab-builder-live-");
-  const env = { ...process.env, HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  const home = tempDir(t, "temmo-builder-live-");
+  const env = { ...process.env, HOME: home, TEMMO_STATE_DIR: path.join(home, "state") };
   const stamp = (id, phase) => {
     const dir = path.join(stateDir(env), "builders", id);
     mkdirSync(dir, { recursive: true });

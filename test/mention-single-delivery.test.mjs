@@ -17,10 +17,10 @@ const base = "http://127.0.0.1:8795";
   test("an @session tag in the project chat reaches that session once", async (t) => {
     const fake = await startFakeNtfy();
     t.after(() => fake.close());
-    const home = tempDir(t, "ai-collab-mention-once-");
-    const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude,codex" }), HOME: home, AI_COLLAB_POLL_INTERVAL_MS: "0" };
+    const home = tempDir(t, "temmo-mention-once-");
+    const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,codex" }), HOME: home, TEMMO_POLL_INTERVAL_MS: "0" };
     const cfg = loadConfig(env);
-    const agent = { ...loadConfig({ ...env, AI_COLLAB_PEER: "codex" }), session: sessionLabel("p1") };
+    const agent = { ...loadConfig({ ...env, TEMMO_PEER: "codex" }), session: sessionLabel("p1") };
     await recordSession(agent, { id: "p1", cwd: home, harness: "codex", event: "SessionStart" });
     const address = `codex#${agent.session}`;
     const ui = createUi({ cfg, env, control: async () => ({ status: "woken" }), start: async () => ({ status: "starting" }) });

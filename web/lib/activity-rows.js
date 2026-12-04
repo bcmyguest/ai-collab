@@ -8,7 +8,7 @@ const RUN_ACTIVE_MS = 2 * 60_000;
 const AGENT_TOOL =/^(Agent|Task)$/;
 const AGENT_ID = /"agentId"\s*:\s*"([\w-]{1,128})"/;
 const TASK_DONE = /<task-id>([\w-]{1,128})<\/task-id>[\s\S]*?<status>(?:completed|failed|killed|stopped)<\/status>/;
-// The ai-collab spawn_agent tool under any MCP prefix (mcp__…__spawn_agent, ai-collab.spawn_agent).
+// The temmo spawn_agent tool under any MCP prefix (mcp__…__spawn_agent, temmo.spawn_agent).
 const SPAWN_TOOL = /(^|[_.:/])spawn_agent$/;
 // The child address in spawn_agent's result (lib/spawn.ts SpawnResult), its quotes escaped or not.
 const SPAWNED = /\\*"session\\*"\s*:\s*\\*"((?:claude|codex|cursor|opencode)#[a-f0-9]{16})/;

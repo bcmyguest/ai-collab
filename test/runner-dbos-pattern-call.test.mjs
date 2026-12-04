@@ -49,7 +49,7 @@ test("dbos: a session's hand-off into a call node starts the child run and the c
       context.emit(event);
     },
   });
-  const durable = await openWorkflows({ engine: "dbos", pgUrl: pgUrl(), applicationVersion: `ai-collab-call-${Date.now()}` });
+  const durable = await openWorkflows({ engine: "dbos", pgUrl: pgUrl(), applicationVersion: `temmo-call-${Date.now()}` });
   const runner = createRunner({ projects: [ctx.cfg], adapters: new Map([["claude", claude]]), durable, env: ctx.env, startGapMs: 0, watch: true, pumpMs: 0 });
   await runner.boot();
   const control = await listenControl(runner, runnerSocket(ctx.env));
@@ -57,8 +57,8 @@ test("dbos: a session's hand-off into a call node starts the child run and the c
     const git = (...args) => execFileSync("git", ["-C", ctx.root, ...args], { env: ctx.env, stdio: "ignore" });
     git("init");
     git("-c", "user.name=Tests", "-c", "user.email=tests@example.test", "commit", "--allow-empty", "-m", "initial");
-    mkdirSync(join(ctx.home, ".config", "ai-collab"), { recursive: true });
-    writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: [] }));
+    mkdirSync(join(ctx.home, ".config", "temmo"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: [] }));
     await saveTeamText(ctx.cfg, "child", `digraph child {
       worker [agent=claude, prompt="Build it"];
       worker -> done [on="finished"];

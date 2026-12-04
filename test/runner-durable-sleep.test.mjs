@@ -4,7 +4,7 @@ import path from "node:path";
 import { openDurable } from "../lib/durable.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dbFile = () => path.join(tempDir({ after: afterAll }, "ai-collab-sleep-"), "runner.db");
+const dbFile = () => path.join(tempDir({ after: afterAll }, "temmo-sleep-"), "runner.db");
 
 test("a durable sleep keeps its deadline across a restart: the rest of the wait, not a new one", async () => {
   const file = dbFile();

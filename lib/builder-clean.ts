@@ -19,7 +19,7 @@ function covers(base: string, candidate: string) {
   return target === root || target.startsWith(root + path.sep);
 }
 
-/** True when `candidate` is the project checkout, the ai-collab checkout, or the serving checkout. */
+/** True when `candidate` is the project checkout, the temmo checkout, or the serving checkout. */
 export function worktreeIsProtected(candidate: string, repoRoot: string) {
   const targets = [candidate];
   try { targets.push(realpathSync(candidate)); } catch { /* path is already gone */ }
@@ -52,7 +52,7 @@ export function buildersToRemove(rows: Row[], cap = BUILDER_DIR_CAP) {
 }
 
 function builderWorktree(id: string, env: Env) {
-  return path.join(env.AI_COLLAB_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`);
+  return path.join(env.TEMMO_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`);
 }
 
 function buildersRoot(env: Env) {

@@ -8,7 +8,7 @@ import { loadConfig, sessionLabel } from "../lib/config.ts";
 import { sendMessage } from "../lib/messaging.ts";
 import { runWaiter, takeWaiterSlot } from "../lib/waiter.ts";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const SESSION_ID = "11111111-2222-3333-4444-555555555555";
 const LABEL = sessionLabel(SESSION_ID);
 
@@ -17,7 +17,7 @@ async function setup(t, extra = {}) {
   t.after(() => fake.close());
   const env = peerEnv(fake, { peer: "alice", ...extra });
   const cfg = loadConfig(env, { session: LABEL });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_STATE_DIR: env.AI_COLLAB_STATE_DIR }));
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_STATE_DIR: env.TEMMO_STATE_DIR }));
   return { fake, env, cfg, bob };
 }
 
@@ -81,7 +81,7 @@ test("a new waiter stops the previous one and the slot belongs to the newest", a
 test("hook --rewake exits 2 with the message on stderr, no stdout JSON", { timeout: 15000 }, async (t) => {
   const { env, bob } = await setup(t);
   await sendMessage(bob, `alice#${LABEL}`, "wake up");
-  const r = await runRewake({ ...env, AI_COLLAB_WAITER_MAX_S: "5" }, { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp" });
+  const r = await runRewake({ ...env, TEMMO_WAITER_MAX_S: "5" }, { hook_event_name: "Stop", session_id: SESSION_ID, cwd: "/tmp" });
   assert.equal(r.code, 2);
   assert.match(r.err, /body="wake up"/);
   assert.equal(r.out, "");
@@ -89,14 +89,14 @@ test("hook --rewake exits 2 with the message on stderr, no stdout JSON", { timeo
 
 test("hook --rewake exits 0 and prints nothing when nothing arrives before its limit", { timeout: 15000 }, async (t) => {
   const { env } = await setup(t);
-  const r = await runRewake({ ...env, AI_COLLAB_WAITER_MAX_S: "1" }, { hook_event_name: "SessionStart", session_id: SESSION_ID, cwd: "/tmp" });
+  const r = await runRewake({ ...env, TEMMO_WAITER_MAX_S: "1" }, { hook_event_name: "SessionStart", session_id: SESSION_ID, cwd: "/tmp" });
   assert.deepEqual([r.code, r.out, r.err], [0, "", ""]);
 });
 
 test("hook --rewake does nothing for a subagent", { timeout: 15000 }, async (t) => {
   const { env, bob } = await setup(t);
   await sendMessage(bob, `alice#${LABEL}`, "for the parent");
-  const r = await runRewake({ ...env, AI_COLLAB_WAITER_MAX_S: "5" }, {
+  const r = await runRewake({ ...env, TEMMO_WAITER_MAX_S: "5" }, {
     hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp", agent_id: "a1b2c3",
   });
   assert.deepEqual([r.code, r.out, r.err], [0, "", ""]);
@@ -127,7 +127,7 @@ test("hook --rewake stands down under Grok, which runs asyncRewake handlers in t
   const { env, bob } = await setup(t);
   await sendMessage(bob, `alice#${LABEL}`, "ping");
   const started = Date.now();
-  const r = await runRewake({ ...env, AI_COLLAB_WAITER_MAX_S: "5", GROK_HOOK_EVENT: "user_prompt_submit" }, {
+  const r = await runRewake({ ...env, TEMMO_WAITER_MAX_S: "5", GROK_HOOK_EVENT: "user_prompt_submit" }, {
     hook_event_name: "UserPromptSubmit", session_id: SESSION_ID, cwd: "/tmp",
   });
   assert.deepEqual([r.code, r.out, r.err], [0, "", ""]);

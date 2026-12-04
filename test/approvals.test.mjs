@@ -11,7 +11,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const ALL = "ai-collab-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const QUESTIONS = [{
@@ -39,7 +39,7 @@ async function publishedMatching(fake, kind, check) {
 async function setup(t, extra = {}, { operatorToken = "" } = {}) {
   const fake = await startFakeNtfy({ operatorToken });
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor", ...extra });
   return { fake, env, cfg: { ...loadConfig(env), session: SESSION } };
 }
 
@@ -116,7 +116,7 @@ test("AFK on: the phone allows; the hook allows, sends a receipt, and closes the
 });
 
 test("Codex deny carries only behavior and message", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_PEER: "codex" });
+  const { fake, cfg } = await setup(t, { TEMMO_PEER: "codex" });
   setMode(fake, "quiet");
   const pending = decideApproval(cfg, { host: "codex", key: "permissionrequest", input: { tool_name: "shell", tool_input: { command: "git push" } } });
   fake.injectVerified(ALL, `reply ${(await published(fake, "approval")).id} deny`);
@@ -125,7 +125,7 @@ test("Codex deny carries only behavior and message", async (t) => {
 });
 
 test("no answer, AFK turned off, or the hook killed: no decision", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   const input = { tool_name: "Bash", tool_input: { command: "ls" } };
   assert.deepEqual(await decideApproval(cfg, { host: "claude", key: "permissionrequest", input }), {});
@@ -165,7 +165,7 @@ test("the hook script maps PermissionRequest and Cursor permission events", asyn
   const { fake, env } = await setup(t);
   const claude = await runHook(["--host", "claude"], { hook_event_name: "PermissionRequest", session_id: "s-1", cwd: "/tmp", tool_name: "Bash", tool_input: { command: "ls" } }, env);
   assert.deepEqual(JSON.parse(claude.out), {});
-  const cursorEnv = { ...env, AI_COLLAB_PEER: "cursor" };
+  const cursorEnv = { ...env, TEMMO_PEER: "cursor" };
   const cursor = await runHook(["--host", "cursor"], { hook_event_name: "beforeShellExecution", conversation_id: "c-1", cwd: "/tmp", command: "ls" }, cursorEnv);
   assert.deepEqual(JSON.parse(cursor.out), { permission: "ask" });
   const disabled = await runHook(["--host", "cursor"], { hook_event_name: "beforeMCPExecution", command: "x" }, { PATH: process.env.PATH, HOME: env.HOME });
@@ -180,7 +180,7 @@ test("the hook script maps PermissionRequest and Cursor permission events", asyn
 test("the UI shows approval cards with their outcome and answers them through the phone reply", async (t) => {
   // The UI posts with the operator token, so the bus stamps its replies verified; only those decide.
   const { fake, cfg } = await setup(t, {}, { operatorToken: "operator-test-token" });
-  const ui = createUi({ cfg: { ...loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "claude,codex,cursor" })), operatorToken: "operator-test-token" } });
+  const ui = createUi({ cfg: { ...loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "claude,codex,cursor" })), operatorToken: "operator-test-token" } });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const base = "http://127.0.0.1:8795";

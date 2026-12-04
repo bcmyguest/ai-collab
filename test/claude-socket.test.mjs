@@ -99,7 +99,7 @@ test("the envelope keeps the body from closing its own tag and strips quotes fro
 test("deliverToClaude writes the frames, and reports unconfirmed when the transcript does not show them", async (t) => {
   const sock = await fakeSocket(t);
   const home = fakeHome(t, { socket: sock.path });
-  const env = { CLAUDE_CONFIG_DIR: home, AI_COLLAB_CLAUDE_CONFIRM_MS: "300", AI_COLLAB_CLAUDE_WATCH_MS: "0" };
+  const env = { CLAUDE_CONFIG_DIR: home, TEMMO_CLAUDE_CONFIRM_MS: "300", TEMMO_CLAUDE_WATCH_MS: "0" };
   const r = await deliverToClaude(session, { text: "ping", fromName: "bob", ids: ["m00000001"] }, { env });
   assert.equal(r.status, "unconfirmed");
   await new Promise((res) => setTimeout(res, 100));

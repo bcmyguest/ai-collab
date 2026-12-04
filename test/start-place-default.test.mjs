@@ -13,9 +13,9 @@ import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 const PLACES = { places: ["folder", "worktree", "openshell"] };
 
 function home(defaults) {
-  const dir = tempDir(fileEnd, "ai-collab-place-");
-  mkdirSync(path.join(dir, ".config", "ai-collab"), { recursive: true });
-  if (defaults) writeFileSync(path.join(dir, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  const dir = tempDir(fileEnd, "temmo-place-");
+  mkdirSync(path.join(dir, ".config", "temmo"), { recursive: true });
+  if (defaults) writeFileSync(path.join(dir, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   return dir;
 }
 
@@ -36,13 +36,13 @@ async function startWith(t, { defaults, harness, capabilities = PLACES, openshel
   mkdirSync(root);
   execFileSync("git", ["init", "--quiet", "--template=", root]);
   execFileSync("git", ["-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "init"]);
-  writeFileSync(path.join(dir, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(dir, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const bin = path.join(dir, "fake-openshell");
   if (openshell) writeFileSync(bin, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
   const env = {
-    PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: path.join(dir, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,cursor,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(dir, "state"), AI_COLLAB_TIMEOUT_MS: "2000", AI_COLLAB_OPENSHELL_BIN: bin,
+    PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: path.join(dir, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,cursor,operator,runner",
+    TEMMO_STATE_DIR: path.join(dir, "state"), TEMMO_TIMEOUT_MS: "2000", TEMMO_OPENSHELL_BIN: bin,
   };
   const adapter = createFakeAdapter({ harness, capabilities });
   const runner = createRunner({ projects: [loadConfig(env, { cwd: root })], adapters: new Map([[harness, adapter]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false });

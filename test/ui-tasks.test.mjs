@@ -15,12 +15,12 @@ const OWNER = "claude#0123456789abcdef";
 test("the UI state snapshot carries the task board and persists operator status moves", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-ui-tasks-");
+  const home = tempDir(t, "temmo-ui-tasks-");
   const root = path.join(home, "project");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
-  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state") };
   const doc = { v: 1, tasks: [] };
   addTask(doc, { id: "first", title: "First task", status: "building" }, 1000);
   ownTask(doc, "first", OWNER, 1000);

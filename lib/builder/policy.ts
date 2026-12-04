@@ -7,7 +7,7 @@ import { TRACE_ENV } from "../cursor-trace.ts";
 import { SANDBOX, TOOLS } from "../sandbox.ts";
 import { normalizeHosts, readSandboxHosts, type SandboxHost } from "../sandbox-hosts.ts";
 
-export const APP_IN = "/sandbox/tools/ai-collab";
+export const APP_IN = "/sandbox/tools/temmo";
 
 export const CLAUDE_SETTINGS_IN = "/sandbox/home/.claude/builder-settings.json";
 
@@ -23,7 +23,7 @@ export const CLAUDE_DIR = "/sandbox/claude";
 
 export const PI_DIR = "/sandbox/pi";
 
-export const CODE_MCP = "scripts/ai-collab-code-mcp.mjs";
+export const CODE_MCP = "scripts/temmo-code-mcp.mjs";
 
 // Codex feature switches a sandbox home sets: `apps` adds the ChatGPT connectors server (codex_apps, 26 tools) and `plugins`
 // the account's remote plugin skills, both on by default in codex 0.171 (measured with app-server mcpServerStatus/list and skills/list, 2026-12-04).
@@ -81,9 +81,9 @@ export const CLAUDE_ENV = {
 // The host traces a Cursor builder from its stream-json (lib/cursor-trace.ts), so its in-sandbox hooks record nothing.
 export const CURSOR_ENV = { CURSOR_AGENT_ALLOW_PROCESS_INSPECTION: "1", [TRACE_ENV]: "launcher" };
 
-// ai-collab MCP tools a builder never calls: sandbox task calls reach the host store (PR #160), but the supervisor owns a builder's task status.
+// temmo MCP tools a builder never calls: sandbox task calls reach the host store (PR #160), but the supervisor owns a builder's task status.
 const CLAUDE_MCP_DENY = ["task_list", "task_update", "team_start", "team_status", "pattern_start", "pattern_advance", "pattern_status", "pattern_list", "interrupt", "list_sessions"]
-  .map((tool) => `mcp__ai-collab__${tool}`);
+  .map((tool) => `mcp__temmo__${tool}`);
 
 // Tools no sandboxed Claude uses: remote triggers, schedules, artifacts, workflows, phone pushes and host worktrees.
 export const CLAUDE_SESSION_TOOL_DENY = ["RemoteTrigger", "Artifact", "ArtifactData", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification", "SendUserFile", "Workflow", "DesignSync", "EnterWorktree", "ExitWorktree"];
@@ -137,7 +137,7 @@ export const PACKAGE_BINARIES = ["/usr/bin/**", "/usr/local/bin/**", "/usr/lib/*
 
 /** The sandbox policy (JSON is YAML): the harness's API hosts and the host's bus port, for the named binaries only.
  *  `packages` adds the package-registry rule (PACKAGE_HOSTS, for PACKAGE_BINARIES); runner sandboxes set it, builders do not.
- *  Personal hosts from `~/.config/ai-collab/sandbox-hosts.json` (or `userHosts`) become a `personal` rule; regenerating
+ *  Personal hosts from `~/.config/temmo/sandbox-hosts.json` (or `userHosts`) become a `personal` rule; regenerating
  *  policy never writes that file. Pass `userHosts: []` to omit them (tests). */
 export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages = false, userHosts }: {
   harness: string; binaries: string[]; ntfyBinaries?: string[]; packages?: boolean; userHosts?: Array<string | SandboxHost>;
@@ -154,6 +154,7 @@ export function builderPolicy({ harness, binaries, ntfyBinaries = [], packages =
   // endpoint shapes while still typing the dictionary by name, so piPolicy and opencodePolicy can add their own.
   const networkPolicies = Object.fromEntries([
     ...(hosts.length ? [[harness, { name: harness, endpoints: hosts.map(apiEndpoint), binaries: binaries.map(binary) }]] : []),
+    // The policy entry keeps its pre-rename key and name, so a policy reapplied to a live sandbox is unchanged.
     ["ai_collab", { name: "ai-collab", endpoints: [endpoint(NTFY_HOST, NTFY_PORT)], binaries: [...binaries, ...ntfyBinaries].map(binary) }],
     ...(packages ? [["packages", { name: "packages", endpoints: PACKAGE_HOSTS.map((host) => ({ ...endpoint(host, 443), allow_encoded_slash: true })), binaries: PACKAGE_BINARIES.map(binary) }]] : []),
     ...(personal.length ? [["personal", {
@@ -179,11 +180,11 @@ export function claudeSettings(events: string[]) {
   return { ...CLAUDE_SETTINGS, permissions: { deny: [...CLAUDE_TOOL_DENY, ...CLAUDE_MCP_DENY] }, ...captureHooks("claude", events) };
 }
 
-/** The only MCP servers a Claude builder gets: ai-collab, and code mode when its script exists; none without node. */
+/** The only MCP servers a Claude builder gets: temmo, and code mode when its script exists; none without node. */
 export function claudeMcpConfig({ node, project, codeMode }: { node: string; project: string; codeMode: boolean }) {
   if (!node) return { mcpServers: {} };
-  const server = (script: string) => ({ command: `${TOOLS}/node/bin/node`, args: [`${APP_IN}/${script}`], env: { AI_COLLAB_PROJECT: project, AI_COLLAB_PEER: "claude" } });
-  return { mcpServers: { "ai-collab": server("scripts/ai-collab-mcp.mjs"), ...(codeMode ? { "ai-collab-code": server(CODE_MCP) } : {}) } };
+  const server = (script: string) => ({ command: `${TOOLS}/node/bin/node`, args: [`${APP_IN}/${script}`], env: { TEMMO_PROJECT: project, TEMMO_PEER: "claude" } });
+  return { mcpServers: { "temmo": server("scripts/temmo-mcp.mjs"), ...(codeMode ? { "temmo-code": server(CODE_MCP) } : {}) } };
 }
 
 /** Hook settings that save every capture payload in the sandbox: Cursor's hooks.json, Codex's, or Claude's settings hooks. */

@@ -84,7 +84,7 @@ test("opencode plugin registers the prompt, idle, tool, and permission hooks", a
 
 test("opencode first prompt runs SessionStart then UserPromptSubmit and appends their context to the prompt", async () => {
   const { hooks, calls, dispose } = await loaded({ sessions: { [ROOT]: { id: ROOT, title: "Fix the build", location: { directory: DIR } } } },
-    (input) => ({ hookSpecificOutput: { additionalContext: `[ai-collab] ${input.hook_event_name}` } }));
+    (input) => ({ hookSpecificOutput: { additionalContext: `[temmo] ${input.hook_event_name}` } }));
   const ev = { sessionID: ROOT, prompt: { text: "hello" } };
   await hooks["session:prompt"](ev);
   assert.deepEqual(calls.map((c) => c.input.hook_event_name), ["SessionStart", "UserPromptSubmit"]);
@@ -93,7 +93,7 @@ test("opencode first prompt runs SessionStart then UserPromptSubmit and appends 
   assert.equal(calls[0].input.session_title, "Fix the build");
   assert.equal(calls[1].input.prompt, "hello");
   assert.equal(calls[0].options.timeoutMs, 20_000);
-  assert.equal(ev.prompt.text, "hello\n\n[ai-collab] SessionStart\n[ai-collab] UserPromptSubmit");
+  assert.equal(ev.prompt.text, "hello\n\n[temmo] SessionStart\n[temmo] UserPromptSubmit");
   await hooks["session:prompt"]({ sessionID: ROOT, prompt: { text: "again" } });
   assert.deepEqual(calls.slice(2).map((c) => c.input.hook_event_name), ["UserPromptSubmit"], "SessionStart runs once per session");
   dispose();
@@ -102,35 +102,35 @@ test("opencode first prompt runs SessionStart then UserPromptSubmit and appends 
 test("opencode puts the lesson note on the session instructions, not the prompt", async () => {
   const { hooks, entries, dispose } = await loaded({ sessions: { [ROOT]: { id: ROOT, location: { directory: DIR } } } },
     (input) => (input.hook_event_name === "SessionStart"
-      ? { hookSpecificOutput: { additionalContext: "[ai-collab] SessionStart" }, lessons: "\n\n<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" }
+      ? { hookSpecificOutput: { additionalContext: "[temmo] SessionStart" }, lessons: "\n\n<temmo-lessons>\n- When x: do y\n</temmo-lessons>" }
       : {}));
   const ev = { sessionID: ROOT, prompt: { text: "hello" } };
   await hooks["session:prompt"](ev);
   assert.deepEqual(entries.map((e) => [e.sessionID, e.key]), [[ROOT, LESSONS_KEY]]);
-  assert.match(entries[0].value, /^<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
-  assert.ok(!ev.prompt.text.includes("ai-collab-lessons"), "the note must not ride the prompt");
-  assert.equal(ev.prompt.text, "hello\n\n[ai-collab] SessionStart");
+  assert.match(entries[0].value, /^<temmo-lessons>\n- When x: do y\n<\/temmo-lessons>$/);
+  assert.ok(!ev.prompt.text.includes("temmo-lessons"), "the note must not ride the prompt");
+  assert.equal(ev.prompt.text, "hello\n\n[temmo] SessionStart");
   dispose();
 });
 
 test("a service without instruction entries falls back to carrying the note in the prompt", async () => {
   const { hooks, entries, dispose } = await loaded({ sessions: { [ROOT]: { id: ROOT, location: { directory: DIR } } }, instructionsFail: true },
-    (input) => (input.hook_event_name === "SessionStart" ? { lessons: "<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" } : {}));
+    (input) => (input.hook_event_name === "SessionStart" ? { lessons: "<temmo-lessons>\n- When x: do y\n</temmo-lessons>" } : {}));
   const ev = { sessionID: ROOT, prompt: { text: "hello" } };
   await hooks["session:prompt"](ev);
   assert.equal(entries.length, 0);
-  assert.match(ev.prompt.text, /<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
+  assert.match(ev.prompt.text, /<temmo-lessons>\n- When x: do y\n<\/temmo-lessons>$/);
   dispose();
 });
 
 test("opencode idle runs Stop; a block reason continues the session through a synthetic input", async () => {
-  let reply = { decision: "block", reason: "[ai-collab] 1 new peer message(s)." };
+  let reply = { decision: "block", reason: "[temmo] 1 new peer message(s)." };
   const { hooks, calls, synthetic, dispose } = await loaded({}, (input) => (input.hook_event_name === "Stop" ? reply : {}));
   await hooks["session:experimental.idle"]({ sessionID: ROOT, background: false });
   assert.equal(calls[0].input.hook_event_name, "Stop");
   assert.equal(calls[0].input.stop_hook_active, false);
   assert.equal(calls[0].options.timeoutMs, 660_000);
-  assert.deepEqual(synthetic, [{ sessionID: ROOT, text: reply.reason, description: "AI Collab", metadata: { source: "ai-collab" } }]);
+  assert.deepEqual(synthetic, [{ sessionID: ROOT, text: reply.reason, description: "Temmo", metadata: { source: "temmo" } }]);
   reply = {};
   await hooks["session:experimental.idle"]({ sessionID: ROOT });
   assert.equal(calls[1].input.stop_hook_active, true, "the Stop after a continuation is marked active");
@@ -145,7 +145,7 @@ test("opencode prompt during an AFK hold aborts the Stop hook and adds no contin
   const { hooks, calls, synthetic, dispose } = await loaded({}, (input, options) => {
     if (input.hook_event_name !== "Stop") return {};
     return new Promise((resolve) => {
-      release = () => resolve({ decision: "block", reason: "[ai-collab] AFK mode is ON" });
+      release = () => resolve({ decision: "block", reason: "[temmo] AFK mode is ON" });
       options.signal.addEventListener("abort", () => resolve({}), { once: true });
     });
   });
@@ -162,7 +162,7 @@ test("opencode prompt during an AFK hold aborts the Stop hook and adds no contin
 });
 
 test("opencode tool hooks: call as activity, result delivers context into the tool output, failure as activity", async () => {
-  const { hooks, calls, dispose } = await loaded({}, (input) => (input.hook_event_name === "PostToolUse" ? { hookSpecificOutput: { additionalContext: "[ai-collab] message" } } : {}));
+  const { hooks, calls, dispose } = await loaded({}, (input) => (input.hook_event_name === "PostToolUse" ? { hookSpecificOutput: { additionalContext: "[temmo] message" } } : {}));
   await hooks["tool:execute.before"]({ tool: "bash", sessionID: ROOT, id: "call_1", input: { command: "ls" } });
   assert.deepEqual(calls[0].input, { hook_event_name: "PreToolUse", session_id: ROOT, cwd: DIR, tool_name: "bash", tool_input: { command: "ls" }, tool_use_id: "call_1" });
   assert.equal(calls[0].options.activity, true);
@@ -172,19 +172,19 @@ test("opencode tool hooks: call as activity, result delivers context into the to
   assert.equal(calls[2].input.hook_event_name, "PostToolUse");
   assert.equal(calls[2].input.tool_response, "a\nb");
   assert.equal(calls[2].options.activity, undefined, "PostToolUse delivers");
-  assert.deepEqual(after.result.content, [{ type: "text", text: "a\nb" }, { type: "text", text: "[ai-collab] message" }]);
+  assert.deepEqual(after.result.content, [{ type: "text", text: "a\nb" }, { type: "text", text: "[temmo] message" }]);
   await hooks["tool:execute.after"]({ tool: "bash", sessionID: ROOT, id: "call_2", input: {}, status: "error", error: { message: "exit 1" } });
   assert.deepEqual([calls[3].input.hook_event_name, calls[3].input.error, calls[3].options.activity], ["PostToolUseFailure", "exit 1", true]);
   dispose();
 });
 
 test("opencode execute.before throws the run_code recipe when the read gate denies", async () => {
-  const recipe = "Call task_list through run_code (ai-collab-code server).";
+  const recipe = "Call task_list through run_code (temmo-code server).";
   const { hooks, dispose } = await loaded({}, (input, options) => options.gate
     ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: recipe } }
     : {});
   await assert.rejects(
-    () => hooks["tool:execute.before"]({ tool: "read", sessionID: ROOT, id: "call_r", input: { file_path: "/home/b/.local/share/ai-collab/tasks/a.json" } }),
+    () => hooks["tool:execute.before"]({ tool: "read", sessionID: ROOT, id: "call_r", input: { file_path: "/home/b/.local/share/temmo/tasks/a.json" } }),
     (error) => error.storeRead === true && error.message === recipe,
   );
   dispose();
@@ -284,8 +284,8 @@ test("opencode shared code: activity harness, text events, approvals in Claude's
 test("opencode runHook against the real hook: SessionStart publishes status and returns the inbox", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "opencode", AI_COLLAB_PEERS: "opencode,bob" });
-  await sendMessage(loadConfig({ ...env, AI_COLLAB_PEER: "bob" }), "opencode", "ping from bob");
+  const env = peerEnv(fake, { peer: "opencode", TEMMO_PEERS: "opencode,bob" });
+  await sendMessage(loadConfig({ ...env, TEMMO_PEER: "bob" }), "opencode", "ping from bob");
   const cwd = tempDir(t, "verify-opencode-");
   const out = await runHook({ hook_event_name: "SessionStart", session_id: ROOT, cwd, source: "startup" }, { env, node: process.execPath, timeoutMs: 15_000 });
   assert.match(out.hookSpecificOutput.additionalContext, /body="ping from bob"/);
@@ -297,10 +297,10 @@ test("opencode runHook against the real hook: SessionStart publishes status and 
 test("opencode runHook: Stop with a waiting message blocks with it; a missing node resolves {}", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "opencode", AI_COLLAB_PEERS: "opencode,bob" });
+  const env = peerEnv(fake, { peer: "opencode", TEMMO_PEERS: "opencode,bob" });
   const cwd = tempDir(t, "verify-opencode-");
   mkdirSync(cwd, { recursive: true });
-  await sendMessage(loadConfig({ ...env, AI_COLLAB_PEER: "bob" }), "opencode", "late news");
+  await sendMessage(loadConfig({ ...env, TEMMO_PEER: "bob" }), "opencode", "late news");
   const out = await runHook({ hook_event_name: "Stop", session_id: ROOT, cwd, stop_hook_active: false }, { env, node: process.execPath, timeoutMs: 15_000 });
   assert.equal(out.decision, "block");
   assert.match(out.reason, /body="late news"/);

@@ -19,7 +19,7 @@ import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 const enqueue = (content) => JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp: new Date().toISOString(), sessionId: "s", content }) + "\n";
 
 test("a Claude transcript watch sees only prompts the operator queued after the wait began", () => {
-  const dir = tempDir({ after }, "ai-collab-transcript-");
+  const dir = tempDir({ after }, "temmo-transcript-");
   const file = path.join(dir, "t.jsonl");
   writeFileSync(file, enqueue("queued before the wait") + "{\"type\":\"user\"}\n");
   assert.equal(watchQueue("cursor", { transcript_path: file }), null, "no signal for Cursor");
@@ -28,7 +28,7 @@ test("a Claude transcript watch sees only prompts the operator queued after the 
   const queued = watchQueue("claude", { transcript_path: file }, { env: {} });
   assert.equal(queued(), false);
   appendFileSync(file, "not json\n" + enqueue("<task-notification>\n<task-id>x</task-id>") + enqueue("<agent-message from=\"a\">hi")
-    + enqueue("[ai-collab] continuation") + enqueue("Another Claude session sent a message") + JSON.stringify({ type: "queue-operation", operation: "dequeue" }) + "\n");
+    + enqueue("[temmo] continuation") + enqueue("Another Claude session sent a message") + JSON.stringify({ type: "queue-operation", operation: "dequeue" }) + "\n");
   assert.equal(queued(), false, "machinery and other agents do not count");
   appendFileSync(file, enqueue("Really? I would").slice(0, 40));
   assert.equal(queued(), false, "a half-written line waits for its end");
@@ -41,7 +41,7 @@ test("a Claude transcript watch sees only prompts the operator queued after the 
 test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that session after the wait began", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const codexHome = tempDir(fileEnd, "ai-collab-codex-home-");
+  const codexHome = tempDir(fileEnd, "temmo-codex-home-");
   const history = path.join(codexHome, "history.jsonl");
   const line = (session_id, ts, text) => JSON.stringify({ session_id, ts, text }) + "\n";
   const nowS = () => Math.floor(Date.now() / 1000);
@@ -49,12 +49,12 @@ test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that se
   assert.equal(watchQueue("codex", { session_id: "thread-1" }, { env: { CODEX_HOME: path.join(codexHome, "missing") } }), null, "no history file: wait as before");
   const check = watchQueue("codex", { session_id: "thread-1" }, { env: { CODEX_HOME: codexHome } });
   appendFileSync(history, line("thread-2", nowS(), "another session") + line("thread-1", nowS() - 60, "older entry")
-    + line("thread-1", nowS(), "[ai-collab] continuation") + "garbage\n");
+    + line("thread-1", nowS(), "[temmo] continuation") + "garbage\n");
   assert.equal(check(), false);
   appendFileSync(history, line("thread-1", nowS(), "Stop waiting, I'm here"));
   assert.equal(check(), true);
 
-  const env = peerEnv(fake, { peer: "codex", AI_COLLAB_SESSION: "aabbccddeeff0888", CODEX_HOME: codexHome });
+  const env = peerEnv(fake, { peer: "codex", TEMMO_SESSION: "aabbccddeeff0888", CODEX_HOME: codexHome });
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
@@ -71,11 +71,11 @@ test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that se
 test("an AFK Stop wait ends as soon as the operator queues a prompt in that Claude session, and AFK stays on", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_SESSION: "aabbccddeeff0777" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_SESSION: "aabbccddeeff0777" });
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
-  const file = path.join(tempDir(fileEnd, "ai-collab-transcript-"), "t.jsonl");
+  const file = path.join(tempDir(fileEnd, "temmo-transcript-"), "t.jsonl");
   writeFileSync(file, "");
   const started = Date.now();
   setTimeout(() => appendFileSync(file, enqueue("<task-notification>done</task-notification>")), 200);
@@ -87,7 +87,7 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
   assert.deepEqual(modes(fake), [], "a queued prompt (terminal or Remote Control) leaves AFK on");
 });
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const ALL = "ai-collab-demo--to--all";
 
 function runHook(args, input, env) {
@@ -122,11 +122,11 @@ function clockFor() {
   return { clock, deps: { now: () => clock.t, wait } };
 }
 
-test("only prompts the operator typed count: not wake runs, the wake prompt, or ai-collab's injected text", () => {
+test("only prompts the operator typed count: not wake runs, the wake prompt, or temmo's injected text", () => {
   assert.equal(operatorPrompt("fix the bug", {}), true);
-  assert.equal(operatorPrompt("  [ai-collab] These messages arrived as you were stopping.", {}), false);
+  assert.equal(operatorPrompt("  [temmo] These messages arrived as you were stopping.", {}), false);
   assert.equal(operatorPrompt(WAKE_PROMPT, {}), false);
-  assert.equal(operatorPrompt("fix the bug", { AI_COLLAB_WAKE: "1" }), false);
+  assert.equal(operatorPrompt("fix the bug", { TEMMO_WAKE: "1" }), false);
   assert.equal(operatorPrompt("", {}), false);
   assert.equal(operatorPrompt(undefined, {}), false);
 });
@@ -134,11 +134,11 @@ test("only prompts the operator typed count: not wake runs, the wake prompt, or 
 test("AFK stays on until the operator turns it off: typed prompts in any harness leave it on", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_POLL_INTERVAL_MS: "0" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_POLL_INTERVAL_MS: "0" });
   setMode(fake, "on");
   await runHook(["--host", "claude"], { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "/tmp", prompt: "I'm on Remote Control" }, env);
-  await runHook(["--host", "codex"], { hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: "/tmp", prompt: "typed here" }, { ...env, AI_COLLAB_PEER: "codex" });
-  const cursor = await runHook(["--activity", "--host", "cursor"], { hook_event_name: "beforeSubmitPrompt", conversation_id: "c1", cwd: "/tmp", prompt: "hi" }, { ...env, AI_COLLAB_PEER: "cursor" });
+  await runHook(["--host", "codex"], { hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: "/tmp", prompt: "typed here" }, { ...env, TEMMO_PEER: "codex" });
+  const cursor = await runHook(["--activity", "--host", "cursor"], { hook_event_name: "beforeSubmitPrompt", conversation_id: "c1", cwd: "/tmp", prompt: "hi" }, { ...env, TEMMO_PEER: "cursor" });
   assert.deepEqual(cursor, { continue: true });
   assert.deepEqual(modes(fake), [], "no hook publishes a mode change");
 });
@@ -147,7 +147,7 @@ test("AFK on holds the Stop hook even right after the operator typed in that ses
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const id = "typed-session";
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: sessionLabel(id) }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: sessionLabel(id) }));
   setMode(fake, "on");
   await claimInbox(cfg);
   await requestWait(cfg);
@@ -162,7 +162,7 @@ test("AFK on holds the Stop hook even right after the operator typed in that ses
 test("a session waiting in AFK releases when the mode turns off elsewhere", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: "aabbccddeeff0999" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: "aabbccddeeff0999" }));
   setMode(fake, "on");
   await claimInbox(cfg);
   await requestWait(cfg);
@@ -202,10 +202,10 @@ test("task notifications and agent hand-backs are not operator prompts", () => {
 test("a Claude or Codex hook run by Cursor (input carries cursor_version) does nothing", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_POLL_INTERVAL_MS: "0" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_POLL_INTERVAL_MS: "0" });
   const out = await runHook(["--host", "claude"], { hook_event_name: "sessionStart", session_id: "c1", cwd: "/tmp", cursor_version: "2026.11.19" }, env);
   assert.deepEqual(out, {});
   assert.equal(fake.state.publishes.length, 0);
-  await runHook(["--host", "cursor"], { hook_event_name: "sessionStart", conversation_id: "c1", cwd: "/tmp", cursor_version: "2026.11.19" }, { ...env, AI_COLLAB_PEER: "cursor" });
+  await runHook(["--host", "cursor"], { hook_event_name: "sessionStart", conversation_id: "c1", cwd: "/tmp", cursor_version: "2026.11.19" }, { ...env, TEMMO_PEER: "cursor" });
   assert.ok(fake.state.publishes.length > 0, "the Cursor registration still reports");
 });

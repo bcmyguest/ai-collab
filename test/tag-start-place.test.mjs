@@ -19,7 +19,7 @@ const ID = (n) => "th_" + String(n).padStart(16, "0");
 async function world(t, { harnesses = ["pi", "codex"] } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-tag-place-");
+  const home = tempDir({ after }, "temmo-tag-place-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   for (const name of [...harnesses, "openshell"]) {
@@ -29,15 +29,15 @@ async function world(t, { harnesses = ["pi", "codex"] } = {}) {
   const root = path.join(home, "project");
   mkdirSync(path.join(root, ".git"), { recursive: true }); // availablePlaces offers openshell for a git project with a runner
   const xdg = path.join(home, "config");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const stateDir = path.join(home, "state");
   const socket = path.join(home, "runner.sock");
   writeFileSync(socket, "");
   const env = {
-    ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: harnesses.join(","), XDG_CONFIG_HOME: xdg }),
+    ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: harnesses.join(","), XDG_CONFIG_HOME: xdg }),
     HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
-    AI_COLLAB_SCOPE: "off", AI_COLLAB_UI_ORIGIN: "x", AI_COLLAB_RUNNER_SOCKET: socket,
+    TEMMO_SCOPE: "off", TEMMO_UI_ORIGIN: "x", TEMMO_RUNNER_SOCKET: socket,
   };
   return { fake, env, cfg: loadConfig(env), root, home };
 }

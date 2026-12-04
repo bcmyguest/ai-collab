@@ -10,7 +10,7 @@ import { claimInbox } from "../lib/messaging.ts";
 import { contextTokens, reportContext } from "../lib/usage.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dir = tempDir({ after }, "ai-collab-usage-");
+const dir = tempDir({ after }, "temmo-usage-");
 function transcript(name, entries) {
   const file = join(dir, name + ".jsonl");
   writeFileSync(file, entries.map(e => JSON.stringify(e)).join("\n") + "\n");

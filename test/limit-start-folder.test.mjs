@@ -15,9 +15,9 @@ const LIMIT = { window: "five_hour", windowName: "5-hour", resetsAt: null, wordi
 
 function projectHome(root) {
   const home = tempDir({ after }, "limit-folder-");
-  mkdirSync(join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex" }]));
-  return { HOME: home, PATH: process.env.PATH, AI_COLLAB_STATE_DIR: join(home, "state") };
+  mkdirSync(join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex" }]));
+  return { HOME: home, PATH: process.env.PATH, TEMMO_STATE_DIR: join(home, "state") };
 }
 
 test("startFolder runs in the root, in an existing folder inside the root, and refuses the rest", (t) => {
@@ -35,7 +35,7 @@ test("startSession refuses a gone origin folder before it starts anything", asyn
   const env = projectHome(root);
   let spawned = false;
   const run = () => { spawned = true; throw new Error("must not spawn"); };
-  const out = await startSession({ project: "demo", stateDir: env.AI_COLLAB_STATE_DIR }, {
+  const out = await startSession({ project: "demo", stateDir: env.TEMMO_STATE_DIR }, {
     harness: "codex", prompt: "continue", origin: join(root, ".claude", "worktrees", "gone"), env, run,
   });
   assert.equal(out.status, "failed");

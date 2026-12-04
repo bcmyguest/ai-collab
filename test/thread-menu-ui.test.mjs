@@ -32,11 +32,11 @@ function recordingThreads(threads) {
 test("the row menu's ops reach the store, archived threads stay listed, and each thread says where it runs", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-menu-ui-");
-  const xdg = tempDir(t, "ai-collab-xdg-");
+  const root = tempDir(t, "temmo-menu-ui-");
+  const xdg = tempDir(t, "temmo-xdg-");
   const env = { ...peerEnv(fake, { peer: "alice" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const tree = path.join(root, ".claude", "worktrees", "wt-menu");
   const store = recordingThreads([
     { id: ID(1), project: "demo", title: "Main work", worktree: root, branch: "main", status: "active", sessions: [] },
@@ -76,7 +76,7 @@ test("the row menu's ops reach the store, archived threads stay listed, and each
 });
 
 test("sync posts a known lead again when its thread's title would change, and stops after a rename", async (t) => {
-  const stateDir = tempDir(t, "ai-collab-thread-retitle-");
+  const stateDir = tempDir(t, "temmo-thread-retitle-");
   const registry = path.join(stateDir, "demo", "registry");
   mkdirSync(registry, { recursive: true });
   const lead = "claude#" + sessionLabel("lead-1");

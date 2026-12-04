@@ -1,6 +1,6 @@
 /**
  * Phase 4 (docs/harness-improvement.md): contrastive Propose–Probe–Compose, off unless defaults.json
- * sets probe true or AI_COLLAB_PROBE names it on. One lesson and one or more task instances per run:
+ * sets probe true or TEMMO_PROBE names it on. One lesson and one or more task instances per run:
  * a propose turn drafts a candidate surface file, each task runs once under the current guidance and
  * once under the candidate (read-only one-shot turns), and a judge turn picks a winner per instance.
  * The first task is the motivating instance: a candidate that loses it is re-proposed with the
@@ -16,9 +16,9 @@ import { askReflect, reflectModel, type ExecFn } from "./reflect.ts";
 
 const falsy = (value: unknown) => /^(0|false|off|no)$/i.test(String(value ?? "").trim());
 
-/** Phase 4 is opt-in: defaults.json probe true or AI_COLLAB_PROBE on; the env flag wins either way. */
+/** Phase 4 is opt-in: defaults.json probe true or TEMMO_PROBE on; the env flag wins either way. */
 export function probeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.AI_COLLAB_PROBE !== undefined && env.AI_COLLAB_PROBE !== "") return !falsy(env.AI_COLLAB_PROBE);
+  if (env.TEMMO_PROBE !== undefined && env.TEMMO_PROBE !== "") return !falsy(env.TEMMO_PROBE);
   return autoDefaults(env)?.probe === true;
 }
 
@@ -145,7 +145,7 @@ export async function probeLesson({ project, root, harness, file, cue, lesson, t
   project: string; root: string; harness: string; file: string; cue: string; lesson: string; tasks: string[];
   env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
 }): Promise<ProbeResult> {
-  if (!probeEnabled(env)) throw new Error("phase 4 is off: set defaults.json probe true or AI_COLLAB_PROBE=on to probe");
+  if (!probeEnabled(env)) throw new Error("phase 4 is off: set defaults.json probe true or TEMMO_PROBE=on to probe");
   if (!tasks.length) throw new Error("probe needs at least one task instance (--task or --from-lesson)");
   const current = readSurfaceFile(root, file);
   if ("error" in current) throw new Error(current.error);
@@ -201,19 +201,19 @@ function lessonInstance(lesson: Lesson): string {
   return cue ? `When ${cue}: ${lesson.evidence}` : lesson.evidence;
 }
 
-/** `ai-collab probe <harness> --file F (--cue C --lesson L | --from-lesson "text or key") [--task T...]`: one probe run. */
+/** `temmo probe <harness> --file F (--cue C --lesson L | --from-lesson "text or key") [--task T...]`: one probe run. */
 export async function probeCli({ cfg, words, out, err, env = process.env, now = Date.now, run = null }: {
   cfg: { project?: string; root?: string; stateDir?: string }; words: string[]; out: { write: (s: string) => void }; err: { write: (s: string) => void };
   env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
 }): Promise<number> {
   if (words.includes("--help") || words.includes("-h")) {
-    out.write('usage: ai-collab probe <harness> --file <path> --cue "<cue>" --lesson "<text>" [--task "<task>"...]\n'
-      + '   or: ai-collab probe <harness> --file <path> --from-lesson "<lesson text or key>" [--task "<task>"...]\n'
+    out.write('usage: temmo probe <harness> --file <path> --cue "<cue>" --lesson "<text>" [--task "<task>"...]\n'
+      + '   or: temmo probe <harness> --file <path> --from-lesson "<lesson text or key>" [--task "<task>"...]\n'
       + "Phase 4: propose a surface edit from a lesson, probe the motivating instance first and re-propose\n"
       + "with the judge's evidence until it wins (at most 3 rounds), then probe the remaining instances;\n"
       + "adopt only Pareto-clean wins (>=1 win, 0 losses). --from-lesson takes the lesson from the library\n"
       + "and builds the instances from its cue, its evidence and the newest recurred verdicts for the file.\n"
-      + "Off unless defaults.json probe true or AI_COLLAB_PROBE=on.\n");
+      + "Off unless defaults.json probe true or TEMMO_PROBE=on.\n");
     return 0;
   }
   const [harness, ...rest] = words;
@@ -223,7 +223,7 @@ export async function probeCli({ cfg, words, out, err, env = process.env, now = 
     const name = rest[i];
     const value = rest[++i];
     if (value === undefined || !["--file", "--cue", "--lesson", "--task", "--from-lesson"].includes(name)) {
-      err.write('usage: ai-collab probe <harness> --file <path> [--cue "<cue>" --lesson "<text>" | --from-lesson "<lesson text or key>"] [--task "<task>"...]\n');
+      err.write('usage: temmo probe <harness> --file <path> [--cue "<cue>" --lesson "<text>" | --from-lesson "<lesson text or key>"] [--task "<task>"...]\n');
       return 2;
     }
     if (name === "--task") tasks.push(value);
@@ -231,28 +231,28 @@ export async function probeCli({ cfg, words, out, err, env = process.env, now = 
   }
   const fromLesson = flags["from-lesson"];
   if (fromLesson && (flags.cue || flags.lesson)) {
-    err.write("ai-collab: probe: --from-lesson replaces --cue and --lesson\n");
+    err.write("temmo: probe: --from-lesson replaces --cue and --lesson\n");
     return 2;
   }
   if (!harness || !flags.file || (!fromLesson && (!flags.cue || !flags.lesson))) {
-    err.write('ai-collab: probe needs <harness> --file and --cue --lesson or --from-lesson (--task adds instances)\n');
+    err.write('temmo: probe needs <harness> --file and --cue --lesson or --from-lesson (--task adds instances)\n');
     return 2;
   }
   if (!cfg.root) {
-    err.write("ai-collab: probe: no project root for this folder\n");
+    err.write("temmo: probe: no project root for this folder\n");
     return 2;
   }
   let cue = flags.cue ?? "";
   let lesson = flags.lesson ?? "";
   if (fromLesson) {
     if (!cfg.stateDir || !cfg.project) {
-      err.write("ai-collab: probe: --from-lesson needs a project with a lesson library\n");
+      err.write("temmo: probe: --from-lesson needs a project with a lesson library\n");
       return 2;
     }
     const key = lessonKey(fromLesson);
     const stored = readLessons(lessonsDir(cfg.stateDir, cfg.project, harness)).find((l) => lessonKey(l.lesson) === key);
     if (!stored) {
-      err.write(`ai-collab: probe: no stored lesson matches "${fromLesson}"\n`);
+      err.write(`temmo: probe: no stored lesson matches "${fromLesson}"\n`);
       return 2;
     }
     cue = stored.cue ?? "";
@@ -267,7 +267,7 @@ export async function probeCli({ cfg, words, out, err, env = process.env, now = 
     tasks.unshift(lessonInstance(stored), ...recurred);
   }
   if (!tasks.length) {
-    err.write("ai-collab: probe needs at least one --task instance\n");
+    err.write("temmo: probe needs at least one --task instance\n");
     return 2;
   }
   try {
@@ -276,7 +276,7 @@ export async function probeCli({ cfg, words, out, err, env = process.env, now = 
     out.write(`${result.adopted ? "adopted" : "rejected"}: ${result.file} (${result.instances.filter((i) => i.winner === "candidate").length} win / ${result.instances.filter((i) => i.winner === "reference").length} lose / ${result.instances.filter((i) => i.winner === "tie").length} tie)\n`);
     return 0;
   } catch (error) {
-    err.write(`ai-collab: probe: ${(error as Error).message}\n`);
+    err.write(`temmo: probe: ${(error as Error).message}\n`);
     return 1;
   }
 }

@@ -5,7 +5,7 @@ import { CLAUDE_PERMISSION_VALUES } from "../web/lib/permission-modes.js";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 test("the composer suggests /permission values and inserts the one picked with the keyboard", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 30_000,
 }, async (t) => {
   const fixture = await phoneFixture();

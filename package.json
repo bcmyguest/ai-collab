@@ -1,5 +1,5 @@
 {
-  "name": "ai-collab",
+  "name": "temmo",
   "version": "0.18.1",
   "description": "Best-effort messaging and status between coding-agent peers over a private local message bus (Postgres-backed, loopback only).",
   "license": "Apache-2.0",
@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "bin": {
-    "ai-collab": "scripts/ai-collab.mjs"
+    "temmo": "scripts/temmo.mjs"
   },
   "files": [
     ".claude-plugin",
@@ -24,8 +24,8 @@
     "lib",
     "runner",
     "scripts/*.mjs",
-    "scripts/ai-collab",
-    "scripts/ai-collab-hook",
+    "scripts/temmo",
+    "scripts/temmo-hook",
     "skills",
     "THIRD_PARTY_NOTICES",
     "web/app",
@@ -47,8 +47,8 @@
     "tla-tie": "danger local --base origin/main --text-only --failOnErrors",
     "build": "node deploy/build-ui.mjs",
     "runner": "node runner/main.mjs",
-    "ui": "next start web -H 127.0.0.1 -p ${AI_COLLAB_UI_PORT:-8795}",
-    "demo": "AI_COLLAB_NEXT_DIST=.next-demo next build web && AI_COLLAB_NEXT_DIST=.next-demo node scripts/demo/record.mjs",
+    "ui": "next start web -H 127.0.0.1 -p ${TEMMO_UI_PORT:-8795}",
+    "demo": "TEMMO_NEXT_DIST=.next-demo next build web && TEMMO_NEXT_DIST=.next-demo node scripts/demo/record.mjs",
     "vendor:mcp": "node tools/vendor-mcp-sdk.mjs"
   },
   "dependencies": {
@@ -104,6 +104,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bcmyguest/ai-collab.git"
+    "url": "git+https://github.com/bcmyguest/temmo.git"
   }
 }

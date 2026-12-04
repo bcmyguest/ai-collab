@@ -67,7 +67,7 @@ test("surfaceNote includes always-on content and skill/script indexes; stubs alo
   writeSurfaceFile(root, "skills/land/SKILL.md", "---\nname: land\ndescription: Land a branch onto main\n---\nDo it.\n");
   writeSurfaceFile(root, "scripts/check.mjs", "// fail closed\nconsole.log(1)\n");
   const note = surfaceNote(root);
-  assert.match(note, /<ai-collab-harness>/);
+  assert.match(note, /<temmo-harness>/);
   assert.match(note, /agent edits go in worktrees/);
   assert.match(note, /Worktrees \(memory\/worktrees\.md\)/);
   assert.match(note, /land: Land a branch/);

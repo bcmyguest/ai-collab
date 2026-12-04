@@ -16,13 +16,13 @@ import { tempDir } from "./helpers/tmp.mjs";
 const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 function project(extra = {}) {
-  const home = tempDir({ after }, "ai-collab-pattern-guards-");
+  const home = tempDir({ after }, "temmo-pattern-guards-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  const file = path.join(home, ".config", "ai-collab", "projects.json");
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  const file = path.join(home, ".config", "temmo", "projects.json");
   writeFileSync(file, JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor", ...extra }]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
   return { env, cfg: loadConfig(env), file, home };
 }
 
@@ -80,8 +80,8 @@ test("MCP pattern_start refuses agent callers", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const { env: base } = project();
-  const env = peerEnv(fake, { peer: "claude", stateDir: path.join(base.HOME, "state"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEERS: "claude,codex,cursor" });
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const env = peerEnv(fake, { peer: "claude", stateDir: path.join(base.HOME, "state"), TEMMO_PROJECT: "demo", TEMMO_PEERS: "claude,codex,cursor" });
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env: { ...env, HOME: base.HOME }, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

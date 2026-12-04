@@ -1,4 +1,4 @@
-// Threshold restart: a turn that ends with the context over AI_COLLAB_PAD_RESTART_TOKENS ends the harness
+// Threshold restart: a turn that ends with the context over TEMMO_PAD_RESTART_TOKENS ends the harness
 // conversation and opens a fresh one on the same record with the task and the pad
 // (docs/roadmap.md stage 3, decision 5, piece 5).
 import test from "node:test";
@@ -70,7 +70,7 @@ async function startSession(t, { threshold = "1000", tokens = () => 1500, delta 
   const ctx = setup(fake);
   gitRepo(ctx.root);
   t.after(() => rmSync(ctx.home, { recursive: true, force: true }));
-  ctx.env.AI_COLLAB_PAD_RESTART_TOKENS = threshold;
+  ctx.env.TEMMO_PAD_RESTART_TOKENS = threshold;
   const adapter = tokenAdapter({ tokens, delta });
   const logs = [];
   const durable = openDurable(ctx.db);

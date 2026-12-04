@@ -45,10 +45,10 @@ function memoryChannel(thread) {
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-channel-ui-");
+  const home = tempDir(t, "temmo-channel-ui-");
   const folder = path.join(home, "app");
   mkdirSync(folder);
-  const env = peer => ({ ...peerEnv(fake, { peer, stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude,cursor,codex" }), HOME: home });
+  const env = peer => ({ ...peerEnv(fake, { peer, stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,cursor,codex" }), HOME: home });
   const register = async (peer, id, cwd) => {
     const cfg = { ...loadConfig(env(peer)), session: sessionLabel(id) };
     await recordSession(cfg, { id, cwd, harness: peer, event: "SessionEnd" });

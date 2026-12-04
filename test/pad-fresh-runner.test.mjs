@@ -158,19 +158,19 @@ test("a wake with a moved HEAD prepends the freshness block", async (t) => {
   assert.match(text, /also appear in your Changes: lib\/pad\.ts/);
   assert.ok(!text.includes("docs/x.md"), "a file the pad never mentions is not listed");
   assert.match(text, /Verification results predate HEAD; rerun them before relying on them\./);
-  assert.ok(text.indexOf("[ai-collab] Your session pad") > text.indexOf("## Freshness"), "the block comes before the pad");
-  assert.ok(text.indexOf("body=\"wake up\"") > text.indexOf("[ai-collab] Your session pad"), "the unread message still arrives");
+  assert.ok(text.indexOf("[temmo] Your session pad") > text.indexOf("## Freshness"), "the block comes before the pad");
+  assert.ok(text.indexOf("body=\"wake up\"") > text.indexOf("[temmo] Your session pad"), "the unread message still arrives");
 });
 
 test("a wake with HEAD unchanged adds nothing", async (t) => {
   const text = await wakeSend(t, { git: fakeGit({ head: SHA_OLD }) });
-  assert.ok(text.startsWith("[ai-collab] Your session pad"), `no block expected: ${text.slice(0, 80)}`);
+  assert.ok(text.startsWith("[temmo] Your session pad"), `no block expected: ${text.slice(0, 80)}`);
   assert.ok(!text.includes("## Freshness"));
 });
 
 test("a wake whose git fails adds nothing and does not throw", async (t) => {
   const text = await wakeSend(t, { git: fakeGit({ fail: true }) });
-  assert.ok(text.startsWith("[ai-collab] Your session pad"), `no block expected: ${text.slice(0, 80)}`);
+  assert.ok(text.startsWith("[temmo] Your session pad"), `no block expected: ${text.slice(0, 80)}`);
   assert.match(text, /body="wake up"/, "the wake still delivers its message");
 });
 

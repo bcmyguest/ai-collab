@@ -1,4 +1,4 @@
-// Pins the MCP stdio surface every ai-collab server shares, so swapping its implementation keeps the wire behaviour.
+// Pins the MCP stdio surface every temmo server shares, so swapping its implementation keeps the wire behaviour.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";

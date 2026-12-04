@@ -19,7 +19,7 @@ const CLAUDE = path.join(HERE, "helpers", "fake-claude-builder.mjs");
 const ONCEBITTEN = path.join(HERE, "helpers", "fake-oncebitten.mjs");
 const CURSOR = path.join(HERE, "helpers", "fake-cursor-agent.mjs");
 const NTFY = "ntfy-never-print-me";
-const TOKEN_IN = "/sandbox/home/.config/ai-collab/ntfy-token";
+const TOKEN_IN = "/sandbox/home/.config/temmo/ntfy-token";
 for (const file of [OPENSHELL, SYSTEMD, AGENT, CLAUDE, ONCEBITTEN, CURSOR]) chmodSync(file, 0o755);
 
 function gitRepo(home) {
@@ -36,8 +36,8 @@ function gitRepo(home) {
 }
 
 function assertToken(box, logFiles) {
-  const token = path.join(box, "home", ".config", "ai-collab", "ntfy-token");
-  const defaults = JSON.parse(readFileSync(path.join(box, "home", ".config", "ai-collab", "defaults.json"), "utf8"));
+  const token = path.join(box, "home", ".config", "temmo", "ntfy-token");
+  const defaults = JSON.parse(readFileSync(path.join(box, "home", ".config", "temmo", "defaults.json"), "utf8"));
   assert.equal(defaults.tokenFile, TOKEN_IN);
   assert.equal(readFileSync(token, "utf8").trim(), NTFY);
   assert.equal(statSync(token).mode & 0o777, 0o600);
@@ -45,16 +45,16 @@ function assertToken(box, logFiles) {
 }
 
 test("a Cursor sandbox stage includes the ntfy token file and a Claude one still does", async (t) => {
-  const home = tempDir(t, "ai-collab-ntfy-stage-");
+  const home = tempDir(t, "temmo-ntfy-stage-");
   const work = path.join(home, "team-mwu2yt0obe8df3");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   mkdirSync(version, { recursive: true });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(path.join(version, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const token = path.join(home, "ntfy-token");
   writeFileSync(token, `${NTFY}\n`, { mode: 0o600 });
-  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:8794", tokenFile: token }));
+  writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:8794", tokenFile: token }));
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", work]);
   execFileSync("git", ["-C", work, "config", "user.name", "Test"]);
   execFileSync("git", ["-C", work, "config", "user.email", "test@example.com"]);
@@ -63,27 +63,27 @@ test("a Cursor sandbox stage includes the ntfy token file and a Claude one still
   execFileSync("git", ["-C", work, "commit", "--quiet", "-m", "init"]);
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"),
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };
-  const sandbox = await ensureSandbox({ openshell: OPENSHELL, env, name: sandboxName("ai-collab") });
+  const sandbox = await ensureSandbox({ openshell: OPENSHELL, env, name: sandboxName("temmo") });
   const logs = [];
   const staged = await prepareSandbox({
-    openshell: OPENSHELL, env, sandbox, cwd: work, home, project: "ai-collab", cursorTree: version,
+    openshell: OPENSHELL, env, sandbox, cwd: work, home, project: "temmo", cursorTree: version,
     reuseWorktree: true, log: (line) => logs.push(line),
   });
   assert.equal(staged.workdir, "/sandbox/work/team-mwu2yt0obe8df3");
   await prepareSandbox({
-    openshell: OPENSHELL, env, sandbox, cwd: work, home, project: "ai-collab", cursorTree: version,
+    openshell: OPENSHELL, env, sandbox, cwd: work, home, project: "temmo", cursorTree: version,
     reuseWorktree: true, staged: new Set([sandbox]), log: (line) => logs.push(line),
   });
   const box = path.join(home, "sandboxes", sandbox);
   assertToken(box, [env.FAKE_OPENSHELL_LOG]);
   assert.ok(!logs.join("\n").includes(NTFY));
-  const projects = JSON.parse(readFileSync(path.join(box, "home", ".config", "ai-collab", "projects.json"), "utf8"));
+  const projects = JSON.parse(readFileSync(path.join(box, "home", ".config", "temmo", "projects.json"), "utf8"));
   assert.equal(projects[0].tokenFile, TOKEN_IN);
-  assert.equal(projects[0].project, "ai-collab");
+  assert.equal(projects[0].project, "temmo");
   assert.equal(projects[0].root, staged.workdir);
   assert.ok(!JSON.stringify(projects).includes(token), "the host token path is not the sandbox pointer");
 
@@ -97,23 +97,23 @@ test("a Cursor sandbox stage includes the ntfy token file and a Claude one still
 });
 
 function builderLab(harness) {
-  const home = tempDir({ after }, `ai-collab-ntfy-${harness}-`);
+  const home = tempDir({ after }, `temmo-ntfy-${harness}-`);
   const bin = path.join(home, "bin");
   mkdirSync(bin, { recursive: true });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   symlinkSync(SYSTEMD, path.join(bin, "systemd-run"));
   symlinkSync(SYSTEMD, path.join(bin, "systemctl"));
   const token = path.join(home, "ntfy-token");
   writeFileSync(token, `${NTFY}\n`, { mode: 0o600 });
   const root = gitRepo(home);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
     PATH: `${bin}:${process.env.PATH}`, GIT_EXEC_PATH: process.env.GIT_EXEC_PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
     HOME: home, XDG_DATA_HOME: path.join(home, "data"), XDG_CONFIG_HOME: path.join(home, ".config"),
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: harness, AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_BUILDER_WORKTREES: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_ONCEBITTEN_BIN: ONCEBITTEN,
-    AI_COLLAB_BUILDER_NODE: "none", AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none",
-    AI_COLLAB_BUILDER_GIT_CORE: "none", AI_COLLAB_BUILDER_ONCEBITTEN: "none", AI_COLLAB_BUILDER_NTFY_TOKEN: token,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: harness, TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_BUILDER_WORKTREES: home, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_ONCEBITTEN_BIN: ONCEBITTEN,
+    TEMMO_BUILDER_NODE: "none", TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none",
+    TEMMO_BUILDER_GIT_CORE: "none", TEMMO_BUILDER_ONCEBITTEN: "none", TEMMO_BUILDER_NTFY_TOKEN: token,
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_BUILDER_LOG: path.join(home, "agent.log"), FAKE_BUILDER_TASK: "smoke-task",
     FAKE_SYSTEMD_LOG: path.join(home, "systemd.log"), FAKE_SYSTEMD_UNIT_LOG: path.join(home, "unit.log"),
@@ -125,13 +125,13 @@ function builderLab(harness) {
     mkdirSync(path.join(home, ".config", "cursor"), { recursive: true });
     for (const file of ["cursor-agent", "node"]) writeFileSync(path.join(tree, file), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     writeFileSync(path.join(home, ".config", "cursor", "auth.json"), "{\"token\":\"cursor-auth\"}\n", { mode: 0o600 });
-    env.AI_COLLAB_CURSOR_TREE = tree;
+    env.TEMMO_CURSOR_TREE = tree;
     env.FAKE_SANDBOX_CURSOR_BIN = AGENT;
   } else {
     mkdirSync(path.join(home, ".claude"), { recursive: true });
     writeFileSync(path.join(home, ".claude", ".credentials.json"), "{\"claudeAiOauth\":{\"accessToken\":\"claude-auth\"}}\n", { mode: 0o600 });
     writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ hooks: [{ type: "command", command: "'/h/oncebitten' capture --host claude" }] }] } }));
-    env.AI_COLLAB_CLAUDE_BIN = CLAUDE;
+    env.TEMMO_CLAUDE_BIN = CLAUDE;
   }
   const cli = async (...argv) => {
     let out = "";

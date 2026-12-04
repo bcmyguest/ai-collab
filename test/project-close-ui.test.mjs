@@ -14,11 +14,11 @@ const base = "http://127.0.0.1:8795";
 test("close hides a project from the state, reopen shows it, delete drops its registry entry", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const root = tempDir(t, "ai-collab-close-ui-");
-  const xdg = tempDir(t, "ai-collab-xdg-");
+  const root = tempDir(t, "temmo-close-ui-");
+  const xdg = tempDir(t, "temmo-xdg-");
   const env = { ...peerEnv(fake, { peer: "alice" }), XDG_CONFIG_HOME: xdg };
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  const registry = path.join(xdg, "ai-collab", "projects.json");
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  const registry = path.join(xdg, "temmo", "projects.json");
   writeFileSync(registry, JSON.stringify([{ project: "demo", root }]));
   const cfg = loadConfig(env);
   const ui = createUi({ cfg, env });

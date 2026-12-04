@@ -11,9 +11,9 @@ import { tempDir } from "./helpers/tmp.mjs";
 const SESSION = "0123456789abcdef";
 
 test("a run pushes the running card before its script prints anything", async () => {
-  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), AI_COLLAB_RUN_IN_TERMINAL: "1" };
+  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), TEMMO_RUN_IN_TERMINAL: "1" };
   const cfg = loadConfig(env, { session: SESSION });
-  const cwd = tempDir({ after }, "ai-collab-run-");
+  const cwd = tempDir({ after }, "temmo-run-");
   const script = "sleep 0.3\n";
   const created = createRunRequest(cfg, { script, cwd, reason: "test" }, env);
   let updates = 0;

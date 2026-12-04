@@ -18,14 +18,14 @@ const ALL = "ai-collab-demo--to--all";
 async function world(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-pi-tag-");
+  const home = tempDir({ after }, "temmo-pi-tag-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   // availableHarnesses only lists pi when the binary is on PATH; the runner fake never runs it.
   writeFileSync(path.join(bin, "pi"), "#!/bin/sh\nexit 0\n");
   chmodSync(path.join(bin, "pi"), 0o755);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,pi" }), HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), AI_COLLAB_SCOPE: "off", AI_COLLAB_UI_ORIGIN: "x" };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,pi" }), HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), TEMMO_SCOPE: "off", TEMMO_UI_ORIGIN: "x" };
   return { fake, env, cfg: loadConfig(env) };
 }
 

@@ -24,11 +24,11 @@ console.log("Started background session 11111111-2222-4333-8444-555555555555");
 `;
 
 function home() {
-  const dir = tempDir({ after }, "ai-collab-models-");
+  const dir = tempDir({ after }, "temmo-models-");
   const bin = path.join(dir, "bin");
   const record = path.join(dir, "record");
   const codex = path.join(dir, ".codex");
-  for (const d of [bin, record, codex, path.join(dir, "project"), path.join(dir, ".config", "ai-collab")]) mkdirSync(d, { recursive: true });
+  for (const d of [bin, record, codex, path.join(dir, "project"), path.join(dir, ".config", "temmo")]) mkdirSync(d, { recursive: true });
   writeFileSync(path.join(bin, "cursor-agent"), FAKE_CURSOR);
   writeFileSync(path.join(bin, "claude"), FAKE_CLAUDE);
   chmodSync(path.join(bin, "cursor-agent"), 0o755);
@@ -37,7 +37,7 @@ function home() {
     { slug: "gpt-6.2-sol", visibility: "list" }, { slug: "secret-model", visibility: "hide" }, { slug: "-rm", visibility: "list" },
   ] }));
   writeFileSync(path.join(codex, "config.toml"), 'model = "gpt-6-luna"\n');
-  const env = { HOME: dir, PATH: bin + path.delimiter + process.env.PATH, FAKE_RECORD: record, CODEX_HOME: codex, AI_COLLAB_STATE_DIR: path.join(dir, "state") };
+  const env = { HOME: dir, PATH: bin + path.delimiter + process.env.PATH, FAKE_RECORD: record, CODEX_HOME: codex, TEMMO_STATE_DIR: path.join(dir, "state") };
   return { dir, env, record };
 }
 
@@ -53,17 +53,17 @@ test("codex models come from its catalog cache and config; cursor's from --list-
   assert.deepEqual(codexModels(env), ["gpt-6-luna", "gpt-6.2-sol"]);
   assert.deepEqual(parseCursorModels(CURSOR_LIST), ["auto", "gpt-5.3-codex", "claude-opus-5-thinking-high"]);
   const now = Date.now();
-  assert.deepEqual(await cursorModels(env.AI_COLLAB_STATE_DIR, env, { now }), ["auto", "gpt-5.3-codex", "claude-opus-5-thinking-high"]);
-  await cursorModels(env.AI_COLLAB_STATE_DIR, env, { now: now + 1000 });
+  assert.deepEqual(await cursorModels(env.TEMMO_STATE_DIR, env, { now }), ["auto", "gpt-5.3-codex", "claude-opus-5-thinking-high"]);
+  await cursorModels(env.TEMMO_STATE_DIR, env, { now: now + 1000 });
   assert.equal(readFileSync(path.join(record, "cursor-calls"), "utf8"), "x", "second read uses the cache");
-  assert.deepEqual(await cursorModels(env.AI_COLLAB_STATE_DIR, env, { now: now + 2 * 86400_000, run: async () => "" }), ["auto", "gpt-5.3-codex", "claude-opus-5-thinking-high"], "stale cache when the command fails");
+  assert.deepEqual(await cursorModels(env.TEMMO_STATE_DIR, env, { now: now + 2 * 86400_000, run: async () => "" }), ["auto", "gpt-5.3-codex", "claude-opus-5-thinking-high"], "stale cache when the command fails");
 });
 
 test("UI models action and a start with a listed model; an unlisted one is rejected before spawning", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const { dir, env, record } = home();
-  writeFileSync(path.join(dir, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: path.join(dir, "project"), project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
+  writeFileSync(path.join(dir, ".config", "temmo", "projects.json"), JSON.stringify([{ root: path.join(dir, "project"), project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env });
   t.after(() => ui.close());
   const post = (action, body) => ui.handle(new Request(`${base}/api/${action}`, {

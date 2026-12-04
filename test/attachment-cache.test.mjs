@@ -15,7 +15,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 function tempPng() {
-  const dir = tempDir({ after: afterAll }, "ai-collab-cache-");
+  const dir = tempDir({ after: afterAll }, "temmo-cache-");
   const file = path.join(dir, "shot.png");
   writeFileSync(file, PNG);
   return file;

@@ -8,8 +8,8 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 function home(t, defaults) {
   const dir = tempDir(t, "reflect-model-");
-  mkdirSync(join(dir, ".config", "ai-collab"), { recursive: true });
-  if (defaults) writeFileSync(join(dir, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  mkdirSync(join(dir, ".config", "temmo"), { recursive: true });
+  if (defaults) writeFileSync(join(dir, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   return { HOME: dir, XDG_CONFIG_HOME: join(dir, ".config") };
 }
 
@@ -18,10 +18,10 @@ test("with no reflectModel, the reflector uses the configured Cursor model", (t)
   assert.deepEqual(reflectModel(home(t, { models: { cursor: "auto" } })), { harness: "cursor", model: "auto" });
 });
 
-test("reflectModel and AI_COLLAB_REFLECT_MODEL still win, and no config keeps the house default", (t) => {
+test("reflectModel and TEMMO_REFLECT_MODEL still win, and no config keeps the house default", (t) => {
   assert.deepEqual(reflectModel(home(t, { models: { cursor: "auto" }, reflectModel: "opencode:opencode/deepseek-v4.1-flash-free" })),
     { harness: "opencode", model: "opencode/deepseek-v4.1-flash-free" });
-  assert.deepEqual(reflectModel({ ...home(t, { models: { cursor: "auto" } }), AI_COLLAB_REFLECT_MODEL: "claude:claude-haiku-5-5" }),
+  assert.deepEqual(reflectModel({ ...home(t, { models: { cursor: "auto" } }), TEMMO_REFLECT_MODEL: "claude:claude-haiku-5-5" }),
     { harness: "claude", model: "claude-haiku-5-5" });
   assert.deepEqual(reflectModel(home(t)), { harness: "cursor", model: FALLBACK_MODEL });
 });

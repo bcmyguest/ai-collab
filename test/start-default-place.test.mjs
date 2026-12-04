@@ -26,13 +26,13 @@ async function projectSetup(t, { startPlace, sandbox = "" }) {
   }
   const root = path.join(home, "repo");
   mkdirSync(path.join(root, ".git"), { recursive: true });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex", teams: { light: ["codex"] } }]));
-  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ startPlace }));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex", teams: { light: ["codex"] } }]));
+  writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ startPlace }));
   const env = {
-    ...peerEnv(fake, { peer: "alice", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "alice,claude,codex" }),
+    ...peerEnv(fake, { peer: "alice", stateDir: path.join(home, "state"), TEMMO_PEERS: "alice,claude,codex" }),
     HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), PATH: bin + path.delimiter + process.env.PATH,
-    ...(sandbox ? { AI_COLLAB_OPENSHELL_SANDBOX: sandbox } : {}),
+    ...(sandbox ? { TEMMO_OPENSHELL_SANDBOX: sandbox } : {}),
   };
   return { env, cfg: loadConfig(env), root };
 }
@@ -67,7 +67,7 @@ test("a limit replacement stays in the session's folder when the configured plac
 test("a team member start takes the configured place, not a hardcoded folder", async (t) => {
   for (const [startPlace, sandbox, expected] of [["openshell", "shared-box", "openshell"], ["worktree", "", "worktree"], ["folder", "shared-box", "folder"]]) {
     const { env } = await projectSetup(t, { startPlace, sandbox });
-    const cfg = loadConfig({ ...env, AI_COLLAB_PEER: "operator" });
+    const cfg = loadConfig({ ...env, TEMMO_PEER: "operator" });
     const calls = [];
     await teamStart(cfg, "light", "codex", "fix tests", env, { start: recorder(calls), models: { codex: [] } });
     assert.equal(calls[0].place, expected, `startPlace ${startPlace}`);

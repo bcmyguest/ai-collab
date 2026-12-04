@@ -6,9 +6,9 @@ import { SEND_CONFIRMATION, readSendConfirmation } from "@/lib/send-confirmation
 export const initial = { projects: [], harnesses: [], agents: [], messages: [] };
 export const CONNECTION_TOAST = "connection";
 export const UPDATE_TOAST = "update";
-export const BUILD = process.env.AI_COLLAB_BUILD;
+export const BUILD = process.env.TEMMO_BUILD;
 // Fired on a 401 or a closed stream; the sign-in gate asks /api/auth/me again.
-export const AUTH_CHECK = "ai-collab:auth-check";
+export const AUTH_CHECK = "temmo:auth-check";
 
 export function selection() {
   return parseSelection(location.hash.slice(1));
@@ -70,7 +70,7 @@ export async function checkBuild() {
     const { build } = await response.json();
     if (!build || build === BUILD) return toast.dismiss(UPDATE_TOAST);
     toast.info("Update available", {
-      id: UPDATE_TOAST, duration: Infinity, description: "A new version of AI Collab is deployed.",
+      id: UPDATE_TOAST, duration: Infinity, description: "A new version of Temmo is deployed.",
       action: { label: "Reload", onClick: () => window.location.reload() },
     });
   } catch {}

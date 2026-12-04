@@ -9,10 +9,10 @@ const USAGE = `Usage: npm run land -- <branch>
 
 Lands one local branch onto main from the host checkout at ${HOST_CHECKOUT}.
 Fetches origin, rebases the branch onto origin/main in a throwaway worktree
-under ~/.cache/ai-collab-land, runs the gate there (npm ci, typecheck, lint,
+under ~/.cache/temmo-land, runs the gate there (npm ci, typecheck, lint,
 test) with isolated HOME, CODEX_HOME and TMPDIR, pushes the rebased commit to
 main with a plain push, verifies origin with ls-remote, then deploys the host
-checkout with "ai-collab deploy". Prints one result line:
+checkout with "temmo deploy". Prints one result line:
   land: landed <sha> (<branch>) on main
   land: refused: <reason>
 A gate failure keeps the scratch dir and names its gate log.`;
@@ -22,7 +22,7 @@ class Refused extends Error {}
 
 export function landBranch(args, {
   env, out, err, run = spawnSync, hostCheckout = HOST_CHECKOUT,
-  cacheRoot = join(env.HOME, ".cache", "ai-collab-land"),
+  cacheRoot = join(env.HOME, ".cache", "temmo-land"),
   platform = process.platform, nodePath = process.execPath, npm,
 }) {
   if (args.length === 0 || args[0] === "help" || args.includes("--help")) {
@@ -33,7 +33,7 @@ export function landBranch(args, {
     err.write("land: refused: Linux only\n");
     return 1;
   }
-  if (env.AI_COLLAB_SESSION) {
+  if (env.TEMMO_SESSION) {
     err.write("land: refused: run npm run land from your own terminal, not inside an agent session\n");
     return 1;
   }
@@ -123,7 +123,7 @@ export function landBranch(args, {
     worktree = undefined;
 
     out.write(`land: landed ${rebased} (${branch}) on main\n`);
-    const deploy = run(nodePath, [join(hostCheckout, "scripts/ai-collab.mjs"), "deploy"], {
+    const deploy = run(nodePath, [join(hostCheckout, "scripts/temmo.mjs"), "deploy"], {
       cwd: hostCheckout, env: gitEnv, stdio: "inherit",
     });
     if ((deploy.status ?? 1) !== 0) {

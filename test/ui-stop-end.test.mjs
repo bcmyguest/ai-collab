@@ -12,7 +12,7 @@ import { firstUpdate } from "./helpers/ui-stream.mjs";
 test("the phone stops and ends a runner-held agent of any harness through the runner", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "operator,claude" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "operator,claude" }));
   const nativeId = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
   const label = sessionLabel(nativeId);
   const address = "claude#" + label;

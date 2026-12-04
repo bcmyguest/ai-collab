@@ -9,14 +9,14 @@ import { tempDir } from "./helpers/tmp.mjs";
 const SESSION = "0123456789abcdef";
 
 function project({ session } = {}) {
-  const home = tempDir({ after }, "ai-collab-task-cli-");
+  const home = tempDir({ after }, "temmo-task-cli-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), ...(session ? { AI_COLLAB_SESSION: session } : {}),
+    PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), TEMMO_PROJECT: "demo", TEMMO_PEER: "claude",
+    TEMMO_STATE_DIR: path.join(home, "state"), ...(session ? { TEMMO_SESSION: session } : {}),
   };
   const out = [];
   const err = [];
@@ -81,7 +81,7 @@ test("task CLI rejects bad input and leaves the store unchanged", async () => {
   for (const argv of bad) {
     const result = await cli(...argv);
     assert.equal(result.code, 1, argv.join(" "));
-    assert.match(result.err, /^ai-collab: /);
+    assert.match(result.err, /^temmo: /);
   }
   assert.equal(readFileSync(store, "utf8"), before);
   const unknown = await cli("bogus");

@@ -618,7 +618,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       if (typeof landed !== "number" || landed < 1) return;
       const branch = (await hostGit()?.(["rev-parse", "--abbrev-ref", "HEAD"], r.cwd))?.stdout.trim();
       const where = branch && branch !== "HEAD" ? `branch ${branch}` : r.cwd;
-      await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: `landed ${landed} commit${landed === 1 ? "" : "s"} from the sandbox on ${where}${branch && branch !== "HEAD" ? `; open its PR with: ai-collab land request ${branch}` : ""}` }));
+      await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: `landed ${landed} commit${landed === 1 ? "" : "s"} from the sandbox on ${where}${branch && branch !== "HEAD" ? `; open its PR with: temmo land request ${branch}` : ""}` }));
     } catch (error: Json) {
       const note = `not copied to the host worktree yet: ${error.message}`;
       if (s.landNote === note) return;
@@ -682,7 +682,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   }
 
   function openshellInstalled() {
-    const bin = env.AI_COLLAB_OPENSHELL_BIN || "openshell";
+    const bin = env.TEMMO_OPENSHELL_BIN || "openshell";
     return Boolean(bin.startsWith("/") ? existsSync(bin) : findExecutable(bin, childEnv(env).PATH));
   }
 
@@ -1180,7 +1180,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const stalled = `${s.record.address} has had no activity for ${minutes} minute${minutes === 1 ? "" : "s"}; its turn may be stalled.`;
       const sent = s.record.parent
         ? sendMessage(s.cfg, s.record.parent, `${REPORT_PREFIX} ${stalled}`)
-        : publish(s.cfg, broadcastTopic(s.cfg.project), `${stalled} Stop it with: ai-collab interrupt ${s.record.address}`, { title: "ai-collab: stalled turn" });
+        : publish(s.cfg, broadcastTopic(s.cfg.project), `${stalled} Stop it with: temmo interrupt ${s.record.address}`, { title: "temmo: stalled turn" });
       void sent.catch((error: Json) => log(`stall notice failed: ${error.message}`));
     }
   }
@@ -1287,7 +1287,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const place = spawned && SPAWN_IN_OPENSHELL.has(harness) ? "openshell" : named ?? defaultPlace(harness);
     // Full access is granted only inside the container, so a missing OpenShell refuses the spawn instead of a host fallback.
     if (spawned && SPAWN_IN_OPENSHELL.has(harness) && !openshellInstalled()) {
-      fail(409, `spawn_agent runs ${harness} children in OpenShell with full access, and OpenShell is not installed on the runner host (set AI_COLLAB_OPENSHELL_BIN or install openshell)`);
+      fail(409, `spawn_agent runs ${harness} children in OpenShell with full access, and OpenShell is not installed on the runner host (set TEMMO_OPENSHELL_BIN or install openshell)`);
     }
     if (!PLACES.includes(place)) fail(400, "Unknown start place");
     // One branch per thread: a worktree or OpenShell child of a parent on a thread branch starts from it and merges back (docs/threads.md).
@@ -1336,7 +1336,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // A builder passed the cap at `builder start`; any other OpenShell start that would add a sandbox is checked here.
     if (place === "openshell" && !builder) {
       // Only a Cursor team role gets the team sandbox; a Claude role runs in the project box aic-cl-<project>.
-      const capped = await sandboxCapRefusal({ openshell: env.AI_COLLAB_OPENSHELL_BIN || "openshell", env, name: patternRun && harness === "cursor" ? teamSandboxName(project, patternRun) : harnessSandboxName(harness, project) });
+      const capped = await sandboxCapRefusal({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, name: patternRun && harness === "cursor" ? teamSandboxName(project, patternRun) : harnessSandboxName(harness, project) });
       if (capped) fail(409, capped);
     }
     // Spawns skip the gap; the per-parent child cap bounds their rate.
@@ -1404,7 +1404,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   // A spawn's depth below its parent, refusing a bad parent and a chain past SPAWN_MAX_DEPTH.
   // The parent label is self-asserted, so it must name a live session: an owned one, or a registry entry whose process runs.
   function spawnDepth(cfg: Json, parent: Json) {
-    if (typeof parent !== "string" || parentAddress({ AI_COLLAB_PARENT: parent }) !== parent) fail(400, "Invalid parent address");
+    if (typeof parent !== "string" || parentAddress({ TEMMO_PARENT: parent }) !== parent) fail(400, "Invalid parent address");
     const owned = sessions.get(parent);
     const live = owned ? owned.record.status !== "ended" : listSessions(cfg).some((e) => e.id === parent && e.online);
     if (!live) fail(409, "spawn parent is not a live session");
@@ -1469,7 +1469,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       `Task: ${task.title}`,
       task.detail,
       task.question?.answer && `Operator decision: ${task.question.text} → ${task.question.answer.text}`,
-      `Read the full task history with ai-collab task show ${task.id}. Verify your changes and update the task when finished.`,
+      `Read the full task history with temmo task show ${task.id}. Verify your changes and update the task when finished.`,
       originalBrief,
       ...task.progress.slice(-5).map((entry: Json) => entry.text),
     ].filter(Boolean).join("\n").slice(0, 4000);

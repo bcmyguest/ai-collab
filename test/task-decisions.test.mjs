@@ -40,11 +40,11 @@ test("the store refuses a malformed question", () => {
 });
 
 test("task ask puts a question with options on a task, and --clear removes it", async (t) => {
-  const home = tempDir(t, "ai-collab-task-ask-");
+  const home = tempDir(t, "temmo-task-ask-");
   mkdirSync(path.join(home, "repo"));
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: path.join(home, "repo"), project: "demo" }]));
-  const env = { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "cursor", AI_COLLAB_SESSION: "0123456789abcdef", AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: path.join(home, "repo"), project: "demo" }]));
+  const env = { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), TEMMO_PROJECT: "demo", TEMMO_PEER: "cursor", TEMMO_SESSION: "0123456789abcdef", TEMMO_STATE_DIR: path.join(home, "state") };
   const cli = (...argv) => runCli(["task", ...argv], { env, stdout: { write() {} }, stderr: { write() {} } });
   const store = taskStoreFile("demo", env);
   assert.equal(await cli("add", "Alpha"), 0);
@@ -60,12 +60,12 @@ test("task ask puts a question with options on a task, and --clear removes it", 
 test("the UI decide route stores the operator's answer on the task without starting any agent", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-ui-decide-");
+  const home = tempDir(t, "temmo-ui-decide-");
   const root = path.join(home, "project");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
-  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude" }]));
+  const env = { HOME: home, PATH: process.env.PATH, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state") };
   const doc = { v: 1, tasks: [] };
   addTask(doc, { id: "alpha", title: "Alpha" }, 1);
   addTask(doc, { id: "beta", title: "Beta" }, 1);

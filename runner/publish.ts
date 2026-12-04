@@ -12,7 +12,7 @@ import { sendReceipts } from "../lib/receipts.ts";
 import { reportContext } from "../lib/usage.ts";
 import { APPROVAL_TIMEOUT_MIN, ERROR, NOTICE } from "./contract.ts";
 
-// A card's expiresAt is when the runner denies it (AI_COLLAB_APPROVAL_TIMEOUT_MIN); this is the default wait.
+// A card's expiresAt is when the runner denies it (TEMMO_APPROVAL_TIMEOUT_MIN); this is the default wait.
 const DEFAULT_APPROVAL_MS = APPROVAL_TIMEOUT_MIN * 60_000;
 const PUBLISH_TIMEOUT_MS = 3000;
 

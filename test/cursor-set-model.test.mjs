@@ -14,12 +14,12 @@ chmodSync(CURSOR, 0o755);
 chmodSync(OPENSHELL, 0o755);
 
 test("setModel sends session/set_model with the session id and modelId", async (t) => {
-  const home = tempDir(t, "ai-collab-cursor-model-");
+  const home = tempDir(t, "temmo-cursor-model-");
   const root = path.join(home, "demo");
   mkdirSync(root);
   const log = path.join(home, "cursor.log");
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL,
     FAKE_CURSOR_LOG: log, FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
     FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };

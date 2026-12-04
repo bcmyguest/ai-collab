@@ -2,7 +2,7 @@
  * Agent file reads of the task store and state dir. The same paths `classifyCall` counts as bypass_read
  * (builder state excluded). A human shell never reaches this: only a harness hook calls it.
  */
-const STORE = /(?:\.local\/share\/ai-collab\/tasks|\.local\/state\/ai-collab)(?!\/builders)/;
+const STORE = /(?:\.local\/share\/temmo\/tasks|\.local\/state\/temmo)(?!\/builders)/;
 const READER = /^(?:cat|head|tail|less|more|grep|rg|jq|sed|awk|ls|find|wc|stat|tac|nl|python3?|node)\b/;
 const FILE_READ_TOOLS = new Set(["read", "grep", "glob", "list", "view", "readfile", "read_file"]);
 
@@ -54,14 +54,14 @@ export function isStoreBypass({ name = "", input }: ToolCall = {}): boolean {
 
 /** The MCP read-tool refusal, one string for the MCP server and the file-read hook. */
 export function runCodeReadRecipe(name: string, args: Record<string, unknown> = {}): string {
-  return `Call ${name} through run_code (ai-collab-code server), batching the other reads you need in one program: `
+  return `Call ${name} through run_code (temmo-code server), batching the other reads you need in one program: `
     + `{ "code": "return await ai.${name}(${JSON.stringify(args)});", "session": "<your session label>" }. Direct reads are disabled for this session.`;
 }
 
 /** task_list for the task store; list_sessions for the state dir. */
 export function storeReadRecipe(input: unknown): string {
   const blob = typeof input === "string" ? input : text(input);
-  return runCodeReadRecipe(/\.local\/share\/ai-collab\/tasks/.test(blob) ? "task_list" : "list_sessions", {});
+  return runCodeReadRecipe(/\.local\/share\/temmo\/tasks/.test(blob) ? "task_list" : "list_sessions", {});
 }
 
 /** A hook payload as the tool call isStoreBypass understands, or null when this event is not a read. */

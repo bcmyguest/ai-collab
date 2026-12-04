@@ -16,7 +16,7 @@ function sessionFor(cwd, overrides = {}) {
 
 // Env pointing Claude's config dir at the fake home, with a short confirmation window.
 function envFor(home, ms = "800") {
-  return { HOME: home, AI_COLLAB_CLAUDE_CONFIRM_MS: ms };
+  return { HOME: home, TEMMO_CLAUDE_CONFIRM_MS: ms };
 }
 
 test("a message is delivered when the transcript shows it after the write", async (t) => {

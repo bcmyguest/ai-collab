@@ -8,14 +8,14 @@ import { writeGlobalTeams } from "../lib/catalog/teams.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function setup({ teams = {}, globalTeams = {} } = {}) {
-  const home = tempDir({ after }, "ai-collab-catalog-patterns-");
+  const home = tempDir({ after }, "temmo-catalog-patterns-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex", teams },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex" };
   writeGlobalTeams(env, globalTeams);
   return { env, cfg: loadConfig(env), root };
 }
@@ -51,7 +51,7 @@ test("a legacy team of valid members reads as one role per member with no handof
 
 test("savePattern on a project pattern rewrites projects.json and leaves other entries alone", async () => {
   const { env, cfg, root } = setup();
-  const file = path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json");
+  const file = path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json");
   const pattern = {
     name: "pair",
     roles: [{ id: "lead", responsibility: "Scope it.", harness: "claude" }],

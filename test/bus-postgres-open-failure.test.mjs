@@ -23,8 +23,8 @@ function errorResponse(message) {
 
 /** Proxies to the test database; connection numbers in `reject` (1-based) get "too many clients". */
 async function startProxy(reject) {
-  const target = Number(process.env.AI_COLLAB_PG_PORT || "5432");
-  const host = process.env.AI_COLLAB_PG_HOST || "127.0.0.1";
+  const target = Number(process.env.TEMMO_PG_PORT || "5432");
+  const host = process.env.TEMMO_PG_HOST || "127.0.0.1";
   const sockets = new Set();
   const proxy = { accepted: 0, open: () => sockets.size };
   const server = net.createServer((c) => {
@@ -65,7 +65,7 @@ async function openThroughRejection(n) {
   const proxy = await startProxy([n]);
   const schema = `bus_of_${randomBytes(4).toString("hex")}`;
   try {
-    const url = pgUrl({ ...process.env, AI_COLLAB_PG_PORT: String(proxy.port) });
+    const url = pgUrl({ ...process.env, TEMMO_PG_PORT: String(proxy.port) });
     await assert.rejects(openPostgresBusStore({ url, schema }), /too many clients/);
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_WAIT_MS));
     return { accepted: proxy.accepted, open: proxy.open() };

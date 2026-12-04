@@ -12,7 +12,7 @@ import { loadConfig } from "../lib/config.ts";
 test("MCP asks and resumes waiting for a matching phone reply on the broadcast topic", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();
   const env = peerEnv(fake, { peer: "alice" });
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -35,7 +35,7 @@ test("MCP asks and resumes waiting for a matching phone reply on the broadcast t
     return JSON.parse(result.content[0].text);
   }
 
-  assert.equal((await request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } })).serverInfo.name, "ai-collab");
+  assert.equal((await request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } })).serverInfo.name, "temmo");
   assert.deepEqual((await request("tools/list")).tools.map(({ name }) => name), ["ask_question", "request_approval", "wait_for_operator", "wait_for_answer", "request_pr", "fetch_origin", "reply_to_operator", "send_to_all", "send_to_peer", "list_sessions", "list_agents", "send", "respond", "wait", "inbox", "set_identity", "session_pad", "harness_surface", "team_status", "team_start", "spawn_agent", "close_agent", "channel_history", "thread_listen", "thread_messages", "interrupt", "pattern_list", "pattern_start", "pattern_status", "pattern_advance", "task_list", "task_update", "builder_start", "propose_sandbox_change", "sandbox_change_result"]);
   const question = await call("ask_question", {
     question: "Which option?", wait_seconds: 0, session: "aabbccddeeff0123",
@@ -63,11 +63,11 @@ test("MCP reply_to_operator answers an exact-session direct chat in the same thr
   const fake = await startFakeNtfy();
   const session = "aabbccddeeff0123";
   const env = peerEnv(fake, { peer: "alice" });
-  const operator = loadConfig({ ...env, AI_COLLAB_PEER: "operator" });
+  const operator = loadConfig({ ...env, TEMMO_PEER: "operator" });
   await sendMessage(operator, `alice#${session}`, "Status?", { operatorThread: true });
   const sent = fake.state.publishes.at(-1);
   const messageId = sent.id;
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

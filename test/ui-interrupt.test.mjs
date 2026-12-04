@@ -14,7 +14,7 @@ const CODEX_ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 test("the interrupt action passes the registered session to the interrupt function", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: "alice,codex" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,codex" }));
   const address = `codex#${sessionLabel(CODEX_ID)}`;
   mkdirSync(join(cfg.stateDir, cfg.project, "registry"), { recursive: true });
   writeState(join(cfg.stateDir, cfg.project, "registry", `${address}.json`), { id: address, sessionId: CODEX_ID, cwd: "/tmp", harness: "codex", seenAt: Date.now() });

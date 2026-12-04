@@ -51,8 +51,8 @@ export async function setupWorktree(worktree: string, root: string, { env = proc
 export function setupNote(setup: WorktreeSetup): string {
   if (!setup.ran) return "";
   return setup.ok
-    ? `\n\n(ai-collab ran this worktree's setup from ${SETUP_FILE}: ${setup.detail}.)`
-    : `\n\n(ai-collab could not finish this worktree's setup from ${SETUP_FILE}; dependencies may be missing until you run it: ${setup.detail})`;
+    ? `\n\n(temmo ran this worktree's setup from ${SETUP_FILE}: ${setup.detail}.)`
+    : `\n\n(temmo could not finish this worktree's setup from ${SETUP_FILE}; dependencies may be missing until you run it: ${setup.detail})`;
 }
 
 // One step in its own process group, so a timeout also stops the tools it started.

@@ -10,7 +10,7 @@ const CHECKS = "Which tests should run before I push?";
 
 for (const width of [390, 1280]) {
   test(`question card selects by click and keyboard and submits at ${width}px`, {
-    skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+    skip: process.env.TEMMO_BROWSER_TEST !== "1",
     timeout: 30_000,
   }, async (t) => {
     const fixture = await phoneFixture({ peers: "claude" });

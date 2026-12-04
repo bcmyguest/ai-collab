@@ -13,10 +13,10 @@ const LESSON = { cue: "running this repo's tests", lesson: "Run tests with uv ru
 
 function fakeEnv(t, defaults) {
   const root = tempDir(t, "reflect-fallback-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), TEMMO_STATE_DIR: join(root, "state"), CLAUDE_CONFIG_DIR: join(root, "claude") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: CWD, project: "proj" }]));
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "defaults.json"), JSON.stringify(defaults));
   const dir = join(env.CLAUDE_CONFIG_DIR, "projects", CWD.replace(/[^a-zA-Z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${NATIVE}.jsonl`), [
@@ -37,7 +37,7 @@ function localModelDown() {
   return { asked, run };
 }
 
-const reflect = (env, run) => reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.AI_COLLAB_STATE_DIR, env, run });
+const reflect = (env, run) => reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run });
 
 test("a reflection whose local model is down retries once on the Cursor model and says so", async (t) => {
   const env = fakeEnv(t, { reflectModel: HALOGEN, models: { cursor: "deepseek-v4" } });
@@ -48,7 +48,7 @@ test("a reflection whose local model is down retries once on the Cursor model an
   assert.equal(result.added, 1);
   assert.deepEqual(asked, ["opencode", "cursor-agent"]);
   assert.match(result.detail, new RegExp(`^${HALOGEN} failed \\(opencode exited 1: ECONNREFUSED: Unable to connect\\); answered by cursor:deepseek-v4$`));
-  assert.equal(readLessons(join(env.AI_COLLAB_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
+  assert.equal(readLessons(join(env.TEMMO_STATE_DIR, "proj", "harness-lessons", "claude")).length, 1);
 });
 
 test("both models failing reports both; reflectFallback false or a Cursor reflectModel never retries", async (t) => {

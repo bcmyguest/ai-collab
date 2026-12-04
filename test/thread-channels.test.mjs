@@ -37,7 +37,7 @@ async function query(sql, params) {
 /** A fresh Postgres bus store in its own schema behind a bus server, with one thread of LEAD, CHILD and PEER; drops the schema after. */
 async function withChannel(fn) {
   const schema = `bus_th_${randomBytes(4).toString("hex")}`;
-  const dir = tempDir({ after }, "ai-collab-channels-");
+  const dir = tempDir({ after }, "temmo-channels-");
   const store = await openPostgresBusStore({ url: pgUrl(process.env), filesDir: path.join(dir, "files"), schema });
   const server = createBusServer({ store, token: TOKEN });
   const url = await server.listen();

@@ -16,13 +16,13 @@ const FAKE = path.join(HERE, "helpers", "fake-cursor-agent-fail.mjs");
 chmodSync(FAKE, 0o755);
 
 function sandboxEnv(fail, extra = {}) {
-  const home = tempDir({ after }, "ai-collab-cursor-fail-");
+  const home = tempDir({ after }, "temmo-cursor-fail-");
   const root = path.join(home, "demo");
   mkdirSync(root);
   return {
     home, root,
     env: {
-      PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: FAKE, FAKE_CURSOR_FAIL: fail,
+      PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: FAKE, FAKE_CURSOR_FAIL: fail,
       FAKE_CURSOR_LOG: path.join(home, "cursor.log"), ...extra,
     },
   };

@@ -1,4 +1,4 @@
-// The AI Collab A2UI catalog: the basic catalog plus OptionPicker, which ChoicePicker cannot express (per-option descriptions, Other, read-only), and Chip.
+// The Temmo A2UI catalog: the basic catalog plus OptionPicker, which ChoicePicker cannot express (per-option descriptions, Other, read-only), and Chip.
 import { Catalog, ComponentIdSchema, DynamicStringListSchema, DynamicStringSchema } from "@a2ui/web_core/v0_9";
 import { basicCatalog } from "@a2ui/web_core/v0_9/basic_catalog";
 // zod 3 matches the copy @a2ui/web_core validates with; the root zod 4 cannot read its schemas.
@@ -32,6 +32,6 @@ export const ChipApi = {
 };
 
 /** A catalog of the basic components and the given custom ones (API objects or React implementations). */
-export function aiCollabCatalog(custom = []) {
+export function temmoCatalog(custom = []) {
   return new Catalog(A2UI_CATALOG_ID, "0.9", [...basicCatalog.components.values(), ...custom], [...basicCatalog.functions.values()]);
 }

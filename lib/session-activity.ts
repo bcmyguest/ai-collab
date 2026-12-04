@@ -1,4 +1,4 @@
-// `ai-collab activity <peer#session>`: one session's recent steps (prompt, text, tool calls and results) from the
+// `temmo activity <peer#session>`: one session's recent steps (prompt, text, tool calls and results) from the
 // project's activity topic, so an operator or a parent agent can watch a run without the phone.
 import { parseWireEnvelope } from "./agui.ts";
 import { activityTopic } from "./config.ts";

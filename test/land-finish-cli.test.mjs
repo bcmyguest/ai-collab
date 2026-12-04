@@ -44,5 +44,5 @@ test("land finish refuses the packet path without a project and an unknown flag"
   assert.match(s.text().err, /packet landing needs a project task board/);
   const u = io();
   assert.equal(await land(["finish", "feat/x", "--force", "1"], { ...u, run: fakeRun([]) }), 1);
-  assert.match(u.text().err, /Usage: ai-collab land finish/);
+  assert.match(u.text().err, /Usage: temmo land finish/);
 });

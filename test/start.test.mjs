@@ -15,11 +15,11 @@ const IDS = {
   codex: "22222222-2222-4333-8444-555555555555",
   cursor: "33333333-2222-4333-8444-555555555555",
 };
-// Fake harness: records argv, cwd and AI_COLLAB_* variables, then prints the id line its real CLI prints first.
+// Fake harness: records argv, cwd and TEMMO_* variables, then prints the id line its real CLI prints first.
 const FAKE = (harness) => `#!/usr/bin/env node
 const fs = require("node:fs");
 fs.writeFileSync(process.env.FAKE_RECORD + "/${harness}.json", JSON.stringify({
-  argv: process.argv.slice(2), cwd: process.cwd(), vars: Object.keys(process.env).filter(k => k.startsWith("AI_COLLAB_")).map(k => k + "=" + process.env[k]),
+  argv: process.argv.slice(2), cwd: process.cwd(), vars: Object.keys(process.env).filter(k => k.startsWith("TEMMO_")).map(k => k + "=" + process.env[k]),
 }));
 const out = { claude: "Started background session ${IDS.claude}", codex: JSON.stringify({ type: "thread.started", thread_id: "${IDS.codex}" }),
   cursor: JSON.stringify({ type: "system", subtype: "init", session_id: "${IDS.cursor}" }) };
@@ -29,20 +29,20 @@ console.log(out["${harness}"]);
 async function setup(t, { harnesses = ["claude", "codex", "cursor"] } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-start-");
+  const home = tempDir({ after }, "temmo-start-");
   const bin = path.join(home, "bin");
   const root = path.join(home, "project");
   const record = path.join(home, "record");
-  for (const dir of [bin, root, record, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, root, record, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   const names = { claude: "claude", codex: "codex", cursor: "cursor-agent" };
   for (const h of harnesses) {
     writeFileSync(path.join(bin, names[h]), FAKE(h));
     chmodSync(path.join(bin, names[h]), 0o755);
   }
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
   const env = {
     HOME: home, PATH: bin + path.delimiter + process.env.PATH, FAKE_RECORD: record, CODEX_HOME: path.join(home, ".codex"),
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SESSION: "aaaaaaaaaaaaaaaa", AI_COLLAB_PEER: "claude", AI_COLLAB_UI_ORIGIN: "x",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SESSION: "aaaaaaaaaaaaaaaa", TEMMO_PEER: "claude", TEMMO_UI_ORIGIN: "x",
   };
   const projects = loadProjects(env, { host: "operator" });
   const ui = createUi({ projects, env });
@@ -97,7 +97,7 @@ test("each harness starts in the registered folder with the exact argv and a lit
   const claude = await recorded(record, "claude");
   assert.deepEqual(claude.argv, ["--bg", "--permission-mode", "auto", prompt]);
   assert.equal(claude.cwd, root);
-  assert.deepEqual(claude.vars, ["AI_COLLAB_WAKE=1"], "no AI_COLLAB_* settings leak to the child");
+  assert.deepEqual(claude.vars, ["TEMMO_WAKE=1"], "no TEMMO_* settings leak to the child");
   assert.ok(!existsSync(path.join(root, "PWNED")) && !existsSync(path.join(root, "PWNED2")) && !existsSync(path.join(root, "out")));
   assert.match(readFileSync(path.join(home, "state", "demo", "starts", result.log), "utf8"), /Started background session/);
 

@@ -21,13 +21,13 @@ const OTHER = sessionLabel("other-project-native");
 // The host: two projects, a registered session in each, and a task store for "proj"; the bus serves its tasks.
 async function hostBus(t, { tasks = true } = {}) {
   const root = tempDir(t, "sandbox-tasks-");
-  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), AI_COLLAB_STATE_DIR: join(root, "state") };
-  mkdirSync(join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([
+  const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config"), XDG_DATA_HOME: join(root, "data"), TEMMO_STATE_DIR: join(root, "state") };
+  mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([
     { root: join(root, "proj"), project: "proj" }, { root: join(root, "side"), project: "side" },
   ]));
   const register = (project, native) => {
-    const registry = join(env.AI_COLLAB_STATE_DIR, project, "registry");
+    const registry = join(env.TEMMO_STATE_DIR, project, "registry");
     mkdirSync(registry, { recursive: true });
     const id = `claude#${sessionLabel(native)}`;
     writeFileSync(join(registry, `${id}.json`), JSON.stringify({
@@ -145,9 +145,9 @@ test("the task CLI in a sandbox writes the host store through the bus and refuse
   const { url, tasks } = await hostBus(t);
   const sandbox = tempDir(t, "sandbox-cli-");
   const env = {
-    HOME: sandbox, XDG_DATA_HOME: join(sandbox, "data"), XDG_CONFIG_HOME: join(sandbox, "config"), AI_COLLAB_STATE_DIR: join(sandbox, "state"),
-    OPENSHELL_SANDBOX: "1", AI_COLLAB_URL: url, AI_COLLAB_TOKEN: TOKEN, AI_COLLAB_PROJECT: "proj", AI_COLLAB_PEER: "claude", AI_COLLAB_SESSION: LABEL,
-    AI_COLLAB_DIRECT_READS: "1",
+    HOME: sandbox, XDG_DATA_HOME: join(sandbox, "data"), XDG_CONFIG_HOME: join(sandbox, "config"), TEMMO_STATE_DIR: join(sandbox, "state"),
+    OPENSHELL_SANDBOX: "1", TEMMO_URL: url, TEMMO_TOKEN: TOKEN, TEMMO_PROJECT: "proj", TEMMO_PEER: "claude", TEMMO_SESSION: LABEL,
+    TEMMO_DIRECT_READS: "1",
   };
   const run = async (...argv) => {
     let out = "";
@@ -183,14 +183,14 @@ test("the task CLI in a sandbox writes the host store through the bus and refuse
 test("a sandboxed MCP server with its own HOME sees and changes the host store through the bus", { timeout: 20000 }, async (t) => {
   const { url, tasks } = await hostBus(t);
   const sandbox = tempDir(t, "sandbox-mcp-");
-  mkdirSync(join(sandbox, "config", "ai-collab"), { recursive: true });
+  mkdirSync(join(sandbox, "config", "temmo"), { recursive: true });
   mkdirSync(join(sandbox, "repo"));
-  writeFileSync(join(sandbox, "config", "ai-collab", "projects.json"), JSON.stringify([{ root: join(sandbox, "repo"), project: "proj", url, peers: "claude" }]));
+  writeFileSync(join(sandbox, "config", "temmo", "projects.json"), JSON.stringify([{ root: join(sandbox, "repo"), project: "proj", url, peers: "claude" }]));
   const env = {
-    PATH: process.env.PATH, HOME: sandbox, XDG_CONFIG_HOME: join(sandbox, "config"), XDG_DATA_HOME: join(sandbox, "data"), AI_COLLAB_STATE_DIR: join(sandbox, "state"),
-    OPENSHELL_SANDBOX: "1", AI_COLLAB_URL: url, AI_COLLAB_TOKEN: TOKEN, AI_COLLAB_PROJECT: "proj", AI_COLLAB_PEER: "claude", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: sandbox, XDG_CONFIG_HOME: join(sandbox, "config"), XDG_DATA_HOME: join(sandbox, "data"), TEMMO_STATE_DIR: join(sandbox, "state"),
+    OPENSHELL_SANDBOX: "1", TEMMO_URL: url, TEMMO_TOKEN: TOKEN, TEMMO_PROJECT: "proj", TEMMO_PEER: "claude", TEMMO_TIMEOUT_MS: "2000",
   };
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, cwd: join(sandbox, "repo"), stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

@@ -47,7 +47,7 @@ function span({ traceId, spanId, parentSpanId, name, startMs, endMs, attrs = {} 
 }
 
 /** The request body for POST /v1/traces (Content-Type: application/x-protobuf). */
-export function encodeTraceRequest(spans: OtlpSpan[], { project = "ai-collab", service = "ai-collab-analyze", scope: scopeName = "ai-collab.analyze-run-code" }: TraceRequestOptions = {}): Buffer<ArrayBuffer> {
+export function encodeTraceRequest(spans: OtlpSpan[], { project = "temmo", service = "temmo-analyze", scope: scopeName = "temmo.analyze-run-code" }: TraceRequestOptions = {}): Buffer<ArrayBuffer> {
   const resource = bytesField(1, Buffer.concat([
     bytesField(1, keyValue("service.name", service)), bytesField(1, keyValue("openinference.project.name", project)),
   ]));

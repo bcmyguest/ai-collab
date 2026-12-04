@@ -35,7 +35,7 @@ test("latest ts wins regardless of order; ties go to the later event", () => {
 test("no envelope means off; claimInbox records the mode and never delivers it as chat", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: "aabbccddeeff0123" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: "aabbccddeeff0123" }));
   assert.deepEqual(storedMode(cfg), { mode: "off", ts: 0 });
   assert.deepEqual(await currentMode(cfg), { mode: "off", ts: 0 });
 
@@ -53,7 +53,7 @@ test("a new session learns the current mode at start from the cached broadcast h
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   fake.inject(ALL, mode("quiet", 1000));
-  const cfg = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_SESSION: "0011223344556677" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_SESSION: "0011223344556677" }));
   assert.deepEqual(await currentMode(cfg), { mode: "quiet", ts: 1000 });
   assert.equal(fake.state.polls.at(-1).since, "12h");
   assert.deepEqual(storedMode(cfg), { mode: "quiet", ts: 1000 });
@@ -62,9 +62,9 @@ test("a new session learns the current mode at start from the cached broadcast h
 test("a failed read is unknown, not off; the project's last good read stands in for it", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-mode-");
+  const stateDir = tempDir(t, "temmo-mode-");
   t.after(() => rmSync(stateDir, { recursive: true, force: true }));
-  const state = (session) => loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: session, stateDir }));
+  const state = (session) => loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: session, stateDir }));
   const first = state("aabbccddeeff0123");
   // Nothing has read the topic yet: a failed read cannot say off, because it does not know.
   fake.state.limitNext = 1;
@@ -87,7 +87,7 @@ test("a failed read is unknown, not off; the project's last good read stands in 
 test("the mode note is announced once per change, and always when forced", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_SESSION: "aabbccddeeff0123" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "alice", TEMMO_SESSION: "aabbccddeeff0123" }));
   assert.equal(await takeModeNote(cfg), "", "default off needs no announcement");
   // Nothing has read the topic yet, so no mode is known: unknown is not announced as off.
   assert.equal(await takeModeNote(cfg, { force: true }), "");
@@ -107,14 +107,14 @@ test("the mode note is announced once per change, and always when forced", async
   assert.match(quiet, /QUIET: send no progress messages/);
 });
 
-test("publishMode and `ai-collab afk` reach every project in projects.json", async (t) => {
+test("publishMode and `temmo afk` reach every project in projects.json", async (t) => {
   const fake = await startFakeNtfy({ token: "fixture-only" });
-  const root = tempDir(t, "ai-collab-mode-");
+  const root = tempDir(t, "temmo-mode-");
   t.after(() => { rmSync(root, { recursive: true, force: true }); return fake.close(); });
-  mkdirSync(join(root, "ai-collab"));
+  mkdirSync(join(root, "temmo"));
   const tokenFile = join(root, "token");
   writeFileSync(tokenFile, "fixture-only");
-  writeFileSync(join(root, "ai-collab", "projects.json"), JSON.stringify([
+  writeFileSync(join(root, "temmo", "projects.json"), JSON.stringify([
     { root: join(root, "one"), project: "one", url: fake.url, tokenFile },
     { root: join(root, "two"), project: "two", url: fake.url, tokenFile },
     { root: join(root, "two", "nested"), project: "two", url: fake.url, tokenFile },
@@ -143,7 +143,7 @@ test("publishMode and `ai-collab afk` reach every project in projects.json", asy
   // A read this machine cannot make says so; printing off would claim the operator is at the terminal.
   fake.state.limitNext = 2;
   out = "";
-  assert.equal(await runCli(["afk"], { ...io, env: { ...env, XDG_STATE_HOME: tempDir(t, "ai-collab-mode-empty-") } }), 0, err);
+  assert.equal(await runCli(["afk"], { ...io, env: { ...env, XDG_STATE_HOME: tempDir(t, "temmo-mode-empty-") } }), 0, err);
   assert.equal(out, "one\tunknown\ntwo\tunknown\n");
 });
 

@@ -53,7 +53,7 @@ export function startCommand(harness: string, root: string, prompt: string, { wo
 /**
  * The --permission-mode a start of this harness passes: a named setting (a team's or an instance's) replaces the
  * configured one. Claude only; {flag: undefined} passes nothing, {error} refuses the start. "auto-afk" is default while
- * AFK is on or quiet. bypassPermissions runs only in OpenShell (sandboxed) or with AI_COLLAB_ALLOW_HOST_AGENT=1.
+ * AFK is on or quiet. bypassPermissions runs only in OpenShell (sandboxed) or with TEMMO_ALLOW_HOST_AGENT=1.
  */
 export function claudePermissionFor(harness: string, cfg: SessionCfg, env: NodeJS.ProcessEnv = process.env, { sandboxed = false, setting: named }: { sandboxed?: boolean; setting?: string } = {}) {
   if (harness !== "claude") return {};
@@ -68,7 +68,7 @@ export function claudePermissionFor(harness: string, cfg: SessionCfg, env: NodeJ
   return { flag };
 }
 
-/** Why a Claude permission of bypassPermissions may not start here, or "" when it may: outside OpenShell it needs AI_COLLAB_ALLOW_HOST_AGENT=1. */
+/** Why a Claude permission of bypassPermissions may not start here, or "" when it may: outside OpenShell it needs TEMMO_ALLOW_HOST_AGENT=1. */
 export function bypassRefusal(setting: string | undefined, { sandboxed = false }: { sandboxed?: boolean } = {}, env: NodeJS.ProcessEnv = process.env): string {
   if (setting !== "bypassPermissions" || sandboxed || env[ALLOW_HOST_AGENT_ENV] === "1") return "";
   return `bypassPermissions runs only in openshell; set ${ALLOW_HOST_AGENT_ENV}=1 to allow it on the host`;
@@ -81,9 +81,9 @@ export function resolveStartBinary(harness: string, cmd: Command | null, path = 
   return [cursorCommandFor({ path }), cmd[1]];
 }
 
-/** The child's environment: no AI_COLLAB_* settings, the usual install dirs on PATH, and marked as not the operator typing. */
+/** The child's environment: no TEMMO_* settings, the usual install dirs on PATH, and marked as not the operator typing. */
 export function childEnv(env: NodeJS.ProcessEnv = process.env, execPath = process.execPath): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("AI_COLLAB_")));
+  const out: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("TEMMO_")));
   // The caller's PATH wins; the install dirs only fill in for a service started with a bare PATH.
   out.PATH = childPath(env, execPath);
   out[WAKE_ENV] = "1"; // the phone prompt is not the operator at a terminal, so it must not turn AFK off
@@ -97,9 +97,9 @@ export function availableHarnesses(cfg: SessionCfg, env: NodeJS.ProcessEnv = pro
     && (h === "cursor" ? CURSOR_BINARIES.some((name) => findExecutable(name, PATH)) : findExecutable(LAUNCH_BINARY[h], PATH)));
 }
 
-/** The sandbox from AI_COLLAB_OPENSHELL_SANDBOX, the runner wake uses, or null. */
+/** The sandbox from TEMMO_OPENSHELL_SANDBOX, the runner wake uses, or null. */
 export function openshellRunner(env: NodeJS.ProcessEnv = process.env): { kind: string; sandbox: string } | null {
-  const sandbox = env.AI_COLLAB_OPENSHELL_SANDBOX || "";
+  const sandbox = env.TEMMO_OPENSHELL_SANDBOX || "";
   return SANDBOX_NAME.test(sandbox) ? { kind: "openshell", sandbox } : null;
 }
 
@@ -108,7 +108,7 @@ function runnerSandbox(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(findExecutable("openshell", childEnv(env).PATH) && existsSync(runnerSocket(env)));
 }
 
-/** Harnesses an openshell start may name: any, in the AI_COLLAB_OPENSHELL_SANDBOX sandbox; else the runner's sandbox harnesses. */
+/** Harnesses an openshell start may name: any, in the TEMMO_OPENSHELL_SANDBOX sandbox; else the runner's sandbox harnesses. */
 export function openshellHarnesses(env: NodeJS.ProcessEnv = process.env): readonly string[] {
   return openshellRunner(env) ? START_HARNESSES : RUNNER_SANDBOX_HARNESSES;
 }
@@ -147,10 +147,10 @@ export function sessionStartPlace(cfg: Pick<SessionCfg, "project">, harness: str
   return defaultStartPlace(availablePlaces(cfg, env).filter((place) => place !== "openshell" || openshellRunner(env)), harness, env);
 }
 
-// Worktree name and branch for one start: ai-collab-<harness>-<UTC stamp> on branch ai-collab/<harness>-<stamp>.
+// Worktree name and branch for one start: temmo-<harness>-<UTC stamp> on branch temmo/<harness>-<stamp>.
 export function worktreeNames(harness: string, at: number) {
   const stamp = utcStamp(at);
-  return { name: `ai-collab-${harness}-${stamp}`, branch: `ai-collab/${harness}-${stamp}` };
+  return { name: `temmo-${harness}-${stamp}`, branch: `temmo/${harness}-${stamp}` };
 }
 
 // Runs git with a fixed argv and no shell; resolves its exit code.
@@ -237,7 +237,7 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   const childVars = childEnv(env);
   if (system) childVars[SYSTEM_PROMPT_ENV] = "1";
   if (requireRunCode) childVars[REQUIRE_RUN_CODE_ENV] = "1";
-  // A session ai-collab starts (a team member) runs with native subagents off (lib/subagent-guard.ts).
+  // A session temmo starts (a team member) runs with native subagents off (lib/subagent-guard.ts).
   if (managed && START_HARNESSES.includes(harness as Harness)) {
     try { Object.assign(childVars, noSubagentEnv(harness as Harness, childVars)); } catch (error) { return { status: "failed", detail: (error as Error).message }; }
   }
@@ -266,7 +266,7 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   const base = startCommand(harness, cwd, prompt + lessons + setupNote(setup), { worktree: ownTree && tree ? tree.name : "", model, mode, permission: permission.flag, requireRunCode, codeMode: resolveCodeMode(codeMode, env), managed });
   if (!base) return { status: "failed", detail: startRefusal(harness, mode, model) || "Unknown harness" };
   const sandbox = place === "openshell" ? openshellRunner(env) : null;
-  if (place === "openshell" && !sandbox) return { status: "failed", detail: "AI_COLLAB_OPENSHELL_SANDBOX is not set" };
+  if (place === "openshell" && !sandbox) return { status: "failed", detail: "TEMMO_OPENSHELL_SANDBOX is not set" };
   const cmd = resolveStartBinary(harness, base, childVars.PATH);
   const refusal = hostAgentRefusal(cmd, { sandboxed: Boolean(sandbox), env });
   if (refusal) return { status: "failed", detail: refusal };
@@ -278,7 +278,7 @@ export async function startSession(cfg: SessionCfg, { harness = "", prompt = "",
   const log = join(dir, `${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${harness}.log`);
   // A scope keeps the session alive across a UI or runner restart; the harness still gets the log file as its stdio.
   const launch = scopeLaunch([file, ...command[1]], {
-    env, path: childVars.PATH, kind: "session", label: harness, description: `AI Collab ${harness} session`,
+    env, path: childVars.PATH, kind: "session", label: harness, description: `Temmo ${harness} session`,
   });
   const fd = openSync(log, "a", 0o600);
   let child: ChildProcess;

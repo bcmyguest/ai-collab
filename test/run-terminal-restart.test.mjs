@@ -15,9 +15,9 @@ const SESSION = "0123456789abcdef";
 const LIB = fileURLToPath(new URL("../lib/run-terminal.ts", import.meta.url));
 
 function setup(extra = {}) {
-  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), AI_COLLAB_RUN_IN_TERMINAL: "1", ...extra };
+  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), TEMMO_RUN_IN_TERMINAL: "1", ...extra };
   const cfg = loadConfig(env, { session: SESSION });
-  const cwd = tempDir({ after }, "ai-collab-run-restart-");
+  const cwd = tempDir({ after }, "temmo-run-restart-");
   return { env, cfg, cwd };
 }
 
@@ -77,7 +77,7 @@ test("a run that finished while no server ran is recorded as done, not lost", as
 });
 
 test("under systemd a run starts in its own transient scope", async () => {
-  const dir = tempDir({ after }, "ai-collab-systemd-run-");
+  const dir = tempDir({ after }, "temmo-systemd-run-");
   const bin = path.join(dir, "bin");
   const log = path.join(dir, "args.log");
   mkdirSync(bin);
@@ -91,13 +91,13 @@ test("under systemd a run starts in its own transient scope", async () => {
   const done = await waitForRun(cfg, id, 10);
   assert.equal(done.exitCode, 0);
   assert.equal(done.stdoutTail, "scoped\n");
-  assert.equal(done.unit, `ai-collab-run-${id}`);
+  assert.equal(done.unit, `temmo-run-${id}`);
   const args = readFileSync(log, "utf8").split("\n");
-  for (const flag of ["--user", "--scope", "--collect", `--unit=ai-collab-run-${id}`]) assert.ok(args.includes(flag), flag);
+  for (const flag of ["--user", "--scope", "--collect", `--unit=temmo-run-${id}`]) assert.ok(args.includes(flag), flag);
 });
 
-test("AI_COLLAB_RUN_SCOPE=0 runs the script without systemd-run", async () => {
-  const { env, cfg, cwd } = setup({ INVOCATION_ID: "abc", AI_COLLAB_RUN_SCOPE: "0", PATH: `/nonexistent-systemd-run:${process.env.PATH}` });
+test("TEMMO_RUN_SCOPE=0 runs the script without systemd-run", async () => {
+  const { env, cfg, cwd } = setup({ INVOCATION_ID: "abc", TEMMO_RUN_SCOPE: "0", PATH: `/nonexistent-systemd-run:${process.env.PATH}` });
   const script = "echo plain\n";
   const { id } = createRunRequest(cfg, { script, cwd, reason: "plain" }, env);
   decideRun({ stateDir: cfg.stateDir, project: cfg.project, id, decision: "run", sha256: sha256(script), env });

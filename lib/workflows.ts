@@ -17,7 +17,7 @@ import { openDurable } from "./durable.ts";
 import { PG_CONNECT_TIMEOUT_MS } from "./postgres.ts";
 
 /** The DBOS applicationVersion: bump it whenever a workflow's recorded op sequence changes (test/dbos-step-sequences.test.mjs). */
-export const DBOS_APP_VERSION = "ai-collab-1";
+export const DBOS_APP_VERSION = "temmo-1";
 
 type Json = Record<string, unknown>;
 /** A workflow's result, kv value, or message: the JSON the engines checkpoint verbatim. */
@@ -202,7 +202,7 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
         await versionGuard();
         // DBOS hashes registered functions into the app version by default; our registrations are one wrapper whose
         // count changes with the code, which would orphan PENDING workflows on every deploy. Pin it instead.
-        DBOS.setConfig({ name: "ai-collab", systemDatabaseUrl: pgUrl, applicationVersion });
+        DBOS.setConfig({ name: "temmo", systemDatabaseUrl: pgUrl, applicationVersion });
         await DBOS.launch();
       })();
     }
@@ -210,11 +210,11 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
   }
 
   // Upgrade rule: DBOS only recovers PENDING runs recorded under the CURRENT applicationVersion, so a
-  // bump orphans the old ones (dropped records and reservations). AI_COLLAB_DBOS_VERSION_GUARD: refuse
+  // bump orphans the old ones (dropped records and reservations). TEMMO_DBOS_VERSION_GUARD: refuse
   // (default: boot fails listing every foreign-version run of our own workflows), drain (cancel them,
   // then boot) or off (the test suite, whose shared database holds stale rows). Bump only after the old fleet drains.
   async function versionGuard(): Promise<void> {
-    const mode = process.env.AI_COLLAB_DBOS_VERSION_GUARD || "refuse";
+    const mode = process.env.TEMMO_DBOS_VERSION_GUARD || "refuse";
     if (mode !== "refuse" && mode !== "drain") return;
     const names = [...registry.keys()];
     if (!names.length) return;
@@ -231,7 +231,7 @@ async function openDbosEngine({ pgUrl = "", now = Date.now, log = () => {}, appl
       throw new Error(`workflows: version guard query failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
     if (!ids.length) return;
-    if (mode === "refuse") throw new Error(`workflows: ${ids.length} PENDING run(s) recorded under another application version (${ids.join(", ")}); drain the old fleet first, or boot with AI_COLLAB_DBOS_VERSION_GUARD=drain to cancel them`);
+    if (mode === "refuse") throw new Error(`workflows: ${ids.length} PENDING run(s) recorded under another application version (${ids.join(", ")}); drain the old fleet first, or boot with TEMMO_DBOS_VERSION_GUARD=drain to cancel them`);
     await pool.query("UPDATE dbos.workflow_status SET status = 'CANCELLED', updated_at = $2 WHERE workflow_uuid = ANY($1) AND status IN ('PENDING', 'ENQUEUED')", [ids, now()]);
     log(`workflows: drained ${ids.length} PENDING run(s) recorded under another application version: ${ids.join(", ")}`);
   }

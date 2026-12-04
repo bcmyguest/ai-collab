@@ -19,7 +19,7 @@ const self = () => {
 };
 
 function fixture(id = UUID, peers = []) {
-  const stateDir = tempDir({ after }, "ai-collab-sessions-");
+  const stateDir = tempDir({ after }, "temmo-sessions-");
   return { stateDir, project: "proj", peer: "claude", peers, session: sessionLabel(id), auto: false };
 }
 
@@ -71,7 +71,7 @@ test("harness commands: wake resumes by native id and cursor takes the binary fo
   assert.equal(file, "claude");
   assert.ok(args.includes(UUID));
   assert.equal(harnessCommand("unknown", "claude", UUID, false), null);
-  const dir = tempDir(t, "ai-collab-bin-");
+  const dir = tempDir(t, "temmo-bin-");
   writeFileSync(path.join(dir, "cursor-agent"), "#!/bin/sh\n");
   chmodSync(path.join(dir, "cursor-agent"), 0o755);
   assert.equal(harnessCommand("wake", "cursor", UUID, false, { path: dir })[0], "cursor-agent");
@@ -115,29 +115,29 @@ test("start place falls back to folder when the preferred place is not offered",
 test("scope falls back to a plain spawn without systemd-run, a user manager, or a systemd parent", () => {
   assert.deepEqual([scopeSupport({ env: {}, systemdRun: "" }).ok, scopeSupport({ env: {}, systemdRun: "" }).why], [false, "systemd-run is not installed"]);
   assert.equal(scopeSupport({ env: { DBUS_SESSION_BUS_ADDRESS: "x" }, systemdRun: "/bin/systemd-run" }).why, "not started by systemd, so no cgroup to leave");
-  assert.equal(scopeSupport({ env: { AI_COLLAB_SCOPE: "off" }, systemdRun: "/bin/systemd-run" }).why, "AI_COLLAB_SCOPE=off");
-  const plain = scopeLaunch(["claude", "-p"], { env: { AI_COLLAB_SCOPE: "off" }, path: "" });
+  assert.equal(scopeSupport({ env: { TEMMO_SCOPE: "off" }, systemdRun: "/bin/systemd-run" }).why, "TEMMO_SCOPE=off");
+  const plain = scopeLaunch(["claude", "-p"], { env: { TEMMO_SCOPE: "off" }, path: "" });
   assert.deepEqual([plain.file, plain.args, plain.scoped, plain.unit], ["claude", ["-p"], false, ""]);
 });
 
 test("a session in a deleted worktree is gone; live or sandboxed ones are not", (t) => {
   const root = tempDir(t, "ai-collab-wt-");
-  const gone = path.join(root, ".claude", "worktrees", "ai-collab-claude-1");
+  const gone = path.join(root, ".claude", "worktrees", "temmo-claude-1");
   assert.equal(worktreeGone({ cwd: gone, online: false }, root), true);
   assert.equal(worktreeGone({ cwd: gone, online: true }, root), false);
   assert.equal(worktreeGone({ cwd: gone, online: false, sandbox: true }, root), false);
   assert.equal(worktreeGone({ cwd: root, online: false }, root), false);
   assert.equal(sessionPlace({ cwd: root }, root), "folder");
-  assert.equal(sessionPlace({ cwd: gone }, root), "worktree ai-collab-claude-1");
+  assert.equal(sessionPlace({ cwd: gone }, root), "worktree temmo-claude-1");
   assert.equal(sessionPlace({ cwd: "/x", sandbox: true }, root), "openshell");
 });
 
 test("startSession with no options refuses the empty harness instead of throwing", async (t) => {
-  const dir = tempDir(t, "ai-collab-start-");
+  const dir = tempDir(t, "temmo-start-");
   const root = path.join(dir, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(dir, "config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(dir, "config", "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  mkdirSync(path.join(dir, "config", "temmo"), { recursive: true });
+  writeFileSync(path.join(dir, "config", "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const saved = process.env.XDG_CONFIG_HOME;
   process.env.XDG_CONFIG_HOME = path.join(dir, "config");
   t.after(() => { if (saved === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = saved; });

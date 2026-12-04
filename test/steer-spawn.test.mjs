@@ -11,12 +11,12 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const ID = "33333333-3333-4333-8333-333333333333";
 const STEER = "spawn_agent starts a Claude, Codex, Cursor or OpenCode child (harness:model) that nests under this thread and reports back; "
   + "prefer it over your native subagent tool when another harness or model suits the task.";
-const TOOL_HINT = "[ai-collab] Native subagents run Claude only. For a Codex, Cursor or OpenCode child, or another model, "
-  + "call the ai-collab spawn_agent tool (harness:model, brief); the child nests under this thread and reports back.";
+const TOOL_HINT = "[temmo] Native subagents run Claude only. For a Codex, Cursor or OpenCode child, or another model, "
+  + "call the temmo spawn_agent tool (harness:model, brief); the child nests under this thread and reports back.";
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {
@@ -40,7 +40,7 @@ test("the session start hint steers toward spawn_agent for another harness or mo
 });
 
 test("subagentToolHint fires once per registered session and survives later hook writes", async () => {
-  const cfg = { stateDir: tempDir({ after }, "ai-collab-steer-"), project: "proj", peer: "claude", peers: [], session: sessionLabel(ID), auto: false };
+  const cfg = { stateDir: tempDir({ after }, "temmo-steer-"), project: "proj", peer: "claude", peers: [], session: sessionLabel(ID), auto: false };
   assert.equal(await subagentToolHint({ ...cfg, session: "" }), "");
   assert.equal(await subagentToolHint(cfg), "", "unregistered");
   await recordSession(cfg, { id: ID, cwd: "/tmp", harness: "claude", event: "SessionStart", proc: self() });
@@ -52,7 +52,7 @@ test("subagentToolHint fires once per registered session and survives later hook
 test("the Claude read gate adds the hint to the first Agent call only and never blocks", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex" });
   const base = { session_id: ID, cwd: "/tmp/proj" };
   const start = await runHook(["--host", "claude"], { ...base, hook_event_name: "SessionStart" }, env);
   assert.ok(context(start).includes(STEER));

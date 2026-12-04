@@ -19,11 +19,11 @@ const PINNED = {
   "policy.opencode": "25f11e6511838a3c2ff09c7137a430ae8bf657eeb61ccbacf7e2e719bf09be92",
   "policyNoNtfy.opencode": "1e2e0c2e7ea1f8bb1761adbf527d53a31fe586aebe5204d76ef89cc36a644c8e",
   "argv.opencode": "740d6dba67c3ca4fa30e3929f396624c48da40ad1a87bfc2d20ea18e702387d7",
-  claudeSettings: "a7fba250b3340304bf6e961c11ed65de69a623881b0478a8da4567c9f4f46873",
-  claudeMcp: "9b772447ea7eb9429d976737dc2b13a990e9cdf366aea05b2da3e5a000364f49",
+  claudeSettings: "09b8b743668bbb866d79fc4b6310db49e7732d42fd0b3fba834036cb7b6d31e5",
+  claudeMcp: "10604d840920a69a9d5e7829c276c5a6eab04f417639680ec8a7068fa1010f45",
   cursorHooks: "f7921b4c343ff7e958d4c2c6603f51009999303fbacc6e4a44ddacaa6aaac812",
   claudeHooks: "0803da8b7cd4b0fd42803628795691bbef180d4fcb67f0b78e5b455a548a92a6",
-  briefNotes: "d4f8b41dcd61a596ce2c756685620a9cde66afa9ef8ba0ac607061a25f07c7e6",
+  briefNotes: "01d2ec532b52f1b99c180a383a38d5e9509f35e24e8d52cf58af5ae9502d9050",
   paths: "ecee4e4a468b66e8faeefa425eeb55ac3a4dfd78ee8f1e337040280814942264",
 };
 
@@ -54,7 +54,7 @@ test("the Claude settings, MCP config and hook files are unchanged", () => {
 
 test("the brief notes and the builder paths are unchanged", () => {
   assert.equal(digest(briefNotes({ task: "t-1", branch: "builder/t-1", workdir: "/sandbox/work/w" })), PINNED.briefNotes);
-  assert.equal(digest(builderPaths("smoke-task", { HOME: "/h", AI_COLLAB_STATE_DIR: "/s" })), PINNED.paths);
+  assert.equal(digest(builderPaths("smoke-task", { HOME: "/h", TEMMO_STATE_DIR: "/s" })), PINNED.paths);
   assert.equal(builderSandbox("smoke-task"), "b-smoke-ta-d39a55");
   assert.equal(builderSandbox("a-very-long-task-identifier-here"), "b-a-very-l-7fadf4");
   assert.equal(builderId("Some Task_ID!"), "some-task-id");

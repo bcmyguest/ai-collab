@@ -186,8 +186,8 @@ test("restart runs as its own transient unit through systemd-run", async () => {
   const [call] = run.calls;
   assert.equal(call.file, "systemd-run");
   assert.deepEqual(call.argv.slice(0, 2), ["--user", "--collect"]);
-  assert.match(call.argv[2], /^--unit=ai-collab-restart-/);
-  assert.deepEqual(call.argv.slice(3), ["systemctl", "--user", "restart", "ai-collab-bus", "ai-collab-ui", "ai-collab-runner"]);
+  assert.match(call.argv[2], /^--unit=temmo-restart-/);
+  assert.deepEqual(call.argv.slice(3), ["systemctl", "--user", "restart", "temmo-bus", "temmo-ui", "temmo-runner"]);
 });
 
 test("the UI starts deploy detached through systemd-run", async () => {
@@ -196,8 +196,8 @@ test("the UI starts deploy detached through systemd-run", async () => {
   const [call] = run.calls;
   assert.equal(call.file, "systemd-run");
   assert.deepEqual(call.argv.slice(0, 2), ["--user", "--collect"]);
-  assert.match(call.argv[2], /^--unit=ai-collab-deploy-/);
-  assert.deepEqual(call.argv.slice(3), ["/usr/bin/node", "/host/scripts/ai-collab.mjs", "deploy"]);
+  assert.match(call.argv[2], /^--unit=temmo-deploy-/);
+  assert.deepEqual(call.argv.slice(3), ["/usr/bin/node", "/host/scripts/temmo.mjs", "deploy"]);
 });
 
 test("the auto-deploy schedule runs deploy --if-moved every 5 minutes", () => {
@@ -205,7 +205,7 @@ test("the auto-deploy schedule runs deploy --if-moved every 5 minutes", () => {
   assert.equal(entry.name, "auto-deploy");
   assert.equal(entry.everyMs, 5 * 60_000);
   assert.equal(entry.cwd, HOST_CHECKOUT);
-  assert.deepEqual(entry.command, ["/usr/bin/node", join(HOST_CHECKOUT, "scripts/ai-collab.mjs"), "deploy", "--if-moved"]);
+  assert.deepEqual(entry.command, ["/usr/bin/node", join(HOST_CHECKOUT, "scripts/temmo.mjs"), "deploy", "--if-moved"]);
   // A full npm ci and build take minutes; a kill mid-install breaks node_modules, so the timeout is 20 minutes.
   assert.equal(entry.timeoutMs, 20 * 60_000);
 });
@@ -215,12 +215,12 @@ test("autoDeploy is off unless the env or defaults.json turns it on", (t) => {
   t.after(() => rmSync(xdg, { recursive: true, force: true }));
   const env = { XDG_CONFIG_HOME: xdg, HOME: xdg };
   assert.equal(autoDeployEnabled(env), false);
-  assert.equal(autoDeployEnabled({ ...env, AI_COLLAB_AUTO_DEPLOY: "1" }), true);
-  assert.equal(autoDeployEnabled({ ...env, AI_COLLAB_AUTO_DEPLOY: "0" }), false);
-  mkdirSync(join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(join(xdg, "ai-collab", "defaults.json"), JSON.stringify({ autoDeploy: true }));
+  assert.equal(autoDeployEnabled({ ...env, TEMMO_AUTO_DEPLOY: "1" }), true);
+  assert.equal(autoDeployEnabled({ ...env, TEMMO_AUTO_DEPLOY: "0" }), false);
+  mkdirSync(join(xdg, "temmo"), { recursive: true });
+  writeFileSync(join(xdg, "temmo", "defaults.json"), JSON.stringify({ autoDeploy: true }));
   assert.equal(autoDeployEnabled(env), true);
-  assert.equal(autoDeployEnabled({ ...env, AI_COLLAB_AUTO_DEPLOY: "0" }), false);
+  assert.equal(autoDeployEnabled({ ...env, TEMMO_AUTO_DEPLOY: "0" }), false);
 });
 
 test("the CLI exposes land and deploy and dispatches land request", async () => {
@@ -246,7 +246,7 @@ test("deploy CLI publishes the line, records it, then restarts", async (t) => {
   t.after(() => rmSync(stateDir, { recursive: true, force: true }));
   const run = hostRun();
   const published = [];
-  const env = { AI_COLLAB_STATE_DIR: stateDir };
+  const env = { TEMMO_STATE_DIR: stateDir };
   let output = "";
   const status = await deploy([], {
     env, run, hostCheckout: "/host", npm: ["npm"], nodePath: "/usr/bin/node",
@@ -269,7 +269,7 @@ test("deploy CLI refuses to run beside another deploy", async (t) => {
   const run = hostRun();
   let output = "";
   const status = await deploy([], {
-    env: { AI_COLLAB_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
+    env: { TEMMO_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
     out: { write: (m) => { output += m; } }, err: { write: () => {} }, publish: async () => {},
   });
   assert.equal(status, 0);
@@ -286,7 +286,7 @@ test("a deploy lock owned by a live pid still blocks", async (t) => {
   const run = hostRun();
   let output = "";
   await deploy([], {
-    env: { AI_COLLAB_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
+    env: { TEMMO_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
     out: { write: (m) => { output += m; } }, err: { write: () => {} }, publish: async () => {},
   });
   assert.equal(output, "skipped: another deploy is running\n");
@@ -304,7 +304,7 @@ test("a deploy lock left by a dead pid is taken over", async (t) => {
   const run = hostRun();
   let output = "";
   const status = await deploy([], {
-    env: { AI_COLLAB_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
+    env: { TEMMO_STATE_DIR: stateDir }, run, hostCheckout: "/host", npm: ["npm"],
     out: { write: (m) => { output += m; } }, err: { write: () => {} }, publish: async () => {},
   });
   assert.equal(status, 0);
@@ -317,7 +317,7 @@ test("deploy publishes a skipped line only when its reason changes", async (t) =
   t.after(() => rmSync(stateDir, { recursive: true, force: true }));
   const published = [];
   const common = {
-    env: { AI_COLLAB_STATE_DIR: stateDir }, hostCheckout: "/host", npm: ["npm"],
+    env: { TEMMO_STATE_DIR: stateDir }, hostCheckout: "/host", npm: ["npm"],
     out: { write: () => {} }, err: { write: () => {} },
     publish: async (line) => { published.push(line); },
   };

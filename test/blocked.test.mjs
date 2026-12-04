@@ -10,7 +10,7 @@ import { blockedHint, deniedNote } from "../lib/blocked.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const HOOKS = JSON.parse(readFileSync(fileURLToPath(new URL("../hooks/hooks.json", import.meta.url)), "utf8"));
 const ALL = "ai-collab-demo--to--all";
 const SESSION_ID = "0b5c1f6e-3f1a-4c2e-9d7b-2a8e4f6c1d3a";
@@ -32,7 +32,7 @@ const denied = { hook_event_name: "PermissionDenied", session_id: SESSION_ID, to
 
 test("hooks.json registers PermissionDenied for Claude as a blocking hook", () => {
   const [entry] = HOOKS.hooks.PermissionDenied;
-  assert.match(entry.hooks[0].command, /ai-collab-hook\.mjs" --host claude$/);
+  assert.match(entry.hooks[0].command, /temmo-hook\.mjs" --host claude$/);
   assert.equal(entry.hooks[0].async, undefined);
 });
 
@@ -53,7 +53,7 @@ test("deniedNote names the session, tool, target and reason, and clips a long co
 test("a PermissionDenied in AFK mode on posts the blocked call to the channel; mode off posts nothing", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_ACTIVITY: "off" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex", TEMMO_ACTIVITY: "off" });
   const off = await runHook(denied, env);
   assert.deepEqual([off.code, JSON.parse(off.out)], [0, {}]);
   assert.equal(bodies(fake).some((b) => b.startsWith("auto mode blocked")), false);

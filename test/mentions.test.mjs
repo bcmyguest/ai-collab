@@ -36,15 +36,15 @@ test("startOnlyMentions is true only for a post whose every tag starts a session
 test("an @harness post reaches its running session, or starts one with the post as prompt", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-mention-");
+  const home = tempDir(t, "temmo-mention-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), "#!/bin/sh\n");
   chmodSync(path.join(bin, "codex"), 0o755);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart" });
   const target = `claude#${claude.session}`;
   const starts = [];
@@ -60,7 +60,7 @@ test("an @harness post reaches its running session, or starts one with the post 
   assert.equal(starts[0].prompt, "@codex check that the UI makes sense");
   assert.match(first.detail, /@codex starting a new session/);
 
-  const codex = { ...loadConfig({ ...env, AI_COLLAB_PEER: "codex" }), session: sessionLabel("x1") };
+  const codex = { ...loadConfig({ ...env, TEMMO_PEER: "codex" }), session: sessionLabel("x1") };
   // A session counts as running while its recorded process lives: use this test's own process.
   const start = readFileSync(`/proc/${process.pid}/stat`, "utf8").split(") ")[1].split(" ")[19];
   await recordSession(codex, { id: "x1", cwd: home, harness: "codex", event: "SessionStart", proc: { pid: process.pid, start } });
@@ -73,19 +73,19 @@ test("an @harness post reaches its running session, or starts one with the post 
 test("a post that only @harness:model-starts a session starts it and stays out of every running session's inbox", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-mention-start-only-");
+  const home = tempDir(t, "temmo-mention-start-only-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), "#!/bin/sh\n");
   chmodSync(path.join(bin, "codex"), 0o755);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
   // A running Claude session, in this test's process, that a broadcast post would otherwise reach.
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   const start = readFileSync(`/proc/${process.pid}/stat`, "utf8").split(") ")[1].split(" ")[19];
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart", proc: { pid: process.pid, start } });
-  const other = { ...loadConfig({ ...env, AI_COLLAB_PEER: "codex" }), session: sessionLabel("x1") };
+  const other = { ...loadConfig({ ...env, TEMMO_PEER: "codex" }), session: sessionLabel("x1") };
   await recordSession(other, { id: "x1", cwd: home, harness: "codex", event: "SessionStart", proc: { pid: process.pid, start } });
   const starts = [];
   const ui = createUi({ cfg, env, models: async () => ({ codex: ["gpt-5-codex"], claude: ["haiku"] }), start: async (_cfg, options) => { starts.push(options); return { status: "starting" }; } });
@@ -112,15 +112,15 @@ test("a post that only @harness:model-starts a session starts it and stays out o
 test("a post that tags a running agent as well as starting one still reaches that agent", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-mention-mixed-");
+  const home = tempDir(t, "temmo-mention-mixed-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), "#!/bin/sh\n");
   chmodSync(path.join(bin, "codex"), 0o755);
   const stateDir = path.join(home, "state");
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart" });
   const starts = [];
   const ui = createUi({ cfg, env, models: async () => ({ codex: ["gpt-5-codex"] }), start: async (_cfg, options) => { starts.push(options); return { status: "starting" }; } });

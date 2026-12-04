@@ -11,7 +11,7 @@ import { loadConfig } from "../lib/config.ts";
 import { sendMessage } from "../lib/messaging.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {
@@ -111,7 +111,7 @@ test("cursor sessionStart and postToolUse use additional_context; stop publishes
   assert.match(so.additional_context, /body="cursor msg"/);
 
   await sendMessage(loadConfig(bobEnv), "alice", "tool msg");
-  const p = await runHook(["--host", "cursor"], { hook_event_name: "postToolUse" }, { ...aliceEnv, AI_COLLAB_POLL_INTERVAL_MS: "0" });
+  const p = await runHook(["--host", "cursor"], { hook_event_name: "postToolUse" }, { ...aliceEnv, TEMMO_POLL_INTERVAL_MS: "0" });
   assert.match(JSON.parse(p.out).additional_context, /body="tool msg"/);
 
   const st = await runHook(["--host", "cursor"], { hook_event_name: "stop" }, aliceEnv);
@@ -130,14 +130,14 @@ test("codex SessionStart and UserPromptSubmit use the codex host label", async (
 test("disabled (no project/peer): prints {} and makes no requests", async (t) => {
   const { fake } = await setup(t);
   const before = fake.state.requests;
-  const r = await runHook(["--host", "claude"], { hook_event_name: "SessionStart" }, { PATH: process.env.PATH, HOME: tempDir({ after }, "ai-collab-home-"), AI_COLLAB_URL: fake.url });
+  const r = await runHook(["--host", "claude"], { hook_event_name: "SessionStart" }, { PATH: process.env.PATH, HOME: tempDir({ after }, "temmo-home-"), TEMMO_URL: fake.url });
   assert.equal(r.out.trim(), "{}");
   assert.equal(r.code, 0);
   assert.equal(fake.state.requests, before);
 });
 
 test("fail open: unreachable server returns {} quickly with exit 0", async (t) => {
-  const { aliceEnv } = await setup(t, { AI_COLLAB_URL: "http://127.0.0.1:1", AI_COLLAB_TIMEOUT_MS: "500" });
+  const { aliceEnv } = await setup(t, { TEMMO_URL: "http://127.0.0.1:1", TEMMO_TIMEOUT_MS: "500" });
   const r = await runHook(["--host", "claude"], { hook_event_name: "SessionStart" }, aliceEnv);
   assert.equal(r.code, 0);
   assert.equal(r.out.trim(), "{}");
@@ -156,9 +156,9 @@ test("malformed stdin, unknown events, and PreToolUse all return {}; only PreToo
 
 test("configured hooks deliver phone posts to each session and identify outbound messages", async (t) => {
   const fake = await startFakeNtfy({ token: "fixture-only" });
-  const root = tempDir(t, "ai-collab-hooks-");
+  const root = tempDir(t, "temmo-hooks-");
   t.after(() => { rmSync(root, { recursive: true, force: true }); return fake.close(); });
-  const config = join(root, "ai-collab");
+  const config = join(root, "temmo");
   const cwd = join(root, "source");
   const tokenFile = join(root, "token");
   mkdirSync(config);
@@ -166,7 +166,7 @@ test("configured hooks deliver phone posts to each session and identify outbound
   writeFileSync(join(config, "projects.json"), JSON.stringify([
     { root: cwd, project: "fixture", url: fake.url, tokenFile },
   ]));
-  const env = { XDG_CONFIG_HOME: root, XDG_STATE_HOME: root, AI_COLLAB_POLL_INTERVAL_MS: "0" };
+  const env = { XDG_CONFIG_HOME: root, XDG_STATE_HOME: root, TEMMO_POLL_INTERVAL_MS: "0" };
   fake.inject("ai-collab-fixture--to--all", "@cursor @codex @claude Please post a status update");
 
   const sessions = [
@@ -192,7 +192,7 @@ test("configured hooks deliver phone posts to each session and identify outbound
   const outside = { cwd: cwd + "-other", hook_event_name: "UserPromptSubmit", session_id: "outside" };
   assert.deepEqual(JSON.parse((await runHook(["--host", "codex"], outside, env)).out), {});
 
-  const firstCursor = loadConfig({ ...env, AI_COLLAB_PEER: "cursor", AI_COLLAB_SESSION: labels[0] }, { cwd });
+  const firstCursor = loadConfig({ ...env, TEMMO_PEER: "cursor", TEMMO_SESSION: labels[0] }, { cwd });
   await sendMessage(firstCursor, "all", "@cursor Here is my status");
   assert.match(fake.state.publishes.at(-1).title, new RegExp(`cursor#${labels[0]}`));
   const secondCursor = JSON.parse((await runHook(["--host", "cursor"], {

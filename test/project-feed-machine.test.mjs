@@ -12,7 +12,7 @@ const grouped = items => groupSubagents(activityRows(items));
 const turnsOf = items => sessionTurns(grouped(items));
 const NOTICE = "<task-notification><summary>Build done</summary></task-notification>";
 const HANDBACK = "<agent-message from=\"codex#def67890\">Lint clean</agent-message>";
-const WAKE = "Read the pending AI Collab operator messages for this exact session and reply to the operator in the same AI Collab conversation.";
+const WAKE = "Read the pending Temmo operator messages for this exact session and reply to the operator in the same Temmo conversation.";
 // A harness message arriving as a text row, as lib/activity.mjs stores it.
 const notice = (id, time) => row(id, time, "text", { tool: "Agent message", output: NOTICE });
 const reply = (id, time, output) => row(id, time, "text", { output });

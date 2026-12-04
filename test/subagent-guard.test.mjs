@@ -16,9 +16,9 @@ test("noSubagentArgs: Claude settings deny, Codex -c pairs, nothing for opencode
 
 test("noSubagentEnv: marks the start managed and merges the OpenCode deny into existing config", (t) => {
   // The start ticket goes under the state dir; managed-start-ticket.test.mjs covers it.
-  const dir = tempDir(t, "ai-collab-guard-");
+  const dir = tempDir(t, "temmo-guard-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const base = { AI_COLLAB_STATE_DIR: dir };
+  const base = { TEMMO_STATE_DIR: dir };
   const strip = ({ [MANAGED_TICKET_ENV]: _ticket, ...rest }) => rest;
   assert.deepEqual(strip(noSubagentEnv("claude", base)), { [MANAGED_ENV]: "1" });
   assert.deepEqual(strip(noSubagentEnv("opencode", base)), { [MANAGED_ENV]: "1", OPENCODE_CONFIG_CONTENT: '{"permission":{"subagent":"deny"}}' });
@@ -49,7 +49,7 @@ test("subagentDenial: the Claude PreToolUse deny and the Cursor permission deny"
 test("shellHarnessStart: a shell command that starts a harness, past env assignments and wrappers", () => {
   const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
   assert.equal(shellHarnessStart("claude", "pretooluse", bash('codex exec "fix it"')), true);
-  assert.equal(shellHarnessStart("claude", "pretooluse", bash("cd /tmp && AI_COLLAB_PARENT=x nohup claude -p hi")), true);
+  assert.equal(shellHarnessStart("claude", "pretooluse", bash("cd /tmp && TEMMO_PARENT=x nohup claude -p hi")), true);
   assert.equal(shellHarnessStart("claude", "pretooluse", bash("/usr/local/bin/opencode run --format json hi")), true);
   assert.equal(shellHarnessStart("claude", "pretooluse", bash("env FOO=1 cursor-agent -p hi")), true);
   assert.equal(shellHarnessStart("claude", "pretooluse", bash("codex --version")), false);

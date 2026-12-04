@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
-const browserTest = { skip: process.env.AI_COLLAB_BROWSER_TEST !== "1", timeout: 60_000 };
+const browserTest = { skip: process.env.TEMMO_BROWSER_TEST !== "1", timeout: 60_000 };
 
 test("pull to refresh reconnects with the composer focused, and waits while it holds a draft", browserTest, async (t) => {
   const fixture = await phoneFixture({ threads: 3, peers: "claude,codex" });

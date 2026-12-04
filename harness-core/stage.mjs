@@ -41,7 +41,7 @@ function gitSubcommand(ws, i) {
 
 /**
  * stageForCommand(cmd) -> "commit" | "push" | "pr" | null
- * Matches `git commit`, `git push` and `ai-collab land` (request or finish), including after
+ * Matches `git commit`, `git push` and `temmo land` (request or finish), including after
  * `cd x &&`, after `git -C <dir>` and inside a wrapper such as `rtk git ...`. `git commit-tree`,
  * `git log` and anything else return null.
  */
@@ -55,7 +55,7 @@ export function stageForCommand(cmd) {
         const sub = gitSubcommand(ws, i);
         if (sub === "commit") return "commit";
         if (sub === "push") return "push";
-      } else if (w === "ai-collab" && gitSubcommand(ws, i) === "land") {
+      } else if (w === "temmo" && gitSubcommand(ws, i) === "land") {
         return "pr";
       }
     }

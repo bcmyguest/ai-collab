@@ -45,7 +45,7 @@ export const PERMISSION_TABLE: Record<string, Record<string, Json>> = {
     "accept-edits": { autoReply: ["edit"], reply: "once" },
     "full-access": { autoReply: ["*"], reply: "once" },
   },
-  // pi has no approvals of its own; the ai-collab extension asks before these tools and the adapter answers the rest.
+  // pi has no approvals of its own; the temmo extension asks before these tools and the adapter answers the rest.
   pi: {
     supervised: { ask: ["bash", "edit", "write"] },
     "accept-edits": { ask: ["bash"] },
@@ -72,9 +72,9 @@ export const defaultPermission = (harness: string, place: string = "folder"): st
 /** The runner mode for a Claude --permission-mode value, or null when the runner has none for it. */
 export const runnerModeOfClaude = (flag: string): string | null => (Object.hasOwn(CLAUDE_CLI_MODES, flag) ? CLAUDE_CLI_MODES[flag] : null);
 
-/** Milliseconds an owned approval waits before the runner denies it: AI_COLLAB_APPROVAL_TIMEOUT_MIN (default 30, at most 12 h, the cache window of an operator-run ntfy server). */
+/** Milliseconds an owned approval waits before the runner denies it: TEMMO_APPROVAL_TIMEOUT_MIN (default 30, at most 12 h, the cache window of an operator-run ntfy server). */
 export function approvalTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  const minutes = Number(env.AI_COLLAB_APPROVAL_TIMEOUT_MIN);
+  const minutes = Number(env.TEMMO_APPROVAL_TIMEOUT_MIN);
   return (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, APPROVAL_TIMEOUT_MAX_MIN) : APPROVAL_TIMEOUT_MIN) * 60_000;
 }
 

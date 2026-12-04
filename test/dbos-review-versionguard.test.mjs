@@ -1,5 +1,5 @@
 // Reviewer finding 2: a deliberate application-version bump silently orphans old PENDING runs (DBOS only
-// recovers its own version). The boot guard reads AI_COLLAB_DBOS_VERSION_GUARD: off (default, shared dev
+// recovers its own version). The boot guard reads TEMMO_DBOS_VERSION_GUARD: off (default, shared dev
 // databases and parallel tests hold stale rows), refuse (boot fails listing foreign-version runs of our
 // own workflows), drain (cancel them, then boot).
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ const NEW = `aic-vg-new-${stamp}`;
 
 function run(phase, id, version, guard) {
   const env = { ...process.env, SRC: path.join(HERE, ".."), AIC_DBOS_APP_VERSION: version };
-  if (guard) env.AI_COLLAB_DBOS_VERSION_GUARD = guard;
+  if (guard) env.TEMMO_DBOS_VERSION_GUARD = guard;
   return spawnSync(process.execPath, [CHILD, phase, id], { encoding: "utf8", timeout: 60_000, env });
 }
 

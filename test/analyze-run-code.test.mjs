@@ -12,35 +12,35 @@ import { tempDir } from "./helpers/tmp.mjs";
 const home = () => tempDir({ after: afterAll }, "arc-");
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 const jl = (...rows) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
-const MCP = "mcp__plugin_ai-collab_ai-collab__";
-const CODE = "mcp__plugin_ai-collab_ai-collab-code__";
-const REFUSAL = 'Call task_list through run_code (ai-collab-code server), batching: { "code": "..." }. Direct reads are off on this machine (defaults.json readsThroughRunCode).';
+const MCP = "mcp__plugin_temmo_temmo__";
+const CODE = "mcp__plugin_temmo_temmo-code__";
+const REFUSAL = 'Call task_list through run_code (temmo-code server), batching: { "code": "..." }. Direct reads are off on this machine (defaults.json readsThroughRunCode).';
 
 test("classifyCall sorts read paths", () => {
   const c = (name, input, extra) => classifyCall({ name, input, ...extra }).path;
   assert.equal(c(`${MCP}task_list`, {}), "mcp_read");
-  assert.equal(c("mcp__ai-collab__list_agents", {}), "mcp_read");
+  assert.equal(c("mcp__temmo__list_agents", {}), "mcp_read");
   assert.equal(c(`${MCP}send_to_all`, {}), null);
   assert.equal(c(`${CODE}run_code`, {}), "run_code");
   assert.equal(c(`${CODE}run_read_code`, {}), "run_read_code");
-  assert.equal(c("ai-collab-code_run_code", {}), "run_code");
-  assert.equal(c("Bash", { command: "cd /x && ai-collab task list open" }), "cli_read");
-  assert.equal(c("Bash", { command: "ai-collab team status core | head" }), "cli_read");
-  assert.equal(c("Bash", { command: "/usr/bin/ai-collab pattern list" }), "cli_read");
-  assert.equal(c("Bash", { command: "AI_COLLAB_X=1 ai-collab sessions" }), "cli_read");
-  assert.equal(c("Bash", { command: "ai-collab send peer hi" }), null);
-  assert.equal(c("Bash", { command: 'git commit -m "ai-collab task list"' }), null);
-  assert.equal(c("Read", { file_path: "/home/b/.local/share/ai-collab/tasks/ai-collab.json" }), "bypass_read");
-  assert.equal(c("Grep", { pattern: "x", path: "/home/b/.local/state/ai-collab" }), "bypass_read");
-  assert.equal(c("Bash", { command: "cat ~/.local/share/ai-collab/tasks/p.json | jq ." }), "bypass_read");
-  assert.equal(c("Bash", { command: "ls ~/.local/state/ai-collab/builders/x" }), null);
+  assert.equal(c("temmo-code_run_code", {}), "run_code");
+  assert.equal(c("Bash", { command: "cd /x && temmo task list open" }), "cli_read");
+  assert.equal(c("Bash", { command: "temmo team status core | head" }), "cli_read");
+  assert.equal(c("Bash", { command: "/usr/bin/temmo pattern list" }), "cli_read");
+  assert.equal(c("Bash", { command: "TEMMO_X=1 temmo sessions" }), "cli_read");
+  assert.equal(c("Bash", { command: "temmo send peer hi" }), null);
+  assert.equal(c("Bash", { command: 'git commit -m "temmo task list"' }), null);
+  assert.equal(c("Read", { file_path: "/home/b/.local/share/temmo/tasks/temmo.json" }), "bypass_read");
+  assert.equal(c("Grep", { pattern: "x", path: "/home/b/.local/state/temmo" }), "bypass_read");
+  assert.equal(c("Bash", { command: "cat ~/.local/share/temmo/tasks/p.json | jq ." }), "bypass_read");
+  assert.equal(c("Bash", { command: "ls ~/.local/state/temmo/builders/x" }), null);
   assert.equal(c("Read", { file_path: "/home/b/src/a.js" }), null);
-  assert.equal(c("exec", 'const r = sh("ai-collab task show x")', { loose: true }), "cli_read");
+  assert.equal(c("exec", 'const r = sh("temmo task show x")', { loose: true }), "cli_read");
 });
 
 test("refusal and failure detection", () => {
   assert.equal(isRefusal(REFUSAL), true);
-  assert.equal(isRefusal("ai-collab: reads go through run_code on this machine (defaults.json readsThroughRunCode)."), true);
+  assert.equal(isRefusal("temmo: reads go through run_code on this machine (defaults.json readsThroughRunCode)."), true);
   assert.equal(isRefusal("fine"), false);
   assert.equal(isRunCodeFailure('{"ok":false,"error":"timed out"}', false), true);
   assert.equal(isRunCodeFailure("run_code could not stage node in sandbox x", true), true);
@@ -60,12 +60,12 @@ function claudeHome() {
   const h = home();
   put(join(h, ".claude/projects/p/sess-1.jsonl"), jl(
     asst(T0, "m1", "r1", [use("t1", `${MCP}task_list`, {})], usage(5)),
-    asst(T0, "m1", "r1", [use("t2", "Bash", { command: "ai-collab task list" })], usage(50)),
+    asst(T0, "m1", "r1", [use("t2", "Bash", { command: "temmo task list" })], usage(50)),
     result("t1", REFUSAL, true),
-    result("t2", "Exit code 3\nai-collab: reads go through run_code on this machine"),
+    result("t2", "Exit code 3\ntemmo: reads go through run_code on this machine"),
     asst(T1, "m2", "r2", [use("t3", `${CODE}run_code`, { code: "x" })], usage(7)),
     result("t3", "run_code could not stage node in sandbox y", true),
-    asst(T2, "m3", "r3", [use("t4", `${CODE}run_read_code`, { code: "x" }), use("t5", "Read", { file_path: "/home/b/.local/share/ai-collab/tasks/a.json" })], usage(9)),
+    asst(T2, "m3", "r3", [use("t4", `${CODE}run_read_code`, { code: "x" }), use("t5", "Read", { file_path: "/home/b/.local/share/temmo/tasks/a.json" })], usage(9)),
     result("t4", '{"ok":true}'),
     asst(T2, "m4", "r4", [{ type: "text", text: "done" }], usage(3), "claude-sonnet-5-5"),
     asst(T2, "m5", "r5", [], usage(1), "<synthetic>"),
@@ -100,8 +100,8 @@ test("codex source: one turn per response_id, calls attach to the next usage rec
   put(join(h, ".codex/sessions/2026/11/23/rollout-a.jsonl"), jl(
     { timestamp: T0, type: "session_meta", payload: { id: "thread-9", cwd: "/home/b/x", source: "cli" } },
     { timestamp: T0, type: "turn_context", payload: { turn_id: "u1", model: "gpt-6.2-sol", cwd: "/home/b/x" } },
-    { timestamp: T0, type: "response_item", payload: { type: "function_call", name: "exec_command", call_id: "c1", arguments: JSON.stringify({ cmd: "ai-collab agents" }) } },
-    { timestamp: T0, type: "response_item", payload: { type: "function_call_output", call_id: "c1", output: "ai-collab: reads go through run_code on this machine" } },
+    { timestamp: T0, type: "response_item", payload: { type: "function_call", name: "exec_command", call_id: "c1", arguments: JSON.stringify({ cmd: "temmo agents" }) } },
+    { timestamp: T0, type: "response_item", payload: { type: "function_call_output", call_id: "c1", output: "temmo: reads go through run_code on this machine" } },
     usageRec(T0, "resp1", 1000, 600, 50),
     usageRec(T0, "resp1", 1000, 600, 50),
     usageRec(T2, "resp2", 2000, 1000, 70),
@@ -127,7 +127,7 @@ test("opencode source reads message tokens and tool parts", async () => {
   msg("m1", "ses_a", Date.parse(T0), 20);
   msg("m2", "ses_b", Date.parse(T2), 30);
   db.prepare("insert into message values ('m3','ses_a',?,?)").run(Date.parse(T0), JSON.stringify({ role: "user" }));
-  db.prepare("insert into part values ('p1','m1','ses_a',?,?)").run(Date.parse(T0), JSON.stringify({ type: "tool", tool: "bash", state: { status: "completed", input: { command: "ai-collab task show x" }, output: "reads go through run_code on this machine" } }));
+  db.prepare("insert into part values ('p1','m1','ses_a',?,?)").run(Date.parse(T0), JSON.stringify({ type: "tool", tool: "bash", state: { status: "completed", input: { command: "temmo task show x" }, output: "reads go through run_code on this machine" } }));
   db.close();
   const { turns } = await opencodeSource({ home: h }).load({});
   assert.equal(turns.length, 2);
@@ -146,9 +146,9 @@ test("cursor source counts tool calls with no usage, dated by session creation",
   db.exec("create table blobs (id text primary key, data blob); create table meta (key text primary key, value text)");
   db.prepare("insert into meta values ('0',?)").run(Buffer.from(JSON.stringify({ agentId: "conv-1", createdAt: Date.parse(T2) })).toString("hex"));
   const blob = (id, o) => db.prepare("insert into blobs values (?,?)").run(id, Buffer.from(JSON.stringify(o)));
-  blob("b1", { role: "assistant", content: [{ type: "text", text: "x", providerOptions: { cursor: { modelName: "composer-2.5" } } }, { type: "tool-call", toolCallId: "k1", toolName: "CallMcpTool", args: { server: "ai-collab", toolName: "task_list", arguments: {} } }] });
+  blob("b1", { role: "assistant", content: [{ type: "text", text: "x", providerOptions: { cursor: { modelName: "composer-2.5" } } }, { type: "tool-call", toolCallId: "k1", toolName: "CallMcpTool", args: { server: "temmo", toolName: "task_list", arguments: {} } }] });
   blob("b2", { role: "tool", content: [{ type: "tool-result", toolCallId: "k1", toolName: "CallMcpTool", result: REFUSAL }] });
-  blob("b3", { role: "assistant", content: [{ type: "tool-call", toolCallId: "k2", toolName: "Shell", args: { command: "ai-collab task list" } }] });
+  blob("b3", { role: "assistant", content: [{ type: "tool-call", toolCallId: "k2", toolName: "Shell", args: { command: "temmo task list" } }] });
   db.close();
   const { turns } = await cursorSource({ home: h }).load({});
   assert.equal(turns.length, 2);
@@ -162,8 +162,8 @@ test("cursor source counts tool calls with no usage, dated by session creation",
 
 test("journal source parses schedule run lines", async () => {
   const lines = [
-    { __REALTIME_TIMESTAMP: String(Date.parse(T0) * 1000), MESSAGE: "ai-collab-runner: pm: ok in 24115 ms" },
-    { __REALTIME_TIMESTAMP: String(Date.parse(T2) * 1000), MESSAGE: "ai-collab-runner: pm: failed in 900000 ms" },
+    { __REALTIME_TIMESTAMP: String(Date.parse(T0) * 1000), MESSAGE: "temmo-runner: pm: ok in 24115 ms" },
+    { __REALTIME_TIMESTAMP: String(Date.parse(T2) * 1000), MESSAGE: "temmo-runner: pm: failed in 900000 ms" },
     { __REALTIME_TIMESTAMP: String(Date.parse(T2) * 1000), MESSAGE: "something else" },
   ];
   const { scheduleRuns } = await journalSource({ run: () => lines.map((l) => JSON.stringify(l)).join("\n") }).load({});

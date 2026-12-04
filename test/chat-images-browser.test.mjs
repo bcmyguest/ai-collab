@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 test("phone chat previews, queues, delivers and displays images both ways", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 60_000,
 }, async () => {
   const fixture = await phoneFixture();
@@ -52,7 +52,7 @@ test("phone chat previews, queues, delivers and displays images both ways", {
     await page.getByRole("link", { name: "phone.png" }).waitFor();
     await page.getByRole("link", { name: "agent.png" }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    if (process.env.AI_COLLAB_CHAT_SCREENSHOT) await page.screenshot({ path: process.env.AI_COLLAB_CHAT_SCREENSHOT });
+    if (process.env.TEMMO_CHAT_SCREENSHOT) await page.screenshot({ path: process.env.TEMMO_CHAT_SCREENSHOT });
   } finally {
     await browser?.close();
     await fixture.close();

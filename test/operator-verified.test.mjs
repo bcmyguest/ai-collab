@@ -33,11 +33,11 @@ async function bus(t, store = openMemoryStore()) {
   const server = createBusServer({ store, token: SHARED, operatorToken: OPERATOR });
   const url = await server.listen();
   t.after(async () => { await server.close(); await store.close(); });
-  const stateDir = tempDir(t, "ai-collab-verified-");
+  const stateDir = tempDir(t, "temmo-verified-");
   const fake = { url };
-  const agent = loadConfig(peerEnv(fake, { peer: "claude", stateDir, AI_COLLAB_TOKEN: SHARED, AI_COLLAB_SESSION: S, AI_COLLAB_PEERS: "claude,codex" }));
+  const agent = loadConfig(peerEnv(fake, { peer: "claude", stateDir, TEMMO_TOKEN: SHARED, TEMMO_SESSION: S, TEMMO_PEERS: "claude,codex" }));
   // The UI server's config: the shared token stays, operatorToken rides beside it (withOperatorToken).
-  const ui = { ...loadConfig(peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_TOKEN: SHARED, AI_COLLAB_PEERS: "claude,codex" })), session: "", operatorToken: OPERATOR };
+  const ui = { ...loadConfig(peerEnv(fake, { peer: "operator", stateDir, TEMMO_TOKEN: SHARED, TEMMO_PEERS: "claude,codex" })), session: "", operatorToken: OPERATOR };
   // An agent that claims to be the operator: same peer name, the shared token.
   const forger = { ...ui, operatorToken: undefined };
   return { url, agent, ui, forger };
@@ -127,7 +127,7 @@ test("answers: the operator token's reply is verified, a shared-token reply keep
 
 test("Postgres keeps the verified stamp", { skip: !pgUp && "Postgres is not reachable" }, async (t) => {
   const schema = `bus_v_${randomBytes(4).toString("hex")}`;
-  const store = await openPostgresBusStore({ url: pgUrl(process.env), filesDir: path.join(tempDir(t, "ai-collab-verified-pg-"), "files"), schema });
+  const store = await openPostgresBusStore({ url: pgUrl(process.env), filesDir: path.join(tempDir(t, "temmo-verified-pg-"), "files"), schema });
   t.after(async () => {
     const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: pgUrl(process.env), max: 1 });
@@ -141,9 +141,9 @@ test("Postgres keeps the verified stamp", { skip: !pgUp && "Postgres is not reac
 });
 
 test("the operator token is a 0600 file created once; only the UI server's configs get it", (t) => {
-  const home = tempDir(t, "ai-collab-optoken-");
+  const home = tempDir(t, "temmo-optoken-");
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, "config") };
-  const dir = path.join(home, "config", "ai-collab");
+  const dir = path.join(home, "config", "temmo");
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "bus-token"), `${SHARED}\n`);
   writeFileSync(path.join(dir, "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:8794", tokenFile: path.join(dir, "bus-token") }));
@@ -156,13 +156,13 @@ test("the operator token is a 0600 file created once; only the UI server's confi
   assert.deepEqual(local, { token: SHARED, operatorToken: token });
   assert.deepEqual(hosted, { token: "tk_hosted" });
   // Agents: their spawn env and sandbox defaults never name or carry it.
-  const spawned = childEnv({ ...env, PATH: "/bin", AI_COLLAB_OPERATOR_TOKEN: token });
+  const spawned = childEnv({ ...env, PATH: "/bin", TEMMO_OPERATOR_TOKEN: token });
   assert.ok(!Object.values(spawned).some((v) => String(v).includes(token)), "child env carries no operator token");
-  assert.ok(!sandboxDefaults({ tokenFile: "/sandbox/.config/ai-collab/bus-token" }).includes("operator"));
+  assert.ok(!sandboxDefaults({ tokenFile: "/sandbox/.config/temmo/bus-token" }).includes("operator"));
 });
 
 test("only the bus, setup and the UI server import the operator token module or name its file", () => {
-  const allowed = new Set(["lib/operator-token.ts", "lib/bus.ts", "lib/setup.ts", "scripts/ai-collab-bus.mjs", "web/server/ui.ts"]);
+  const allowed = new Set(["lib/operator-token.ts", "lib/bus.ts", "lib/setup.ts", "scripts/temmo-bus.mjs", "web/server/ui.ts"]);
   const readers = [];
   const walk = (dir) => {
     for (const name of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {

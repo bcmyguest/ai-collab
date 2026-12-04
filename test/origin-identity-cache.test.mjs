@@ -20,8 +20,8 @@ function countingGit(dir) {
 }
 
 test("listProjects reads a repo's origin from its config file without spawning git", (t) => {
-  const dir = tempDir({ after }, "ai-collab-origin-");
-  const config = path.join(dir, ".config", "ai-collab");
+  const dir = tempDir({ after }, "temmo-origin-");
+  const config = path.join(dir, ".config", "temmo");
   mkdirSync(config, { recursive: true });
   const repo = path.join(dir, "repo");
   mkdirSync(repo);
@@ -29,7 +29,7 @@ test("listProjects reads a repo's origin from its config file without spawning g
   execFileSync(realGit, ["-C", repo, "remote", "add", "origin", "https://github.com/acme/one.git"]);
   writeFileSync(path.join(config, "projects.json"), JSON.stringify([{ root: repo, project: "one" }]));
   writeFileSync(path.join(config, "defaults.json"), JSON.stringify({ url: "http://127.0.0.1:9", peers: "claude" }));
-  const env = { HOME: dir, AI_COLLAB_STATE_DIR: path.join(dir, "state") };
+  const env = { HOME: dir, TEMMO_STATE_DIR: path.join(dir, "state") };
   const git = countingGit(dir);
   const savedPath = process.env.PATH;
   process.env.PATH = `${git.bin}:${savedPath}`;

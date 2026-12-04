@@ -37,7 +37,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 `;
 
 function fakeProxy(loaded, status) {
-  const dir = tempDir({ after }, "ai-collab-proxy-");
+  const dir = tempDir({ after }, "temmo-proxy-");
   const script = path.join(dir, "proxy.cjs");
   const log = path.join(dir, "log");
   writeFileSync(script, FAKE_PROXY);
@@ -66,8 +66,8 @@ test("live Codex compaction joins the daemon, checks the thread is idle, and nev
 test("a running session that cannot be compacted from outside gets an urgent request in its operator chat", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor" });
-  const cfg = loadConfig({ ...env, AI_COLLAB_PEER: "operator" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor" });
+  const cfg = loadConfig({ ...env, TEMMO_PEER: "operator" });
   for (const [harness, codexLive, want] of [
     ["claude", undefined, /Remote Control/],
     ["cursor", undefined, /Run \/compact in it\./],
@@ -80,7 +80,7 @@ test("a running session that cannot be compacted from outside gets an urgent req
     const sent = parseEnvelope(fake.state.publishes.at(-1).message);
     assert.deepEqual([sent.from, sent.to, sent.toSession, sent.operatorThread, sent.urgent, sent.body],
       ["operator", harness, sessionLabel(sessionId), true, true, COMPACT_REQUEST]);
-    const agent = loadConfig({ ...env, AI_COLLAB_PEER: harness, AI_COLLAB_SESSION: sessionLabel(sessionId) });
+    const agent = loadConfig({ ...env, TEMMO_PEER: harness, TEMMO_SESSION: sessionLabel(sessionId) });
     agent.pollIntervalMs = 60_000;
     const [m] = await claimInbox(agent, { throttle: true });
     assert.equal(m.urgent, true);

@@ -77,7 +77,7 @@
         "sandbox",
         "upload",
         "b-smoke-ta-d39a55",
-        "<TMP>/ai-collab-builder-auth-<R>/auth.json",
+        "<TMP>/temmo-builder-auth-<R>/auth.json",
         "/sandbox/home/.config/cursor/",
         "--no-git-ignore"
       ],
@@ -85,8 +85,8 @@
         "sandbox",
         "upload",
         "b-smoke-ta-d39a55",
-        "<TMP>/ai-collab-builder-auth-<R>/ntfy-token",
-        "/sandbox/home/.config/ai-collab/",
+        "<TMP>/temmo-builder-auth-<R>/ntfy-token",
+        "/sandbox/home/.config/temmo/",
         "--no-git-ignore"
       ],
       [
@@ -106,19 +106,19 @@
         "--env",
         "TMPDIR=<TMP>",
         "--env",
-        "AI_COLLAB_PROJECT=demo",
+        "TEMMO_PROJECT=demo",
         "--env",
-        "AI_COLLAB_BUILDER_OUT=/sandbox/out",
+        "TEMMO_BUILDER_OUT=/sandbox/out",
         "--env",
-        "AI_COLLAB_BUILDER_TASKS=/sandbox/tools/tasks",
+        "TEMMO_BUILDER_TASKS=/sandbox/tools/tasks",
         "--env",
-        "AI_COLLAB_BUILDER=smoke-task",
+        "TEMMO_BUILDER=smoke-task",
         "--env",
-        "AI_COLLAB_BUILDER_TASK=smoke-task",
+        "TEMMO_BUILDER_TASK=smoke-task",
         "--env",
         "CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1",
         "--env",
-        "AI_COLLAB_CURSOR_TRACE=launcher",
+        "TEMMO_CURSOR_TRACE=launcher",
         "--workdir",
         "/sandbox/work/ai-collab-wt-smoke-task",
         "--",
@@ -133,7 +133,7 @@
         "--approve-mcps",
         "--output-format",
         "stream-json",
-        "Add one line to notes.md.\n\n## Builder sandbox\nYou run inside an OpenShell sandbox. Your worktree is /sandbox/work/ai-collab-wt-smoke-task on branch builder/smoke-task; main is the base.\ngit, node, npm and oncebitten are on PATH. Commit your work on this branch with git; the host copies your commits back after you exit.\n`ai-collab task set|progress` are recorded and applied on the host when you exit; `ai-collab task show smoke-task` prints a snapshot. Nothing else of ai-collab works here.\nUse TMPDIR=$(mktemp -d -p <TMP>) for the test suite: /dev/shm is not writable here.\nBefore marking the task done, run `oncebitten check --base main` and fix what fires.\nFinish with `ai-collab task set smoke-task status=done`, or status=blocked detail=<reason>.\n\nUse ai-collab-code run_code to batch related sh, read, grep and edit operations. Check command exit codes and return only the findings needed for your next decision."
+        "Add one line to notes.md.\n\n## Builder sandbox\nYou run inside an OpenShell sandbox. Your worktree is /sandbox/work/ai-collab-wt-smoke-task on branch builder/smoke-task; main is the base.\ngit, node, npm and oncebitten are on PATH. Commit your work on this branch with git; the host copies your commits back after you exit.\n`temmo task set|progress` are recorded and applied on the host when you exit; `temmo task show smoke-task` prints a snapshot. Nothing else of temmo works here.\nUse TMPDIR=$(mktemp -d -p <TMP>) for the test suite: /dev/shm is not writable here.\nBefore marking the task done, run `oncebitten check --base main` and fix what fires.\nFinish with `temmo task set smoke-task status=done`, or status=blocked detail=<reason>.\n\nUse temmo-code run_code to batch related sh, read, grep and edit operations. Check command exit codes and return only the findings needed for your next decision."
       ],
       [
         "sandbox",
@@ -307,17 +307,17 @@
             "700"
           ],
           [
-            "home/.config/ai-collab",
+            "home/.config/temmo",
             "dir",
             "700"
           ],
           [
-            "home/.config/ai-collab/defaults.json",
+            "home/.config/temmo/defaults.json",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/ntfy-token",
+            "home/.config/temmo/ntfy-token",
             "file",
             "600"
           ],
@@ -357,7 +357,7 @@
             "600"
           ],
           [
-            "tools/ai-collab",
+            "tools/temmo",
             "dir",
             "(app copy)"
           ],
@@ -367,7 +367,7 @@
             "700"
           ],
           [
-            "tools/bin/ai-collab",
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -524,7 +524,7 @@
         "sandbox",
         "upload",
         "b-smoke-ta-d39a55",
-        "<TMP>/ai-collab-builder-auth-<R>/.credentials.json",
+        "<TMP>/temmo-builder-auth-<R>/.credentials.json",
         "/sandbox/home/.claude/",
         "--no-git-ignore"
       ],
@@ -532,8 +532,8 @@
         "sandbox",
         "upload",
         "b-smoke-ta-d39a55",
-        "<TMP>/ai-collab-builder-auth-<R>/ntfy-token",
-        "/sandbox/home/.config/ai-collab/",
+        "<TMP>/temmo-builder-auth-<R>/ntfy-token",
+        "/sandbox/home/.config/temmo/",
         "--no-git-ignore"
       ],
       [
@@ -553,15 +553,15 @@
         "--env",
         "TMPDIR=<TMP>",
         "--env",
-        "AI_COLLAB_PROJECT=demo",
+        "TEMMO_PROJECT=demo",
         "--env",
-        "AI_COLLAB_BUILDER_OUT=/sandbox/out",
+        "TEMMO_BUILDER_OUT=/sandbox/out",
         "--env",
-        "AI_COLLAB_BUILDER_TASKS=/sandbox/tools/tasks",
+        "TEMMO_BUILDER_TASKS=/sandbox/tools/tasks",
         "--env",
-        "AI_COLLAB_BUILDER=smoke-task",
+        "TEMMO_BUILDER=smoke-task",
         "--env",
-        "AI_COLLAB_BUILDER_TASK=smoke-task",
+        "TEMMO_BUILDER_TASK=smoke-task",
         "--env",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
         "--env",
@@ -614,7 +614,7 @@
         "",
         "--settings",
         "/sandbox/home/.claude/builder-settings.json",
-        "Add one line to notes.md.\n\n## Builder sandbox\nYou run inside an OpenShell sandbox. Your worktree is /sandbox/work/ai-collab-wt-smoke-task on branch builder/smoke-task; main is the base.\ngit, node, npm and oncebitten are on PATH. Commit your work on this branch with git; the host copies your commits back after you exit.\n`ai-collab task set|progress` are recorded and applied on the host when you exit; `ai-collab task show smoke-task` prints a snapshot. Nothing else of ai-collab works here.\nUse TMPDIR=$(mktemp -d -p <TMP>) for the test suite: /dev/shm is not writable here.\nBefore marking the task done, run `oncebitten check --base main` and fix what fires.\nFinish with `ai-collab task set smoke-task status=done`, or status=blocked detail=<reason>.\n"
+        "Add one line to notes.md.\n\n## Builder sandbox\nYou run inside an OpenShell sandbox. Your worktree is /sandbox/work/ai-collab-wt-smoke-task on branch builder/smoke-task; main is the base.\ngit, node, npm and oncebitten are on PATH. Commit your work on this branch with git; the host copies your commits back after you exit.\n`temmo task set|progress` are recorded and applied on the host when you exit; `temmo task show smoke-task` prints a snapshot. Nothing else of temmo works here.\nUse TMPDIR=$(mktemp -d -p <TMP>) for the test suite: /dev/shm is not writable here.\nBefore marking the task done, run `oncebitten check --base main` and fix what fires.\nFinish with `temmo task set smoke-task status=done`, or status=blocked detail=<reason>.\n"
       ],
       [
         "sandbox",
@@ -780,17 +780,17 @@
             "700"
           ],
           [
-            "home/.config/ai-collab",
+            "home/.config/temmo",
             "dir",
             "700"
           ],
           [
-            "home/.config/ai-collab/defaults.json",
+            "home/.config/temmo/defaults.json",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/ntfy-token",
+            "home/.config/temmo/ntfy-token",
             "file",
             "600"
           ],
@@ -805,7 +805,7 @@
             "600"
           ],
           [
-            "tools/ai-collab",
+            "tools/temmo",
             "dir",
             "(app copy)"
           ],
@@ -815,7 +815,7 @@
             "700"
           ],
           [
-            "tools/bin/ai-collab",
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -953,7 +953,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/auth.json",
+        "<TMP>/temmo-sandbox-run-auth-<R>/auth.json",
         "/sandbox/home/.config/cursor/",
         "--no-git-ignore"
       ],
@@ -961,7 +961,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-secret-<R>/.credentials.json",
+        "<TMP>/temmo-sandbox-secret-<R>/.credentials.json",
         "/sandbox/home/.claude/",
         "--no-git-ignore"
       ],
@@ -969,8 +969,8 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/ntfy-token",
-        "/sandbox/home/.config/ai-collab/",
+        "<TMP>/temmo-sandbox-run-auth-<R>/ntfy-token",
+        "/sandbox/home/.config/temmo/",
         "--no-git-ignore"
       ],
       [
@@ -994,9 +994,9 @@
         "--env",
         "TMPDIR=<TMP>",
         "--env",
-        "AI_COLLAB_SANDBOX_OUT=/sandbox/out",
+        "TEMMO_SANDBOX_OUT=/sandbox/out",
         "--env",
-        "AI_COLLAB_PROJECT=demo",
+        "TEMMO_PROJECT=demo",
         "--env",
         "CURSOR_AGENT_ALLOW_PROCESS_INSPECTION=1",
         "--workdir",
@@ -1089,22 +1089,22 @@
             "700"
           ],
           [
-            "home/.config/ai-collab",
+            "home/.config/temmo",
             "dir",
             "700"
           ],
           [
-            "home/.config/ai-collab/defaults.json",
+            "home/.config/temmo/defaults.json",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/ntfy-token",
+            "home/.config/temmo/ntfy-token",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/projects.json",
+            "home/.config/temmo/projects.json",
             "file",
             "600"
           ],
@@ -1139,7 +1139,7 @@
             "600"
           ],
           [
-            "tools/ai-collab",
+            "tools/temmo",
             "dir",
             "(app copy)"
           ],
@@ -1149,7 +1149,7 @@
             "700"
           ],
           [
-            "tools/bin/ai-collab",
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -1285,7 +1285,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/.credentials.json",
+        "<TMP>/temmo-sandbox-run-auth-<R>/.credentials.json",
         "/sandbox/home/.claude/",
         "--no-git-ignore"
       ],
@@ -1293,7 +1293,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-secret-<R>/.credentials.json",
+        "<TMP>/temmo-sandbox-secret-<R>/.credentials.json",
         "/sandbox/home/.claude/",
         "--no-git-ignore"
       ],
@@ -1301,8 +1301,8 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/ntfy-token",
-        "/sandbox/home/.config/ai-collab/",
+        "<TMP>/temmo-sandbox-run-auth-<R>/ntfy-token",
+        "/sandbox/home/.config/temmo/",
         "--no-git-ignore"
       ],
       [
@@ -1326,9 +1326,9 @@
         "--env",
         "TMPDIR=<TMP>",
         "--env",
-        "AI_COLLAB_SANDBOX_OUT=/sandbox/out",
+        "TEMMO_SANDBOX_OUT=/sandbox/out",
         "--env",
-        "AI_COLLAB_PROJECT=demo",
+        "TEMMO_PROJECT=demo",
         "--workdir",
         "/sandbox/work/repo",
         "--",
@@ -1414,22 +1414,22 @@
             "700"
           ],
           [
-            "home/.config/ai-collab",
+            "home/.config/temmo",
             "dir",
             "700"
           ],
           [
-            "home/.config/ai-collab/defaults.json",
+            "home/.config/temmo/defaults.json",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/ntfy-token",
+            "home/.config/temmo/ntfy-token",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/projects.json",
+            "home/.config/temmo/projects.json",
             "file",
             "600"
           ],
@@ -1444,7 +1444,7 @@
             "600"
           ],
           [
-            "tools/ai-collab",
+            "tools/temmo",
             "dir",
             "(app copy)"
           ],
@@ -1454,7 +1454,7 @@
             "700"
           ],
           [
-            "tools/bin/ai-collab",
+            "tools/bin/temmo",
             "file",
             "700"
           ],
@@ -1576,7 +1576,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/auth.json",
+        "<TMP>/temmo-sandbox-run-auth-<R>/auth.json",
         "/sandbox/home/.codex/",
         "--no-git-ignore"
       ],
@@ -1584,7 +1584,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-secret-<R>/.credentials.json",
+        "<TMP>/temmo-sandbox-secret-<R>/.credentials.json",
         "/sandbox/home/.claude/",
         "--no-git-ignore"
       ],
@@ -1592,7 +1592,7 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-secret-<R>/auth.json",
+        "<TMP>/temmo-sandbox-secret-<R>/auth.json",
         "/sandbox/home/.codex/",
         "--no-git-ignore"
       ],
@@ -1600,8 +1600,8 @@
         "sandbox",
         "upload",
         "s-pm-<H>",
-        "<TMP>/ai-collab-sandbox-run-auth-<R>/ntfy-token",
-        "/sandbox/home/.config/ai-collab/",
+        "<TMP>/temmo-sandbox-run-auth-<R>/ntfy-token",
+        "/sandbox/home/.config/temmo/",
         "--no-git-ignore"
       ],
       [
@@ -1625,9 +1625,9 @@
         "--env",
         "TMPDIR=<TMP>",
         "--env",
-        "AI_COLLAB_SANDBOX_OUT=/sandbox/out",
+        "TEMMO_SANDBOX_OUT=/sandbox/out",
         "--env",
-        "AI_COLLAB_PROJECT=demo",
+        "TEMMO_PROJECT=demo",
         "--workdir",
         "/sandbox/work/repo",
         "--",
@@ -1728,22 +1728,22 @@
             "700"
           ],
           [
-            "home/.config/ai-collab",
+            "home/.config/temmo",
             "dir",
             "700"
           ],
           [
-            "home/.config/ai-collab/defaults.json",
+            "home/.config/temmo/defaults.json",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/ntfy-token",
+            "home/.config/temmo/ntfy-token",
             "file",
             "600"
           ],
           [
-            "home/.config/ai-collab/projects.json",
+            "home/.config/temmo/projects.json",
             "file",
             "600"
           ],
@@ -1758,7 +1758,7 @@
             "600"
           ],
           [
-            "tools/ai-collab",
+            "tools/temmo",
             "dir",
             "(app copy)"
           ],
@@ -1768,7 +1768,7 @@
             "700"
           ],
           [
-            "tools/bin/ai-collab",
+            "tools/bin/temmo",
             "file",
             "700"
           ],

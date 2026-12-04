@@ -11,7 +11,7 @@ const TOOLS = { type: "array", maxItems: 20, items: { type: "string", pattern: "
 export const SANDBOX_OPS: Op[] = [
   {
     name: "propose_sandbox_change",
-    description: "Ask the operator to change the shared OpenShell sandbox config: egress hosts (host[:port]) and tools copied into sandboxes. The operator gets an approval card; only their approval (phone UI or ai-collab sandbox approve) writes ~/.config/ai-collab/sandbox-hosts.json and sandbox-tools.json and re-applies the change to live sandboxes. Returns a proposal id at once; call sandbox_change_result with it for the outcome. You cannot approve your own proposal.",
+    description: "Ask the operator to change the shared OpenShell sandbox config: egress hosts (host[:port]) and tools copied into sandboxes. The operator gets an approval card; only their approval (phone UI or temmo sandbox approve) writes ~/.config/temmo/sandbox-hosts.json and sandbox-tools.json and re-applies the change to live sandboxes. Returns a proposal id at once; call sandbox_change_result with it for the outcome. You cannot approve your own proposal.",
     inputSchema: {
       type: "object", required: ["reason", "session"], additionalProperties: false,
       properties: {

@@ -25,7 +25,7 @@ function projectSetup(t, { startPlace, sandbox = "" }) {
   }
   const root = path.join(home, "repo");
   mkdirSync(path.join(root, ".git"), { recursive: true });
-  const config = path.join(home, ".config", "ai-collab");
+  const config = path.join(home, ".config", "temmo");
   mkdirSync(config, { recursive: true });
   writeFileSync(path.join(config, "projects.json"), JSON.stringify([{ root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex" }]));
   writeFileSync(path.join(config, "defaults.json"), JSON.stringify({ startPlace }));
@@ -34,8 +34,8 @@ function projectSetup(t, { startPlace, sandbox = "" }) {
   writeFileSync(file, TEAM);
   const env = {
     HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_STATE_HOME: path.join(home, "state"), PATH: bin + path.delimiter + process.env.PATH,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_URL: "http://127.0.0.1:9",
-    ...(sandbox ? { AI_COLLAB_OPENSHELL_SANDBOX: sandbox } : {}),
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex", TEMMO_URL: "http://127.0.0.1:9",
+    ...(sandbox ? { TEMMO_OPENSHELL_SANDBOX: sandbox } : {}),
   };
   return { env, cfg: loadConfig(env) };
 }

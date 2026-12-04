@@ -21,11 +21,11 @@ const OPENSHELL = path.join(HERE, "helpers", "fake-openshell.mjs");
 chmodSync(OPENSHELL, 0o755);
 
 function sandboxEnv(t) {
-  const home = tempDir(t, "ai-collab-policy-refresh-");
+  const home = tempDir(t, "temmo-policy-refresh-");
   return {
     home,
     env: {
-      PATH: process.env.PATH, HOME: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
+      PATH: process.env.PATH, HOME: home, TEMMO_OPENSHELL_BIN: OPENSHELL,
       FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
     },
   };
@@ -35,7 +35,7 @@ const calls = (env) => readFileSync(env.FAKE_OPENSHELL_LOG, "utf8").split("\n").
 
 test("reusing a sandbox sets the policy this process wrote", async (t) => {
   const { env } = sandboxEnv(t);
-  const dir = mkdtempSync(path.join(tmpdir(), "ai-collab-policy-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "temmo-policy-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const policy = path.join(dir, "policy.yaml");
   writeFileSync(policy, "{\"version\":1}\n");
@@ -69,14 +69,14 @@ test("a runner start sets the policy on an existing project sandbox, idle or not
 test("boot calls reapplyPolicy on each adapter", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-boot-policy-");
+  const home = tempDir(t, "temmo-boot-policy-");
   const root = path.join(home, "demo");
   mkdirSync(root, { recursive: true });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "opencode,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "opencode,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const adapter = createFakeAdapter({ harness: "opencode" });
   let callsN = 0;

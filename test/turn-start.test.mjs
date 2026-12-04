@@ -37,10 +37,10 @@ test("a working thread's time runs from its earliest turn start, not its open to
 test("the snapshot carries each session's turn start until the turn stops", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-turn-");
-  const folder = path.join(tempDir(t, "ai-collab-turn-root-"), "webapp");
+  const stateDir = tempDir(t, "temmo-turn-");
+  const folder = path.join(tempDir(t, "temmo-turn-root-"), "webapp");
   mkdirSync(folder);
-  const env = peer => peerEnv(fake, { peer, stateDir, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEERS: "claude" });
+  const env = peer => peerEnv(fake, { peer, stateDir, TEMMO_PROJECT: "demo", TEMMO_PEERS: "claude" });
   const id = "22222222-0000-4000-8000-000000000001";
   const claude = { ...loadConfig(env("claude")), session: sessionLabel(id) };
   await recordSession(claude, { id, cwd: folder, harness: "claude", event: "SessionStart" });

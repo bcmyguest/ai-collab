@@ -1,4 +1,4 @@
-// `ai-collab deploy --from <worktree|branch>` and `--main`: the units run through one link, and auto deploy holds while another tree is live.
+// `temmo deploy --from <worktree|branch>` and `--main`: the units run through one link, and auto deploy holds while another tree is live.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
 const BRANCH_SHA = "3".repeat(40);
-const SERVICES = ["ai-collab-bus", "ai-collab-ui", "ai-collab-runner"];
+const SERVICES = ["temmo-bus", "temmo-ui", "temmo-runner"];
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const workflows = (version) => `export const DBOS_APP_VERSION = "${version}";\n`;
 
@@ -19,11 +19,11 @@ function fixture(t, { units = true } = {}) {
   const root = realpathSync(tempDir(t, "deploy-any-tree-"));
   const host = join(root, "host");
   const env = {
-    HOME: root, AI_COLLAB_STATE_DIR: join(root, "state"), XDG_CACHE_HOME: join(root, "cache"),
-    XDG_CONFIG_HOME: join(root, "config"), AI_COLLAB_RUNNER_SOCKET: join(root, "no-runner.sock"),
+    HOME: root, TEMMO_STATE_DIR: join(root, "state"), XDG_CACHE_HOME: join(root, "cache"),
+    XDG_CONFIG_HOME: join(root, "config"), TEMMO_RUNNER_SOCKET: join(root, "no-runner.sock"),
   };
   mkdirSync(join(host, "lib"), { recursive: true });
-  writeFileSync(join(host, "lib", "workflows.ts"), workflows("ai-collab-1"));
+  writeFileSync(join(host, "lib", "workflows.ts"), workflows("temmo-1"));
   if (units) for (const service of SERVICES) {
     mkdirSync(join(root, "config", "systemd", "user", `${service}.service.d`), { recursive: true });
     writeFileSync(join(root, "config", "systemd", "user", `${service}.service.d`, DROP_IN), "[Service]\n");
@@ -59,7 +59,7 @@ function fakeRun({ host, head = OLD, pulled = NEW, branches = { "feat/x": BRANCH
     }
     return ok();
   };
-  let branchVersion = "ai-collab-1";
+  let branchVersion = "temmo-1";
   run.calls = calls;
   run.branchVersion = (version) => { branchVersion = version; };
   return run;
@@ -76,8 +76,8 @@ async function runDeploy(args, { env, host, run, inflight = async () => [], cwd 
   return { status, output, published };
 }
 
-const last = (env) => JSON.parse(readFileSync(join(env.AI_COLLAB_STATE_DIR, "deploy-last.json"), "utf8"));
-const uiRestarts = (run) => run.calls.filter((c) => c.file === "systemctl" && c.argv.includes("restart") && c.argv.includes("ai-collab-ui.service"));
+const last = (env) => JSON.parse(readFileSync(join(env.TEMMO_STATE_DIR, "deploy-last.json"), "utf8"));
+const uiRestarts = (run) => run.calls.filter((c) => c.file === "systemctl" && c.argv.includes("restart") && c.argv.includes("temmo-ui.service"));
 const transient = (run) => run.calls.filter((c) => c.file === "systemd-run");
 
 test("the drop-in sends ExecStart and WorkingDirectory through the link, in either spelling of the checkout", () => {
@@ -90,9 +90,9 @@ test("the drop-in sends ExecStart and WorkingDirectory through the link, in eith
 
 test("the drop-in honours a later ExecStart override and leaves a sibling path alone", () => {
   const unitText = "[Service]\nExecStart=/usr/bin/node /home/b/ai-collab/old.mjs\n";
-  const dropIns = ["[Service]\nExecStart=\nExecStart=/usr/bin/node /home/b/ai-collab/scripts/ai-collab-bus.mjs /home/b/ai-collab-data\n"];
+  const dropIns = ["[Service]\nExecStart=\nExecStart=/usr/bin/node /home/b/ai-collab/scripts/temmo-bus.mjs /home/b/ai-collab-data\n"];
   const text = unitDropIn({ unitText, dropIns, hostCheckout: "/home/b/ai-collab", home: "/home/b", link: "/s/current" });
-  assert.match(text, /^ExecStart=\/usr\/bin\/node \/s\/current\/scripts\/ai-collab-bus\.mjs \/home\/b\/ai-collab-data$/m);
+  assert.match(text, /^ExecStart=\/usr\/bin\/node \/s\/current\/scripts\/temmo-bus\.mjs \/home\/b\/ai-collab-data$/m);
   assert.throws(() => unitDropIn({ unitText: "[Service]\nExecStart=/usr/bin/true\n", dropIns: [], hostCheckout: "/home/b/ai-collab", home: "/home/b", link: "/s/current" }), /host checkout/);
 });
 
@@ -122,7 +122,7 @@ test("--from <branch> checks it out under the deploy cache, builds, verifies, re
   const { root, host, env } = fixture(t);
   const run = fakeRun({ host });
   const result = await runDeploy(["--from", "feat/x"], { env, host, run });
-  const tree = join(root, "cache", "ai-collab-deploy", "feat/x");
+  const tree = join(root, "cache", "temmo-deploy", "feat/x");
   assert.equal(result.status, 0, result.output);
   assert.equal(result.output, `deployed feat/x ${BRANCH_SHA.slice(0, 12)}\n`);
   assert.deepEqual(run.calls.find((c) => c.argv[0] === "worktree").argv, ["worktree", "add", "--detach", tree, BRANCH_SHA]);
@@ -131,7 +131,7 @@ test("--from <branch> checks it out under the deploy cache, builds, verifies, re
   assert.equal(uiRestarts(run).length, 1);
   assert.deepEqual(run.calls.find((c) => c.file === "/usr/bin/node").argv, [join(tree, "deploy", "verify-ui.mjs")]);
   assert.equal(transient(run).length, 1);
-  assert.deepEqual(transient(run)[0].argv.slice(3), ["systemctl", "--user", "restart", "ai-collab-bus", "ai-collab-runner"]);
+  assert.deepEqual(transient(run)[0].argv.slice(3), ["systemctl", "--user", "restart", "temmo-bus", "temmo-runner"]);
   assert.equal(run.calls.at(-1).file, "systemd-run");
   assert.deepEqual({ ref: last(env).ref, tree: last(env).tree, sha: last(env).sha }, { ref: "feat/x", tree, sha: BRANCH_SHA });
   assert.deepEqual(result.published, [`deployed feat/x ${BRANCH_SHA.slice(0, 12)}`]);
@@ -152,8 +152,8 @@ test("--from <path> refuses a dirty tree unless --allow-dirty", async (t) => {
   const { root, host, env } = fixture(t);
   const tree = join(root, "wt");
   mkdirSync(join(tree, "lib"), { recursive: true });
-  writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "ai-collab" }));
-  writeFileSync(join(tree, "lib", "workflows.ts"), workflows("ai-collab-1"));
+  writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "temmo" }));
+  writeFileSync(join(tree, "lib", "workflows.ts"), workflows("temmo-1"));
   const dirty = await runDeploy(["--from", tree], { env, host, run: fakeRun({ host, dirtyTrees: [tree] }) });
   assert.match(dirty.output, /local changes; --allow-dirty/);
   assert.equal(existsSync(deployLink(env)), false);
@@ -163,14 +163,14 @@ test("--from <path> refuses a dirty tree unless --allow-dirty", async (t) => {
   assert.equal(last(env).ref, "feat/path");
 });
 
-test("--from <path> rejects a directory that is not an ai-collab checkout", async (t) => {
+test("--from <path> rejects a directory that is not a temmo checkout", async (t) => {
   const { root, host, env } = fixture(t);
   const tree = join(root, "other");
   mkdirSync(tree);
   writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "other" }));
   const result = await runDeploy(["--from", tree], { env, host, run: fakeRun({ host }) });
   assert.equal(result.status, 1);
-  assert.match(result.output, /not an ai-collab checkout/);
+  assert.match(result.output, /not a temmo checkout/);
 });
 
 test("while a branch is deployed, auto deploy does nothing and a plain deploy says how to return", async (t) => {
@@ -183,7 +183,7 @@ test("while a branch is deployed, auto deploy does nothing and a plain deploy sa
   assert.equal(auto.calls.length, 0);
   const plain = fakeRun({ host });
   const skipped = await runDeploy([], { env, host, run: plain });
-  assert.match(skipped.output, /^skipped: feat\/x is deployed; run ai-collab deploy --main/);
+  assert.match(skipped.output, /^skipped: feat\/x is deployed; run temmo deploy --main/);
   assert.equal(plain.calls.some((c) => c.argv[0] === "pull"), false);
   assert.equal(last(env).ref, "feat/x");
 });
@@ -211,7 +211,7 @@ test("a main deploy builds without --deploy-and-verify and restarts the UI once"
   assert.equal(result.status, 0, result.output);
   assert.deepEqual(run.calls.filter((c) => c.file === "npm").map((c) => c.argv), [["ci", "--include=dev"], ["run", "build"]]);
   assert.equal(uiRestarts(run).length, 1);
-  assert.deepEqual(transient(run)[0].argv.slice(3), ["systemctl", "--user", "restart", "ai-collab-bus", "ai-collab-runner"]);
+  assert.deepEqual(transient(run)[0].argv.slice(3), ["systemctl", "--user", "restart", "temmo-bus", "temmo-runner"]);
 });
 
 test("in-flight runner turns hold the restart until --force", async (t) => {
@@ -228,12 +228,12 @@ test("in-flight runner turns hold the restart until --force", async (t) => {
 test("a DBOS app-version change holds the restart until --force", async (t) => {
   const { host, env } = fixture(t);
   const run = fakeRun({ host });
-  run.branchVersion("ai-collab-2");
+  run.branchVersion("temmo-2");
   const held = await runDeploy(["--from", "feat/x"], { env, host, run });
-  assert.match(held.output, /DBOS app version changes ai-collab-1 -> ai-collab-2/);
+  assert.match(held.output, /DBOS app version changes temmo-1 -> temmo-2/);
   assert.equal(existsSync(deployLink(env)), false);
   const forced = fakeRun({ host });
-  forced.branchVersion("ai-collab-2");
+  forced.branchVersion("temmo-2");
   assert.equal((await runDeploy(["--from", "feat/x", "--force"], { env, host, run: forced })).status, 0);
 });
 
@@ -241,43 +241,43 @@ test("a deployed path is read back through the link as the running tree", async 
   const { root, host, env } = fixture(t);
   const tree = join(root, "running");
   mkdirSync(join(tree, "lib"), { recursive: true });
-  writeFileSync(join(tree, "lib", "workflows.ts"), workflows("ai-collab-0"));
-  mkdirSync(env.AI_COLLAB_STATE_DIR, { recursive: true });
+  writeFileSync(join(tree, "lib", "workflows.ts"), workflows("temmo-0"));
+  mkdirSync(env.TEMMO_STATE_DIR, { recursive: true });
   symlinkSync(tree, deployLink(env));
   const held = await runDeploy(["--main"], { env, host, run: fakeRun({ host }) });
-  assert.match(held.output, /DBOS app version changes ai-collab-0 -> ai-collab-1/);
+  assert.match(held.output, /DBOS app version changes temmo-0 -> temmo-1/);
 });
 
 test("a deploy refreshes each installed plugin copy from the deployed tree and leaves uninstalled ones absent", async (t) => {
   const { root, host, env } = fixture(t);
   writeFileSync(join(host, "package.json"), JSON.stringify({ files: ["lib"] }));
-  const copy = join(root, ".local", "share", "ai-collab", "claude-plugin");
+  const copy = join(root, ".local", "share", "temmo", "claude-plugin");
   mkdirSync(join(copy, "lib"), { recursive: true });
   writeFileSync(join(copy, "lib", "stale.ts"), "old\n");
   const result = await runDeploy([], { env, host, run: fakeRun({ host }) });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /; refreshed claude plugin$/m);
-  assert.equal(readFileSync(join(copy, "lib", "workflows.ts"), "utf8"), workflows("ai-collab-1"));
+  assert.equal(readFileSync(join(copy, "lib", "workflows.ts"), "utf8"), workflows("temmo-1"));
   assert.equal(existsSync(join(copy, "lib", "stale.ts")), false);
-  assert.equal(existsSync(join(root, ".local", "share", "ai-collab", "codex-plugin")), false);
+  assert.equal(existsSync(join(root, ".local", "share", "temmo", "codex-plugin")), false);
 });
 
 test("a deploy updates the installed Claude and Codex plugins from their refreshed copies", async (t) => {
   const { root, host, env } = fixture(t);
   writeFileSync(join(host, "package.json"), JSON.stringify({ files: ["lib"] }));
-  for (const peer of ["claude", "codex"]) mkdirSync(join(root, ".local", "share", "ai-collab", `${peer}-plugin`), { recursive: true });
+  for (const peer of ["claude", "codex"]) mkdirSync(join(root, ".local", "share", "temmo", `${peer}-plugin`), { recursive: true });
   const run = fakeRun({ host });
   const result = await runDeploy([], { env, host, run });
   assert.equal(result.status, 0, result.output);
   const plugin = run.calls.filter((c) => c.file === "claude" || c.file === "codex").map((c) => [c.file, ...c.argv].join(" "));
-  assert.deepEqual(plugin, ["claude plugin marketplace update ai-collab", "claude plugin update ai-collab@ai-collab", "codex plugin add ai-collab@ai-collab"]);
+  assert.deepEqual(plugin, ["claude plugin marketplace update temmo", "claude plugin update temmo@temmo", "codex plugin add temmo@temmo"]);
   assert.match(result.output, /; refreshed claude, codex plugin$/m);
 });
 
 test("a failed installed-plugin update is reported and the deploy still succeeds", async (t) => {
   const { root, host, env } = fixture(t);
   writeFileSync(join(host, "package.json"), JSON.stringify({ files: ["lib"] }));
-  mkdirSync(join(root, ".local", "share", "ai-collab", "claude-plugin"), { recursive: true });
+  mkdirSync(join(root, ".local", "share", "temmo", "claude-plugin"), { recursive: true });
   const inner = fakeRun({ host });
   const run = async (file, argv, options) => {
     if (file === "claude") { inner.calls.push({ file, argv }); throw Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }); }
@@ -286,5 +286,5 @@ test("a failed installed-plugin update is reported and the deploy still succeeds
   run.calls = inner.calls;
   const result = await runDeploy([], { env, host, run });
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /; refreshed claude plugin; claude plugin marketplace update ai-collab failed: spawn claude ENOENT$/m);
+  assert.match(result.output, /; refreshed claude plugin; claude plugin marketplace update temmo failed: spawn claude ENOENT$/m);
 });

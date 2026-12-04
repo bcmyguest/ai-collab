@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { stateDir } from "./config.ts";
 import { productDir } from "./names.ts";
 
-/** The control socket path: AI_COLLAB_RUNNER_SOCKET, else $XDG_RUNTIME_DIR/ai-collab/runner.sock, else the state dir. */
+/** The control socket path: TEMMO_RUNNER_SOCKET, else $XDG_RUNTIME_DIR/temmo/runner.sock, else the state dir. */
 export function runnerSocket(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.AI_COLLAB_RUNNER_SOCKET) return env.AI_COLLAB_RUNNER_SOCKET;
+  if (env.TEMMO_RUNNER_SOCKET) return env.TEMMO_RUNNER_SOCKET;
   return env.XDG_RUNTIME_DIR ? join(productDir(env.XDG_RUNTIME_DIR), "runner.sock") : join(stateDir(env), "runner.sock");
 }
 

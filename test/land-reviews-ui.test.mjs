@@ -42,9 +42,9 @@ test("one Home request opens PRs for authorized reviews in order and streams eac
   const base = git("rev-parse", "HEAD");
   const ntfy = await startFakeNtfy();
   t.after(() => ntfy.close());
-  mkdirSync(join(root, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(join(root, ".config/ai-collab/projects.json"), JSON.stringify([{ root: host, project: "demo", url: ntfy.url, peers: "claude" }]));
-  const env = { HOME: root, PATH: process.env.PATH, XDG_CONFIG_HOME: join(root, ".config"), XDG_DATA_HOME: join(root, "data"), AI_COLLAB_STATE_DIR: join(root, "state") };
+  mkdirSync(join(root, ".config", "temmo"), { recursive: true });
+  writeFileSync(join(root, ".config/temmo/projects.json"), JSON.stringify([{ root: host, project: "demo", url: ntfy.url, peers: "claude" }]));
+  const env = { HOME: root, PATH: process.env.PATH, XDG_CONFIG_HOME: join(root, ".config"), XDG_DATA_HOME: join(root, "data"), TEMMO_STATE_DIR: join(root, "state") };
   const tasks = createFileBackend(taskStoreFile("demo", env));
   for (const [at, id] of ["stale", "ordinary", "answer-sync", "pm-merge-gate", "unanswered"].entries()) {
     git("switch", "-q", "-c", `builder/${id}`, "main");

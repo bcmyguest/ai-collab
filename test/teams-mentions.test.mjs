@@ -20,7 +20,7 @@ test("mentionedTeams finds @team tags without treating them as harness peers", (
 test("@team from project chat starts a claude orchestrator with roster instructions", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-team-mention-");
+  const home = tempDir(t, "temmo-team-mention-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "claude"), "#!/bin/sh\n");
@@ -30,11 +30,11 @@ test("@team from project chat starts a claude orchestrator with roster instructi
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: fake.url, peers: "claude,codex", teams: { "light-team": ["codex", "claude:haiku"] } },
   ]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
   const starts = [];
   const ui = createUi({
@@ -58,17 +58,17 @@ test("@team from project chat starts a claude orchestrator with roster instructi
 test("@team in a session chat messages that session as orchestrator", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-team-direct-");
+  const home = tempDir(t, "temmo-team-direct-");
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: fake.url, peers: "claude,codex", teams: { crew: ["codex"] } },
   ]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex" }), HOME: home };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex" }), HOME: home };
   const cfg = loadConfig(env);
-  const claude = { ...loadConfig({ ...env, AI_COLLAB_PEER: "claude" }), session: sessionLabel("c1") };
+  const claude = { ...loadConfig({ ...env, TEMMO_PEER: "claude" }), session: sessionLabel("c1") };
   await recordSession(claude, { id: "c1", cwd: home, harness: "claude", event: "SessionStart" });
   const target = `claude#${claude.session}`;
   const ui = createUi({ cfg, env, start: async () => ({ status: "starting" }) });

@@ -5,8 +5,8 @@ import { statSync } from "node:fs";
 export const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 export const PI_MIN_VERSION = [1, 7, 0];
 export const PI_INSTALL = `npm i -g ${PI_PACKAGE}@^1.7`;
-// The MCP server name; pi names its tools mcp__ai_collab__<tool> (hyphen to underscore).
-export const PI_MCP_SERVER = "ai-collab";
+// The MCP server name; pi names its tools mcp__temmo__<tool> (hyphen to underscore).
+export const PI_MCP_SERVER = "temmo";
 const VERSION_MS = 15000;
 const VERSION = /(\d+)\.(\d+)\.(\d+)/;
 
@@ -44,12 +44,12 @@ export function checkPi(file: string, env: NodeJS.ProcessEnv = process.env): Pro
   return result;
 }
 
-/** The ai-collab stdio MCP server entry for pi: declared to the model directly, with no tool_search or codemode step. */
+/** The temmo stdio MCP server entry for pi: declared to the model directly, with no tool_search or codemode step. */
 export function piMcpServer({ command, script, env }: { command: string; script: string; env?: Record<string, string> }) {
   return { command, args: [script, "pi"], ...(env ? { env } : {}), exposure: "direct" as const };
 }
 
-/** An mcp.json body holding the ai-collab server. */
+/** An mcp.json body holding the temmo server. */
 export function piMcpJson(server: ReturnType<typeof piMcpServer>): string {
   return `${JSON.stringify({ mcpServers: { [PI_MCP_SERVER]: server } }, null, 2)}\n`;
 }

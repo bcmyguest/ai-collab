@@ -10,7 +10,7 @@ import { decideApproval, decideQuestion } from "../lib/approvals.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const HOOKS = JSON.parse(readFileSync(fileURLToPath(new URL("../hooks/hooks.json", import.meta.url)), "utf8"));
 const ALL = "ai-collab-demo--to--all";
 const SESSION = "aabbccddeeff0011";
@@ -35,7 +35,7 @@ async function published(fake, kind) {
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex,cursor", ...extra });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex,cursor", ...extra });
   return { fake, env, cfg: { ...loadConfig(env), session: SESSION } };
 }
 
@@ -55,7 +55,7 @@ test("PreToolUse has a blocking AskUserQuestion matcher beside the async activit
   assert.equal(activity.matcher, undefined);
   assert.equal(question.matcher, "AskUserQuestion");
   assert.equal(question.hooks[0].async, undefined);
-  assert.match(question.hooks[0].command, /ai-collab-hook\.mjs" --host claude$/);
+  assert.match(question.hooks[0].command, /temmo-hook\.mjs" --host claude$/);
 });
 
 test("AFK on: the choice card carries every question, and the phone's answers come back as allow with updatedInput.answers", async (t) => {
@@ -87,7 +87,7 @@ test("AFK off: a view-only card, and the terminal dialog answers (no decision)",
 });
 
 test("a PreToolUse without an answer posts no second card from its PermissionRequest", async (t) => {
-  const { fake, cfg } = await setup(t, { AI_COLLAB_APPROVAL_S: "1" });
+  const { fake, cfg } = await setup(t, { TEMMO_APPROVAL_S: "1" });
   setMode(fake, "on");
   const input = { tool_name: "AskUserQuestion", tool_input: { questions: QUESTIONS }, tool_use_id: "toolu_c" };
   assert.deepEqual(await decideQuestion(cfg, { input }), {});

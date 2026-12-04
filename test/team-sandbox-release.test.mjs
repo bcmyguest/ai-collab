@@ -23,7 +23,7 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], { encoding: "utf8" }).trim();
 
 function lab() {
-  const home = tempDir({ after: afterAll }, "ai-collab-team-release-");
+  const home = tempDir({ after: afterAll }, "temmo-team-release-");
   const root = path.join(home, "repo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   for (const dir of [root, version]) mkdirSync(dir, { recursive: true });
@@ -34,7 +34,7 @@ function lab() {
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(path.join(version, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };
@@ -123,11 +123,11 @@ async function cursorRunner(fake) {
   const t = setup(fake);
   const helper = (name) => path.join(HERE, "helpers", name);
   Object.assign(t.env, {
-    AI_COLLAB_CURSOR_BIN: helper("fake-cursor-agent.mjs"), AI_COLLAB_OPENSHELL_BIN: helper("fake-openshell.mjs"),
+    TEMMO_CURSOR_BIN: helper("fake-cursor-agent.mjs"), TEMMO_OPENSHELL_BIN: helper("fake-openshell.mjs"),
     FAKE_SANDBOX_CURSOR_BIN: helper("fake-cursor-agent.mjs"), FAKE_OPENSHELL_STATE: path.join(t.home, "openshell.json"),
     FAKE_CURSOR_LOG: path.join(t.home, "cursor.log"),
   });
-  t.env.AI_COLLAB_PEERS += ",cursor";
+  t.env.TEMMO_PEERS += ",cursor";
   t.cfg = loadConfig(t.env, { cwd: t.root });
   execFileSync("git", ["init", "--quiet", "--template=", t.root], { env: t.env });
   execFileSync("git", ["-C", t.root, ...ID, "commit", "--quiet", "--allow-empty", "-m", "Initial commit"], { env: t.env });
@@ -136,7 +136,7 @@ async function cursorRunner(fake) {
 
 test("closing a session the runner restored after a restart releases its sandbox", async (testCtx) => {
   // The first runner still lives here, so its close races the second's landing and may keep a sandbox-back dir.
-  const tmp = tempDir(testCtx, "ai-collab-team-tmp-");
+  const tmp = tempDir(testCtx, "temmo-team-tmp-");
   const savedTmp = process.env.TMPDIR;
   process.env.TMPDIR = tmp;
   // Restore must delete, not assign undefined: assigning undefined leaves the string "undefined" and poisons os.tmpdir() for later tests.

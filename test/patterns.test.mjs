@@ -9,14 +9,14 @@ import { legacyPattern, validatePattern } from "../lib/catalog/pattern-model.ts"
 import { tempDir } from "./helpers/tmp.mjs";
 
 function setup(extraProjects = {}) {
-  const home = tempDir({ after }, "ai-collab-patterns-");
+  const home = tempDir({ after }, "temmo-patterns-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex", ...extraProjects },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex" };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex" };
   return { env, cfg: loadConfig(env) };
 }
 
@@ -86,7 +86,7 @@ test("createPattern saves to the project and deletePattern removes it", async ()
   const { env, cfg } = setup();
   const saved = await createPattern(cfg, pair(), env, { codex: ["gpt-5"] });
   assert.equal(saved.name, "pair");
-  const file = JSON.parse(readFileSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), "utf8"));
+  const file = JSON.parse(readFileSync(path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), "utf8"));
   assert.equal(file[0].patterns.pair.roles[1].harness, "codex");
   assert.equal(listPatterns(cfg, env).pair.source, "project");
   assert.deepEqual(deletePattern(cfg, "pair", env), { deleted: "pair" });

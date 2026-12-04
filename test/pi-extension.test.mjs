@@ -1,4 +1,4 @@
-// The pi extension (lib/pi-extension.mjs): hooks only; its MCP server entry starts the ai-collab server, whose send_to_all reaches the bus.
+// The pi extension (lib/pi-extension.mjs): hooks only; its MCP server entry starts the temmo server, whose send_to_all reaches the bus.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -29,20 +29,20 @@ function fakePi() {
 
 const ctx = (confirm = async () => true) => ({ cwd: process.cwd(), hasUI: true, ui: { confirm }, sessionManager: { getSessionId: () => SESSION_ID }, getContextUsage: () => ({ tokens: 10 }) });
 
-test("the pi extension registers no tools, only the ai-collab MCP server, declared directly", async () => {
+test("the pi extension registers no tools, only the temmo MCP server, declared directly", async () => {
   const pi = fakePi();
   await createPiExtension({ run: async () => ({}), env: {} })(pi);
   assert.equal(pi.tools.size, 0);
   assert.deepEqual([...pi.servers.keys()], [PI_MCP_SERVER]);
   const server = pi.servers.get(PI_MCP_SERVER);
   assert.equal(server.command, process.execPath);
-  assert.match(server.args[0], /scripts\/ai-collab-mcp\.mjs$/);
+  assert.match(server.args[0], /scripts\/temmo-mcp\.mjs$/);
   assert.equal(server.args[1], "pi");
   assert.equal(server.exposure, "direct", "no tool_search or codemode step before send_to_all");
-  assert.deepEqual(server.env, { AI_COLLAB_PEER: "pi" });
+  assert.deepEqual(server.env, { TEMMO_PEER: "pi" });
 });
 
-test("the host MCP entry starts the ai-collab server, and its send_to_all reaches the bus", { timeout: 20000 }, async (t) => {
+test("the host MCP entry starts the temmo server, and its send_to_all reaches the bus", { timeout: 20000 }, async (t) => {
   const fake = await startFakeNtfy();
   const server = hostMcpServer();
   const child = spawn(server.command, server.args, { env: { ...peerEnv(fake, { peer: "pi" }), ...server.env }, stdio: ["pipe", "pipe", "inherit"] });
@@ -69,10 +69,10 @@ test("before_agent_start adds the instructions and pending context; tool_call as
   const runs = [];
   const run = async (input) => { runs.push(input); return input.hook_event_name === "SessionStart" ? { hookSpecificOutput: { additionalContext: "pad text" } } : {}; };
   const pi = fakePi();
-  await createPiExtension({ run, env: { AI_COLLAB_PI_APPROVALS: "1" } })(pi);
+  await createPiExtension({ run, env: { TEMMO_PI_APPROVALS: "1" } })(pi);
   await pi.handlers.get("session_start")({ reason: "startup" }, ctx());
   const started = await pi.handlers.get("before_agent_start")({ messageType: "user", prompt: "hi", systemPrompt: "base" }, ctx());
-  assert.match(started.systemPrompt, /^base\n\nAI Collab connects/);
+  assert.match(started.systemPrompt, /^base\n\nTemmo connects/);
   assert.equal(started.message.content, "pad text");
   assert.equal(started.message.display, false);
 
@@ -89,13 +89,13 @@ test("before_agent_start adds the instructions and pending context; tool_call as
 
 test("session_start lessons ride the system prompt on every turn, not the hidden message", async () => {
   const pi = fakePi();
-  const run = async (input) => (input.hook_event_name === "SessionStart" ? { lessons: "\n\n<ai-collab-lessons>\n- When x: do y\n</ai-collab-lessons>" } : {});
+  const run = async (input) => (input.hook_event_name === "SessionStart" ? { lessons: "\n\n<temmo-lessons>\n- When x: do y\n</temmo-lessons>" } : {});
   await createPiExtension({ run, env: {} })(pi);
   await pi.handlers.get("session_start")({ reason: "startup" }, ctx());
   const first = await pi.handlers.get("before_agent_start")({ messageType: "user", prompt: "hi", systemPrompt: "base" }, ctx());
-  assert.match(first.systemPrompt, /<ai-collab-lessons>\n- When x: do y\n<\/ai-collab-lessons>$/);
+  assert.match(first.systemPrompt, /<temmo-lessons>\n- When x: do y\n<\/temmo-lessons>$/);
   const second = await pi.handlers.get("before_agent_start")({ messageType: "user", prompt: "again", systemPrompt: "base" }, ctx());
-  assert.match(second.systemPrompt, /<ai-collab-lessons>/, "the note stays on the system prompt each turn");
+  assert.match(second.systemPrompt, /<temmo-lessons>/, "the note stays on the system prompt each turn");
 });
 
 test("a custom-message turn runs no UserPromptSubmit, and an agent_end pi will retry runs no Stop", async () => {
@@ -103,7 +103,7 @@ test("a custom-message turn runs no UserPromptSubmit, and an agent_end pi will r
   const pi = fakePi();
   await createPiExtension({ run: async (input) => { runs.push(input.hook_event_name); return { decision: "block", reason: "next" }; }, env: {} })(pi);
   const started = await pi.handlers.get("before_agent_start")({ messageType: "custom", systemPrompt: "base" }, ctx());
-  assert.match(started.systemPrompt, /^base\n\nAI Collab connects/);
+  assert.match(started.systemPrompt, /^base\n\nTemmo connects/);
   assert.deepEqual(runs, []);
   await pi.handlers.get("agent_end")({ messages: [], willRetry: true }, ctx());
   assert.deepEqual(runs, []);

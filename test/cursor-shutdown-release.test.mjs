@@ -18,7 +18,7 @@ const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 const ctx = () => ({ emit() {}, log() {}, signal: new AbortController().signal });
 
 test("shutdown resolves only after a killed session's sandbox is released and its temp dirs are removed", async (t) => {
-  const home = tempDir(t, "ai-collab-cursor-shutdown-");
+  const home = tempDir(t, "temmo-cursor-shutdown-");
   const root = path.join(home, "repo");
   const version = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
   for (const dir of [root, version]) mkdirSync(dir, { recursive: true });
@@ -35,7 +35,7 @@ test("shutdown resolves only after a killed session's sandbox is released and it
   process.env.TMPDIR = scratch;
   t.after(() => { process.env.TMPDIR = saved; });
   const env = {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };

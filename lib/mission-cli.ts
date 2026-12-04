@@ -1,4 +1,4 @@
-/** `ai-collab mission ...`: read and edit MISSION.md, the PM's mission file in git, read at every scheduled tick. */
+/** `temmo mission ...`: read and edit MISSION.md, the PM's mission file in git, read at every scheduled tick. */
 import { MISSION_FILE, editMission, missionPath, readMission, renderMission } from "./mission.ts";
 import type { Cfg } from "./messaging.ts";
 
@@ -23,18 +23,18 @@ function position(arg: string, length: number): number {
 }
 
 const HELP_FLAGS = ["--help", "-h"];
-const helpText = () => ["usage: ai-collab mission <command>", ...Object.values(USAGE)].join("\n");
+const helpText = () => ["usage: temmo mission <command>", ...Object.values(USAGE)].join("\n");
 
 export async function mission([sub = "show", ...rest]: string[], { env, cfg, out, err }: { env: NodeJS.ProcessEnv; cfg: Cfg; out: Writer; err: Writer }): Promise<number> {
-  const fail = (key: string): number => { err.write(`ai-collab: ${USAGE[key] ?? helpText()}\n`); return 1; };
+  const fail = (key: string): number => { err.write(`temmo: ${USAGE[key] ?? helpText()}\n`); return 1; };
   // `mission --help` and `mission <command> --help` print usage instead of adding "--help" to a goal.
   if (sub === "help" || HELP_FLAGS.includes(sub)) { out.write(`${helpText()}\n`); return 0; }
   if (rest.some((a) => HELP_FLAGS.includes(a))) {
-    if (!(sub in USAGE)) { err.write(`ai-collab: mission: unknown command "${sub}"\n${helpText()}\n`); return 1; }
-    out.write(`ai-collab: ${USAGE[sub]}\n`);
+    if (!(sub in USAGE)) { err.write(`temmo: mission: unknown command "${sub}"\n${helpText()}\n`); return 1; }
+    out.write(`temmo: ${USAGE[sub]}\n`);
     return 0;
   }
-  if (!cfg.project) { err.write("ai-collab: mission: AI_COLLAB_PROJECT is not set and no project matches this folder\n"); return 2; }
+  if (!cfg.project) { err.write("temmo: mission: TEMMO_PROJECT is not set and no project matches this folder\n"); return 2; }
   const file = missionPath(cfg.project, env);
   try {
     if (sub === "show" || sub === "check") {
@@ -84,7 +84,7 @@ export async function mission([sub = "show", ...rest]: string[], { env, cfg, out
       return 0;
     }
   } catch (error) {
-    err.write(`ai-collab: mission ${sub}: ${(error as Error).message}\n`);
+    err.write(`temmo: mission ${sub}: ${(error as Error).message}\n`);
     return 1;
   }
   return fail(sub);

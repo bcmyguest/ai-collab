@@ -18,19 +18,19 @@ const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], {
 // The fake Cursor CLI the sandbox runs: commits one file, leaves one loose, records a task call through the shim.
 const AGENT = `#!/bin/sh
 echo "argv: $*"
-echo "inspect=$CURSOR_AGENT_ALLOW_PROCESS_INSPECTION project=$AI_COLLAB_PROJECT"
+echo "inspect=$CURSOR_AGENT_ALLOW_PROCESS_INSPECTION project=$TEMMO_PROJECT"
 echo committed > committed.txt && git add committed.txt && git -c user.name=T -c user.email=t@example.invalid commit -q -m "inside"
 echo loose > loose.txt
-sh "$(dirname "$AI_COLLAB_SANDBOX_OUT")/tools/bin/ai-collab" task progress demo-task "progress from the sandbox"
-sh "$(dirname "$AI_COLLAB_SANDBOX_OUT")/tools/bin/ai-collab" builder start --task x || echo "builder refused"
+sh "$(dirname "$TEMMO_SANDBOX_OUT")/tools/bin/temmo" task progress demo-task "progress from the sandbox"
+sh "$(dirname "$TEMMO_SANDBOX_OUT")/tools/bin/temmo" builder start --task x || echo "builder refused"
 exit 0
 `;
 
 function lab({ defaults } = {}) {
-  const home = tempDir({ after }, "ai-collab-sched-sbx-");
+  const home = tempDir({ after }, "temmo-sched-sbx-");
   const repo = path.join(home, "repo");
   const tree = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
-  for (const dir of [repo, tree, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [repo, tree, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", repo]);
   git(repo, "config", "user.name", "Test");
   git(repo, "config", "user.email", "test@example.invalid");
@@ -42,12 +42,12 @@ function lab({ defaults } = {}) {
   writeFileSync(agent, AGENT, { mode: 0o755 });
   const node = path.join(home, "fake-node");
   writeFileSync(node, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: repo, project: "demo" }]));
-  if (defaults) writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify(defaults));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: repo, project: "demo" }]));
+  if (defaults) writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify(defaults));
   const env = {
     PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, "data"),
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: tree,
-    AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none", AI_COLLAB_BUILDER_GIT_CORE: "none", AI_COLLAB_BUILDER_ONCEBITTEN: "none",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: tree,
+    TEMMO_BUILDER_NODE: node, TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none", TEMMO_BUILDER_GIT_CORE: "none", TEMMO_BUILDER_ONCEBITTEN: "none",
     FAKE_SANDBOX_CURSOR_BIN: agent, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"),
   };
   return { home, repo, env };
@@ -97,12 +97,12 @@ test("schedules.json sandbox: validated, wrapped in the sandbox runner, and exem
     { name: "script", everyMinutes: 30, cwd: l.repo, command: ["/bin/true"], sandbox: true },
     { name: "flag", everyMinutes: 30, cwd: l.repo, command: ["cursor-agent"], sandbox: "yes" },
   ]));
-  const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.deepEqual(entries.map((e) => [e.name, e.sandbox]), [["pm", true]]);
   assert.match(errors[0], /sandbox: true needs a command that runs claude/);
   assert.match(errors[1], /sandbox must be true or false/);
   assert.deepEqual(sandboxRunCommand(entries[0], entries[0].command, "demo"), [process.execPath, SANDBOX_RUN, "--name", "pm", "--cwd", l.repo, "--project", "demo", "--", "cursor-agent", "-p", "--force", "tick"]);
-  const result = await tickFn({ ...entries[0], timeoutMs: 60_000 }, { env: { ...l.env, AI_COLLAB_SCOPE: "off" }, projects: [] })(new Date(0), new Date(0), { step: (_name, run) => run() });
+  const result = await tickFn({ ...entries[0], timeoutMs: 60_000 }, { env: { ...l.env, TEMMO_SCOPE: "off" }, projects: [] })(new Date(0), new Date(0), { step: (_name, run) => run() });
   assert.equal(result.ok, true, result.tail);
   assert.match(result.tail, /sandbox s-pm-[0-9a-f]{6} deleted/);
   assert.ok(existsSync(path.join(l.repo, ".git")));

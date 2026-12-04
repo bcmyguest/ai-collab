@@ -7,7 +7,7 @@ type Op = (typeof OPS)[number];
 type ToolContext = { environment: NodeJS.ProcessEnv; cwd: string; host: string; signal?: AbortSignal };
 
 const BUILDER_START = "builder_start";
-const builderStartOnHost = (env: NodeJS.ProcessEnv) => !env.OPENSHELL_SANDBOX && !env.AI_COLLAB_BUILDER && !env.AI_COLLAB_SANDBOX_OUT;
+const builderStartOnHost = (env: NodeJS.ProcessEnv) => !env.OPENSHELL_SANDBOX && !env.TEMMO_BUILDER && !env.TEMMO_SANDBOX_OUT;
 const listed = (env: NodeJS.ProcessEnv) => OPS.filter((op) => op.surfaces.includes("mcp") && (op.name !== BUILDER_START || builderStartOnHost(env)) && (!op.available || op.available(env)));
 const definition = ({ name, description, inputSchema }: Op) => ({ name, description, inputSchema });
 
@@ -29,8 +29,8 @@ async function callTool(name: string, args: Record<string, unknown>, { environme
   }
   // A child agent's MCP server inherits its parent's environment; ownEnv drops the parent's identity.
   const env = ownEnv(environment, host);
-  const cfg = loadConfig(op.listing ? { ...env, AI_COLLAB_PEER: env.AI_COLLAB_PEER || host || "operator" } : env, { cwd, host, session: args.session as string | undefined }) as Cfg;
+  const cfg = loadConfig(op.listing ? { ...env, TEMMO_PEER: env.TEMMO_PEER || host || "operator" } : env, { cwd, host, session: args.session as string | undefined }) as Cfg;
   if (!cfg.enabled) throw new Error(cfg.reason);
-  if (op.needsSession && !cfg.session) throw new Error("Pass the session label supplied by the ai-collab hook");
+  if (op.needsSession && !cfg.session) throw new Error("Pass the session label supplied by the temmo hook");
   return op.handler(args, { cfg, env, host, signal });
 }

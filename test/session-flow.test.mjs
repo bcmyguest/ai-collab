@@ -92,7 +92,7 @@ test("a blank text does not split a tool group", () => {
 
 test("a chat message that arrives mid tool run splits the group so newer tool rows sit below it", () => {
   // A Cursor turn emits no texts, so its whole run of tools is one group that started before the operator's compact notice.
-  const notice = { id: "m1", time: 104, kind: "Message", from: "system", to: A, body: "[ai-collab] The operator asked to compact" };
+  const notice = { id: "m1", time: 104, kind: "Message", from: "system", to: A, body: "[temmo] The operator asked to compact" };
   const reply = { id: "m2", time: 106, kind: "Message", from: A, to: "operator", body: "Merged a-ui; fixing 4 UI test regressions" };
   const items = [prompt, ...use(1, 101, 1, "Read"), ...use(2, 103, 2, "Shell"), ...use(3, 105, 3, "Read"), ...use(4, 107, 4, "Write"), ...use(5, 109, 5, "Read")];
   const thread = chatThread([notice, reply], grouped(items), A);

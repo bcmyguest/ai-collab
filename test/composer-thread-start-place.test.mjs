@@ -17,7 +17,7 @@ const SESSION = "opencode#52ac1bb835c92ab4";
 async function world(t, { startPlace } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-composer-thread-");
+  const home = tempDir({ after }, "temmo-composer-thread-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   for (const name of ["opencode", "openshell"]) {
@@ -27,15 +27,15 @@ async function world(t, { startPlace } = {}) {
   const root = path.join(home, "project");
   mkdirSync(path.join(root, ".git"), { recursive: true });
   const xdg = path.join(home, "config");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
-  if (startPlace) writeFileSync(path.join(xdg, "ai-collab", "defaults.json"), JSON.stringify({ startPlace }));
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  if (startPlace) writeFileSync(path.join(xdg, "temmo", "defaults.json"), JSON.stringify({ startPlace }));
   const socket = path.join(home, "runner.sock");
   writeFileSync(socket, "");
   const env = {
-    ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "opencode", XDG_CONFIG_HOME: xdg }),
+    ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "opencode", XDG_CONFIG_HOME: xdg }),
     HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
-    AI_COLLAB_SCOPE: "off", AI_COLLAB_UI_ORIGIN: "x", AI_COLLAB_RUNNER_SOCKET: socket,
+    TEMMO_SCOPE: "off", TEMMO_UI_ORIGIN: "x", TEMMO_RUNNER_SOCKET: socket,
   };
   const worktree = path.join(root, ".claude", "worktrees", "wt-thread");
   mkdirSync(worktree, { recursive: true });

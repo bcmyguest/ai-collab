@@ -37,7 +37,7 @@ export const TOOLS = `${SANDBOX}/tools`;
 export const HOME_IN = `${SANDBOX}/home`;
 export const OUT = `${SANDBOX}/out`;
 export const DEPS = `${SANDBOX}/deps`;
-export const NTFY_TOKEN_IN = `${HOME_IN}/.config/ai-collab/ntfy-token`;
+export const NTFY_TOKEN_IN = `${HOME_IN}/.config/temmo/ntfy-token`;
 // The cap on OpenShell sandboxes when defaults.json names no maxSandboxes (operator decision 2026-11-23).
 export const DEFAULT_MAX_SANDBOXES = 6;
 // openshell 0.1.9 refuses a sandbox name over 19 characters (measured 2026-11-22).
@@ -56,12 +56,13 @@ const PROJECT_LABEL = "ai-collab.project";
 const KIND_LABEL = "ai-collab.kind";
 const OWNER_LABEL = "ai-collab.owner";
 const VERSION_LABEL = "ai-collab.version";
-// The names ai-collab generated before labels: sandboxName, teamSandboxName, builderSandbox (b-<8>-<6hex>), runSandboxName (s-<8>-<6hex>).
-const LEGACY_NAME = /^(ai-collab-[a-z0-9-]{1,10}|team-[0-9a-f]{14}|b-[A-Za-z0-9-]{0,8}-[0-9a-f]{6}|s-[A-Za-z0-9-]{0,8}-[0-9a-f]{6})$/;
+// The names temmo generated before labels: sandboxName, teamSandboxName, builderSandbox (b-<8>-<6hex>), runSandboxName (s-<8>-<6hex>).
+const LEGACY_NAME = /^(temmo-[a-z0-9-]{1,10}|team-[0-9a-f]{14}|b-[A-Za-z0-9-]{0,8}-[0-9a-f]{6}|s-[A-Za-z0-9-]{0,8}-[0-9a-f]{6})$/;
 const PACKAGE_VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 /** Lowercase DNS-label-safe sandbox name for a project. */
 export function sandboxName(project: string): string {
+  // The pre-rename prefix stays: the runner reuses a project's sandbox by this name across restarts.
   return prefixedName("ai-collab-", project);
 }
 
@@ -199,7 +200,7 @@ export async function listAllSandboxes({ openshell, env }: { openshell: string; 
   }
 }
 
-/** The labels every ai-collab sandbox is created with: the managed mark, its project, kind, owner and package version. */
+/** The labels every temmo sandbox is created with: the managed mark, its project, kind, owner and package version. */
 export function sandboxLabels({ project, kind, owner }: { project: string; kind: SandboxKind; owner: string }) {
   return { [MANAGED_LABEL]: "true", [PROJECT_LABEL]: project, [KIND_LABEL]: kind, [OWNER_LABEL]: owner, [VERSION_LABEL]: PACKAGE_VERSION } satisfies SandboxLabels;
 }
@@ -311,7 +312,7 @@ export function countedSandboxes(names: unknown[]): string[] {
 
 /**
  * The sandboxes the cap counts, across every project on the gateway: each managed one but run_code's, plus an unlabelled
- * sandbox whose name matches an ai-collab name (logged as legacy). Unmanaged sandboxes are never counted.
+ * sandbox whose name matches a temmo name (logged as legacy). Unmanaged sandboxes are never counted.
  */
 export function capCounted(records: SandboxRecord[], log: (line: string) => void = () => {}): string[] {
   return records.flatMap((s) => {
@@ -341,7 +342,7 @@ export async function sandboxCapRefusal({ openshell, env, name = "", log }: { op
 }
 
 /**
- * The sandboxes ai-collab created for a project, kind and owner, read from their labels. An unlabelled sandbox is
+ * The sandboxes temmo created for a project, kind and owner, read from their labels. An unlabelled sandbox is
  * selected only when its name is in legacyNames (the name it had before labels), and is logged as legacy.
  */
 export async function listManagedSandboxes({ openshell, env, project, kind, owner, legacyNames = [], log = () => {} }: {
@@ -397,7 +398,7 @@ export function harnessLogins(env: Env = process.env, home = env.HOME || homedir
 }
 
 /** Copies one secret in through a 0600 temp file, so it never appears in argv, env or a log. */
-export async function uploadSecret({ openshell, env, sandbox, file, remoteDir, name = basename(file), tmpPrefix = "ai-collab-sandbox-secret-" }: { openshell: string; env?: Env; sandbox: string; file: string; remoteDir: string; name?: string; tmpPrefix?: string }): Promise<Run> {
+export async function uploadSecret({ openshell, env, sandbox, file, remoteDir, name = basename(file), tmpPrefix = "temmo-sandbox-secret-" }: { openshell: string; env?: Env; sandbox: string; file: string; remoteDir: string; name?: string; tmpPrefix?: string }): Promise<Run> {
   const dir = mkdtempSync(join(tmpdir(), tmpPrefix));
   try {
     writeFileSync(join(dir, name), readFileSync(file), { mode: 0o600 });
@@ -477,13 +478,13 @@ export async function commitUncommitted({ git, repo, message, trailer }: { git: 
   return true;
 }
 
-/** Identity flags for a commit the host makes for an agent: none when git can name the committer, else a fixed ai-collab one (a CI runner has none). */
+/** Identity flags for a commit the host makes for an agent: none when git can name the committer, else a fixed temmo one (a CI runner has none). */
 export async function commitIdentity({ git, repo }: { git: GitRunner; repo: string }): Promise<string[]> {
   try {
     await git(repo, ["var", "GIT_COMMITTER_IDENT"]);
     return [];
   } catch {
-    return ["-c", "user.name=ai-collab", "-c", "user.email=ai-collab@localhost"];
+    return ["-c", "user.name=temmo", "-c", "user.email=temmo@localhost"];
   }
 }
 

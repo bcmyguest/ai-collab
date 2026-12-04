@@ -25,7 +25,7 @@ test("/permission takes runner modes and auto-afk, maps Claude's names onto them
 test("/permission full-access runs only in OpenShell, whichever name asks for it", async () => {
   for (const args of ["full-access", "bypassPermissions"]) {
     const host = await slashCommand(peer, { name: "permission", args }, { setPermission: live });
-    assert.deepEqual(host, { status: "failed", detail: "full-access runs only in OpenShell; set AI_COLLAB_ALLOW_HOST_AGENT=1 to allow it on the host" });
+    assert.deepEqual(host, { status: "failed", detail: "full-access runs only in OpenShell; set TEMMO_ALLOW_HOST_AGENT=1 to allow it on the host" });
   }
   const boxed = await slashCommand({ ...peer, place: "openshell" }, { name: "permission", args: "bypassPermissions" }, { setPermission: live });
   assert.deepEqual(boxed, { status: "succeeded", detail: "Permission mode is now full-access." });

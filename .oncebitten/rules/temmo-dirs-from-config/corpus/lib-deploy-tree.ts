@@ -54,7 +54,7 @@ export function pointLink(env: Env, tree: string): void {
 
 /** Cache holding one worktree per deployed branch. */
 export function deployCache(env: Env): string {
-  return join(env.XDG_CACHE_HOME || join(env.HOME || homedir(), ".cache"), "ai-collab-deploy");
+  return join(env.XDG_CACHE_HOME || join(env.HOME || homedir(), ".cache"), "temmo-deploy");
 }
 
 /** Directory of user systemd units. */
@@ -99,7 +99,7 @@ export function unitDropIn({ unitText, dropIns, hostCheckout, home, link }: { un
   if (!new RegExp(pattern).test(command)) throw new Error(`ExecStart does not run the host checkout ${hostCheckout}: ${command}`);
   const rewritten = command.replace(new RegExp(pattern, "g"), link);
   return [
-    `# Written by \`ai-collab deploy --install-units\`: the service runs the deployed tree through ${link}.`,
+    `# Written by \`temmo deploy --install-units\`: the service runs the deployed tree through ${link}.`,
     "[Service]",
     `WorkingDirectory=${link}`,
     "ExecStart=",
@@ -177,7 +177,7 @@ export async function resolveSource(from: string, { run, hostCheckout, env, cwd 
     } catch {
       throw new Error(`${pkgPath} is missing or unreadable`);
     }
-    if (pkg.name !== "ai-collab") throw new Error(`${tree} is not an ai-collab checkout`);
+    if (pkg.name !== "temmo") throw new Error(`${tree} is not a temmo checkout`);
     const head = await run("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: tree, encoding: "utf8" });
     if (head.status === 0 && head.stdout.trim()) return { kind: "path", tree, ref: head.stdout.trim() };
     const sha = await run("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" });

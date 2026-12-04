@@ -58,7 +58,7 @@ test("names fall back to folder and first prompt words; harness names are cleane
   assert.equal(cleanName("Fix\nlogin‮ bug "), "Fix login bug");
   assert.equal(sessionName("claude", { session_title: "Refactor home view" }), "Refactor home view");
   assert.equal(sessionName("cursor", { session_title: "x" }), "");
-  const home = tempDir({ after: afterAll }, "ai-collab-names-");
+  const home = tempDir({ after: afterAll }, "temmo-names-");
   writeFileSync(path.join(home, "session_index.jsonl"), [
     { id: "t-1", thread_name: "add codex to mise", updated_at: "1" }, { id: "t-2", thread_name: "Other", updated_at: "2" },
     { id: "t-1", thread_name: "Add Codex to mise config", updated_at: "3" },
@@ -98,9 +98,9 @@ test("an idle online session is not in an open group", () => {
 test("home stream covers every project: names, states, subagents, parents, pending cards answered from home", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-home-");
-  const env = (project, peer) => peerEnv(fake, { peer, stateDir, AI_COLLAB_PROJECT: project, AI_COLLAB_PEERS: "claude,codex" });
-  const root = tempDir(t, "ai-collab-home-root-");
+  const stateDir = tempDir(t, "temmo-home-");
+  const env = (project, peer) => peerEnv(fake, { peer, stateDir, TEMMO_PROJECT: project, TEMMO_PEERS: "claude,codex" });
+  const root = tempDir(t, "temmo-home-root-");
   const folder = path.join(root, "webapp");
   mkdirSync(folder);
   const ids = { parent: "11111111-0000-4000-8000-000000000001", child: "11111111-0000-4000-8000-000000000002", other: "11111111-0000-4000-8000-000000000003" };
@@ -179,12 +179,12 @@ test("home stream covers every project: names, states, subagents, parents, pendi
 test("a direct message to an online session carries no wake note; urgent envelopes show as urgent", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-urgent-");
+  const stateDir = tempDir(t, "temmo-urgent-");
   const id = "33333333-0000-4000-8000-000000000001";
-  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, AI_COLLAB_PEERS: "claude" })), session: sessionLabel(id) };
+  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, TEMMO_PEERS: "claude" })), session: sessionLabel(id) };
   await recordSession(claude, { id, cwd: stateDir, harness: "claude", event: "SessionStart", proc: self() });
   fake.inject(broadcastTopic("demo"), JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "all", body: "stop now", urgent: true }));
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const data = await stateWhere(ui, "", d => d.messages.length === 1, ctrl.signal);
@@ -198,15 +198,15 @@ test("a direct message to an online session carries no wake note; urgent envelop
 test("AFK hold: a turn end whose row lands after its stop status is not a hold", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-afk-race-");
+  const stateDir = tempDir(t, "temmo-afk-race-");
   const id = "22222222-0000-4000-8000-000000000002";
-  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, AI_COLLAB_PEERS: "claude" })), session: sessionLabel(id) };
+  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, TEMMO_PEERS: "claude" })), session: sessionLabel(id) };
   await recordSession(claude, { id, cwd: stateDir, harness: "claude", event: "Stop", proc: self() });
   fake.inject(broadcastTopic("demo"), JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
   await publishStatus(claude, { event: "stop", harness: "claude" });
   await new Promise(r => setTimeout(r, 1100));
   await publishActivity(claude, "claude", [{ type: "stop", input: "turn ended" }]);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const data = await stateWhere(ui, "view=sessions", d => d.sessions?.length === 1 && d.sessions[0].lastActivityAt > 0, ctrl.signal);
@@ -216,15 +216,15 @@ test("AFK hold: a turn end whose row lands after its stop status is not a hold",
 test("AFK hold: the Stop hook published hold, the turn ended, and AFK mode is on", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-afk-");
+  const stateDir = tempDir(t, "temmo-afk-");
   const id = "22222222-0000-4000-8000-000000000001";
-  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, AI_COLLAB_PEERS: "claude" })), session: sessionLabel(id) };
+  const claude = { ...loadConfig(peerEnv(fake, { peer: "claude", stateDir, TEMMO_PEERS: "claude" })), session: sessionLabel(id) };
   await recordSession(claude, { id, cwd: stateDir, harness: "claude", event: "Stop", proc: self() });
   await publishStatus(claude, { event: "hold", harness: "claude" });
   fake.inject(broadcastTopic("demo"), JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
   await new Promise(r => setTimeout(r, 1100));
   await publishActivity(claude, "claude", [{ type: "stop", input: "turn ended" }]);
-  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude" })) });
+  const ui = createUi({ cfg: loadConfig(peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude" })) });
   const ctrl = new AbortController();
   t.after(() => { ctrl.abort(); ui.close(); });
   const data = await stateWhere(ui, "view=sessions", d => d.sessions?.length === 1, ctrl.signal);

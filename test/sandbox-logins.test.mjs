@@ -19,10 +19,10 @@ const CLAUDE_SECRET = '{"claudeAiOauth":"claude-never-print-me"}';
 const CODEX_SECRET = '{"tokens":"codex-never-print-me"}';
 
 function lab() {
-  const home = tempDir({ after }, "ai-collab-logins-");
+  const home = tempDir({ after }, "temmo-logins-");
   const repo = path.join(home, "repo");
   const tree = path.join(home, "cursor-agent", "versions", "2026.11.22-fake");
-  for (const dir of [repo, tree, path.join(home, ".claude"), path.join(home, ".codex"), path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [repo, tree, path.join(home, ".claude"), path.join(home, ".codex"), path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(home, ".claude", ".credentials.json"), CLAUDE_SECRET, { mode: 0o600 });
   writeFileSync(path.join(home, ".codex", "auth.json"), CODEX_SECRET, { mode: 0o600 });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", repo]);
@@ -31,10 +31,10 @@ function lab() {
   const node = path.join(home, "fake-node");
   writeFileSync(node, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state"),
     CLAUDE_CONFIG_DIR: path.join(home, ".claude"), CODEX_HOME: path.join(home, ".codex"),
-    AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: tree, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
-    AI_COLLAB_BUILDER_NODE: node, AI_COLLAB_BUILDER_NODE_MODULES: "none", AI_COLLAB_BUILDER_GIT: "none", AI_COLLAB_BUILDER_GIT_CORE: "none", AI_COLLAB_BUILDER_ONCEBITTEN: "none",
+    TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: tree, FAKE_SANDBOX_CURSOR_BIN: CURSOR,
+    TEMMO_BUILDER_NODE: node, TEMMO_BUILDER_NODE_MODULES: "none", TEMMO_BUILDER_GIT: "none", TEMMO_BUILDER_GIT_CORE: "none", TEMMO_BUILDER_ONCEBITTEN: "none",
     FAKE_CURSOR_LOG: path.join(home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, repo, env };

@@ -1,4 +1,4 @@
-// S2 backstop: a harness that inherits AI_COLLAB_MANAGED=1 through a wrapper the shell gate misses refuses to start.
+// S2 backstop: a harness that inherits TEMMO_MANAGED=1 through a wrapper the shell gate misses refuses to start.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -13,7 +13,7 @@ import {
 } from "../lib/subagent-guard.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {
@@ -26,11 +26,11 @@ function runHook(args, input, env) {
 }
 
 function setup(t) {
-  const home = tempDir({ after }, "ai-collab-ticket-");
+  const home = tempDir({ after }, "temmo-ticket-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   return {
-    PATH: process.env.PATH, HOME: home, AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "claude",
-    AI_COLLAB_STATE_DIR: join(home, "state"), AI_COLLAB_TIMEOUT_MS: "500", AI_COLLAB_ACTIVITY: "off",
+    PATH: process.env.PATH, HOME: home, TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "claude",
+    TEMMO_STATE_DIR: join(home, "state"), TEMMO_TIMEOUT_MS: "500", TEMMO_ACTIVITY: "off",
   };
 }
 
@@ -38,7 +38,7 @@ const start = (id) => ({ hook_event_name: "SessionStart", session_id: id, cwd: "
 const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
 const where = (id) => ({ cwd: "/tmp", host: "claude", session: sessionLabel(id) });
 
-test("a SessionStart with AI_COLLAB_MANAGED=1, no ticket and no owned record refuses to start", async (t) => {
+test("a SessionStart with TEMMO_MANAGED=1, no ticket and no owned record refuses to start", async (t) => {
   const env = setup(t);
   const r = await runHook(["--host", "claude"], start("11111111-2222-3333-4444-555555555555"), { ...env, [MANAGED_ENV]: "1" });
   assert.deepEqual(r, { continue: false, stopReason: MANAGED_START_REFUSED });
@@ -103,7 +103,7 @@ test("harness subcommands that start no session are allowed", () => {
 const CODEX_SESSION_START_KEYS = new Set(["continue", "stopReason", "suppressOutput", "systemMessage", "hookSpecificOutput"]);
 
 test("a Codex SessionStart refusal uses only fields Codex's output schema accepts", async (t) => {
-  const env = { ...setup(t), AI_COLLAB_PEER: "codex" };
+  const env = { ...setup(t), TEMMO_PEER: "codex" };
   const r = await runHook(["--host", "codex"], { ...start("41111111-2222-3333-4444-555555555555"), model: "gpt-test", permission_mode: "default", transcript_path: null }, { ...env, [MANAGED_ENV]: "1" });
   assert.deepEqual(r, { continue: false, stopReason: MANAGED_START_REFUSED });
   assert.deepEqual(Object.keys(r).filter((k) => !CODEX_SESSION_START_KEYS.has(k)), []);

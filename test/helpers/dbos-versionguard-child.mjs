@@ -1,5 +1,5 @@
 // Repro child (reviewer finding 2): phase=orphan leaves a PENDING run under an old application version;
-// phase=check boots under a new version with AI_COLLAB_DBOS_VERSION_GUARD set and reports what happened.
+// phase=check boots under a new version with TEMMO_DBOS_VERSION_GUARD set and reports what happened.
 const [phase, id] = process.argv.slice(2);
 // node --test globs every file under test/; this module only runs as a spawned child of dbos-review-versionguard.test.mjs.
 if (!["orphan", "check"].includes(phase)) process.exit(0);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ai-collab-runner entry: loads projects and adapters, recovers durable sessions, serves the control socket.
+// temmo-runner entry: loads projects and adapters, recovers durable sessions, serves the control socket.
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
@@ -17,8 +17,8 @@ import { acquireLock } from "./lock.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The durable log path: AI_COLLAB_RUNNER_DB, else <state dir>/runner.db. */
-export const runnerDb = (env = process.env) => env.AI_COLLAB_RUNNER_DB || join(stateDir(env), "runner.db");
+/** The durable log path: TEMMO_RUNNER_DB, else <state dir>/runner.db. */
+export const runnerDb = (env = process.env) => env.TEMMO_RUNNER_DB || join(stateDir(env), "runner.db");
 
 /** Imports runner/adapters/<harness>.ts (.js in the built package, else .mjs) for each name; a missing module is skipped and reported. */
 export async function loadAdapters(names, { dir = join(HERE, "adapters"), env = process.env, log = () => {} } = {}) {
@@ -42,12 +42,12 @@ export async function loadAdapters(names, { dir = join(HERE, "adapters"), env = 
 
 /** Runs the service until SIGTERM or SIGINT. */
 export async function main(env = process.env) {
-  const log = (message) => process.stderr.write(`ai-collab-runner: ${message}\n`);
+  const log = (message) => process.stderr.write(`temmo-runner: ${message}\n`);
   // "runner" names only the base config; sessions publish as their harness.
   const projects = loadProjects(env, { host: "runner" });
   if (!projects.length) log("no enabled project; serving the control socket only");
-  const names = env.AI_COLLAB_RUNNER_HARNESSES === "none" ? [] : String(env.AI_COLLAB_RUNNER_HARNESSES || HARNESSES.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
-  const adapters = await loadAdapters(names, { dir: env.AI_COLLAB_RUNNER_ADAPTER_DIR || join(HERE, "adapters"), env, log });
+  const names = env.TEMMO_RUNNER_HARNESSES === "none" ? [] : String(env.TEMMO_RUNNER_HARNESSES || HARNESSES.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
+  const adapters = await loadAdapters(names, { dir: env.TEMMO_RUNNER_ADAPTER_DIR || join(HERE, "adapters"), env, log });
   const db = runnerDb(env);
   mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
   const release = acquireLock(join(dirname(db), "runner.lock"));
@@ -55,12 +55,12 @@ export async function main(env = process.env) {
   let runner;
   let control;
   try {
-    // "dbos" runs the workflows on Postgres (ai-collab postgres up); the sqlite durable log stays the default.
-    const engine = env.AI_COLLAB_WORKFLOW_ENGINE || autoDefaults(env)?.workflowEngine || "sqlite";
+    // "dbos" runs the workflows on Postgres (temmo postgres up); the sqlite durable log stays the default.
+    const engine = env.TEMMO_WORKFLOW_ENGINE || autoDefaults(env)?.workflowEngine || "sqlite";
     durable = await openWorkflows({ engine, file: db, log, ...(engine === "dbos" ? { pgUrl: pgUrl(env) } : {}) });
     // Registered before boot so PENDING ticks recover with the sessions; invalid entries are reported, not fatal.
     const { entries: configured, errors } = loadSchedules(env);
-    // The auto-deploy schedule exists only when autoDeploy is on (AI_COLLAB_AUTO_DEPLOY or defaults.json).
+    // The auto-deploy schedule exists only when autoDeploy is on (TEMMO_AUTO_DEPLOY or defaults.json).
     const entries = autoDeployEnabled(env) ? [...configured, autoDeployEntry()] : configured;
     for (const error of errors) log(`schedule skipped: ${error}`);
     const schedules = registerSchedules(durable, entries, { env, log });

@@ -11,8 +11,8 @@ import { loadConfig, sessionLabel } from "../lib/config.ts";
 import { sendMessage } from "../lib/messaging.ts";
 import { formatInbox, identityLine, stopOutput } from "../lib/format.ts";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
-const MCP = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
+const MCP = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 function runHook(host, input, env) {
@@ -34,7 +34,7 @@ test("direct and broadcast operator messages both carry reply instructions; peer
   ], { session: "aabbccddeeff0123" });
   const [, direct, broadcast, phone, peer] = text.split("\n");
   assert.match(direct, /reply_to_operator tool \(message_id="m1", session="aabbccddeeff0123"\)/);
-  assert.match(broadcast, /operator broadcast\. Answer it in the shared channel with the ai-collab send_to_all tool \(reply_to="m2", session="aabbccddeeff0123", body=<your answer>\)/);
+  assert.match(broadcast, /operator broadcast\. Answer it in the shared channel with the temmo send_to_all tool \(reply_to="m2", session="aabbccddeeff0123", body=<your answer>\)/);
   assert.match(phone, /send_to_all tool \(reply_to="m3"/);
   assert.match(peer, /body="peer"$/);
 });
@@ -43,7 +43,7 @@ test("the identity line explains every reply route", () => {
   const line = identityLine({ peer: "codex", session: "0011223344556677" });
   assert.match(line, /reply_to_operator tool/);
   assert.match(line, /send_to_all tool \(body, session="0011223344556677", reply_to=<message id>\)/);
-  assert.match(line, /AI_COLLAB_PEER=codex AI_COLLAB_SESSION=0011223344556677 ai-collab send all/);
+  assert.match(line, /TEMMO_PEER=codex TEMMO_SESSION=0011223344556677 temmo send all/);
   assert.match(line, /ask_question tool/);
   assert.equal(identityLine({ peer: "codex", session: "" }), "");
 });
@@ -74,21 +74,21 @@ test("stop continuation shapes: block+reason for Claude and Codex, followup_mess
 test("each harness's Stop hook delivers a waiting operator message in its own continuation shape", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const operator = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "" }));
+  const operator = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "" }));
   const cases = [
     ["claude", { hook_event_name: "Stop", session_id: "stop-claude", stop_hook_active: false }],
     ["codex", { hook_event_name: "Stop", session_id: "stop-codex", stop_hook_active: false }],
     ["cursor", { hook_event_name: "stop", conversation_id: "stop-cursor", status: "completed", loop_count: 0 }],
   ];
   for (const [host, input] of cases) {
-    const env = peerEnv(fake, { peer: host, AI_COLLAB_PEERS: "" });
+    const env = peerEnv(fake, { peer: host, TEMMO_PEERS: "" });
     const label = sessionLabel(input.session_id || input.conversation_id);
     const sent = await sendMessage(operator, `${host}#${label}`, `status for ${host}?`, { operatorThread: true });
     assert.ok(sent.topic);
     const out = await runHook(host, input, env);
     const text = host === "cursor" ? out.followup_message : out.reason;
     if (host !== "cursor") assert.equal(out.decision, "block");
-    assert.match(text, new RegExp(`body="status for ${host}\\?" Respond to the operator in this chat using the ai-collab reply_to_operator tool`));
+    assert.match(text, new RegExp(`body="status for ${host}\\?" Respond to the operator in this chat using the temmo reply_to_operator tool`));
     assert.equal(fake.state.publishes.filter((p) => p.topic.endsWith("--status") && p.message.includes(`"from":"${host}"`)).length, 0,
       "a continued session publishes no stop status");
     assert.deepEqual(await runHook(host, { ...input, stop_hook_active: true, loop_count: 1 }, env), {}, "nothing left: stop");
@@ -127,7 +127,7 @@ test("MCP: version comes from package.json; send_to_all replies to broadcasts an
 
   fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "quiet", ts: Date.now() }));
   const { claimInbox } = await import("../lib/messaging.ts");
-  await claimInbox(loadConfig({ ...env, AI_COLLAB_SESSION: session }));
+  await claimInbox(loadConfig({ ...env, TEMMO_SESSION: session }));
   const before = fake.state.publishes.length;
   assert.deepEqual(await call("send_to_all", { body: "50% done", session, progress: true }), {
     sent: false, reason: "AFK mode is QUIET: progress posts are dropped.",

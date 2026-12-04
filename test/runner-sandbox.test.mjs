@@ -15,14 +15,14 @@ const OPENSHELL = path.join(HERE, "helpers", "fake-openshell.mjs");
 chmodSync(OPENSHELL, 0o755);
 
 function env() {
-  const home = tempDir({ after }, "ai-collab-sandbox-");
+  const home = tempDir({ after }, "temmo-sandbox-");
   const root = path.join(home, "work");
   mkdirSync(root);
   writeFileSync(path.join(root, "a.txt"), "one\n");
   return {
     home, root,
     env: {
-      PATH: process.env.PATH, HOME: home, AI_COLLAB_OPENSHELL_BIN: OPENSHELL,
+      PATH: process.env.PATH, HOME: home, TEMMO_OPENSHELL_BIN: OPENSHELL,
       FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
     },
   };

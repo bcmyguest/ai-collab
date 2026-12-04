@@ -72,7 +72,7 @@ function fixtureEnv(home) {
   const systemctl = path.join(home, "fake-systemctl");
   writeFileSync(systemctl, "#!/bin/sh\nf=\"$FAKE_UNITS/$6\"\nif [ -f \"$f\" ]; then cat \"$f\"; else echo inactive; fi\n");
   chmodSync(systemctl, 0o755);
-  return { ...gitEnv(), HOME: home, AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_SYSTEMCTL_BIN: systemctl, FAKE_UNITS: units };
+  return { ...gitEnv(), HOME: home, TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_SYSTEMCTL_BIN: systemctl, FAKE_UNITS: units };
 }
 
 function makeRepo(home) {
@@ -132,8 +132,8 @@ function makeBuilder(env, repo, id, opts = {}) {
   writeFileSync(path.join(dir, "brief.md"), "brief\n");
   writeFileSync(path.join(dir, "policy.yaml"), "version: 1\n");
   writeFileSync(path.join(dir, "workflow-1.db"), "journal\n");
-  mkdirSync(path.join(dir, "out", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(dir, "out", "ai-collab", "call"), "record\n");
+  mkdirSync(path.join(dir, "out", "temmo"), { recursive: true });
+  writeFileSync(path.join(dir, "out", "temmo", "call"), "record\n");
   writeFileSync(path.join(dir, "run.log"), Buffer.alloc(2 * MB, 97));
   writeFileSync(path.join(dir, "small.log"), "short\n");
   mkdirSync(path.join(dir, "download-1"));
@@ -156,7 +156,7 @@ function makeBuilder(env, repo, id, opts = {}) {
 }
 
 function fixture(t) {
-  const home = tempDir({ after }, "ai-collab-prune-");
+  const home = tempDir({ after }, "temmo-prune-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = fixtureEnv(home);
   const repo = makeRepo(home);
@@ -306,7 +306,7 @@ test("builderDecision archives any clone before removal, state.json aside", () =
 });
 
 test("treeBytes counts disk blocks and each inode once", (t) => {
-  const dir = tempDir(t, "ai-collab-prune-bytes-");
+  const dir = tempDir(t, "temmo-prune-bytes-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(path.join(dir, "a.bin"), Buffer.alloc(MB, 1));
   const one = treeBytes(dir);
@@ -317,7 +317,7 @@ test("treeBytes counts disk blocks and each inode once", (t) => {
 });
 
 test("readLiveCwds reports the cwd of a running child process", (t) => {
-  const dir = tempDir(t, "ai-collab-prune-cwd-");
+  const dir = tempDir(t, "temmo-prune-cwd-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const child = spawn("sleep", ["60"], { cwd: dir, stdio: "ignore" });
   t.after(() => child.kill());
@@ -325,7 +325,7 @@ test("readLiveCwds reports the cwd of a running child process", (t) => {
 });
 
 test("a node_modules symlink alone is removable and its target survives", async (t) => {
-  const home = tempDir(t, "ai-collab-prune-nm-");
+  const home = tempDir(t, "temmo-prune-nm-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = fixtureEnv(home);
   const repo = makeRepo(home);
@@ -368,7 +368,7 @@ test("a node_modules symlink alone is removable and its target survives", async 
 
 test("prune dry run decides every candidate and deletes nothing", async (t) => {
   const f = fixture(t);
-  const refsBefore = git(f.repo, ["for-each-ref", "refs/ai-collab"]);
+  const refsBefore = git(f.repo, ["for-each-ref", "refs/temmo"]);
   const summary = await pruneRepo({ env: f.env, root: f.repo, olderThanMs: WEEK, apply: false, now: NOW });
   assert.equal(summary.mode, "dry-run");
   assert.deepEqual(outcomes(summary), EXPECTED_OUTCOMES);
@@ -376,7 +376,7 @@ test("prune dry run decides every candidate and deletes nothing", async (t) => {
   assert.ok(existsSync(path.join(stateDir(f.env), "builders", "fin-clean", "stage")));
   assert.ok(existsSync(f.paths.merged));
   assert.ok(existsSync(f.paths.detached));
-  assert.equal(git(f.repo, ["for-each-ref", "refs/ai-collab"]), refsBefore);
+  assert.equal(git(f.repo, ["for-each-ref", "refs/temmo"]), refsBefore);
   assert.ok(summary.reclaimedBytes >= 2 * MB * summary.builders.length);
 });
 
@@ -405,7 +405,7 @@ test("prune apply removes only the decided copies and keeps every commit reachab
   assert.ok(existsSync(path.join(stateOf("fin-clean"), "small.log")));
   assert.ok(existsSync(path.join(stateOf("fin-clean"), "state.json")));
   assert.ok(existsSync(path.join(stateOf("fin-clean"), "workflow-1.db")));
-  assert.ok(existsSync(path.join(stateOf("fin-clean"), "out", "ai-collab", "call")));
+  assert.ok(existsSync(path.join(stateOf("fin-clean"), "out", "temmo", "call")));
   assert.ok(!existsSync(path.join(stateOf("unlanded"), "back")));
   assert.ok(existsSync(path.join(stateOf("unlanded"), "state.json")));
   assert.ok(existsSync(path.join(stateOf("unlanded-noclone"), "stage")));

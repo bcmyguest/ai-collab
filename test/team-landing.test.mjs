@@ -46,16 +46,16 @@ test("the pattern carries the landing policy and gives it back to team.dot", () 
 async function fixture(t, teams) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-team-landing-");
+  const home = tempDir({ after }, "temmo-team-landing-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   for (const [name, text] of Object.entries(teams)) {
     mkdirSync(path.join(root, ".ai-collab", "teams", name), { recursive: true });
     writeFileSync(path.join(root, ".ai-collab", "teams", name, "team.dot"), text);
   }
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_PROJECT: "demo" }), HOME: home };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,codex", TEMMO_PROJECT: "demo" }), HOME: home };
   return { env, cfg: loadConfig(env) };
 }
 
@@ -74,8 +74,8 @@ test("a role brief tells the member how to finish branch work under the team's l
   const now = () => (clock += 60_000);
   const plain = fakeStart();
   await startRun(cfg, "duo", "ship it", env, { start: plain.start, models: MODELS, now });
-  assert.match(plain.calls[0].prompt, /ai-collab land finish <branch> --proof <file>$/m);
+  assert.match(plain.calls[0].prompt, /temmo land finish <branch> --proof <file>$/m);
   const packet = fakeStart();
   await startRun(cfg, "packet", "ship it", env, { start: packet.start, models: MODELS, now });
-  assert.match(packet.calls[0].prompt, /ai-collab land finish <branch> --proof <file> --landing packet$/m);
+  assert.match(packet.calls[0].prompt, /temmo land finish <branch> --proof <file> --landing packet$/m);
 });

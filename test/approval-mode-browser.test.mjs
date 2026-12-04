@@ -6,8 +6,8 @@ import { chromium } from "playwright-core";
 import { phoneFixture } from "../tools/smoke-ui.mjs";
 
 const APPROVAL_ID = "0123456789ab";
-// Set AI_COLLAB_SCREENSHOTS to a directory to keep the card and Actions screenshots at both widths.
-const SHOTS = process.env.AI_COLLAB_SCREENSHOTS || "";
+// Set TEMMO_SCREENSHOTS to a directory to keep the card and Actions screenshots at both widths.
+const SHOTS = process.env.TEMMO_SCREENSHOTS || "";
 const WIDTHS = [{ name: "360", viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true }, { name: "desktop", viewport: { width: 1280, height: 860 } }];
 
 // The fixture session as a runner-owned Claude session in supervised mode, with an open owned permission request.
@@ -41,7 +41,7 @@ async function tall(menu) {
 
 for (const width of WIDTHS) {
   test("an owned approval card offers the session's modes, and the composer's Actions lists its commands · " + width.name, {
-    skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+    skip: process.env.TEMMO_BROWSER_TEST !== "1",
     timeout: 60_000,
   }, async (t) => {
     const fixture = await phoneFixture();

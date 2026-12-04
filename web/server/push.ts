@@ -126,9 +126,9 @@ export function createPush({ dir, subject, fetch: send = globalThis.fetch, now =
       await res.arrayBuffer().catch(() => {});
       if (res.ok) return "sent";
       if (GONE.includes(res.status)) return "gone";
-      log(`ai-collab push: ${new URL(sub.endpoint).host} answered ${res.status}`);
+      log(`temmo push: ${new URL(sub.endpoint).host} answered ${res.status}`);
     } catch (err) {
-      log(`ai-collab push: ${new URL(sub.endpoint).host} unreachable (${(err as Error).name})`);
+      log(`temmo push: ${new URL(sub.endpoint).host} unreachable (${(err as Error).name})`);
     }
     return "failed";
   }

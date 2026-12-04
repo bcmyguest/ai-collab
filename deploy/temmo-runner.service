@@ -1,6 +1,6 @@
 # Owned-session runner (docs/owned-sessions-contract.md); copy to ~/.config/systemd/user/ and set the node path.
 [Unit]
-Description=AI Collab owned-session runner
+Description=Temmo owned-session runner
 After=network-online.target
 
 [Service]

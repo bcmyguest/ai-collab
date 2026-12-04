@@ -25,7 +25,7 @@ export function LandPanel({ state, busy, result, onMerge }) {
   </section>;
 }
 
-/** The banner every screen shows while `ai-collab deploy --from` serves a tree other than main. */
+/** The banner every screen shows while `temmo deploy --from` serves a tree other than main. */
 export function DeployedBanner({ deployed }) {
   if (!deployed) return null;
   return <p role="status" className="rounded-md border border-amber-500 bg-amber-500/15 px-3 py-1 text-sm font-medium break-all">deployed: {deployed}</p>;

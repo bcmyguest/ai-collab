@@ -7,9 +7,9 @@ import { parseSelection } from "../web/lib/selection.js";
 
 const BASE = "https://ui.example.test";
 
-test("the base URL comes from AI_COLLAB_UI_URL, without a trailing slash, and is empty when unset or invalid", () => {
-  assert.equal(uiBase({ AI_COLLAB_UI_URL: "https://ui.example.test/" }), BASE);
-  assert.equal(uiBase({ AI_COLLAB_UI_URL: "ui.example.test" }), "");
+test("the base URL comes from TEMMO_UI_URL, without a trailing slash, and is empty when unset or invalid", () => {
+  assert.equal(uiBase({ TEMMO_UI_URL: "https://ui.example.test/" }), BASE);
+  assert.equal(uiBase({ TEMMO_UI_URL: "ui.example.test" }), "");
   assert.equal(uiBase({}), "");
 });
 

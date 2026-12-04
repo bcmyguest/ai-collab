@@ -13,9 +13,9 @@ const BOB = "0000000000000001";
 async function bus(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_ACTIVITY: "on" });
-  const bob = { ...loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_ACTIVITY: "on" })), session: BOB };
-  const carol = { ...loadConfig(peerEnv(fake, { peer: "carol", AI_COLLAB_ACTIVITY: "on" })), session: "0000000000000003" };
+  const env = peerEnv(fake, { peer: "alice", TEMMO_ACTIVITY: "on" });
+  const bob = { ...loadConfig(peerEnv(fake, { peer: "bob", TEMMO_ACTIVITY: "on" })), session: BOB };
+  const carol = { ...loadConfig(peerEnv(fake, { peer: "carol", TEMMO_ACTIVITY: "on" })), session: "0000000000000003" };
   return { fake, env, bob, carol };
 }
 
@@ -51,7 +51,7 @@ test("sessionActivity keeps one session's steps, merges streamed chunks and unwr
   assert.deepEqual(await sessionActivity(loadConfig(env), `bob#${BOB}`, { since: lines.at(-1).id }), [], "a cursor at the last step returns nothing new");
 });
 
-test("ai-collab activity prints the last N steps and rejects a bare peer", async (t) => {
+test("temmo activity prints the last N steps and rejects a bare peer", async (t) => {
   const { env, bob } = await bus(t);
   await publishActivity(bob, "opencode", [1, 2, 3].map((n) => ({ type: "prompt", input: `step ${n}` })));
 

@@ -8,20 +8,20 @@ import { fileURLToPath } from "node:url";
 import { runCli } from "../lib/cli.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const CLI = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
 
 function setupEnv({ setting = true, openshell = true, extra = {} } = {}) {
-  const home = tempDir({ after }, "ai-collab-crcf-");
+  const home = tempDir({ after }, "temmo-crcf-");
   const config = path.join(home, ".config");
-  mkdirSync(path.join(config, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(config, "ai-collab", "defaults.json"), JSON.stringify(setting === null ? {} : { readsThroughRunCode: setting }));
+  mkdirSync(path.join(config, "temmo"), { recursive: true });
+  writeFileSync(path.join(config, "temmo", "defaults.json"), JSON.stringify(setting === null ? {} : { readsThroughRunCode: setting }));
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   if (openshell) { writeFileSync(path.join(bin, "openshell"), "#!/bin/sh\nexit 0\n"); chmodSync(path.join(bin, "openshell"), 0o755); }
   return {
     HOME: home, XDG_CONFIG_HOME: config, PATH: `${bin}:${path.dirname(process.execPath)}`,
-    AI_COLLAB_URL: "http://127.0.0.1:9", AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "alice", AI_COLLAB_PEERS: "alice,bob",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_TIMEOUT_MS: "500", XDG_DATA_HOME: path.join(home, "data"),
+    TEMMO_URL: "http://127.0.0.1:9", TEMMO_PROJECT: "demo", TEMMO_PEER: "alice", TEMMO_PEERS: "alice,bob",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_TIMEOUT_MS: "500", XDG_DATA_HOME: path.join(home, "data"),
     ...extra,
   };
 }
@@ -48,7 +48,7 @@ const READS = [
 ];
 
 test("an agent session's CLI reads exit 3 with the run_code program on stderr", async () => {
-  const env = setupEnv({ extra: { AI_COLLAB_SESSION: "0123456789abcdef" } });
+  const env = setupEnv({ extra: { TEMMO_SESSION: "0123456789abcdef" } });
   for (const [argv, program] of READS) {
     const result = await cli(argv, env);
     assert.equal(result.code, 3, argv.join(" "));
@@ -64,10 +64,10 @@ test("a harness parent counts as an agent session", async () => {
   assert.match(result.err, /ai\.task_list\(\{\}\)/);
 });
 
-test("a human terminal, AI_COLLAB_DIRECT_READS=1, a missing setting or missing OpenShell keep CLI reads direct", async () => {
+test("a human terminal, TEMMO_DIRECT_READS=1, a missing setting or missing OpenShell keep CLI reads direct", async () => {
   const cases = [
     [setupEnv(), false],
-    [setupEnv({ extra: { AI_COLLAB_SESSION: "0123456789abcdef", AI_COLLAB_DIRECT_READS: "1" } }), true],
+    [setupEnv({ extra: { TEMMO_SESSION: "0123456789abcdef", TEMMO_DIRECT_READS: "1" } }), true],
     [setupEnv({ setting: null }), true],
     [setupEnv({ openshell: false }), true],
   ];

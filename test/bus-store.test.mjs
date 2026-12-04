@@ -28,7 +28,7 @@ async function dropSchema(schema) {
 
 /** Runs fn with a fresh store of `kind` behind a bus server; closes everything and drops the test schema after. */
 async function withBus(kind, fn, storeOpts = {}) {
-  const dir = tempDir({ after }, "ai-collab-bus-store-");
+  const dir = tempDir({ after }, "temmo-bus-store-");
   const schema = `bus_t_${randomBytes(4).toString("hex")}`;
   const filesDir = path.join(dir, "files");
   const open = () => openPostgresBusStore({ url: pgUrl(process.env), filesDir, schema, ...storeOpts });

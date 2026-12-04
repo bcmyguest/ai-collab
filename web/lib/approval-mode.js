@@ -13,7 +13,7 @@ export const ALLOW_AND_AUTO_LABEL = "Allow and switch to auto";
 export function cardModes(harness, { current = "", place = "folder" } = {}) {
   if (commandSupport(harness, "mode").status === "unsupported") return [];
   const modes = RUNNER_PERMISSION_MODES[harness] ?? [];
-  // The runner refuses full-access on the host without AI_COLLAB_ALLOW_HOST_AGENT=1 (lib/agent-guard.ts).
+  // The runner refuses full-access on the host without TEMMO_ALLOW_HOST_AGENT=1 (lib/agent-guard.ts).
   const shown = modes.filter(mode => mode === current || (place === "openshell" ? mode === FULL_ACCESS : mode !== FULL_ACCESS));
   return shown.map(value => ({ value, summary: RUNNER_MODE_SUMMARIES[value] }));
 }

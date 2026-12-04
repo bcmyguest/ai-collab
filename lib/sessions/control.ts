@@ -23,8 +23,8 @@ const NATIVE_UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const OPENCODE_SESSION_ID = /^ses_[A-Za-z0-9]{20,40}$/;
 export const SANDBOX_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
 const pending = new Map<string, { action: string; promise: Promise<Outcome> }>();
-// Asked of a running session that ai-collab cannot compact from outside; delivered urgent, at its next hook.
-export const COMPACT_REQUEST = "[ai-collab] The operator asked to compact this session's context. Finish or checkpoint your current step, "
+// Asked of a running session that temmo cannot compact from outside; delivered urgent, at its next hook.
+export const COMPACT_REQUEST = "[temmo] The operator asked to compact this session's context. Finish or checkpoint your current step, "
   + "reply to the operator in one line with what is still in progress, then end your turn so the operator can run /compact.";
 
 /** The binary and argv that act on a session; the Cursor name is cursorBinary on the PATH the wake runs with. */
@@ -40,19 +40,19 @@ export function nativeSessionId(harness: string, id: unknown): boolean {
   return typeof id === "string" && (harness === "opencode" ? OPENCODE_SESSION_ID : NATIVE_UUID).test(id);
 }
 
-/** The environment for a harness child: this process's without AI_COLLAB_*, with node's and ~/.local/bin on PATH. */
+/** The environment for a harness child: this process's without TEMMO_*, with node's and ~/.local/bin on PATH. */
 export function harnessEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("AI_COLLAB_")));
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEMMO_")));
   env.PATH = [dirname(process.execPath), join(homedir(), ".local", "bin"), env.PATH].filter(Boolean).join(delimiter);
   return env;
 }
 
-/** Runner from AI_COLLAB_WAKE_RUNNER (host | openshell) and AI_COLLAB_OPENSHELL_SANDBOX. */
+/** Runner from TEMMO_WAKE_RUNNER (host | openshell) and TEMMO_OPENSHELL_SANDBOX. */
 export function runnerFromEnv(env: NodeJS.ProcessEnv = process.env) {
-  const kind = env.AI_COLLAB_WAKE_RUNNER || "host";
+  const kind = env.TEMMO_WAKE_RUNNER || "host";
   if (kind === "host") return { kind };
-  if (kind === "openshell" && SANDBOX_NAME.test(env.AI_COLLAB_OPENSHELL_SANDBOX || "")) {
-    return { kind, sandbox: env.AI_COLLAB_OPENSHELL_SANDBOX };
+  if (kind === "openshell" && SANDBOX_NAME.test(env.TEMMO_OPENSHELL_SANDBOX || "")) {
+    return { kind, sandbox: env.TEMMO_OPENSHELL_SANDBOX };
   }
   return { kind: "invalid" };
 }
@@ -129,7 +129,7 @@ async function run(action: string, peer: Session, { execute = invoke, compact = 
   const noAdapter = { status: "unsupported", detail: `No ${action} adapter for ${harness}.` };
   // A running Cursor session still gets the compaction request; an exited one has no adapter.
   if (!adapter && !(action === "compact" && ["claude", "codex", "cursor"].includes(harness))) return noAdapter;
-  if (runner.kind === "invalid") return { status: "failed", detail: "AI_COLLAB_WAKE_RUNNER is misconfigured." };
+  if (runner.kind === "invalid") return { status: "failed", detail: "TEMMO_WAKE_RUNNER is misconfigured." };
   if (!Number.isInteger(peer.pid) || typeof peer.pidStart !== "string") {
     return { status: "unsupported", detail: "No recorded harness process, so exit cannot be verified. The message stays queued." };
   }
@@ -233,7 +233,7 @@ export async function interruptSession(peer: Session | null | undefined, { env =
     return interrupted ? { status: "succeeded", detail: "OpenCode interrupted the turn." } : { status: "not-running", detail: "No turn was running." };
   }
   if (typeof cwd !== "string" || !isAbsolute(cwd)) return { status: "unsupported", detail: "Missing a workspace." };
-  if (runner.kind === "invalid") return { status: "failed", detail: "AI_COLLAB_WAKE_RUNNER is misconfigured." };
+  if (runner.kind === "invalid") return { status: "failed", detail: "TEMMO_WAKE_RUNNER is misconfigured." };
   try {
     const r = await codexInterrupt(sessionId, { cwd, env, command: placeCommand(argv("codex", "interrupt", {}) as Command, cwd, runner) });
     if (r.status === "interrupted") return { status: "succeeded", detail: "Codex interrupted the turn." };

@@ -12,7 +12,7 @@ export const SPAWN_MAX_DEPTH = 2; // a spawned agent may spawn once more
 export const REPORT_PREFIX = "[spawn_agent]";
 export const REPORT_TEXT_MAX = 3500; // stays under BODY's 4000 (lib/surfaces/schema.ts)
 export const SPAWN_NOTE = "It reports to you by message when each run ends; reply with send. wait until=message blocks for the report.";
-const RUNNER_DOWN = "spawn_agent needs the ai-collab runner (systemctl --user start ai-collab-runner)";
+const RUNNER_DOWN = "spawn_agent needs the temmo runner (systemctl --user start temmo-runner)";
 const CHILD_ADDRESS = /^(claude|codex|cursor|opencode|pi)#([a-f0-9]{16})$/;
 // Socket errors that mean no runner is listening.
 const DOWN_CODES = new Set(["ECONNREFUSED", "ENOENT"]);
@@ -76,12 +76,12 @@ export async function closeAgent(cfg: SpawnCfg, to: string, { env = process.env,
 /** The brief with a line naming the parent, unless the brief already names it; the runner counts it against the prompt limit. */
 export function spawnBriefNote(brief: string, parent: string): string {
   if (brief.includes(parent)) return brief;
-  return `${brief.trimEnd()}\n\n[ai-collab] You were started by ${parent}; your result reaches it automatically when your run ends.`;
+  return `${brief.trimEnd()}\n\n[temmo] You were started by ${parent}; your result reaches it automatically when your run ends.`;
 }
 
 /** The line a spawned child's first prompt ends with: a runner-owned session has no hook context, so it learns its own label here. */
 export function spawnSelfNote(address: string): string {
-  return `\n\n[ai-collab] Spawned agent: your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools.`;
+  return `\n\n[temmo] Spawned agent: your address is ${address}; pass session "${address.split("#")[1]}" to temmo tools.`;
 }
 
 /**
@@ -89,7 +89,7 @@ export function spawnSelfNote(address: string): string {
  * the identity line; a replacement session (a takeover, a pad restart's fresh conversation) learns its label only here.
  */
 export function ownedSelfNote(address: string): string {
-  return `\n\n[ai-collab] Your address is ${address}; pass session "${address.split("#")[1]}" to ai-collab tools. Any other session label in this prompt names another session, not you.`;
+  return `\n\n[temmo] Your address is ${address}; pass session "${address.split("#")[1]}" to temmo tools. Any other session label in this prompt names another session, not you.`;
 }
 
 /** The direct message a child sends its parent when a run ends: the outcome and the reply's last REPORT_TEXT_MAX code units. */

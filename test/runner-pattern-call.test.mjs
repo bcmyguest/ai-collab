@@ -20,8 +20,8 @@ async function withRunner(fn) {
     const git = (...args) => execFileSync("git", ["-C", ctx.root, ...args], { env: ctx.env, stdio: "ignore" });
     git("init");
     git("-c", "user.name=Tests", "-c", "user.email=tests@example.test", "commit", "--allow-empty", "-m", "initial");
-    mkdirSync(join(ctx.home, ".config", "ai-collab"), { recursive: true });
-    writeFileSync(join(ctx.home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ fallbacks: [] }));
+    mkdirSync(join(ctx.home, ".config", "temmo"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: [] }));
     await saveTeamText(ctx.cfg, "child", `digraph child {
       worker [agent=claude, prompt="Build it"];
       worker -> done [on="finished"];

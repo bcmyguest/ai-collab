@@ -15,7 +15,7 @@ services:
     secrets:
       - pg-password
     volumes:
-      - ${AI_COLLAB_PG_DATA:-$HOME/.local/state/ai-collab/postgres}:/var/lib/postgresql/data
+      - ${TEMMO_PG_DATA:-$HOME/.local/state/temmo/postgres}:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ai_collab -d ai_collab"]
       interval: 5s
@@ -23,4 +23,4 @@ services:
       retries: 12
 secrets:
   pg-password:
-    file: ${AI_COLLAB_PG_PASSWORD_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/ai-collab/pg-password}
+    file: ${TEMMO_PG_PASSWORD_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/temmo/pg-password}

@@ -23,7 +23,7 @@ const ADDRESS = `claude#${LABEL}`;
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "bob,claude" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "bob,claude" });
   const cfg = loadConfig(env);
   const registry = join(cfg.stateDir, cfg.project, "registry");
   mkdirSync(registry, { recursive: true });
@@ -44,8 +44,8 @@ async function setup(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: CLAUDE_ID, status: "idle", cwd: "/tmp", messagingSocketPath: socketPath }));
   writeFileSync(join(claudeDir, "sessions", `${process.pid}.k1.key`), "peer-token\n");
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const target = loadConfig({ ...env, AI_COLLAB_PEER: "claude" }, { session: LABEL });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const target = loadConfig({ ...env, TEMMO_PEER: "claude" }, { session: LABEL });
   return { cfg, bob, target, frames, env: { HOME: home } };
 }
 
@@ -65,7 +65,7 @@ test("a message handed to a hold is not pushed again once its reservation would 
   Date.now = () => realNow() + skew;
   t.after(() => { Date.now = realNow; });
   // A short confirm window, so the late watcher of the control push ends before the clock is restored.
-  const fast = { ...env, AI_COLLAB_CLAUDE_CONFIRM_MS: "100", AI_COLLAB_CLAUDE_WATCH_MS: "0" };
+  const fast = { ...env, TEMMO_CLAUDE_CONFIRM_MS: "100", TEMMO_CLAUDE_WATCH_MS: "0" };
   const dispatcher = createDispatcher({ projects: () => [cfg], env: fast, claim, now: () => Date.now(), opencode: async () => ({ ok: true, status: 200, body: {} }), run: async () => 1 });
   await sendMessage(bob, ADDRESS, "handed in the gap");
   assert.equal((await dispatcher.tick()).delivered, 1);

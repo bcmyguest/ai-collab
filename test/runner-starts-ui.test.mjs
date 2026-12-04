@@ -19,20 +19,20 @@ console.log("Started background session ${ID}");
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-runner-starts-");
+  const home = tempDir({ after }, "temmo-runner-starts-");
   const bin = path.join(home, "bin");
   const root = path.join(home, "project");
   const record = path.join(home, "record");
   const runtime = path.join(home, "run");
-  for (const dir of [bin, root, record, path.join(root, ".git"), path.join(home, ".config", "ai-collab"), path.join(runtime, "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, root, record, path.join(root, ".git"), path.join(home, ".config", "temmo"), path.join(runtime, "temmo")]) mkdirSync(dir, { recursive: true });
   for (const name of ["claude", "cursor-agent", "git"]) {
     writeFileSync(path.join(bin, name), FAKE(name));
     chmodSync(path.join(bin, name), 0o755);
   }
-  writeFileSync(path.join(runtime, "ai-collab", "runner.sock"), "");
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,cursor" }]));
-  writeFileSync(path.join(home, ".config", "ai-collab", "defaults.json"), JSON.stringify({ startPlace: "folder" }));
-  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, XDG_RUNTIME_DIR: runtime, AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  writeFileSync(path.join(runtime, "temmo", "runner.sock"), "");
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,cursor" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ startPlace: "folder" }));
+  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, XDG_RUNTIME_DIR: runtime, TEMMO_STATE_DIR: path.join(home, "state") };
   const starts = [];
   const runner = () => ({ start: async (input) => { starts.push(input); return { status: 201, body: { status: "started", session: "cursor#0123456789abcdef" } }; } });
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env, runner, runnerStarts: true });

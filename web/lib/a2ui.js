@@ -2,7 +2,7 @@
 // Protocol v0.9.1: @a2ui/react 0.15.0 accepts v0.9 and v0.9.1 only; no v1.0 renderer exists yet.
 export const A2UI_ACTIVITY = "a2ui-surface";
 export const A2UI_VERSION = "v0.9.1";
-export const A2UI_CATALOG_ID = "urn:ai-collab:a2ui:catalog:1";
+export const A2UI_CATALOG_ID = "urn:temmo:a2ui:catalog:1";
 const ENDED = {
   allowed: "Allowed from the phone", denied: "Denied from the phone", answered: "Answered from the phone",
   timeout: "Timed out: the terminal prompt took over", "afk-off": "AFK turned off: the terminal prompt took over",

@@ -8,22 +8,22 @@ import { tickFn } from "../runner/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 function project() {
-  const home = tempDir({ after }, "ai-collab-review-");
+  const home = tempDir({ after }, "temmo-review-");
   const root = path.join(home, "repo");
   mkdirSync(root);
   // A registered project, so withMission resolves MISSION.md the way the runner does.
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
-  const env = { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  const env = { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: path.join(home, "data"), TEMMO_STATE_DIR: path.join(home, "state") };
   return { root, env };
 }
 
 test("the review asks for a short review, openmem lessons and a mission rule", () => {
-  const block = reviewBlock({ project: "ai-collab" });
+  const block = reviewBlock({ project: "temmo" });
   assert.ok(block.startsWith(`${REVIEW_HEADING}:`));
   assert.match(block, new RegExp(`at most ${REVIEW_MAX_LINES} lines`));
-  assert.match(block, /memory_add, bank "coding-agent::ai-collab"/);
-  assert.match(block, /ai-collab mission add-rule/);
+  assert.match(block, /memory_add, bank "coding-agent::temmo"/);
+  assert.match(block, /temmo mission add-rule/);
   assert.match(block, new RegExp(`At ${RULES_MAX} rules`));
   // Without a project the bank is not guessed.
   assert.equal(/bank "/.test(reviewBlock()), false);
@@ -56,7 +56,7 @@ test("a tick's prompt ends with the mission, then the review", async () => {
   const prompt = await tick();
   assert.match(prompt, /^PM tick\n\nMission file MISSION\.md/);
   assert.ok(prompt.endsWith(reviewBlock({ project: "demo" })), "the review is the closing instruction");
-  assert.match(prompt, /Review project outcomes with ai-collab task outcomes/);
+  assert.match(prompt, /Review project outcomes with temmo task outcomes/);
   assert.ok(prompt.indexOf("Mission file MISSION.md") < prompt.indexOf(REVIEW_HEADING), "the review follows the mission");
   // A project with no mission file still gets the outcome instructions and the closing review.
   rmSync(path.join(root, "MISSION.md"));

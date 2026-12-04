@@ -7,7 +7,7 @@ import { phoneFixture } from "../tools/smoke-ui.mjs";
 const FINAL = "You picked D · Threads for the reply fix, run: sh land-reply.sh";
 
 test("a reply to a session's final text links it by id and shows a quote card", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 60_000,
 }, async (t) => {
   const fixture = await phoneFixture();
@@ -38,11 +38,11 @@ test("a reply to a session's final text links it by id and shows a quote card", 
   await quote.waitFor({ timeout: 10_000 });
   assert.match(await quote.innerText(), /You picked D · Threads/);
   assert.equal(await page.getByText(/Replying to/).count(), 0, "no raw quote prefix in the bubble");
-  if (process.env.AI_COLLAB_REPLY_SCREENSHOT) await page.screenshot({ path: process.env.AI_COLLAB_REPLY_SCREENSHOT });
+  if (process.env.TEMMO_REPLY_SCREENSHOT) await page.screenshot({ path: process.env.TEMMO_REPLY_SCREENSHOT });
 });
 
 test("a reply sent earlier as quoted text shows the same quote card", {
-  skip: process.env.AI_COLLAB_BROWSER_TEST !== "1",
+  skip: process.env.TEMMO_BROWSER_TEST !== "1",
   timeout: 60_000,
 }, async (t) => {
   const fixture = await phoneFixture();
@@ -56,5 +56,5 @@ test("a reply sent earlier as quoted text shows the same quote card", {
   await quote.waitFor({ timeout: 10_000 });
   assert.match(await quote.innerText(), /You picked D · Threads/);
   assert.equal(await page.getByText(/Replying to/).count(), 0, "no raw quote prefix in the bubble");
-  if (process.env.AI_COLLAB_LEGACY_SCREENSHOT) await page.screenshot({ path: process.env.AI_COLLAB_LEGACY_SCREENSHOT });
+  if (process.env.TEMMO_LEGACY_SCREENSHOT) await page.screenshot({ path: process.env.TEMMO_LEGACY_SCREENSHOT });
 });

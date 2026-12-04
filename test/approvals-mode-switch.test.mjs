@@ -28,7 +28,7 @@ async function published(fake) {
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "claude", AI_COLLAB_PEERS: "claude,codex" });
+  const env = peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,codex" });
   return { fake, cfg: { ...loadConfig(env), session: SESSION } };
 }
 

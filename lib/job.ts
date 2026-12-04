@@ -11,7 +11,7 @@ import type { Cfg } from "./messaging.ts";
 type Writer = { write: (chunk: string) => void };
 
 const SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
-const USAGE = "usage: ai-collab job run -- <command> [args...]";
+const USAGE = "usage: temmo job run -- <command> [args...]";
 
 /** Active commands for a local session. Process start times distinguish reused PIDs. */
 export function runningJobs(registry: string, address: string, files: string[]): number {
@@ -46,7 +46,7 @@ export async function job(argv: string[], { cfg, env, out, err, registered }: {
     if (!cfg.enabled) throw new Error(cfg.reason);
     const address = `${cfg.peer}#${cfg.session}`;
     if (!cfg.session || !registered(cfg, address)) {
-      throw new Error("Set AI_COLLAB_PEER and AI_COLLAB_SESSION to your registered session");
+      throw new Error("Set TEMMO_PEER and TEMMO_SESSION to your registered session");
     }
     const managed = managedShellStartRefusal([command, ...args], env);
     if (managed) throw new Error(managed);
@@ -72,7 +72,7 @@ export async function job(argv: string[], { cfg, env, out, err, registered }: {
       rmSync(file, { force: true });
     }
   } catch (error) {
-    err.write(`ai-collab: job: ${(error as Error).message}\n`);
+    err.write(`temmo: job: ${(error as Error).message}\n`);
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? 127 : 1;
   }
 }

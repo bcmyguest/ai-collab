@@ -15,7 +15,7 @@ const commit = (cwd, file, text) => { writeFileSync(path.join(cwd, file), text);
 
 // A repo on main, a parent worktree on thread/x, and a child worktree on a branch cut from thread/x.
 function repo(t) {
-  const dir = tempDir(fileEnd, "ai-collab-thread-branch-");
+  const dir = tempDir(fileEnd, "temmo-thread-branch-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const root = path.join(dir, "root");
   execFileSync("git", ["init", "-q", "-b", "main", root], { env: ENV });

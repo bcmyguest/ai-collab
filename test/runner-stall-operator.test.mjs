@@ -27,16 +27,16 @@ async function until(check, what, ms = 4000) {
 test("a parentless session's stalled turn tells the operator channel once per stall", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(fileEnd, "ai-collab-stall-operator-");
+  const home = tempDir(fileEnd, "temmo-stall-operator-");
   const root = path.join(home, "demo");
   mkdirSync(root);
   gitRepo(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: FAKE_OPENSHELL, AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_OPENSHELL_BIN: FAKE_OPENSHELL, TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   assert.equal(cfg.enabled, true, cfg.reason);
@@ -58,8 +58,8 @@ test("a parentless session's stalled turn tells the operator channel once per st
   clock += 30 * 60_000 + 1;
   await runner.pump();
   const [first] = await until(() => notices().length && notices(), "operator stall notice");
-  assert.equal(first.message, `${session} has had no activity for 30 minutes; its turn may be stalled. Stop it with: ai-collab interrupt ${session}`);
-  assert.equal(first.title, "ai-collab: stalled turn");
+  assert.equal(first.message, `${session} has had no activity for 30 minutes; its turn may be stalled. Stop it with: temmo interrupt ${session}`);
+  assert.equal(first.title, "temmo: stalled turn");
   await runner.pump();
   assert.equal(notices().length, 1, "one notice per stall");
   assert.equal(runner.get(session).status, "running", "the watchdog only reports");

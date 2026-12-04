@@ -1,5 +1,5 @@
 /**
- * Native subagents and shell harness starts are off in sessions ai-collab starts (team and pattern members, builders,
+ * Native subagents and shell harness starts are off in sessions temmo starts (team and pattern members, builders,
  * spawned agents). The flags, env and hook denials per harness; docs/spawn-agent-spec.md Part A.
  */
 import { randomBytes } from "node:crypto";
@@ -23,12 +23,12 @@ export const CODEX_NO_SUBAGENT_ARGS = ["-c", "agents.enabled=false", "-c", "feat
 // OpenCode 2.2.6 permission rule; the action name comes from GET /api/agent.
 export const OPENCODE_NO_SUBAGENTS = [{ action: "subagent", resource: "*", effect: "deny" }] as const;
 export const OPENCODE_NO_SUBAGENT_CONFIG = JSON.stringify({ permission: { subagent: "deny" } });
-export const SUBAGENT_DENIED = "Native subagents are off in sessions ai-collab starts. Use the ai-collab spawn_agent tool "
-  + "(or `ai-collab spawn`); the child reports back to you by message.";
+export const SUBAGENT_DENIED = "Native subagents are off in sessions temmo starts. Use the temmo spawn_agent tool "
+  + "(or `temmo spawn`); the child reports back to you by message.";
 // A managed start's single-use ticket: the first harness process to start a session with it owns it.
-export const MANAGED_TICKET_ENV = "AI_COLLAB_MANAGED_TICKET";
-export const MANAGED_START_REFUSED = "This harness inherited an ai-collab managed session's environment without a start ticket, "
-  + "so it was started from a managed session's shell. Use the ai-collab spawn_agent tool instead.";
+export const MANAGED_TICKET_ENV = "TEMMO_MANAGED_TICKET";
+export const MANAGED_START_REFUSED = "This harness inherited a temmo managed session's environment without a start ticket, "
+  + "so it was started from a managed session's shell. Use the temmo spawn_agent tool instead.";
 const TICKET = /^[0-9a-f]{32}$/;
 const TICKET_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // Programs that run the next word as the command.
@@ -46,7 +46,7 @@ const NO_SESSION_COMMANDS = new Map<string, Set<string>>([
 type Env = NodeJS.ProcessEnv;
 type HookMsg = Record<string, unknown>;
 
-/** Whether env marks this process as part of a session ai-collab started. */
+/** Whether env marks this process as part of a session temmo started. */
 export function managedEnv(env: Env): boolean {
   return env[MANAGED_ENV] === "1";
 }

@@ -1,5 +1,5 @@
 /**
- * `ai-collab setup`: writes defaults.json with a bus token, installs the local message bus and every
+ * `temmo setup`: writes defaults.json with a bus token, installs the local message bus and every
  * detected harness plugin and the UI user service, then prints phone-access steps. Reruns skip finished steps.
  */
 import { spawnSync } from "node:child_process";
@@ -113,20 +113,20 @@ function installBus({ root, home, run, which, env, port }: { root: string; home:
 // Codex VS Code loads a plugin's hooks and skills but not its mcpServers, so an interactive Codex
 // gets no bus tools from the plugin alone. config.toml mcp_servers load in every Codex surface, and
 // Codex keys servers by name, so these coexist with the plugin's and the runner's -c declarations.
-const CODEX_FRAGMENT_BEGIN = "# BEGIN AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
-const CODEX_FRAGMENT_END = "# END AI-COLLAB MANAGED CODEX CONFIG FRAGMENT";
+const CODEX_FRAGMENT_BEGIN = "# BEGIN TEMMO MANAGED CODEX CONFIG FRAGMENT";
+const CODEX_FRAGMENT_END = "# END TEMMO MANAGED CODEX CONFIG FRAGMENT";
 
 function codexMcpFragment(pluginDir: string): string {
   const script = (name: string) => JSON.stringify(path.join(pluginDir, "scripts", `${name}-mcp.mjs`));
   return [
     CODEX_FRAGMENT_BEGIN,
-    "[mcp_servers.ai-collab]",
+    "[mcp_servers.temmo]",
     'command = "node"',
-    `args = [${script("ai-collab")}, "codex"]`,
+    `args = [${script("temmo")}, "codex"]`,
     "",
-    "[mcp_servers.ai-collab-code]",
+    "[mcp_servers.temmo-code]",
     'command = "node"',
-    `args = [${script("ai-collab-code")}, "codex"]`,
+    `args = [${script("temmo-code")}, "codex"]`,
     "tool_timeout_sec = 150",
     CODEX_FRAGMENT_END,
   ].join("\n");
@@ -164,7 +164,7 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
     root = copy;
   }
   if (peer === "claude") {
-    for (const args of [["plugin", "marketplace", "add", root], ["plugin", "install", "ai-collab@ai-collab"]]) {
+    for (const args of [["plugin", "marketplace", "add", root], ["plugin", "install", "temmo@temmo"]]) {
       const r = run("claude", args);
       if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return `claude ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
@@ -176,7 +176,7 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
     return "";
   }
   if (peer === "codex") {
-    for (const args of [["plugin", "marketplace", "add", root], ["plugin", "add", "ai-collab@ai-collab"]]) {
+    for (const args of [["plugin", "marketplace", "add", root], ["plugin", "add", "temmo@temmo"]]) {
       const r = run("codex", args);
       if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return `codex ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
@@ -201,7 +201,7 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
 function piNote(h: Harness, { env, run, which }: { env: NodeJS.ProcessEnv; run: Run; which: Which }): string {
   if (!installed(h, env, which)) return piMissing();
   const r = run("pi", ["--version"], { env: { PI_OFFLINE: "1" } });
-  return piVersionProblem(`${r.stdout}\n${r.stderr}`) || "nothing to install; the runner loads the ai-collab extension with -e and pi's built-in MCP serves the tools";
+  return piVersionProblem(`${r.stdout}\n${r.stderr}`) || "nothing to install; the runner loads the temmo extension with -e and pi's built-in MCP serves the tools";
 }
 
 function uiUnit(root: string): string {
@@ -242,14 +242,14 @@ function installUi({ root, home, run, which, env }: { root: string; home: string
 // Copies the package out of the npx cache, installs its dependencies, and reruns setup from the copy.
 function relocate(root: string, home: string, argv: string[], { run, say }: { run: Run; say: (line: string) => void }): number {
   const dest = path.join(home, ...APP_DIR);
-  say(`install: copying ai-collab to ${dest}`);
+  say(`install: copying temmo to ${dest}`);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.cpSync(root, dest, { recursive: true, filter: (from) => !SKIP_COPY.has(path.relative(root, from)) });
   // A published package carries no package-lock.json; a git checkout does.
   const verb = fs.existsSync(path.join(dest, "package-lock.json")) ? "ci" : "install";
   const npm = run("npm", [verb, "--omit=dev", "--no-audit", "--no-fund"], { cwd: dest });
   if (npm.code !== 0) { say(`install: npm ci failed: ${(npm.stderr || npm.stdout).trim().split("\n").slice(-3).join(" ")}`); return 1; }
-  return run(process.execPath, [path.join(dest, "scripts", "ai-collab.mjs"), "setup", ...argv], { stdio: "inherit" }).code;
+  return run(process.execPath, [path.join(dest, "scripts", "temmo.mjs"), "setup", ...argv], { stdio: "inherit" }).code;
 }
 
 /** The harnesses to install: --agent names (comma or repeated), else every one on PATH; throws on an unknown name. */
@@ -295,7 +295,7 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
   // The UI server's own credential; agents never get it (docs/security.md#operator-verified-messages).
   ensureOperatorToken({ ...env, HOME: home });
   say(`operator token: ${operatorTokenFile({ ...env, HOME: home })} (read only by the UI server)`);
-  say("projects: every git repo joins under its folder name; add an empty .ai-collab-off file to keep a repo out");
+  say("projects: every git repo joins under its folder name; add an empty .temmo-off file to keep a repo out");
 
   if (!found.length) say("harnesses: none found on PATH (claude, codex, agent, opencode, pi); pick with --agent claude,cursor");
   for (const h of found) {

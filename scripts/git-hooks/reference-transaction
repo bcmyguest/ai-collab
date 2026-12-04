@@ -6,7 +6,7 @@
 
 refuse() {
   cat >&2 <<MSG
-ai-collab: refused to move refs/heads/main $1.
+temmo: refused to move refs/heads/main $1.
 main only moves forward here: other agents' unpushed commits and every agent's
 loaded code live in this checkout. Commit on top of main, update it with
   git pull --ff-only

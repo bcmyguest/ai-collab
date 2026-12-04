@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { stateDir } from "../config.ts";
 import { FALLBACK_MODEL } from "../harness.ts";
 
-export const CLI_SCRIPT = fileURLToPath(new URL("../../scripts/ai-collab.mjs", import.meta.url));
+export const CLI_SCRIPT = fileURLToPath(new URL("../../scripts/temmo.mjs", import.meta.url));
 
-// The ai-collab checkout this CLI runs from supplies the builder MCP servers.
+// The temmo checkout this CLI runs from supplies the builder MCP servers.
 export const APP_ROOT = dirname(dirname(CLI_SCRIPT));
 
 export const BUILDER_HARNESSES = Object.freeze(["cursor", "codex", "claude", "opencode"]);
@@ -47,7 +47,7 @@ export function builderPaths(id: string, env: Env = process.env) {
   return {
     unit: `${UNIT_PREFIX}${id}`,
     sandbox: builderSandbox(id),
-    worktree: join(env.AI_COLLAB_BUILDER_WORKTREES || join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`),
+    worktree: join(env.TEMMO_BUILDER_WORKTREES || join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`),
     dir, state: join(dir, "state.json"), brief: join(dir, "brief.md"), policy: join(dir, "policy.yaml"),
     stage: join(dir, "stage"), back: join(dir, "back"), out: join(dir, "out"),
   };

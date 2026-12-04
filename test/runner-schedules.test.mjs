@@ -9,7 +9,7 @@ import { runnerRequest, runnerClient } from "../runner/client.ts";
 import { loadSchedules, registerSchedules, runCommand, schedulesPath, tickFn } from "../runner/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const tmp = () => tempDir({ after }, "ai-collab-sched-");
+const tmp = () => tempDir({ after }, "temmo-sched-");
 const dbFile = () => path.join(tmp(), "runner.db");
 const iso = (ms) => new Date(ms).toISOString();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -142,18 +142,18 @@ test("runCommand keeps the output tail, reports exit codes, timeouts and missing
   const slow = await runCommand(node("setTimeout(() => {}, 60000)"), { cwd, timeoutMs: 200 });
   assert.deepEqual([slow.ok, slow.timedOut], [false, true]);
 
-  const missing = await runCommand(["/nonexistent/ai-collab-binary"], { cwd, timeoutMs: 1000 });
+  const missing = await runCommand(["/nonexistent/temmo-binary"], { cwd, timeoutMs: 1000 });
   assert.equal(missing.ok, false);
   assert.match(missing.tail, /ENOENT/);
 });
 
-test("loadSchedules reads AI_COLLAB_SCHEDULES, treats a missing file as none, and reports bad entries", () => {
+test("loadSchedules reads TEMMO_SCHEDULES, treats a missing file as none, and reports bad entries", () => {
   const dir = tmp();
   const file = path.join(dir, "schedules.json");
-  assert.deepEqual(loadSchedules({ AI_COLLAB_SCHEDULES: file }), { entries: [], errors: [] });
+  assert.deepEqual(loadSchedules({ TEMMO_SCHEDULES: file }), { entries: [], errors: [] });
 
   writeFileSync(file, JSON.stringify([{ name: "pm", everyMinutes: 30, cwd: dir, command: ["cursor-agent", "-p"], timeoutSec: 900 }]));
-  assert.deepEqual(loadSchedules({ AI_COLLAB_SCHEDULES: file }), {
+  assert.deepEqual(loadSchedules({ TEMMO_SCHEDULES: file }), {
     entries: [{ name: "pm", everyMs: 1_800_000, cwd: dir, command: ["cursor-agent", "-p"], timeoutMs: 900_000 }],
     errors: [],
   });
@@ -168,21 +168,21 @@ test("loadSchedules reads AI_COLLAB_SCHEDULES, treats a missing file as none, an
   ];
   for (const entry of bad) {
     writeFileSync(file, JSON.stringify([entry]));
-    const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+    const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: file });
     assert.deepEqual([entries.length, errors.length], [0, 1]);
     assert.match(errors[0], /schedules\.json entry 0/);
   }
   const twice = { name: "pm", everyMinutes: 30, cwd: dir, command: ["x"] };
   writeFileSync(file, JSON.stringify([twice, twice]));
-  const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: file });
+  const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: file });
   assert.equal(entries.length, 1);
   assert.match(errors[0], /appears twice/);
 });
 
-test("schedulesPath defaults to the ai-collab config directory", () => {
+test("schedulesPath defaults to the temmo config directory", () => {
   const home = tmp();
-  assert.equal(schedulesPath({ HOME: home }), path.join(home, ".config", "ai-collab", "schedules.json"));
-  assert.equal(schedulesPath({ AI_COLLAB_SCHEDULES: "/x/s.json", HOME: home }), "/x/s.json");
+  assert.equal(schedulesPath({ HOME: home }), path.join(home, ".config", "temmo", "schedules.json"));
+  assert.equal(schedulesPath({ TEMMO_SCHEDULES: "/x/s.json", HOME: home }), "/x/s.json");
 });
 
 test("GET /v1/schedules lists schedules and POST run starts one over the control socket", async () => {
@@ -221,7 +221,7 @@ test("a paused project skips scheduled session starts and lets a scheduled resum
   const codex = path.join(cwd, "codex");
   writeFileSync(codex, "#!/bin/sh\necho ran\n", { mode: 0o700 });
   const project = { project: "demo", root: cwd, stateDir };
-  const env = { AI_COLLAB_STATE_DIR: stateDir, AI_COLLAB_SCOPE: "off" };
+  const env = { TEMMO_STATE_DIR: stateDir, TEMMO_SCOPE: "off" };
   setProjectPaused(project, true);
   const tick = (command) => tickFn({ name: "beat", cwd, command, timeoutMs: 1000 }, { env, projects: [project] })(
     new Date(0), new Date(0), { step: (_name, run) => run() },

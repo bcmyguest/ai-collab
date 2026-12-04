@@ -8,7 +8,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const LABEL = "aabbccddeeff0123";
 const ADDRESS = `claude#${LABEL}`;
-const setup = (t) => ({ stateDir: tempDir(t, "ai-collab-pad-runner-"), project: "demo", peer: "claude", session: LABEL });
+const setup = (t) => ({ stateDir: tempDir(t, "temmo-pad-runner-"), project: "demo", peer: "claude", session: LABEL });
 
 test("recordRunnerSections writes the runner sections and keeps the agent's", (t) => {
   const cfg = setup(t);

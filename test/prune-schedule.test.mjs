@@ -9,10 +9,10 @@ import { summaryLine } from "../lib/prune.ts";
 import { loadSchedules, runCommand } from "../runner/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const CLI = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
 const OLD = Date.parse("2026-01-01T00:00:00Z") / 1000;
 const MB = 1_000_000;
-const COMMAND = ["ai-collab", "prune", "--older-than", "7d", "--apply", "--json"];
+const COMMAND = ["temmo", "prune", "--older-than", "7d", "--apply", "--json"];
 
 function gitEnv() {
   return { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e" };
@@ -20,11 +20,11 @@ function gitEnv() {
 
 // A temp HOME with a registered project, one settled builder with a staged tree, and a fake systemctl on PATH.
 function fixture(t) {
-  const home = tempDir({ after }, "ai-collab-prune-sched-");
+  const home = tempDir({ after }, "temmo-prune-sched-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const bin = path.join(home, "bin");
   mkdirSync(bin);
-  symlinkSync(CLI, path.join(bin, "ai-collab"));
+  symlinkSync(CLI, path.join(bin, "temmo"));
   writeFileSync(path.join(bin, "systemctl"), "#!/bin/sh\necho inactive\n");
   chmodSync(path.join(bin, "systemctl"), 0o755);
   const repo = path.join(home, "repo");
@@ -34,9 +34,9 @@ function fixture(t) {
   writeFileSync(path.join(repo, "notes.md"), "# notes\n");
   git(["add", "notes.md"]);
   git(["commit", "-q", "-m", "init"], { GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" });
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ project: "fixture", root: repo }]));
-  const dir = path.join(home, ".local", "state", "ai-collab", "builders", "old1");
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ project: "fixture", root: repo }]));
+  const dir = path.join(home, ".local", "state", "temmo", "builders", "old1");
   mkdirSync(path.join(dir, "stage", "ai-collab-wt-old1"), { recursive: true });
   writeFileSync(path.join(dir, "stage", "ai-collab-wt-old1", "big.bin"), Buffer.alloc(MB, 1));
   writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "old1", phase: "finished", root: repo, worktree: path.join(home, "ai-collab-wt-old1"), unit: "builder-old1" }));
@@ -58,7 +58,7 @@ test("summaryLine reports bytes, counts and the top three skip reasons on one li
 
 test("a schedule entry for prune loads and its command applies in the project it names", async (t) => {
   const f = fixture(t);
-  const { entries, errors } = loadSchedules({ AI_COLLAB_SCHEDULES: f.schedules });
+  const { entries, errors } = loadSchedules({ TEMMO_SCHEDULES: f.schedules });
   assert.deepEqual(errors, []);
   assert.equal(entries.length, 1);
   assert.deepEqual(entries[0].command, COMMAND);

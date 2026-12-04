@@ -16,7 +16,7 @@ const TOKEN = "tok-test";
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy({ token: TOKEN });
   t.after(() => fake.close());
-  const env = (peer) => peerEnv(fake, { peer, AI_COLLAB_TOKEN: TOKEN, ...extra });
+  const env = (peer) => peerEnv(fake, { peer, TEMMO_TOKEN: TOKEN, ...extra });
   const alice = loadConfig(env("alice"));
   const bob = loadConfig(env("bob"));
   return { fake, alice, bob, env };
@@ -38,7 +38,7 @@ test("send to a peer goes to its inbox topic with bearer auth and a small envelo
 
 test("send validates target, membership, and size; broadcast uses the all topic", async (t) => {
   const { fake, alice } = await setup(t);
-  await assert.rejects(sendMessage(alice, "dave", "x"), /not in AI_COLLAB_PEERS/);
+  await assert.rejects(sendMessage(alice, "dave", "x"), /not in TEMMO_PEERS/);
   await assert.rejects(sendMessage(alice, "Bad Name", "x"), /invalid peer name/);
   await assert.rejects(sendMessage(alice, "bob", "   "), /empty message/);
   await assert.rejects(sendMessage(alice, "bob", "x".repeat(16001)), /over 16000/);
@@ -199,7 +199,7 @@ test("CLI: send, inbox, peers, and list-membership errors", async (t) => {
 
   r = io(aliceEnv);
   assert.equal(await runCli(["send", "zed", "x"], r.io), 1);
-  assert.match(r.o.err + r.o.out, /not in AI_COLLAB_PEERS|zed/);
+  assert.match(r.o.err + r.o.out, /not in TEMMO_PEERS|zed/);
 
   r = io(bobEnv);
   assert.equal(await runCli(["inbox"], r.io), 0);

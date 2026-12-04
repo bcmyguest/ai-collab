@@ -115,7 +115,7 @@ export async function reportContext(cfg: Cfg, tokens: number | null, { send = pu
     if (!armed) return false;
     const who = `${cfg.peer}#${cfg.session}`;
     const message = encodeEnvelope("alert", { from: cfg.peer, session: cfg.session, contextTokens: tokens, threshold: CONTEXT_ALERT_TOKENS }, cfg.wire);
-    await send(cfg, broadcastTopic(cfg.project), message, { title: `ai-collab: ${who} context ${tokens} tokens (> ${CONTEXT_ALERT_TOKENS})`, priority: alertPriority(readAlertLevel(), "other") });
+    await send(cfg, broadcastTopic(cfg.project), message, { title: `temmo: ${who} context ${tokens} tokens (> ${CONTEXT_ALERT_TOKENS})`, priority: alertPriority(readAlertLevel(), "other") });
     state.contextAlertArmed = false;
     writeState(file, state);
     return true;

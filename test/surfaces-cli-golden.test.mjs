@@ -37,10 +37,10 @@ async function capture(argv) {
     stdout: { write: (s) => { stdout += s; } },
     stderr: { write: (s) => { stderr += s; } },
   });
-  return { argv, code, stdout, stderr: stderr.replaceAll(env.AI_COLLAB_STATE_DIR, "<state>") };
+  return { argv, code, stdout, stderr: stderr.replaceAll(env.TEMMO_STATE_DIR, "<state>") };
 }
 
-test("ai-collab CLI usage and representative outputs match the golden", { timeout: 20000 }, async () => {
+test("temmo CLI usage and representative outputs match the golden", { timeout: 20000 }, async () => {
   const actual = [];
   for (const argv of CASES) actual.push(await capture(argv));
   const text = `${JSON.stringify(actual, null, 2)}\n`;

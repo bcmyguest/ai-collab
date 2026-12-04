@@ -1,5 +1,5 @@
 /**
- * The bus store on Postgres: events and files in the `bus` schema of AI_COLLAB_PG_DATABASE (the DBOS
+ * The bus store on Postgres: events and files in the `bus` schema of TEMMO_PG_DATABASE (the DBOS
  * container from lib/postgres.ts), created on first open: the bus's only durable store. Ids, ordering and
  * since-semantics match the memory store in lib/bus.ts.
  *
@@ -49,7 +49,7 @@ const rowEvent = (row: EventRow): BusEvent => ({
  * tables. Resolves once the schema exists and the LISTEN connection is up; on failure it closes every
  * connection it opened before rejecting, so a failed open leaves nothing that keeps the process alive.
  */
-export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAULT_RETENTION_MS, schema = "bus", applicationName = "ai-collab-bus", log = () => {} }: PostgresBusOptions) {
+export async function openPostgresBusStore({ url, filesDir, retentionMs = DEFAULT_RETENTION_MS, schema = "bus", applicationName = "temmo-bus", log = () => {} }: PostgresBusOptions) {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`bus: invalid schema ${schema}`);
   const { default: pg } = await import("pg");
   const channel = `${schema}_events`;

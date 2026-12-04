@@ -11,15 +11,15 @@ import { tempDir } from "./helpers/tmp.mjs";
 const MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 function setup() {
-  const home = tempDir({ after }, "ai-collab-team-author-");
+  const home = tempDir({ after }, "temmo-team-author-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex,cursor" },
   ]));
-  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "claude,codex,cursor", AI_COLLAB_URL: "http://127.0.0.1:9" };
-  return { env, cfg: loadConfig(env), root, globalDir: path.join(home, ".config", "ai-collab", "teams") };
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "claude,codex,cursor", TEMMO_URL: "http://127.0.0.1:9" };
+  return { env, cfg: loadConfig(env), root, globalDir: path.join(home, ".config", "temmo", "teams") };
 }
 
 // What a writing agent answers: prose, one ```dot block, more prose.
@@ -171,7 +171,7 @@ test("a built-in name and a legacy team name are refused", async () => {
   const fix = readFileSync(new URL("../lib/team-templates/fix-and-review/team.dot", import.meta.url), "utf8");
   await assert.rejects(saveAuthoredTeam(cfg, { name: "fix-and-review", dot: fix, env, models: MODELS }), /built-in pattern/);
 
-  const file = path.join(env.HOME, ".config", "ai-collab", "projects.json");
+  const file = path.join(env.HOME, ".config", "temmo", "projects.json");
   const projects = JSON.parse(readFileSync(file, "utf8"));
   projects[0].teams = { crew: ["codex"] };
   writeFileSync(file, JSON.stringify(projects));
@@ -227,9 +227,9 @@ test("a writing agent that fails or answers no DOT reports it without writing", 
 
 test("the writing agent's harness and model come from the env, defaulting to cursor deepseek", () => {
   assert.deepEqual(authorModel({}), { harness: "cursor", model: "deepseek-v41-flash-1017-high" });
-  assert.deepEqual(authorModel({ AI_COLLAB_TEAM_AUTHOR_MODEL: "claude:claude-haiku-5-5" }), { harness: "claude", model: "claude-haiku-5-5" });
-  assert.deepEqual(authorModel({ AI_COLLAB_TEAM_AUTHOR_MODEL: "codex" }), { harness: "codex", model: "" });
-  assert.deepEqual(authorModel({ AI_COLLAB_TEAM_AUTHOR_MODEL: "gemini" }), { harness: "cursor", model: "deepseek-v41-flash-1017-high" });
+  assert.deepEqual(authorModel({ TEMMO_TEAM_AUTHOR_MODEL: "claude:claude-haiku-5-5" }), { harness: "claude", model: "claude-haiku-5-5" });
+  assert.deepEqual(authorModel({ TEMMO_TEAM_AUTHOR_MODEL: "codex" }), { harness: "codex", model: "" });
+  assert.deepEqual(authorModel({ TEMMO_TEAM_AUTHOR_MODEL: "gemini" }), { harness: "cursor", model: "deepseek-v41-flash-1017-high" });
   assert.deepEqual(authorCommand("opencode", "brief", "openai/gpt-5"), ["opencode", ["run", "-m", "openai/gpt-5", "brief"]]);
   assert.equal(authorCommand("nope", "brief"), null);
 });
@@ -239,5 +239,5 @@ test("a project without the configured writer harness falls back to one it can r
   assert.deepEqual(authorHarness({}, ["codex"]), { harness: "codex", model: "" });
   assert.deepEqual(authorHarness({}, ["cursor", "codex"]), { harness: "cursor", model: "deepseek-v41-flash-1017-high" }, "the configured harness wins when it is installed");
   assert.deepEqual(authorHarness({}, []), { harness: "cursor", model: "deepseek-v41-flash-1017-high" }, "no harness list means no fallback");
-  assert.deepEqual(authorHarness({ AI_COLLAB_TEAM_AUTHOR_MODEL: "claude:claude-haiku-5-5" }, ["codex"]), { harness: "codex", model: "" });
+  assert.deepEqual(authorHarness({ TEMMO_TEAM_AUTHOR_MODEL: "claude:claude-haiku-5-5" }, ["codex"]), { harness: "codex", model: "" });
 });

@@ -3,5 +3,5 @@ import { homedir } from "node:os";
 
 export function pgPasswordFile(env: NodeJS.ProcessEnv): string {
   const configHome = env.XDG_CONFIG_HOME || path.join(env.HOME || homedir(), ".config");
-  return path.join(configHome, "ai-collab", "pg-password");
+  return path.join(configHome, "temmo", "pg-password");
 }

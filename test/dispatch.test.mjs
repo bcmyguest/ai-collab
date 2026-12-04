@@ -16,7 +16,7 @@ const OPENCODE_ID = "ses_0123456789abcdefghijABCDEFGH";
 async function setup(t, { harness = "codex", event = "Stop", sessionId = harness === "codex" ? CODEX_ID : OPENCODE_ID } = {}) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,codex,opencode,cursor" });
+  const env = peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,codex,opencode,cursor" });
   const cfg = loadConfig(env);
   const label = sessionLabel(sessionId);
   const address = `${harness}#${label}`;
@@ -25,8 +25,8 @@ async function setup(t, { harness = "codex", event = "Stop", sessionId = harness
   writeState(join(registry, `${address}.json`), {
     id: address, sessionId, cwd: "/tmp", harness, event, seenAt: Date.now(), pid: process.pid, pidStart: processStart(process.pid),
   });
-  const bob = loadConfig(peerEnv(fake, { peer: "bob", AI_COLLAB_PEERS: env.AI_COLLAB_PEERS, AI_COLLAB_STATE_DIR: cfg.stateDir }));
-  const target = loadConfig({ ...env, AI_COLLAB_PEER: harness }, { session: label });
+  const bob = loadConfig(peerEnv(fake, { peer: "bob", TEMMO_PEERS: env.TEMMO_PEERS, TEMMO_STATE_DIR: cfg.stateDir }));
+  const target = loadConfig({ ...env, TEMMO_PEER: harness }, { session: label });
   const clock = { t: Date.now() };
   const runs = [];
   const calls = [];
@@ -106,7 +106,7 @@ test("an expect_reply message is redelivered after 10 min as 'attempt N of 5' un
   assert.match(runs[1][1][4], /attempt 2 of 5/);
 
   // The target answers: no further redelivery.
-  const targetCfg = loadConfig(peerEnv(fake, { peer: "codex", AI_COLLAB_PEERS: "alice,bob,codex", AI_COLLAB_STATE_DIR: bob.stateDir }), { session: label });
+  const targetCfg = loadConfig(peerEnv(fake, { peer: "codex", TEMMO_PEERS: "alice,bob,codex", TEMMO_STATE_DIR: bob.stateDir }), { session: label });
   await sendMessage(targetCfg, "bob", "on it", { replyTo: sent.id, state: "working" });
   clock.t += REDELIVER_MS + 1000;
   const counts = await dispatcher.tick();
@@ -140,7 +140,7 @@ test("redelivery stops after 5 attempts and after the 24 h TTL", async (t) => {
 test("a failed push leaves the message for the session's hooks", async (t) => {
   const { fake, bob, target, address } = await setup(t);
   const failing = createDispatcher({
-    projects: () => [loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "alice,bob,codex", AI_COLLAB_STATE_DIR: bob.stateDir }))],
+    projects: () => [loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "alice,bob,codex", TEMMO_STATE_DIR: bob.stateDir }))],
     run: async () => 1, idle: async () => "idle", env: {},
   });
   await sendMessage(bob, address, "keep me");

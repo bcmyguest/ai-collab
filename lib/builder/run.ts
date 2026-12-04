@@ -26,10 +26,10 @@ export function briefNotes({ task, branch, workdir }: { task: string; branch: st
     "## Builder sandbox",
     `You run inside an OpenShell sandbox. Your worktree is ${workdir} on branch ${branch}; ${BASE_REF} is the base.`,
     "git, node, npm and oncebitten are on PATH. Commit your work on this branch with git; the host copies your commits back after you exit.",
-    `\`ai-collab task set|progress\` are recorded and applied on the host when you exit; \`ai-collab task show ${task}\` prints a snapshot. Nothing else of ai-collab works here.`,
+    `\`temmo task set|progress\` are recorded and applied on the host when you exit; \`temmo task show ${task}\` prints a snapshot. Nothing else of temmo works here.`,
     "Use TMPDIR=$(mktemp -d -p /tmp) for the test suite: /dev/shm is not writable here.",
     `Before marking the task done, run \`oncebitten check --base ${BASE_REF}\` and fix what fires.`,
-    `Finish with \`ai-collab task set ${task} status=done\`, or status=blocked detail=<reason>.`,
+    `Finish with \`temmo task set ${task} status=done\`, or status=blocked detail=<reason>.`,
     "",
   ].join("\n");
 }
@@ -130,7 +130,7 @@ export async function retryLimitedBuilder(state: BuilderState, paths: BuilderPat
 export async function runSandboxAgent(state: BuilderState, paths: BuilderPaths, staged: BuilderStaged, { openshell, env, log, onChild, signal }: BuilderContext & { onChild?: (child: ChildProcess | null) => void }) {
   signal?.throwIfAborted();
   const original = state.prompt ?? readFileSync(paths.brief, "utf8");
-  const brief = staged.builderCode ? original + "\nUse ai-collab-code run_code to batch related sh, read, grep and edit operations. "
+  const brief = staged.builderCode ? original + "\nUse temmo-code run_code to batch related sh, read, grep and edit operations. "
     + "Check command exit codes and return only the findings needed for your next decision." : original;
   const launcher = staged.layout.file ? staged.layout.dir + "/" + basename(staged.layout.tree) : undefined;
   const argv = S.execArgv({

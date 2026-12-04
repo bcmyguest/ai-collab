@@ -1,4 +1,4 @@
-// `ai-collab land request|finish <branch>` on any agent checkout; `ai-collab deploy` on the host: main, or any tree with --from.
+// `temmo land request|finish <branch>` on any agent checkout; `temmo deploy` on the host: main, or any tree with --from.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -21,25 +21,25 @@ type DeployResult = { status: string; line?: string; to?: string; tree?: string;
 type LandCfg = { project?: string; peer?: string; session?: string };
 type InFlight = (env: NodeJS.ProcessEnv) => Promise<string[]>;
 
-const LAND_USAGE = `Usage: ai-collab land request <branch> [--proof <file>] [--title "<text>"] [--description <file>]
+const LAND_USAGE = `Usage: temmo land request <branch> [--proof <file>] [--title "<text>"] [--description <file>]
 Pushes <branch> (never main) and opens its PR into main, or reuses the open one. Prints the PR URL.
 Without flags the title and body come from the commits. --proof adds the commits and proof to the body;
 --title and --description let the author choose the PR title and body (write them; do not settle for the log).
-Usage: ai-collab land finish <branch> [--proof <file>] [--title "<text>"] [--description <file>] [--landing pr|packet|branch] [--task <id>]
+Usage: temmo land finish <branch> [--proof <file>] [--title "<text>"] [--description <file>] [--landing pr|packet|branch] [--task <id>]
 The default is a draft PR with the proof in its body when origin is GitHub and gh is signed in, else a
 review packet on the project's task board; never pushes main.
 `;
-const DEPLOY_USAGE = `Usage: ai-collab deploy [--if-moved] [--force]
-       ai-collab deploy --main [--force]
-       ai-collab deploy --from <worktree-path|branch> [--allow-dirty] [--force]
-       ai-collab deploy --install-units
+const DEPLOY_USAGE = `Usage: temmo deploy [--if-moved] [--force]
+       temmo deploy --main [--force]
+       temmo deploy --from <worktree-path|branch> [--allow-dirty] [--force]
+       temmo deploy --install-units
 Runs on the PM host (Linux, systemd user units). Plain deploy uses ${HOST_CHECKOUT}: refuses a dirty checkout or one
 not on main, pulls --ff-only, and when HEAD moved runs npm ci --include=dev and npm run build. Every deploy then
-points the deploy link at the tree, restarts ai-collab-ui once, verifies it, publishes one result line to the operator
-channel, and restarts ai-collab-bus and ai-collab-runner in a transient unit.
+points the deploy link at the tree, restarts temmo-ui once, verifies it, publishes one result line to the operator
+channel, and restarts temmo-bus and temmo-runner in a transient unit.
 --if-moved   do nothing unless origin/main differs from the last deployed main (the auto-deploy schedule uses it)
 --from       deploy a worktree (a path starting with /, ./ or ../) or a branch, checked out detached under
-             ~/.cache/ai-collab-deploy/<branch>; plain deploys and --if-moved hold until --main
+             ~/.cache/temmo-deploy/<branch>; plain deploys and --if-moved hold until --main
 --main       return the services to ${HOST_CHECKOUT} on main
 --allow-dirty  deploy a --from tree with tracked changes
 --force      restart despite in-flight runner turns or a DBOS app-version change
@@ -51,7 +51,7 @@ const DEPLOY_OPTIONS = {
   "allow-dirty": { type: "boolean" }, "install-units": { type: "boolean" }, help: { type: "boolean" },
 } as const;
 // The UI restarts in-process before its verify; the bus and runner restart last, in a transient unit.
-const LATE_SERVICES = SERVICES.filter((service: string) => service !== "ai-collab-ui");
+const LATE_SERVICES = SERVICES.filter((service: string) => service !== "temmo-ui");
 const SHORT = 12;
 
 const lastLine = (text = "") => text.trim().split("\n").pop() ?? "";
@@ -63,7 +63,7 @@ async function publishToOperators(line: string, env: NodeJS.ProcessEnv): Promise
   // operatorConfigs keeps only enabled configs.
   const configs: Cfg[] = passJs(operatorConfigs(env));
   await Promise.all(configs.map((cfg) =>
-    publish(cfg, broadcastTopic(cfg.project), line, { title: "ai-collab: deploy" })));
+    publish(cfg, broadcastTopic(cfg.project), line, { title: "temmo: deploy" })));
 }
 
 // Reads `land` flags (--proof, --title, --description plus any extra allowed flags); null on an unknown flag or a missing value.
@@ -99,7 +99,7 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
       out.write(`${url}\n`);
       return 0;
     } catch (error) {
-      err.write(`ai-collab: land: ${(error as Error).message}\n`);
+      err.write(`temmo: land: ${(error as Error).message}\n`);
       return 1;
     }
   }
@@ -110,7 +110,7 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
   }
   const { proof: proofFile, landing, task, title, description: descriptionFile } = flags;
   if (!proofFile && landing !== "branch") {
-    err.write("ai-collab: land: finish needs --proof <file> unless --landing branch\n");
+    err.write("temmo: land: finish needs --proof <file> unless --landing branch\n");
     return 1;
   }
   try {
@@ -118,7 +118,7 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
     const description = descriptionFile ? readFileSync(descriptionFile, "utf8") : undefined;
     const by = cfg.peer && cfg.session ? `${cfg.peer}#${cfg.session}` : cfg.peer || "cli";
     // The store opens only when the packet path uses it; without a project that path refuses.
-    const noBoard = () => { throw new Error("the packet landing needs a project task board: set AI_COLLAB_PROJECT or pass --landing pr|branch"); };
+    const noBoard = () => { throw new Error("the packet landing needs a project task board: set TEMMO_PROJECT or pass --landing pr|branch"); };
     const tasks = cfg.project ? openTasks(cfg.project, env) : { add: noBoard, submitReview: noBoard };
     const result = await finishBranch(branch, passJs({ run, cwd, proof, tasks, by, ...(landing ? { landing } : {}), ...(task ? { task } : {}), ...(title ? { title } : {}), ...(description !== undefined ? { description } : {}) }));
     if (result.landing === "pr") out.write(`pr: ${result.url}${result.created ? "" : " (existing)"}\n`);
@@ -126,7 +126,7 @@ export async function land(args: string[], { out, err, run = execRun, cwd = proc
     else out.write(`branch: pushed ${result.branch}\n`);
     return 0;
   } catch (error) {
-    err.write(`ai-collab: land: ${(error as Error).message}\n`);
+    err.write(`temmo: land: ${(error as Error).message}\n`);
     return 1;
   }
 }
@@ -165,7 +165,7 @@ export async function deploy(args: string[], {
     return 0;
   }
   if (!flags) {
-    if (message) err.write(`ai-collab: deploy: ${message}\n`);
+    if (message) err.write(`temmo: deploy: ${message}\n`);
     err.write(DEPLOY_USAGE);
     return 1;
   }
@@ -175,12 +175,12 @@ export async function deploy(args: string[], {
       out.write(`run once: systemctl --user restart ${SERVICES.join(" ")}\n`);
       return 0;
     } catch (error) {
-      err.write(`ai-collab: deploy: ${(error as Error).message}\n`);
+      err.write(`temmo: deploy: ${(error as Error).message}\n`);
       return 1;
     }
   }
   if (flags.from !== undefined && !unitsInstalled(env, SERVICES)) {
-    err.write(`ai-collab: deploy: the units do not run through ${deployLink(env)}; run ai-collab deploy --install-units once\n`);
+    err.write(`temmo: deploy: the units do not run through ${deployLink(env)}; run temmo deploy --install-units once\n`);
     return 1;
   }
   // One deploy at a time: a second run (the timer while a deploy is slow) reports and leaves.
@@ -202,7 +202,7 @@ export async function deploy(args: string[], {
   // A repeated skip (same reason as the last recorded result) stays off the operator channel.
   const last = readLastDeploy(env);
   const repeat = result.status === "skipped" && last?.status === "skipped" && last.line === result.line;
-  if (!repeat) await send(result.line ?? "", env).catch((error: Error) => err.write(`ai-collab: deploy: publish failed: ${error.message}\n`));
+  if (!repeat) await send(result.line ?? "", env).catch((error: Error) => err.write(`temmo: deploy: publish failed: ${error.message}\n`));
   // deployed is the main commit last shipped; a skip, a failure or another tree carries it over.
   const shipped = result.status === "deployed" && result.ref === "main" ? result.to : last?.deployed;
   // ref, tree and sha follow the link: set by the deploy that pointed it, else carried over.
@@ -216,7 +216,7 @@ export async function deploy(args: string[], {
   // Last: the restart stops the runner, so everything else is recorded first.
   const restart = await restartServices({ run, services: LATE_SERVICES });
   if (restart.status !== 0) {
-    err.write(`ai-collab: deploy: restart failed: ${lastLine(restart.stderr) || `exit ${restart.status}`}\n`);
+    err.write(`temmo: deploy: restart failed: ${lastLine(restart.stderr) || `exit ${restart.status}`}\n`);
     return 1;
   }
   return 0;
@@ -231,7 +231,7 @@ async function deployTree(flags: Flags, { env, run, hostCheckout, npm, nodePath,
   const last = readLastDeploy(env);
   if (held && flags.from === undefined && !flags.main) {
     if (flags["if-moved"]) return { status: "unchanged" };
-    return skipped(`${last?.ref ?? linked} is deployed; run ai-collab deploy --main to return`);
+    return skipped(`${last?.ref ?? linked} is deployed; run temmo deploy --main to return`);
   }
   // Read before any checkout: the version the running services use.
   const runningDbos = dbosVersion(held ? linked : hostCheckout);
@@ -274,11 +274,11 @@ async function deployTree(flags: Flags, { env, run, hostCheckout, npm, nodePath,
   const late = await preflight(built.tree);
   if (late) return skipped(late);
   pointLink(env, built.tree);
-  const restart = await run("systemctl", ["--user", "restart", "ai-collab-ui.service"], { encoding: "utf8" });
+  const restart = await run("systemctl", ["--user", "restart", "temmo-ui.service"], { encoding: "utf8" });
   if (restart.status !== 0) return { ...built, ...failed(`UI restart exited ${restart.status}`) };
   const verify = await run(nodePath, [join(built.tree, "deploy", "verify-ui.mjs")], { cwd: built.tree, env, encoding: "utf8" });
   if (verify.status !== 0) return { ...built, ...failed(`UI verify exited ${verify.status}`) };
-  // Without this, installed plugin copies keep the code from the last ai-collab setup.
+  // Without this, installed plugin copies keep the code from the last temmo setup.
   if (!env.HOME) return built;
   try {
     const peers = refreshPluginCopies(built.tree, env.HOME);

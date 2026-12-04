@@ -10,17 +10,17 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { peerEnv } from "./helpers/env.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const SCRIPT = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
 
 async function server(t, { setting, openshell }) {
   const fake = await startFakeNtfy();
   const base = peerEnv(fake, { peer: "alice" });
-  const config = tempDir({ after }, "ai-collab-rcf-");
-  mkdirSync(path.join(config, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(config, "ai-collab", "defaults.json"), JSON.stringify(setting === undefined ? {} : { readsThroughRunCode: setting }));
-  const bin = tempDir({ after }, "ai-collab-rcf-bin-");
+  const config = tempDir({ after }, "temmo-rcf-");
+  mkdirSync(path.join(config, "temmo"), { recursive: true });
+  writeFileSync(path.join(config, "temmo", "defaults.json"), JSON.stringify(setting === undefined ? {} : { readsThroughRunCode: setting }));
+  const bin = tempDir({ after }, "temmo-rcf-bin-");
   if (openshell) { writeFileSync(path.join(bin, "openshell"), "#!/bin/sh\nexit 0\n"); chmodSync(path.join(bin, "openshell"), 0o755); }
-  const env = { ...base, XDG_CONFIG_HOME: config, PATH: `${bin}:${path.dirname(process.execPath)}`, AI_COLLAB_OPENSHELL_BIN: "" };
+  const env = { ...base, XDG_CONFIG_HOME: config, PATH: `${bin}:${path.dirname(process.execPath)}`, TEMMO_OPENSHELL_BIN: "" };
   const child = spawn(process.execPath, [SCRIPT, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => { child.kill(); return fake.close(); });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

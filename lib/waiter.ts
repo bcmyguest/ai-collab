@@ -80,7 +80,7 @@ async function holdStarts(held: () => boolean, ms: number): Promise<boolean> {
 function wakeText(cfg: Cfg, messages: InboxMessage[]): string {
   return [
     formatInbox(messages, { session: cfg.session, peer: cfg.peer }),
-    "[ai-collab] These messages arrived while this session was idle. Answer the operator as instructed above.",
+    "[temmo] These messages arrived while this session was idle. Answer the operator as instructed above.",
   ].filter(Boolean).join("\n");
 }
 

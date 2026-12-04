@@ -25,7 +25,7 @@ for (const wire of [undefined, "legacy"]) {
   test(`structured publishers use ${wire ?? "AG-UI by default"} and keep plain questions`, async t => {
     const fake = await startFakeNtfy();
     t.after(() => fake.close());
-    const cfg = { ...loadConfig(peerEnv(fake, { peer: "alice", AI_COLLAB_WIRE: wire })), session: SESSION };
+    const cfg = { ...loadConfig(peerEnv(fake, { peer: "alice", TEMMO_WIRE: wire })), session: SESSION };
     await sendMessage(cfg, "bob", "direct");
     await sendMessage(cfg, "all", "broadcast");
     await publishStatus(cfg, { harness: "claude", event: "start" });
@@ -54,15 +54,15 @@ for (const wire of [undefined, "legacy"]) {
 }
 
 test("wire follows the project config and env and keeps distinct tool-result IDs", async t => {
-  const dir = tempDir(t, "ai-collab-wire-");
+  const dir = tempDir(t, "temmo-wire-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, "ai-collab"));
-  writeFileSync(join(dir, "ai-collab", "projects.json"), JSON.stringify([{ root: dir, project: "demo", wire: "legacy" }]));
+  mkdirSync(join(dir, "temmo"));
+  writeFileSync(join(dir, "temmo", "projects.json"), JSON.stringify([{ root: dir, project: "demo", wire: "legacy" }]));
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
   const env = peerEnv(fake, { peer: "alice", XDG_CONFIG_HOME: dir });
   assert.equal(loadConfig(env, { cwd: dir }).wire, "legacy");
-  const config = loadConfig({ ...env, AI_COLLAB_WIRE: "agui" }, { cwd: dir });
+  const config = loadConfig({ ...env, TEMMO_WIRE: "agui" }, { cwd: dir });
   assert.equal(config.wire, "agui");
   await sendMessage(config, "bob", "one copy");
   assert.equal(fake.state.publishes.length, 1);

@@ -6,7 +6,7 @@ import { listenControl, route } from "../runner/control.ts";
 import { readScheduleRuns, readSchedules } from "../web/server/schedules.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const tmp = () => tempDir({ after }, "ai-collab-runs-");
+const tmp = () => tempDir({ after }, "temmo-runs-");
 
 test("the durable store lists a schedule's ticks and refuses an unknown schedule with 404", async () => {
   const durable = openDurable(path.join(tmp(), "runner.db"), { now: () => 600_000 });

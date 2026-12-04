@@ -64,9 +64,9 @@ function sandboxedClaude(env) {
 async function lab(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(fileEnd, "ai-collab-thread-openshell-");
+  const home = tempDir(fileEnd, "temmo-thread-openshell-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   // The runner's rebase writes commits, so the repo needs an identity where git cannot guess one (CI).
   git(root, "config", "user.name", "Test");
@@ -74,13 +74,13 @@ async function lab(t) {
   git(root, "commit", "--quiet", "--allow-empty", "-m", "init");
   git(root, "checkout", "--quiet", "-b", "thread/x");
   git(root, "commit", "--quiet", "--allow-empty", "-m", "thread work");
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const claudeBin = path.join(home, "claude-bin");
   writeFileSync(claudeBin, "#!/bin/sh\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), AI_COLLAB_CLAUDE_BIN: claudeBin,
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_OPENSHELL_BIN: OPENSHELL, FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"), TEMMO_CLAUDE_BIN: claudeBin,
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   const codex = createFakeAdapter({ harness: "codex" });

@@ -14,15 +14,15 @@ import { sessionState } from "../web/lib/session-state.js";
 import { taskBoard } from "../web/server/task-board.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const cli = fileURLToPath(new URL("../scripts/ai-collab.mjs", import.meta.url));
+const cli = fileURLToPath(new URL("../scripts/temmo.mjs", import.meta.url));
 
 test("job run reports the child until exit and preserves its exit code", async t => {
-  const home = tempDir(t, "ai-collab-job-");
+  const home = tempDir(t, "temmo-job-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const id = "job-test";
   const env = {
-    HOME: home, AI_COLLAB_STATE_DIR: join(home, "state"), AI_COLLAB_PROJECT: "demo",
-    AI_COLLAB_PEER: "codex", AI_COLLAB_SESSION: sessionLabel(id),
+    HOME: home, TEMMO_STATE_DIR: join(home, "state"), TEMMO_PROJECT: "demo",
+    TEMMO_PEER: "codex", TEMMO_SESSION: sessionLabel(id),
   };
   const cfg = loadConfig(env, { cwd: home });
   await recordSession(cfg, { id, cwd: home, harness: "codex", event: "Stop" });

@@ -9,7 +9,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { loadConfig, sessionLabel } from "../lib/config.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const HOOK = fileURLToPath(new URL("../scripts/ai-collab-hook.mjs", import.meta.url));
+const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const run = (input, env) => new Promise((resolve) => {
   const child = spawn(process.execPath, [HOOK, "--host", "claude"], { env, stdio: ["pipe", "pipe", "pipe"] });
   child.on("close", resolve);
@@ -19,7 +19,7 @@ const run = (input, env) => new Promise((resolve) => {
 test("a subagent's hook in another folder does not rewrite the parent's registry entry", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const stateDir = tempDir(t, "ai-collab-state-");
+  const stateDir = tempDir(t, "temmo-state-");
   const env = peerEnv(fake, { peer: "alice", stateDir });
   const cfg = { ...loadConfig(env), session: sessionLabel("s-root") };
   const file = path.join(cfg.stateDir, cfg.project, "registry", `alice#${cfg.session}.json`);

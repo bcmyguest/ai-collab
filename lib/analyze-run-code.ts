@@ -1,5 +1,5 @@
 /**
- * `ai-collab analyze run-code`: how forcing ai-collab reads through run_code / run_read_code changed agent behaviour
+ * `temmo analyze run-code`: how forcing temmo reads through run_code / run_read_code changed agent behaviour
  * and cost, before vs after a cutover. Reads local harness logs only; sources live in analyze-sources.ts.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ export const ROLES: string[] = ["pm", "builder", "interactive", "subagent"];
 const PERIODS: string[] = ["before", "partial", "after"];
 const TOP_AGENTS = 15;
 
-export const USAGE = `usage: ai-collab analyze run-code [--since ISO] [--until ISO] [--cutover ISO] [--partial ISO|none] [--agent SELECTOR]...
+export const USAGE = `usage: temmo analyze run-code [--since ISO] [--until ISO] [--cutover ISO] [--partial ISO|none] [--agent SELECTOR]...
                                 [--tz ZONE] [--out FILE|-] [--jsonl FILE] [--otlp-export URL] [--phoenix-project NAME]
   --cutover   instant run_code reads became enforced everywhere (default ${DEFAULT_CUTOVER})
   --partial   instant MCP reads became enforced, CLI reads not yet (default ${DEFAULT_PARTIAL}; none disables the middle period)
@@ -47,7 +47,7 @@ const OPENAI = {
   "gpt-6.2-sol": [[2, 0.1, 10], [4, 0.2, 15]], "gpt-5.6-sol": [[4, 0.4, 20], [8, 0.8, 30]], "gpt-5.6-terra": [[2, 0.2, 12], [4, 0.4, 18]],
   "gpt-5.6-luna": [[0.2, 0.02, 1.2], [0.4, 0.04, 1.8]], "gpt-5.3-codex": [[1.75, 0.175, 14], [1.75, 0.175, 14]],
 };
-const BUILDER_CWD = /\/ai-collab-wt-|\/\.local\/state\/ai-collab\/builders\/|^\/sandbox(?:\/|$)/;
+const BUILDER_CWD = /\/ai-collab-wt-|\/\.local\/state\/temmo\/builders\/|^\/sandbox(?:\/|$)/;
 const ADDRESS = /^(claude|codex|cursor|opencode)#[0-9a-f]{16}$/;
 const VALUE_FLAGS = ["since", "until", "cutover", "partial", "out", "jsonl", "tz", "otlp-export", "phoenix-project", "schedules"];
 const OPTIONS: ParseArgsOptionsConfig = {
@@ -248,7 +248,7 @@ export function renderReport(rows: Row[], { cut, tz, since, until, scheduleRuns 
     groupRows(rows, (r) => ({ harness: r.harness, model: r.model, period: r.period })).sort((a, b) => (a.harness as string).localeCompare(b.harness as string) || (a.model as string).localeCompare(b.model as string) || order(a.period, b.period))
       .map((r) => [r.harness as string, r.model as string, r.period as string, n(r.turns), r.readTurns.n, r.reads.mcp_read, r.reads.cli_read, r.reads.run_code, r.reads.run_read_code, r.reads.bypass_read, r.refusals.mcp, r.refusals.cli, r.runCodeErrors, ratio(r.calls, r.turns)])), "");
 
-  out.push("## Tokens per turn: turns with ai-collab reads vs without", "");
+  out.push("## Tokens per turn: turns with temmo reads vs without", "");
   out.push("Input counts uncached input plus cache writes; cached is cache reads. Turns without usage data (Cursor) are left out.", "");
   out.push(table(["Harness", "Model", "Period", "Read turns", "Input", "Cached", "Output", "Plain turns", "Input", "Cached", "Output"],
     groupRows(rows, (r) => ({ harness: r.harness, model: r.model, period: r.period })).filter((r) => r.usageTurns).sort((a, b) => (a.harness as string).localeCompare(b.harness as string) || (a.model as string).localeCompare(b.model as string) || order(a.period, b.period))
@@ -299,7 +299,7 @@ export function renderReport(rows: Row[], { cut, tz, since, until, scheduleRuns 
   out.push("## Method and gaps", "");
   out.push(
     "- Turn = one model response. Claude: one per message.id + requestId, keeping the largest output count; tool_use blocks are the union over the split lines. Codex: one per response_id of token_usage_record, with tool calls attached to the next record. OpenCode: one per assistant message.",
-    "- Read paths: MCP read tools of the ai-collab server (task_list, list_agents, list_sessions, channel_history, team_status, pattern_list, pattern_status); CLI reads (`ai-collab task list|show`, `agents`, `sessions`, `history`, `peers`, `team status`, `pattern list`, `status`); run_code; run_read_code; bypass reads (read tools, cat, grep, jq and similar on ~/.local/share/ai-collab/tasks or ~/.local/state/ai-collab, builder state excluded).",
+    "- Read paths: MCP read tools of the temmo server (task_list, list_agents, list_sessions, channel_history, team_status, pattern_list, pattern_status); CLI reads (`temmo task list|show`, `agents`, `sessions`, `history`, `peers`, `team status`, `pattern list`, `status`); run_code; run_read_code; bypass reads (read tools, cat, grep, jq and similar on ~/.local/share/temmo/tasks or ~/.local/state/temmo, builder state excluded).",
     "- A refusal is a result containing `through run_code` (MCP isError, CLI exit 3). A run_code failure is `ok:false`, a staging error, or an error that is not a refusal. Calls from an agent that runs a CLI read inside a Codex `exec` script are matched by text.",
     "- Roles: subagent = sidechain or child session; pm = a session a schedule named `pm` resumes (`--resume <id>` in schedules.json); builder = cwd in an ai-collab-wt-* worktree, a builder state directory or /sandbox; everything else is interactive. The builder rule also matches an interactive session that works in such a worktree.",
     "- Agent address = harness#sha256(native session id)[0:16]. Subagents carry their parent's address.",
@@ -313,17 +313,17 @@ export function renderReport(rows: Row[], { cut, tz, since, until, scheduleRuns 
 function spanOf(t: Annotated) {
   const id = createHash("sha256").update(`${t.agent}|${t.ts}|${t.model}`).digest("hex");
   const attrs = {
-    "openinference.span.kind": "LLM", "llm.model_name": t.model, "session.id": t.agent, "ai_collab.agent": t.agent, "ai_collab.harness": t.harness, "ai_collab.role": t.role,
-    "ai_collab.period": t.period, "ai_collab.tool_calls": t.calls.length,
-    "ai_collab.read_calls": t.calls.filter((c) => READ_PATHS.includes(c.path as string)).length, "ai_collab.bypass_reads": t.calls.filter((c) => c.path === "bypass_read").length,
-    "ai_collab.refused": t.calls.filter((c) => c.refused).length,
+    "openinference.span.kind": "LLM", "llm.model_name": t.model, "session.id": t.agent, "temmo.agent": t.agent, "temmo.harness": t.harness, "temmo.role": t.role,
+    "temmo.period": t.period, "temmo.tool_calls": t.calls.length,
+    "temmo.read_calls": t.calls.filter((c) => READ_PATHS.includes(c.path as string)).length, "temmo.bypass_reads": t.calls.filter((c) => c.path === "bypass_read").length,
+    "temmo.refused": t.calls.filter((c) => c.refused).length,
   };
   if (t.tok) Object.assign(attrs, { "llm.token_count.prompt": t.tok.input + t.tok.cw5 + t.tok.cw1 + t.tok.cacheRead, "llm.token_count.completion": t.tok.output, "llm.token_count.prompt_details.cache_read": t.tok.cacheRead });
   return { traceId: createHash("sha256").update(t.agent).digest("hex").slice(0, 32), spanId: id.slice(0, 16), name: `${t.harness} turn`, startMs: t.ts, endMs: t.ts + 1, attrs };
 }
 
 /** POST turns as OTLP spans in batches; returns the number sent. */
-export async function exportOtlp(turns: Annotated[], url: string, { project = "ai-collab-run-code-impact", batch = 500, fetchImpl = fetch }: { project?: string; batch?: number; fetchImpl?: typeof fetch } = {}): Promise<number> {
+export async function exportOtlp(turns: Annotated[], url: string, { project = "temmo-run-code-impact", batch = 500, fetchImpl = fetch }: { project?: string; batch?: number; fetchImpl?: typeof fetch } = {}): Promise<number> {
   let sent = 0;
   for (let i = 0; i < turns.length; i += batch) {
     const body = encodeTraceRequest(turns.slice(i, i + batch).map(spanOf), { project });
@@ -378,7 +378,7 @@ let win: TimeWindow;
     win = { since: o.since ? instant(o.since, "--since") : null, until: o.until ? instant(o.until, "--until") : null };
     new Intl.DateTimeFormat("en-CA", { timeZone: o.tz || DEFAULT_TZ });
   } catch (e) {
-    err.write(`ai-collab: ${(e as Error).message}\n${USAGE}\n`);
+    err.write(`temmo: ${(e as Error).message}\n${USAGE}\n`);
     return 2;
   }
   const home = env.HOME || homedir();
@@ -396,20 +396,20 @@ let win: TimeWindow;
     if (r.tasks) tasks = r.tasks;
     for (const x of r.notes || []) if (!notes.includes(x)) notes.push(x);
   }
-  const pmLabels = pmLabelsOf(env.AI_COLLAB_SCHEDULES || join(configDir(env), "schedules.json"));
+  const pmLabels = pmLabelsOf(env.TEMMO_SCHEDULES || join(configDir(env), "schedules.json"));
   const ctx: Ctx = { cut, tz, pmLabels, selectors };
   const rows = aggregate(turns, ctx);
   const generated = new Date().toISOString().slice(0, 10);
   const md = renderReport(rows, { ...ctx, ...win, scheduleRuns, tasks, notes, generated, latest: turns.reduce((m, t) => Math.max(m, t.ts), 0) || null, sources: sources.map((s) => s.name) });
   const file = o.out || join("docs/research", `run-code-impact-${generated}.md`);
   if (file === "-") out.write(md);
-  else { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, md); err.write(`ai-collab: wrote ${file}\n`); }
-  if (o.jsonl) { mkdirSync(dirname(o.jsonl), { recursive: true }); writeFileSync(o.jsonl, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : "")); err.write(`ai-collab: wrote ${o.jsonl} (${rows.length} rows)\n`); }
+  else { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, md); err.write(`temmo: wrote ${file}\n`); }
+  if (o.jsonl) { mkdirSync(dirname(o.jsonl), { recursive: true }); writeFileSync(o.jsonl, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : "")); err.write(`temmo: wrote ${o.jsonl} (${rows.length} rows)\n`); }
   if (o["otlp-export"]) {
     try {
       const sent = await exportOtlp(annotate(turns, ctx), o["otlp-export"], { project: o["phoenix-project"] });
-      err.write(`ai-collab: exported ${sent} spans to ${o["otlp-export"]}\n`);
-    } catch (e) { err.write(`ai-collab: ${(e as Error).message}\n`); return 1; }
+      err.write(`temmo: exported ${sent} spans to ${o["otlp-export"]}\n`);
+    } catch (e) { err.write(`temmo: ${(e as Error).message}\n`); return 1; }
   }
   return 0;
 }

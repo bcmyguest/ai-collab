@@ -7,7 +7,7 @@ import { productionDistDir } from "../lib/ui-build-output.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 test("UI builds publish only successful releases and retain previous output", (t) => {
-  const root = tempDir(t, "ai-collab-ui-build-");
+  const root = tempDir(t, "temmo-ui-build-");
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const web = path.join(root, "web");
   const builds = path.join(web, ".next-builds");
@@ -19,7 +19,7 @@ test("UI builds publish only successful releases and retain previous output", (t
   writeFileSync(path.join(nextBin, "next"), `
     const fs = require("node:fs");
     const path = require("node:path");
-    const output = path.join(process.argv[3], process.env.AI_COLLAB_NEXT_DIST);
+    const output = path.join(process.argv[3], process.env.TEMMO_NEXT_DIST);
     fs.writeFileSync(path.join(output, "BUILD_ID"), process.argv[4]);
     if (process.argv[4] === "failed") process.exit(42);
   `);
@@ -39,8 +39,8 @@ if [ -n "$MOCK_RESTART_STATUS" ]; then exit "$MOCK_RESTART_STATUS"; fi
     process.exit(id === "smoke-fails" ? 7 : 0);
   `);
   const build = (id, options = [], env = {}) => spawnSync(process.execPath, [path.join(deploy, "build-ui.mjs"), id, ...options], {
-    env: { ...process.env, AI_COLLAB_NEXT_DIST: "", PATH: root + path.delimiter + process.env.PATH,
-      MOCK_DEPLOY_LOG: log, AI_COLLAB_UI_VERIFY_URL: "http://localhost:9876/", ...env },
+    env: { ...process.env, TEMMO_NEXT_DIST: "", PATH: root + path.delimiter + process.env.PATH,
+      MOCK_DEPLOY_LOG: log, TEMMO_UI_VERIFY_URL: "http://localhost:9876/", ...env },
     encoding: "utf8",
   });
   assert.equal(productionDistDir(web), ".next");
@@ -65,10 +65,10 @@ if [ -n "$MOCK_RESTART_STATUS" ]; then exit "$MOCK_RESTART_STATUS"; fi
   assert.equal(build("verified", optIn).status, 0);
   assert.equal(build("smoke-fails", optIn).status, 7);
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
-    "restart --user restart ai-collab-ui.service",
-    "restart --user restart ai-collab-ui.service",
+    "restart --user restart temmo-ui.service",
+    "restart --user restart temmo-ui.service",
     JSON.stringify(["verified", "http://localhost:9876/", "--operator-workflow"]),
-    "restart --user restart ai-collab-ui.service",
+    "restart --user restart temmo-ui.service",
     JSON.stringify(["smoke-fails", "http://localhost:9876/", "--operator-workflow"]),
   ]);
 });

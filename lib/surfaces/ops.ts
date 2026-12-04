@@ -184,7 +184,7 @@ export const OPS: Op[] = [
   },
   {
     name: "reply_to_operator",
-    description: "Reply in the operator's direct chat. Use the message ID and session label supplied by the ai-collab hook. respond with state=reply does the same.",
+    description: "Reply in the operator's direct chat. Use the message ID and session label supplied by the temmo hook. respond with state=reply does the same.",
     inputSchema: {
       type: "object", required: ["message_id", "body", "session"], additionalProperties: false,
       properties: {
@@ -564,16 +564,16 @@ export const OPS: Op[] = [
   },
   {
     name: "pattern_start",
-    description: "Operator-only: agents get an error. Starting a run belongs to the operator (chat or ai-collab pattern start).",
+    description: "Operator-only: agents get an error. Starting a run belongs to the operator (chat or temmo pattern start).",
     inputSchema: {
       type: "object", required: ["name", "task", "session"], additionalProperties: false,
       properties: { name: { type: "string", pattern: "^[a-z0-9-]{1,24}$" }, task: BODY, session: IDENTITY },
     },
     surfaces: ["mcp"],
     needsSession: true,
-    // Agents cannot start runs: a run is started by the operator from chat or `ai-collab pattern start`.
+    // Agents cannot start runs: a run is started by the operator from chat or `temmo pattern start`.
     handler: async () => {
-      throw new Error("pattern_start is operator-only; ask the operator to start the run from chat, or run ai-collab pattern start from a shell.");
+      throw new Error("pattern_start is operator-only; ask the operator to start the run from chat, or run temmo pattern start from a shell.");
     },
   },
   {

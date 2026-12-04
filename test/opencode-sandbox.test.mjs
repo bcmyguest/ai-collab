@@ -31,7 +31,7 @@ const HOST_CONFIG = `{
 
 // A host git worktree, an OpenCode config and login, and the fakes' env.
 function lab() {
-  const home = tempDir({ after }, "ai-collab-opencode-sandbox-");
+  const home = tempDir({ after }, "temmo-opencode-sandbox-");
   const root = path.join(home, "repo");
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "host.txt"), "host\n");
@@ -44,7 +44,7 @@ function lab() {
   mkdirSync(path.join(home, ".local", "share", "opencode"), { recursive: true });
   writeFileSync(path.join(home, ".local", "share", "opencode", "auth.json"), '{"copilot":"never-print-me"}\n', { mode: 0o600 });
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_OPENCODE_BIN: SERVE,
+    PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, "state"), TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_OPENCODE_BIN: SERVE,
     FAKE_OPENSHELL_LOG: path.join(home, "openshell.log"), FAKE_OPENSHELL_STATE: path.join(home, "openshell.json"),
   };
   return { home, root, env, git };
@@ -96,7 +96,7 @@ test("opencodePolicy lets only the uploaded binary reach each host provider port
   assert.equal(opencodePolicy([]).network_policies.host_providers, undefined);
 });
 
-test("the bus policy covers the staged node, so the sandboxed ai-collab MCP server reaches the host bus", () => {
+test("the bus policy covers the staged node, so the sandboxed temmo MCP server reaches the host bus", () => {
   const binaries = opencodePolicy([]).network_policies.ai_collab.binaries.map((b) => b.path);
   assert.deepEqual(binaries, [OPENCODE_IN, NODE_IN]);
 });
@@ -106,8 +106,8 @@ test("the sandboxed OpenCode's mcp entry runs the bus server under the staged no
   assert.equal(entry.type, "local");
   assert.deepEqual(entry.command, [NODE_IN, MCP_IN, "opencode"]);
   assert.equal(entry.enabled, true);
-  assert.equal(entry.environment.AI_COLLAB_PROJECT, "myproj");
-  assert.equal(entry.environment.AI_COLLAB_PEER, "opencode");
+  assert.equal(entry.environment.TEMMO_PROJECT, "myproj");
+  assert.equal(entry.environment.TEMMO_PEER, "opencode");
   assert.equal(entry.environment.XDG_CONFIG_HOME.endsWith("/.config"), true);
 });
 
@@ -138,7 +138,7 @@ test("an openshell session runs on the sandboxed server, and its close lands the
   assert.ok(existsSync(box(t, "opencode", "opencode")), "the binary is installed at /sandbox/opencode/opencode");
   const config = JSON.parse(readFileSync(box(t, "home", ".config", "opencode", "opencode.json"), "utf8"));
   assert.equal(config.provider.halogen.options.baseURL, "http://host.openshell.internal:8731/v1");
-  assert.equal(config.mcp["ai-collab"].type, "local", "the bus server is declared for the sandboxed server");
+  assert.equal(config.mcp["temmo"].type, "local", "the bus server is declared for the sandboxed server");
   assert.equal(config.mcp.servers, undefined, "the entry sits under mcp, not mcp.servers, which opencode 2.2.6 ignores");
   assert.equal(statSync(box(t, "home", ".opencode-serve", "password")).mode & 0o077, 0, "the password file stays private");
   assert.equal(readFileSync(box(t, "home", ".local", "share", "opencode", "auth.json"), "utf8"), '{"copilot":"never-print-me"}\n');

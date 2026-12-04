@@ -1,6 +1,6 @@
 /**
  * OTLP traces for Cursor runs. Cursor's own OpenTelemetry exporter posts only to Cursor's backend (URL and bearer
- * token fixed in the CLI), so ai-collab builds the spans from what it sees: the stream-json output of a run it
+ * token fixed in the CLI), so temmo builds the spans from what it sees: the stream-json output of a run it
  * launches (model, tool calls, token usage) or the Cursor hooks of any other run (model, tool calls; Cursor hands
  * hooks no token counts). One trace per run: an AGENT root, one LLM child, one TOOL child per tool call, with
  * OpenInference attributes. Export is best effort: one POST with a short timeout that never throws.
@@ -15,9 +15,9 @@ import { autoDefaults, sessionLabel, stateDir } from "./config.ts";
 export const DEFAULT_OTLP_ENDPOINT = "http://localhost:6006/v1/traces";
 export const EXPORT_TIMEOUT_MS = 1500;
 // Set on a Cursor process whose launcher traces it from stream-json or ACP; its hooks then record nothing.
-export const TRACE_ENV = "AI_COLLAB_CURSOR_TRACE";
-// The ai_collab.role a hook-traced run reports (a schedule sets schedule:<name>).
-export const ROLE_ENV = "AI_COLLAB_TRACE_ROLE";
+export const TRACE_ENV = "TEMMO_CURSOR_TRACE";
+// The temmo.role a hook-traced run reports (a schedule sets schedule:<name>).
+export const ROLE_ENV = "TEMMO_TRACE_ROLE";
 const OFF = new Set(["", "off", "false", "0", "none"]);
 const INPUT_MAX = 1000;
 const HOOK_DIR = "cursor-traces";
@@ -48,13 +48,13 @@ export type ToolCall = {
 };
 
 /**
- * The OTLP/HTTP traces URL, or "" when export is off. AI_COLLAB_OTLP_ENDPOINT wins, then defaults.json "otlpEndpoint";
+ * The OTLP/HTTP traces URL, or "" when export is off. TEMMO_OTLP_ENDPOINT wins, then defaults.json "otlpEndpoint";
  * a machine with a defaults.json but no such key gets DEFAULT_OTLP_ENDPOINT. No defaults.json (an isolated test
  * HOME, a fresh install) means no export.
  */
 export function otlpEndpoint(env = process.env) {
   const defaults = autoDefaults(env);
-  const value = env.AI_COLLAB_OTLP_ENDPOINT ?? (defaults ? (defaults as Record<string, unknown>).otlpEndpoint ?? DEFAULT_OTLP_ENDPOINT : "");
+  const value = env.TEMMO_OTLP_ENDPOINT ?? (defaults ? (defaults as Record<string, unknown>).otlpEndpoint ?? DEFAULT_OTLP_ENDPOINT : "");
   return typeof value === "string" && !OFF.has(value.trim().toLowerCase()) ? value.trim() : "";
 }
 
@@ -80,7 +80,7 @@ export function runSpans({ address, role, model, startMs, endMs, usage, tools = 
 }): Span[] {
   const traceId = newId(16);
   const rootId = newId(8);
-  const shared = { "session.id": address, ...(role ? { "ai_collab.role": role } : {}) };
+  const shared = { "session.id": address, ...(role ? { "temmo.role": role } : {}) };
   const modelAttr = model ? { "llm.model_name": model } : {};
   const tokens = usage ? (() => {
     const prompt = (usage.input || 0) + (usage.cacheRead || 0) + (usage.cacheWrite || 0);
@@ -92,7 +92,7 @@ export function runSpans({ address, role, model, startMs, endMs, usage, tools = 
   return [
     {
       traceId, spanId: rootId, name: "cursor-agent run", startMs, endMs,
-      attrs: { "openinference.span.kind": "AGENT", ...shared, ...modelAttr, "ai_collab.harness": "cursor", "ai_collab.status": status, "ai_collab.tool_calls": tools.length },
+      attrs: { "openinference.span.kind": "AGENT", ...shared, ...modelAttr, "temmo.harness": "cursor", "temmo.status": status, "temmo.tool_calls": tools.length },
     },
     {
       traceId, spanId: newId(8), parentSpanId: rootId, name: "cursor llm", startMs, endMs,
@@ -100,13 +100,13 @@ export function runSpans({ address, role, model, startMs, endMs, usage, tools = 
     },
     ...tools.map((tool) => ({
       traceId, spanId: newId(8), parentSpanId: rootId, name: `tool ${tool.name}`, startMs: tool.startMs, endMs: Math.max(tool.startMs, tool.endMs),
-      attrs: { "openinference.span.kind": "TOOL", ...shared, "tool.name": tool.name, "input.value": clip(tool.input), ...(tool.failed ? { "ai_collab.failed": true } : {}) },
+      attrs: { "openinference.span.kind": "TOOL", ...shared, "tool.name": tool.name, "input.value": clip(tool.input), ...(tool.failed ? { "temmo.failed": true } : {}) },
     })),
   ];
 }
 
 /** POSTs the spans as OTLP protobuf; resolves true on a 2xx, false on anything else. Never rejects. */
-export async function exportSpans(spans: Span[], { endpoint, timeoutMs = EXPORT_TIMEOUT_MS, project = "ai-collab" }: {
+export async function exportSpans(spans: Span[], { endpoint, timeoutMs = EXPORT_TIMEOUT_MS, project = "temmo" }: {
   endpoint?: string;
   timeoutMs?: number;
   project?: string;
@@ -115,7 +115,7 @@ export async function exportSpans(spans: Span[], { endpoint, timeoutMs = EXPORT_
   try {
     const res = await fetch(endpoint, {
       method: "POST", headers: { "content-type": "application/x-protobuf" },
-      body: encodeTraceRequest(spans, { project, service: "ai-collab-cursor", scope: "ai-collab.cursor-trace" }),
+      body: encodeTraceRequest(spans, { project, service: "temmo-cursor", scope: "temmo.cursor-trace" }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     await res.arrayBuffer().catch(() => {});
@@ -256,7 +256,7 @@ export async function hookTrace(msg: {
   status?: string;
 }, { env = process.env, now = Date.now } = {}): Promise<Span[] | null> {
   // A launcher that traces the run itself (builder, runner-owned session) marks its Cursor process.
-  if (env[TRACE_ENV] || env.AI_COLLAB_OWNED) return null;
+  if (env[TRACE_ENV] || env.TEMMO_OWNED) return null;
   const endpoint = otlpEndpoint(env);
   const label = sessionLabel(msg.conversation_id || msg.session_id);
   if (!endpoint || !label) return null;

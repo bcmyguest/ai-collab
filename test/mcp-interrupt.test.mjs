@@ -11,13 +11,13 @@ import { peerEnv } from "./helpers/env.mjs";
 test("MCP interrupt rejects unknown sessions and reports Claude sessions unsupported", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = peerEnv(fake, { peer: "alice", AI_COLLAB_PEERS: "alice,claude" });
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,claude" });
   const claudeId = "11111111-2222-3333-4444-555555555555";
-  const cfg = loadConfig({ ...env, AI_COLLAB_PEER: "claude" }, { session: sessionLabel(claudeId) });
+  const cfg = loadConfig({ ...env, TEMMO_PEER: "claude" }, { session: sessionLabel(claudeId) });
   await recordSession(cfg, { id: claudeId, cwd: "/tmp", harness: "claude", event: "SessionStart" });
   const [target] = listSessions(cfg);
   assert.ok(target, "session recorded");
-  const script = fileURLToPath(new URL("../scripts/ai-collab-mcp.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("../scripts/temmo-mcp.mjs", import.meta.url));
   const child = spawn(process.execPath, [script, "claude"], { env, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

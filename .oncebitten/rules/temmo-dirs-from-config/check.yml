@@ -1,7 +1,7 @@
-id: ai-collab-dirs-from-config
+id: temmo-dirs-from-config
 language: typescript
 severity: error
-message: Resolve ai-collab's config and state directories with configDir(env) and stateDir(env) from lib/config.ts; never rebuild them from XDG_CONFIG_HOME, XDG_STATE_HOME, AI_COLLAB_STATE_DIR or HOME.
+message: Resolve temmo's config and state directories with configDir(env) and stateDir(env) from lib/config.ts; never rebuild them from XDG_CONFIG_HOME, XDG_STATE_HOME, TEMMO_STATE_DIR or HOME.
 files:
   - lib/**/*.ts
   - runner/**/*.ts
@@ -21,24 +21,24 @@ ignores:
   - scripts/demo/**
 rule:
   any:
-    # join(<base>, ".config", "ai-collab", ...) and join(<base>, ".local", "state", "ai-collab", ...)
-    - pattern: join($$$, ".config", "ai-collab", $$$)
-    - pattern: path.join($$$, ".config", "ai-collab", $$$)
-    - pattern: join($$$, ".local", "state", "ai-collab", $$$)
-    - pattern: path.join($$$, ".local", "state", "ai-collab", $$$)
-    # join(<base>, ".config/ai-collab/...") and the state twin
+    # join(<base>, ".config", "temmo", ...) and join(<base>, ".local", "state", "temmo", ...)
+    - pattern: join($$$, ".config", "temmo", $$$)
+    - pattern: path.join($$$, ".config", "temmo", $$$)
+    - pattern: join($$$, ".local", "state", "temmo", $$$)
+    - pattern: path.join($$$, ".local", "state", "temmo", $$$)
+    # join(<base>, ".config/temmo/...") and the state twin
     - all:
         - kind: string_fragment
-        - regex: ^\.(config|local/state)/ai-collab(/|$)
+        - regex: ^\.(config|local/state)/temmo(/|$)
         - inside:
             kind: call_expression
             stopBy: end
             has:
               field: function
               regex: ^(path\.)?join$
-    # join(configHome, "ai-collab", ...) where the base is a rebuilt XDG home
+    # join(configHome, "temmo", ...) where the base is a rebuilt XDG home
     - all:
-        - pattern: $FN($BASE, "ai-collab", $$$)
+        - pattern: $FN($BASE, "temmo", $$$)
         - has:
             field: function
             regex: ^(path\.)?join$

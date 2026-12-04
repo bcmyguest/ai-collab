@@ -22,10 +22,10 @@ async function until(check, ms = 5000) {
 test("a closed or deleted project sends no push for its new questions", async (t) => {
   const ntfy = await startFakeNtfy();
   t.after(() => ntfy.close());
-  const root = tempDir(t, "ai-collab-silent-root-");
-  const xdg = tempDir(t, "ai-collab-silent-xdg-");
-  mkdirSync(path.join(xdg, "ai-collab"), { recursive: true });
-  writeFileSync(path.join(xdg, "ai-collab", "projects.json"), JSON.stringify([{ project: "demo", root }]));
+  const root = tempDir(t, "temmo-silent-root-");
+  const xdg = tempDir(t, "temmo-silent-xdg-");
+  mkdirSync(path.join(xdg, "temmo"), { recursive: true });
+  writeFileSync(path.join(xdg, "temmo", "projects.json"), JSON.stringify([{ project: "demo", root }]));
   const env = { ...peerEnv(ntfy, { peer: "alice" }), XDG_CONFIG_HOME: xdg };
   const bob = { ...loadConfig(peerEnv(ntfy, { peer: "bob" })), session: "0000000000000001" };
   const sent = [];

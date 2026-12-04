@@ -13,6 +13,7 @@ const EventType = Object.freeze({
   ACTIVITY_SNAPSHOT: "ACTIVITY_SNAPSHOT",
 });
 
+// Kept across the product rename: stored events and sessions started before it use these names.
 const CUSTOM_PREFIX = "ai-collab.";
 // oxlint-disable-next-line typescript/no-explicit-any -- wire events and envelopes are untrusted JSON checked field by field
 type Json = any;
@@ -165,12 +166,12 @@ export function envelopeToEvent(raw: unknown, { id, run }: { id?: string; run?: 
   return buildEvent(EventType.CUSTOM, { name: CUSTOM_PREFIX + kind, value: fields, timestamp });
 }
 
-/** Encode an AI Collab control or messaging event for the bus. */
+/** Encode a Temmo control or messaging event for the bus. */
 export function encodeEnvelope(kind: string, fields: Json, wire?: unknown): string {
   const envelope = { v: 1, kind, ...fields };
   if (wire !== "agui") return JSON.stringify(envelope);
   const event = envelopeToEvent(envelope);
-  if (!event) throw new Error("unknown AI Collab event kind");
+  if (!event) throw new Error("unknown Temmo event kind");
   return JSON.stringify(event);
 }
 
@@ -206,7 +207,7 @@ function activityFields(event: Json): Json {
   }
 }
 
-/** Project an AI Collab event into the v1 envelope consumed by existing readers. */
+/** Project a Temmo event into the v1 envelope consumed by existing readers. */
 export function eventToEnvelope(raw: unknown): Json {
   const event = parseEvent(raw);
   return event ? projectEvent(event) : null;

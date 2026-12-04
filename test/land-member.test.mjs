@@ -31,7 +31,7 @@ const ADDRESS = "cursor#0123456789abcdef";
 
 // A repo with a bare origin and the run's worktree on team/<run>, as the runner's placeCwd makes it.
 function repo(t) {
-  const home = tempDir(t, "ai-collab-land-member-");
+  const home = tempDir(t, "temmo-land-member-");
   const root = path.join(home, "repo");
   const origin = path.join(home, "origin.git");
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
@@ -112,7 +112,7 @@ function cursorLab(t) {
   mkdirSync(version, { recursive: true });
   writeFileSync(path.join(version, "cursor-agent"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH, HOME: r.home, AI_COLLAB_CURSOR_BIN: CURSOR, AI_COLLAB_OPENSHELL_BIN: OPENSHELL, AI_COLLAB_CURSOR_TREE: version,
+    PATH: process.env.PATH, HOME: r.home, TEMMO_CURSOR_BIN: CURSOR, TEMMO_OPENSHELL_BIN: OPENSHELL, TEMMO_CURSOR_TREE: version,
     FAKE_CURSOR_LOG: path.join(r.home, "cursor.log"), FAKE_OPENSHELL_LOG: path.join(r.home, "openshell.log"),
     FAKE_OPENSHELL_STATE: path.join(r.home, "openshell.json"), FAKE_SANDBOX_CURSOR_BIN: CURSOR,
   };

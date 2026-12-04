@@ -84,7 +84,7 @@ const HANDLES = {
   },
   async cursor() {
     const home = tempDir({ after }, "ui-cap-cursor-");
-    const env = { PATH: process.env.PATH, HOME: home, AI_COLLAB_CURSOR_BIN: join(HELPERS, "fake-cursor-agent.mjs"), FAKE_CURSOR_LOG: join(home, "cursor.log") };
+    const env = { PATH: process.env.PATH, HOME: home, TEMMO_CURSOR_BIN: join(HELPERS, "fake-cursor-agent.mjs"), FAKE_CURSOR_LOG: join(home, "cursor.log") };
     const adapter = cursorAdapter({ env });
     after(() => adapter.shutdown().catch(() => {}));
     const handle = await adapter.open({ project: "demo", cwd: home, permissionMode: "supervised", permission: { force: false }, place: "folder", env }, ctxFor());
@@ -152,7 +152,7 @@ function judge(results) {
 async function ownedUi(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: ["operator", ...Object.keys(SESSION_IDS)].join(",") }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: ["operator", ...Object.keys(SESSION_IDS)].join(",") }));
   const calls = [];
   const runner = () => new Proxy({}, { get: (_, method) => async (...args) => {
     calls.push([method, ...args]);

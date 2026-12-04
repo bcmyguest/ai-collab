@@ -67,7 +67,7 @@ async function until(check, ms = 5000) {
   }
 }
 
-const tmp = () => tempDir({ after }, "ai-collab-push-");
+const tmp = () => tempDir({ after }, "temmo-push-");
 
 test("push sender encrypts with VAPID, keeps keys 0600, dedupes across restarts, and drops gone subscriptions", async (t) => {
   const fake = await startFakePush();

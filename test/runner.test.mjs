@@ -33,15 +33,15 @@ const BROADCAST = "ai-collab-demo--to--all";
 
 // A throwaway HOME with projects.json, a state dir, a durable log file and a project config on the fake ntfy.
 function setup(fake) {
-  const home = tempDir({ after }, "ai-collab-runner-");
+  const home = tempDir({ after }, "temmo-runner-");
   const root = path.join(home, "demo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_URL: fake.url,
-    AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "codex,claude,operator,runner",
-    AI_COLLAB_STATE_DIR: path.join(home, "state"), AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_URL: fake.url,
+    TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "codex,claude,operator,runner",
+    TEMMO_STATE_DIR: path.join(home, "state"), TEMMO_TIMEOUT_MS: "2000",
   };
   const cfg = loadConfig(env, { cwd: root });
   assert.equal(cfg.enabled, true, cfg.reason);
@@ -133,7 +133,7 @@ test("start opens a session, claims the registry, and publishes prompt, text and
     assert.equal(record.status, "idle");
     assert.equal(record.permissionMode, "supervised");
     assert.equal(adapter.calls[0].options.permission.approvalsReviewer, "user");
-    assert.equal(adapter.calls[0].options.env.AI_COLLAB_OWNED, undefined);
+    assert.equal(adapter.calls[0].options.env.TEMMO_OWNED, undefined);
     const listed = listSessions({ ...ctx.cfg, peers: [] }).find((s) => s.id === started.session);
     assert.equal(listed.online, true);
     const status = envelopes(fake, "ai-collab-demo--status").filter((e) => e.session === label).map((e) => e.event);
@@ -206,7 +206,7 @@ test("hooks stand down for the owned session only; an agent started inside it re
     await runner.settle();
     // The fake ntfy runs in this process, so the hook must run without blocking the event loop.
     const hook = (sessionId, extra = {}) => new Promise((resolve) => {
-      const child = spawn(process.execPath, [path.join(ROOT, "scripts", "ai-collab-hook.mjs"), "--host", "codex"], { env: { ...ctx.env, AI_COLLAB_PEER: "codex", ...extra } });
+      const child = spawn(process.execPath, [path.join(ROOT, "scripts", "temmo-hook.mjs"), "--host", "codex"], { env: { ...ctx.env, TEMMO_PEER: "codex", ...extra } });
       let stdout = "";
       child.stdout.on("data", (c) => { stdout += c; });
       child.on("close", () => resolve(stdout.trim()));
@@ -215,7 +215,7 @@ test("hooks stand down for the owned session only; an agent started inside it re
     const before = rows(fake).length;
     assert.equal(await hook(nativeId), "{}");
     assert.equal(rows(fake).length, before);
-    await hook("nested-x", { AI_COLLAB_PARENT: `codex#${sessionLabel(nativeId)}` });
+    await hook("nested-x", { TEMMO_PARENT: `codex#${sessionLabel(nativeId)}` });
     const afterNested = rows(fake).length;
     assert.ok(afterNested > before, "a same-harness agent inside the owned session publishes");
     await hook("terminal-y");
@@ -475,8 +475,8 @@ test("starting a Cursor session in OpenShell defaults to full-access and complet
   const ctx = setup(fake);
   const helper = (name) => path.join(ROOT, "test", "helpers", name);
   Object.assign(ctx.env, {
-    AI_COLLAB_CURSOR_BIN: helper("fake-cursor-agent.mjs"),
-    AI_COLLAB_OPENSHELL_BIN: helper("fake-openshell.mjs"),
+    TEMMO_CURSOR_BIN: helper("fake-cursor-agent.mjs"),
+    TEMMO_OPENSHELL_BIN: helper("fake-openshell.mjs"),
     FAKE_SANDBOX_CURSOR_BIN: helper("fake-cursor-agent.mjs"),
     FAKE_OPENSHELL_STATE: path.join(ctx.home, "openshell.json"),
     FAKE_CURSOR_LOG: path.join(ctx.home, "cursor.log"),
@@ -511,7 +511,7 @@ test("cursor full-access is refused outside openshell, and missing adapter modul
   const runner = makeRunner(ctx, createFakeAdapter({ harness: "cursor" }));
   try {
     await assert.rejects(runner.start({ project: "demo", harness: "cursor", prompt: "x", permissionMode: "full-access" }), /runs only in openshell/);
-    const dir = tempDir(t, "ai-collab-adapters-");
+    const dir = tempDir(t, "temmo-adapters-");
     writeFileSync(path.join(dir, "codex.mjs"), "export default () => ({ harness: 'codex' });\n");
     const skipped = [];
     const loaded = await loadAdapters(["codex", "claude"], { dir, log: (m) => skipped.push(m) });
@@ -528,7 +528,7 @@ test("main serves the control socket with no adapters and exits on SIGTERM", asy
   const ctx = setup(fake);
   const socket = path.join(ctx.home, "run", "runner.sock");
   const emptyAdapters = tempDir(t, "no-adapters-");
-  const child = spawn(process.execPath, [path.join(ROOT, "runner", "main.mjs")], { env: { ...ctx.env, AI_COLLAB_RUNNER_SOCKET: socket, AI_COLLAB_RUNNER_DB: ctx.db, AI_COLLAB_RUNNER_ADAPTER_DIR: emptyAdapters } });
+  const child = spawn(process.execPath, [path.join(ROOT, "runner", "main.mjs")], { env: { ...ctx.env, TEMMO_RUNNER_SOCKET: socket, TEMMO_RUNNER_DB: ctx.db, TEMMO_RUNNER_ADAPTER_DIR: emptyAdapters } });
   let stderr = "";
   child.stderr.on("data", (c) => { stderr += c; });
   const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
@@ -577,10 +577,10 @@ test("the control socket saves and publishes only accepted Claude model switches
 });
 
 test("live Cursor OpenShell turn through the runner service", {
-  skip: process.env.AI_COLLAB_LIVE_CURSOR_OPENSHELL !== "1",
+  skip: process.env.TEMMO_LIVE_CURSOR_OPENSHELL !== "1",
 }, async () => {
-  const openshell = process.env.AI_COLLAB_OPENSHELL_BIN || "openshell";
-  const cursor = process.env.AI_COLLAB_CURSOR_BIN || cursorBinary(process.env.PATH);
+  const openshell = process.env.TEMMO_OPENSHELL_BIN || "openshell";
+  const cursor = process.env.TEMMO_CURSOR_BIN || cursorBinary(process.env.PATH);
   for (const binary of [openshell, cursor]) {
     const result = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 15_000 });
     assert.equal(result.status, 0, binary + " --version: " + (result.error?.message ?? result.stderr));
@@ -596,17 +596,17 @@ test("live Cursor OpenShell turn through the runner service", {
   const socket = path.join(ctx.home, "runner.sock");
   const client = runnerClient({ socket, timeoutMs: 240_000 });
   const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("AI_COLLAB_"))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEMMO_"))),
     ...ctx.env,
     HOME: os.homedir(),
-    AI_COLLAB_PROJECT: project,
-    AI_COLLAB_PEERS: "cursor,runner",
-    AI_COLLAB_RUNNER_SOCKET: socket,
-    AI_COLLAB_RUNNER_HARNESSES: "cursor",
-    AI_COLLAB_CURSOR_BIN: cursor,
-    AI_COLLAB_OPENSHELL_BIN: openshell,
+    TEMMO_PROJECT: project,
+    TEMMO_PEERS: "cursor,runner",
+    TEMMO_RUNNER_SOCKET: socket,
+    TEMMO_RUNNER_HARNESSES: "cursor",
+    TEMMO_CURSOR_BIN: cursor,
+    TEMMO_OPENSHELL_BIN: openshell,
   };
-  for (const key of ["AI_COLLAB_OPENSHELL_POLICY", "AI_COLLAB_CURSOR_TREE"]) {
+  for (const key of ["TEMMO_OPENSHELL_POLICY", "TEMMO_CURSOR_TREE"]) {
     if (process.env[key]) env[key] = process.env[key];
   }
   let service;
@@ -614,7 +614,7 @@ test("live Cursor OpenShell turn through the runner service", {
   let session;
   let stderr = "";
   try {
-    writeFileSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([{ root: ctx.root, project }]));
+    writeFileSync(path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: ctx.root, project }]));
     writeFileSync(path.join(ctx.root, "README.md"), "Temporary Cursor smoke test repository.\n");
     execFileSync("git", ["init", "--quiet", "--template=", ctx.root], { env });
     execFileSync("git", ["-C", ctx.root, "add", "README.md"], { env });
@@ -643,7 +643,7 @@ test("live Cursor OpenShell turn through the runner service", {
     assert.equal(record.body.place, "openshell");
     assert.equal(sandboxExists(), true, "runner did not create the sandbox");
 
-    const activity = () => envelopes(fake, "ai-collab-" + project + "--activity")
+    const activity = () => envelopes(fake, "temmo-" + project + "--activity")
       .filter((row) => row.session === sessionLabel(record.body.nativeId));
     const stop = await until(() => activity().find((row) => row.type === "stop"), "Cursor turn completion", 120_000);
     assert.equal(stop.input, "turn ended", JSON.stringify(activity()));

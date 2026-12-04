@@ -4,7 +4,7 @@ import path from "node:path";
 import { openDurable, NonDeterminismError } from "../lib/durable.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const dbFile = () => path.join(tempDir({ after }, "ai-collab-durable-"), "runner.db");
+const dbFile = () => path.join(tempDir({ after }, "temmo-durable-"), "runner.db");
 
 test("a completed step replays its recorded output instead of running again", async () => {
   const file = dbFile();

@@ -20,7 +20,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-const cli = join(repo, "scripts", "ai-collab.mjs");
+const cli = join(repo, "scripts", "temmo.mjs");
 const credentials = {
   claude: ".claude/.credentials.json",
   codex: ".codex/auth.json",
@@ -33,8 +33,8 @@ const cases = Object.keys(credentials).flatMap(harness => [
 ]);
 cases.push(["runner-owned", "cursor"], ["builder-owned", "codex"]);
 
-const enabled = process.env.AI_COLLAB_LIVE_SANDBOX === "1";
-const selection = process.env.AI_COLLAB_LIVE_CASES?.split(",").map(value => value.trim());
+const enabled = process.env.TEMMO_LIVE_SANDBOX === "1";
+const selection = process.env.TEMMO_LIVE_CASES?.split(",").map(value => value.trim());
 const waitMs = 10 * 60_000;
 
 async function until(description, check, timeout = waitMs) {
@@ -69,10 +69,10 @@ function scheduleCommand(harness, binary, model, prompt) {
 }
 
 async function runCase(launch, harness) {
-  const source = process.env.AI_COLLAB_LIVE_CREDENTIALS;
-  assert.ok(source, "Set AI_COLLAB_LIVE_CREDENTIALS to the disposable credential directory");
-  const model = process.env[`AI_COLLAB_LIVE_MODEL_${harness.toUpperCase()}`];
-  assert.ok(model, `Set AI_COLLAB_LIVE_MODEL_${harness.toUpperCase()} to an authenticated model`);
+  const source = process.env.TEMMO_LIVE_CREDENTIALS;
+  assert.ok(source, "Set TEMMO_LIVE_CREDENTIALS to the disposable credential directory");
+  const model = process.env[`TEMMO_LIVE_MODEL_${harness.toUpperCase()}`];
+  assert.ok(model, `Set TEMMO_LIVE_MODEL_${harness.toUpperCase()} to an authenticated model`);
   const path = process.env.PATH;
   const binary = harness === "cursor" ? cursorBinary(path) : harness;
   assert.ok(findExecutable(binary, path), `Install ${binary} on PATH`);
@@ -81,7 +81,7 @@ async function runCase(launch, harness) {
 
   const home = tempDir({ after }, "aic-live-");
   const root = join(home, "project");
-  const config = join(home, ".config", "ai-collab");
+  const config = join(home, ".config", "temmo");
   const id = randomBytes(4).toString("hex");
   const project = `sm-${id}`;
   const schedule = id;
@@ -90,8 +90,8 @@ async function runCase(launch, harness) {
     PATH: path, HOME: home, XDG_CONFIG_HOME: join(home, ".config"),
     XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`,
     ...(process.env.DBUS_SESSION_BUS_ADDRESS ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS } : {}),
-    AI_COLLAB_RUNNER_SOCKET: socket,
-    AI_COLLAB_RUNNER_HARNESSES: launch === "scheduled" ? "none" : harness,
+    TEMMO_RUNNER_SOCKET: socket,
+    TEMMO_RUNNER_HARNESSES: launch === "scheduled" ? "none" : harness,
     TMPDIR: tmpdir(),
   };
   const paths = builderPaths(project, env);

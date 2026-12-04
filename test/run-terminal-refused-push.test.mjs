@@ -9,9 +9,9 @@ import { tempDir } from "./helpers/tmp.mjs";
 const SESSION = "0123456789abcdef";
 
 function request() {
-  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), AI_COLLAB_RUN_IN_TERMINAL: "1" };
+  const env = { ...peerEnv({ url: "http://127.0.0.1:9" }, { peer: "claude" }), TEMMO_RUN_IN_TERMINAL: "1" };
   const cfg = loadConfig(env, { session: SESSION });
-  const cwd = tempDir({ after }, "ai-collab-run-");
+  const cwd = tempDir({ after }, "temmo-run-");
   const created = createRunRequest(cfg, { script: "echo hi\n", cwd, reason: "test" }, env);
   return { env, cfg, created };
 }

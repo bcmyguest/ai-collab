@@ -1,5 +1,5 @@
 // pi adapter: one long-lived `pi --mode rpc` process per session (JSONL on stdin and stdout; docs/pi.md).
-// The ai-collab tools come from pi's built-in MCP; the hooks from the first-party extension lib/pi-extension.mjs, loaded with -e.
+// The temmo tools come from pi's built-in MCP; the hooks from the first-party extension lib/pi-extension.mjs, loaded with -e.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -80,7 +80,7 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin, sandbox
       ? box.argv(["--mode", "rpc", "-e", PI_EXTENSION_IN, ...tail], piSandboxEnv(options.env, { approvals: APPROVALS_ENV, managed: options.managed === true }))
       : [file, "--mode", "rpc", "-e", EXTENSION, ...tail];
     const child = spawn(command, args, {
-      cwd: options.cwd, env: box ? (options.env ?? env) : { ...options.env, AI_COLLAB_OWNED: "pi", [APPROVALS_ENV]: "1" }, stdio: ["pipe", "pipe", "pipe"], shell: false,
+      cwd: options.cwd, env: box ? (options.env ?? env) : { ...options.env, TEMMO_OWNED: "pi", [APPROVALS_ENV]: "1" }, stdio: ["pipe", "pipe", "pipe"], shell: false,
     });
     const s: Json = { box, child, ctx, ask, allowed: new Set(), sessionId: "", sessionFile: "", threadId: "", run: null, requests: new Map(), approvals: new Map(), messages: 0, exited: false, stderr: "" };
     sessions.add(s);

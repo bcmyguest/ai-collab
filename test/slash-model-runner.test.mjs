@@ -18,7 +18,7 @@ const IDS = { claude: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61", pi: "0198a1b2-c3d4
 async function phone(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const cfg = loadConfig(peerEnv(fake, { peer: "operator", AI_COLLAB_PEERS: "operator,claude,pi,cursor,codex" }));
+  const cfg = loadConfig(peerEnv(fake, { peer: "operator", TEMMO_PEERS: "operator,claude,pi,cursor,codex" }));
   const calls = [];
   const ui = createUi({ cfg, runner: () => ({ async setModel(target, model) { calls.push([target, model]); return { status: 200, body: { status: "Model switched", model } }; } }) });
   t.after(() => ui.close());
@@ -53,11 +53,11 @@ test("/model on a runner-owned Claude session reaches runner setModel with the b
   assert.deepEqual(calls, [[address("claude"), "sonnet"], [address("claude"), "claude-sonnet-5-5"]]);
 });
 
-test("/model on a terminal Claude session refuses: start it from ai-collab to switch models", async (t) => {
+test("/model on a terminal Claude session refuses: start it from temmo to switch models", async (t) => {
   const { calls, send } = await phone(t);
   const reply = await send("claude", "/model sonnet");
   assert.equal(reply.status, "failed");
-  assert.match(reply.detail, /start it from ai-collab to switch models/);
+  assert.match(reply.detail, /start it from temmo to switch models/);
   assert.deepEqual(calls, []);
 });
 

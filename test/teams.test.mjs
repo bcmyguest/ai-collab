@@ -20,23 +20,23 @@ test("parseMember accepts harness and harness:model", () => {
 });
 
 test("project teams override global teams.json", (t) => {
-  const home = tempDir(t, "ai-collab-teams-");
+  const home = tempDir(t, "temmo-teams-");
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
   const root = path.join(home, "repo");
-  mkdirSync(path.join(env.XDG_CONFIG_HOME, "ai-collab"), { recursive: true });
+  mkdirSync(path.join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
   mkdirSync(root);
-  writeFileSync(path.join(env.XDG_CONFIG_HOME, "ai-collab", "projects.json"), JSON.stringify([
+  writeFileSync(path.join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "claude,codex", teams: { local: ["claude"] } },
   ]));
   writeGlobalTeams(env, { local: ["codex"], global: ["cursor"] });
-  const cfg = loadConfig({ ...env, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator" });
+  const cfg = loadConfig({ ...env, TEMMO_PROJECT: "demo", TEMMO_PEER: "operator" });
   assert.deepEqual(listTeams(cfg, env), { local: ["claude"], global: ["cursor"] });
 });
 
 test("team CLI create, list, delete, start and status", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir(t, "ai-collab-team-cli-");
+  const home = tempDir(t, "temmo-team-cli-");
   const bin = path.join(home, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), "#!/bin/sh\n");
@@ -44,11 +44,11 @@ test("team CLI create, list, delete, start and status", async (t) => {
   const root = path.join(home, "repo");
   const stateDir = path.join(home, "state");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: fake.url, peers: "claude,codex" },
   ]));
-  const env = { ...peerEnv(fake, { peer: "operator", stateDir, AI_COLLAB_PEERS: "claude,codex", AI_COLLAB_PROJECT: "demo" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
+  const env = { ...peerEnv(fake, { peer: "operator", stateDir, TEMMO_PEERS: "claude,codex", TEMMO_PROJECT: "demo" }), HOME: home, PATH: bin + path.delimiter + process.env.PATH };
   const cfg = loadConfig(env);
   const starts = [];
   const cli = (argv) => runCli(argv, {
@@ -65,7 +65,7 @@ test("team CLI create, list, delete, start and status", async (t) => {
     start: async () => ({ status: "started", session: "codex#0123456789abcdef", detail: "ok" }),
   });
   assert.equal(started.session, "codex#0123456789abcdef");
-  const codex = { ...loadConfig({ ...env, AI_COLLAB_PEER: "codex" }), session: sessionLabel("x1") };
+  const codex = { ...loadConfig({ ...env, TEMMO_PEER: "codex" }), session: sessionLabel("x1") };
   await recordSession(codex, { id: "x1", cwd: root, harness: "codex", event: "SessionStart" });
   await teamStart(cfg, "light", "codex", "again", env, { start: async () => ({ status: "started", session: codex.peer + "#" + codex.session, detail: "ok" }) });
   const row = teamStatus(cfg, "light", env).find((item) => item.member === "codex");
@@ -76,22 +76,22 @@ test("team CLI create, list, delete, start and status", async (t) => {
 });
 
 test("createTeam rejects unknown models", async (t) => {
-  const home = tempDir(t, "ai-collab-team-bad-");
+  const home = tempDir(t, "temmo-team-bad-");
   const root = path.join(home, "repo");
   mkdirSync(root);
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([
     { root, project: "demo", url: "http://127.0.0.1:9", peers: "codex" },
   ]));
-  const env = { HOME: home, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "operator", AI_COLLAB_PEERS: "codex" };
+  const env = { HOME: home, TEMMO_PROJECT: "demo", TEMMO_PEER: "operator", TEMMO_PEERS: "codex" };
   const cfg = loadConfig(env);
   await assert.rejects(createTeam(cfg, "bad", ["codex:unknown"], env, { codex: ["gpt-5"] }), /unknown model/);
 });
 
 test("projects.json writes wait for the projects.json lock", (t) => {
-  const home = tempDir(t, "ai-collab-projects-");
+  const home = tempDir(t, "temmo-projects-");
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };
-  const dir = path.join(env.XDG_CONFIG_HOME, "ai-collab");
+  const dir = path.join(env.XDG_CONFIG_HOME, "temmo");
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "projects.json"), JSON.stringify(["alpha", "beta"].map((project) => ({ root: path.join(home, project), project }))));
   const held = path.join(dir, "projects.json.lock");

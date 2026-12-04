@@ -35,12 +35,12 @@ function peer(url, name) {
   return loadConfig({
     PATH: process.env.PATH,
     HOME: os.tmpdir(),
-    AI_COLLAB_URL: url,
-    AI_COLLAB_PROJECT: PROJECT,
-    AI_COLLAB_PEER: name,
-    AI_COLLAB_PEERS: "alice,bob",
-    AI_COLLAB_STATE_DIR: tempDir({ after }, "ai-collab-msg-"),
-    AI_COLLAB_TIMEOUT_MS: "2000",
+    TEMMO_URL: url,
+    TEMMO_PROJECT: PROJECT,
+    TEMMO_PEER: name,
+    TEMMO_PEERS: "alice,bob",
+    TEMMO_STATE_DIR: tempDir({ after }, "temmo-msg-"),
+    TEMMO_TIMEOUT_MS: "2000",
   });
 }
 
@@ -53,7 +53,7 @@ test("sendMessage posts one msg envelope to the recipient inbox and resolves its
   assert.equal(log.publishes.length, 1);
   assert.equal(log.publishes[0].topic, INBOX_BOB);
   assert.equal(log.publishes[0].id, sent.id);
-  assert.equal(log.publishes[0].title, "ai-collab from alice");
+  assert.equal(log.publishes[0].title, "temmo from alice");
   const envelope = parseEnvelope(log.publishes[0].message);
   assert.equal(envelope.kind, "msg");
   assert.equal(envelope.from, "alice");
@@ -65,7 +65,7 @@ test("sendMessage rejects bad input before any bus request", async (t) => {
   const { url, log } = await startBus(t);
   const alice = peer(url, "alice");
   await assert.rejects(sendMessage(alice, "Bob!", "x"), { message: 'invalid peer name "Bob!"' });
-  await assert.rejects(sendMessage(alice, "carol", "x"), { message: 'peer "carol" is not in AI_COLLAB_PEERS' });
+  await assert.rejects(sendMessage(alice, "carol", "x"), { message: 'peer "carol" is not in TEMMO_PEERS' });
   await assert.rejects(sendMessage(alice, "bob", "   "), { message: "empty message" });
   await assert.rejects(sendMessage(alice, "all", "x", { expectReply: true }), { message: "expect_reply needs a direct, non-fyi message" });
   await assert.rejects(sendMessage(alice, "bob", "x", { priority: "fyi", urgent: true }), { message: "a message cannot be both fyi and urgent" });

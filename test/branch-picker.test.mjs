@@ -42,18 +42,18 @@ function repo(home) {
 async function setup(t) {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const home = tempDir({ after }, "ai-collab-picker-");
+  const home = tempDir({ after }, "temmo-picker-");
   const bin = path.join(home, "bin");
   const record = path.join(home, "record");
-  for (const dir of [bin, record, path.join(home, ".config", "ai-collab")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, record, path.join(home, ".config", "temmo")]) mkdirSync(dir, { recursive: true });
   for (const name of ["claude", "cursor-agent"]) {
     writeFileSync(path.join(bin, name), FAKE(name));
     chmodSync(path.join(bin, name), 0o755);
   }
   symlinkSync(GIT, path.join(bin, "git"));
   const made = repo(home);
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root: made.root, project: "demo", url: fake.url, peers: "claude,cursor" }]));
-  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, XDG_RUNTIME_DIR: path.join(home, "run"), AI_COLLAB_STATE_DIR: path.join(home, "state") };
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root: made.root, project: "demo", url: fake.url, peers: "claude,cursor" }]));
+  const env = { HOME: home, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_RECORD: record, XDG_RUNTIME_DIR: path.join(home, "run"), TEMMO_STATE_DIR: path.join(home, "state") };
   const starts = [];
   const runner = () => ({ start: async (input) => { starts.push(input); return { status: 201, body: { status: "started" } }; } });
   const ui = createUi({ projects: loadProjects(env, { host: "operator" }), env, runner });
@@ -95,7 +95,7 @@ test("refInputError refuses flags, whitespace, control characters, @{ and long n
 });
 
 test("git helpers list branches and worktrees and check names, bases and paths against the repo", async (t) => {
-  const home = tempDir(t, "ai-collab-refs-");
+  const home = tempDir(t, "temmo-refs-");
   const { root, linked, first } = repo(home);
   const run = gitRunner(GIT, process.env);
   const listed = await listBranches(run, root);

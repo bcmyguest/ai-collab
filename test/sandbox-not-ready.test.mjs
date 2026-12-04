@@ -11,7 +11,7 @@ const NOT_READY = "code: 'The system is not in a state required for the operatio
 
 // An openshell whose first FAKE_NOT_READY uploads fail with FAKE_UPLOAD_ERROR; each upload argv is logged.
 function fakeOpenshell(t, { failures, error }) {
-  const dir = tempDir(t, "ai-collab-not-ready-");
+  const dir = tempDir(t, "temmo-not-ready-");
   const bin = path.join(dir, "openshell");
   const log = path.join(dir, "uploads.log");
   writeFileSync(bin, `#!/bin/sh

@@ -35,7 +35,7 @@ test("history lists the newest channel messages oldest first and leaves the inbo
   assert.match(lines[0], /from=bob .*body="first from bob"/);
   assert.match(lines[1], /from=operator .*body="second from operator"/);
   assert.match(lines[2], /from=alice .*body="third from alice"/);
-  assert.match(all.out, /^\[ai-collab\] 3 message\(s\) on the project channel, oldest first; read-only, not new\./);
+  assert.match(all.out, /^\[temmo\] 3 message\(s\) on the project channel, oldest first; read-only, not new\./);
   assert.equal(all.out.includes("reply_to_operator"), false, "history prints no reply hints");
 
   const last = await run(["history", "--limit", "2"], env);

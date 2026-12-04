@@ -1,17 +1,17 @@
 {
   "version": 1,
   "hooks": {
-    "sessionStart": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --host cursor" }],
-    "preToolUse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --read-gate --host cursor", "timeout": 10 }],
-    "beforeReadFile": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --read-gate --host cursor", "timeout": 10 }],
-    "beforeShellExecution": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --read-gate --host cursor", "timeout": 10 }],
-    "subagentStart": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --read-gate --host cursor", "timeout": 10 }],
-    "beforeSubmitPrompt": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --activity --host cursor", "timeout": 5 }],
-    "afterAgentResponse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --activity --host cursor", "timeout": 5 }],
-    "postToolUse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --host cursor" }],
-    "postToolUseFailure": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --activity --host cursor", "timeout": 5 }],
-    "preCompact": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --host cursor" }],
-    "stop": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --host cursor", "timeout": 660, "loop_limit": null }],
-    "sessionEnd": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/ai-collab-hook\" --activity --host cursor", "timeout": 5 }]
+    "sessionStart": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --host cursor" }],
+    "preToolUse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --read-gate --host cursor", "timeout": 10 }],
+    "beforeReadFile": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --read-gate --host cursor", "timeout": 10 }],
+    "beforeShellExecution": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --read-gate --host cursor", "timeout": 10 }],
+    "subagentStart": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --read-gate --host cursor", "timeout": 10 }],
+    "beforeSubmitPrompt": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --activity --host cursor", "timeout": 5 }],
+    "afterAgentResponse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --activity --host cursor", "timeout": 5 }],
+    "postToolUse": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --host cursor" }],
+    "postToolUseFailure": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --activity --host cursor", "timeout": 5 }],
+    "preCompact": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --host cursor" }],
+    "stop": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --host cursor", "timeout": 660, "loop_limit": null }],
+    "sessionEnd": [{ "command": "\"${CURSOR_PLUGIN_ROOT}/scripts/temmo-hook\" --activity --host cursor", "timeout": 5 }]
   }
 }

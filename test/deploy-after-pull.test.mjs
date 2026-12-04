@@ -1,4 +1,4 @@
-// Deploy compares against the commit it last shipped, so a manual `git pull` before `ai-collab deploy` still deploys.
+// Deploy compares against the commit it last shipped, so a manual `git pull` before `temmo deploy` still deploys.
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -60,7 +60,7 @@ test("auto deploy stays quiet when origin/main is the last shipped commit", asyn
 test("the deploy CLI records the shipped commit and keeps it through a later skip", async (t) => {
   const stateDir = tempDir(t, "deploy-after-pull-");
   t.after(() => rmSync(stateDir, { recursive: true, force: true }));
-  const io = { env: { AI_COLLAB_STATE_DIR: stateDir }, hostCheckout: "/host", npm: ["npm"], out: { write: () => {} }, err: { write: () => {} }, publish: async () => {} };
+  const io = { env: { TEMMO_STATE_DIR: stateDir }, hostCheckout: "/host", npm: ["npm"], out: { write: () => {} }, err: { write: () => {} }, publish: async () => {} };
   const last = () => JSON.parse(readFileSync(join(stateDir, "deploy-last.json"), "utf8"));
   // No record yet and HEAD already pulled: the old rule skips, and nothing is recorded as shipped.
   await deploy([], { ...io, run: pulledHost(NEW) });

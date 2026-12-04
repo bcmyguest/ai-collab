@@ -32,31 +32,31 @@ export { syncSandboxBack, uploadClone };
 const PROTOCOL_VERSION = 1;
 const SETUP_TIMEOUT_MS = 30_000;
 const TOOL_TIMEOUT_MS = 60_000;
-const CLIENT = { name: "ai-collab-runner", version: "0" };
-const OWNED = { AI_COLLAB_OWNED: "cursor" };
+const CLIENT = { name: "temmo-runner", version: "0" };
+const OWNED = { TEMMO_OWNED: "cursor" };
 // Where a sandbox session's worktree lives inside the sandbox and the home its CLI runs with.
 const SANDBOX_ROOT = "/sandbox";
 const SANDBOX_HOME = "/sandbox/home";
 const SANDBOX_BIN = "/sandbox/bin";
 // The host bus, as the runner's sandbox stage publishes it (BUS_URL, lib/builder/policy.ts). The file is the only copy of the bearer token.
-const TOKEN_IN = `${SANDBOX_HOME}/.config/ai-collab/ntfy-token`;
+const TOKEN_IN = `${SANDBOX_HOME}/.config/temmo/ntfy-token`;
 // The name the CLI is launched by inside a sandbox, whatever it is called on the host.
 const SANDBOX_LAUNCHER = LAUNCH_BINARY.cursor;
 // The CLI marks itself non-dumpable unless this is set; OpenShell then cannot read its /proc/<pid>/exe and denies its sockets (lib/builder.ts).
 const SANDBOX_CURSOR_ENV = { CURSOR_AGENT_ALLOW_PROCESS_INSPECTION: "1" };
 // How long shutdown waits for killed CLIs to exit before it waits on their sandbox releases.
 const SHUTDOWN_EXIT_WAIT_MS = 5_000;
-// The sandbox has no ai-collab hook script, so a managed child's subagentStart hook is a shell line gated on its env.
+// The sandbox has no temmo hook script, so a managed child's subagentStart hook is a shell line gated on its env.
 // Cursor has no switch that turns native subagents off (docs/spawn-agent-spec.md, A3); the sandbox is shared per project.
 const quoteSh = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
 const SANDBOX_HOOKS = `${JSON.stringify({ version: 1, hooks: { subagentStart: [{
   command: `cat >/dev/null; if [ "$${MANAGED_ENV}" = 1 ]; then printf '%s\\n' ${quoteSh(JSON.stringify(subagentDenial("cursor")))}; else printf '{}\\n'; fi`, timeout: 10,
 }] } }, null, 2)}\n`;
 
-// The ai-collab bus MCP server a host session gets in session/new and load; a sandbox has no node or app tree to run it.
-const BUS_MCP_SCRIPT = fileURLToPath(new URL("../../scripts/ai-collab-mcp.mjs", import.meta.url));
+// The temmo bus MCP server a host session gets in session/new and load; a sandbox has no node or app tree to run it.
+const BUS_MCP_SCRIPT = fileURLToPath(new URL("../../scripts/temmo-mcp.mjs", import.meta.url));
 // Env the bus MCP server needs to find its config and project; secrets stay out of the ACP request.
-const BUS_MCP_ENV = /^(HOME|PATH|XDG_[A-Z_]+|AI_COLLAB_[A-Z0-9_]+)$/;
+const BUS_MCP_ENV = /^(HOME|PATH|XDG_[A-Z_]+|TEMMO_[A-Z0-9_]+)$/;
 const SECRET_ENV = /TOKEN|SECRET|PASSWORD|KEY/;
 
 /** The OpenShell sandbox name for a project: ai-collab-<project>, lowercase, at most 40 characters of project. */
@@ -79,10 +79,10 @@ export function acpMcpServers(configured) {
   }).filter(Boolean);
 }
 
-// The bus MCP server's env: HOME, PATH, XDG and AI_COLLAB variables without secrets, then its peer and project.
+// The bus MCP server's env: HOME, PATH, XDG and TEMMO variables without secrets, then its peer and project.
 function busMcpEnv(env, project) {
-  const vars = Object.entries(env).filter(([name]) => BUS_MCP_ENV.test(name) && !SECRET_ENV.test(name) && name !== "AI_COLLAB_OWNED");
-  const fixed = { AI_COLLAB_PEER: "cursor", ...(project ? { AI_COLLAB_PROJECT: project } : {}) };
+  const vars = Object.entries(env).filter(([name]) => BUS_MCP_ENV.test(name) && !SECRET_ENV.test(name) && name !== "TEMMO_OWNED");
+  const fixed = { TEMMO_PEER: "cursor", ...(project ? { TEMMO_PROJECT: project } : {}) };
   return [...vars.filter(([name]) => !Object.hasOwn(fixed, name)), ...Object.entries(fixed)].map(([name, value]) => ({ name, value: String(value) }));
 }
 
@@ -93,16 +93,16 @@ function busMcpEnv(env, project) {
 export function sessionMcpServers({ place, project, env = {}, configured, mcpCapabilities = {} } = {}) {
   const extra = acpMcpServers(configured);
   // A sandbox session runs the copy prepareSandbox staged under /sandbox/tools; a host session runs this checkout's.
-  const bus = extra.some((s) => s.name === "ai-collab") ? []
+  const bus = extra.some((s) => s.name === "temmo") ? []
     : place === "openshell" ? [sandboxBusServer(project)]
-      : [{ name: "ai-collab", command: process.execPath, args: [BUS_MCP_SCRIPT, "cursor"], env: busMcpEnv(env, project) }];
+      : [{ name: "temmo", command: process.execPath, args: [BUS_MCP_SCRIPT, "cursor"], env: busMcpEnv(env, project) }];
   return [...bus, ...extra].filter((s) => (s.type === "http" ? mcpCapabilities.http === true : s.type === "sse" ? mcpCapabilities.sse === true : true));
 }
 
 // The bus MCP server inside a sandbox, in the ACP shape (env as name/value pairs).
 function sandboxBusServer(project) {
   const server = sandboxBusMcpServer({ project, peer: "cursor" });
-  return { name: "ai-collab", command: server.command, args: server.args, env: Object.entries(server.env).map(([name, value]) => ({ name, value: String(value) })) };
+  return { name: "temmo", command: server.command, args: server.args, env: Object.entries(server.env).map(([name, value]) => ({ name, value: String(value) })) };
 }
 
 /**
@@ -113,7 +113,7 @@ function sandboxBusServer(project) {
 export function execArgv({ openshell, sandbox, args, binary = LAUNCH_BINARY.cursor, workdir, env = {} }) {
   return sandboxExecArgv({
     openshell, sandbox, workdir, command: [binary, ...args],
-    env: { AI_COLLAB_OWNED: "cursor", ...env },
+    env: { TEMMO_OWNED: "cursor", ...env },
   });
 }
 
@@ -265,7 +265,7 @@ export async function prepareSandbox({ openshell, env, sandbox, cwd, home = home
       await uploadTree({ openshell, env, sandbox, local: cursorTree, remote: `${SANDBOX_ROOT}/agent` });
       staged.add(sandbox);
     }
-    const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-bin-"));
+    const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-bin-"));
     try {
       mkdirSync(join(dir, "bin"));
       symlinkSync(join(SANDBOX_ROOT, "agent", basename(cursorTree), launcher), join(dir, "bin", SANDBOX_LAUNCHER));
@@ -297,7 +297,7 @@ export async function prepareSandbox({ openshell, env, sandbox, cwd, home = home
 
 // Writes the user-level hooks.json the sandbox CLI reads from $HOME/.cursor; a failure fails the start, so no child runs unblocked.
 async function stageHooks({ openshell, env, sandbox }) {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-hooks-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-hooks-"));
   try {
     writeFileSync(join(dir, "hooks.json"), SANDBOX_HOOKS);
     await uploadFile({ openshell, env, sandbox, local: join(dir, "hooks.json"), remoteDir: `${SANDBOX_HOME}/.cursor` });
@@ -316,14 +316,14 @@ function hostTokenFile(env) {
 async function stageNtfy({ openshell, env, sandbox, project, workdir, log }) {
   const token = hostTokenFile(env);
   if (!token) return;
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-ntfy-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-ntfy-"));
   try {
     const ntfy = sandboxBus(TOKEN_IN);
-    const config = join(dir, "ai-collab");
+    const config = join(dir, "temmo");
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, "defaults.json"), sandboxDefaults({ tokenFile: TOKEN_IN }), { mode: 0o600 });
     if (project && workdir) writeFileSync(join(config, "projects.json"), `${JSON.stringify([{ root: workdir, project, ...ntfy }], null, 2)}\n`, { mode: 0o600 });
-    // The directory upload replaces ai-collab/, so the token file goes in after it and is not wiped.
+    // The directory upload replaces temmo/, so the token file goes in after it and is not wiped.
     await uploadTree({ openshell, env, sandbox, local: config, remote: dirname(dirname(TOKEN_IN)), gitIgnore: false });
     await uploadSecret({ openshell, env, sandbox, file: token, remoteDir: dirname(TOKEN_IN), name: basename(TOKEN_IN) });
   } catch (error) {
@@ -335,7 +335,7 @@ async function stageNtfy({ openshell, env, sandbox, project, workdir, log }) {
 
 // Copies the auth file in through a 0600 temp file (a single-file upload keeps the mode), then deletes the temp file.
 async function uploadAuth({ openshell, env, sandbox, authPath, log }) {
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-sandbox-auth-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-auth-"));
   const copy = join(dir, "auth.json");
   try {
     let auth = "";
@@ -350,7 +350,7 @@ async function uploadAuth({ openshell, env, sandbox, authPath, log }) {
   }
 }
 
-/** The network policy a Cursor sandbox gets when AI_COLLAB_OPENSHELL_POLICY names none: Cursor's API and the host's bus, for the uploaded CLI's binaries. */
+/** The network policy a Cursor sandbox gets when TEMMO_OPENSHELL_POLICY names none: Cursor's API and the host's bus, for the uploaded CLI's binaries. */
 export function cursorPolicy(cursorTree) {
   const inTree = `${SANDBOX_ROOT}/agent/${basename(cursorTree)}`;
   let files = [];
@@ -363,7 +363,7 @@ export function cursorPolicy(cursorTree) {
 // Writes cursorPolicy to a private file once per adapter and returns its path; "" without a CLI tree.
 function writePolicy(cursorTree) {
   if (!cursorTree) return "";
-  const dir = mkdtempSync(join(tmpdir(), "ai-collab-cursor-policy-"));
+  const dir = mkdtempSync(join(tmpdir(), "temmo-cursor-policy-"));
   const file = join(dir, "policy.yaml");
   writeFileSync(file, `${JSON.stringify(cursorPolicy(cursorTree), null, 2)}\n`, { mode: 0o600 });
   return file;
@@ -372,13 +372,13 @@ function writePolicy(cursorTree) {
 /** Maps AG-UI output for one harness session: a run, its text and tool calls, and its approval cards. */
 export default function cursorAdapter(config = {}) {
   const envOf = config.env ?? {};
-  const openshellBin = envOf.AI_COLLAB_OPENSHELL_BIN || "openshell";
+  const openshellBin = envOf.TEMMO_OPENSHELL_BIN || "openshell";
   // Both resolve against the caller's PATH: the service may start with a bare one.
   const lookupPath = config.path ?? envOf.PATH ?? process.env.PATH ?? "";
-  const cursorBin = envOf.AI_COLLAB_CURSOR_BIN || cursorBinary(lookupPath);
+  const cursorBin = envOf.TEMMO_CURSOR_BIN || cursorBinary(lookupPath);
   // The CLI tree uploaded into a sandbox: the version directory that holds the host binary's real path.
-  const cursorTree = envOf.AI_COLLAB_CURSOR_TREE || treeOf(cursorBin, lookupPath);
-  let policyPath = envOf.AI_COLLAB_OPENSHELL_POLICY || "";
+  const cursorTree = envOf.TEMMO_CURSOR_TREE || treeOf(cursorBin, lookupPath);
+  let policyPath = envOf.TEMMO_OPENSHELL_POLICY || "";
   // writePolicy's temp dir ("" when the env names the policy), removed when its last session releases or at shutdown.
   let policyDir = "";
   let policyUsers = 0;
@@ -489,7 +489,7 @@ export default function cursorAdapter(config = {}) {
 
   function handleRequest(session, conn, message) {
     if (message.method === "session/request_permission") return askPermission(session, conn, message);
-    conn.replyError(message.id, -32601, `ai-collab does not serve ${message.method}`);
+    conn.replyError(message.id, -32601, `temmo does not serve ${message.method}`);
   }
 
   function handleNotify(session, method, params) {

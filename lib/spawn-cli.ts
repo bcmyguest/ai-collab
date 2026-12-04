@@ -1,4 +1,4 @@
-/** `ai-collab spawn`: the shell form of the spawn_agent MCP tool (lib/spawn.ts). */
+/** `temmo spawn`: the shell form of the spawn_agent MCP tool (lib/spawn.ts). */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { spawnAgent } from "./spawn.ts";
@@ -13,20 +13,20 @@ export async function spawn(argv: string[], { env, cfg, out, err, readStdin, spa
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, options: { model: { type: "string" }, worktree: { type: "boolean" }, brief: { type: "string" }, "brief-file": { type: "string" } } });
   } catch {
-    err.write(`ai-collab: ${USAGE}\n`);
+    err.write(`temmo: ${USAGE}\n`);
     return 2;
   }
   const { values, positionals } = parsed;
   const stdin = positionals.includes("-");
   const rest = positionals.filter((w) => w !== "-");
   const sources = [values.brief !== undefined, values["brief-file"] !== undefined, stdin].filter(Boolean).length;
-  if (rest.length !== 1 || sources !== 1) { err.write(`ai-collab: ${USAGE}\n`); return 2; }
-  if (!cfg.enabled) { err.write(`ai-collab: disabled: ${cfg.reason}\n`); return 2; }
+  if (rest.length !== 1 || sources !== 1) { err.write(`temmo: ${USAGE}\n`); return 2; }
+  if (!cfg.enabled) { err.write(`temmo: disabled: ${cfg.reason}\n`); return 2; }
   let brief: string;
   try {
     brief = values.brief ?? (values["brief-file"] ? readFileSync(values["brief-file"], "utf8") : await readStdin());
   } catch (error) {
-    err.write(`ai-collab: spawn: ${(error as Error).message}\n`);
+    err.write(`temmo: spawn: ${(error as Error).message}\n`);
     return 2;
   }
   try {
@@ -34,7 +34,7 @@ export async function spawn(argv: string[], { env, cfg, out, err, readStdin, spa
     out.write(`started ${started.session} (${started.harness}${started.model ? `:${started.model}` : ""}, ${started.cwd})\n`);
     return 0;
   } catch (error) {
-    err.write(`ai-collab: spawn: ${(error as Error).message}\n`);
+    err.write(`temmo: spawn: ${(error as Error).message}\n`);
     return 1;
   }
 }

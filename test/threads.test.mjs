@@ -15,7 +15,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const TOKEN = "tk_threads";
 const ROOT = "/repo/demo";
-const TREE = `${ROOT}/.claude/worktrees/ai-collab-codex-1`;
+const TREE = `${ROOT}/.claude/worktrees/temmo-codex-1`;
 const pgUp = await dbosTestDb();
 const skip = !pgUp && "Postgres not reachable";
 const { default: pg } = await import("pg");
@@ -34,7 +34,7 @@ async function query(sql, params) {
 /** A fresh Postgres bus store in its own schema behind a bus server; drops the schema after. */
 async function withStore(fn) {
   const schema = `bus_th_${randomBytes(4).toString("hex")}`;
-  const dir = tempDir({ after }, "ai-collab-threads-");
+  const dir = tempDir({ after }, "temmo-threads-");
   const opened = [];
   const open = async () => {
     const store = await openPostgresBusStore({ url: pgUrl(process.env), filesDir: path.join(dir, "files"), schema });
@@ -102,7 +102,7 @@ test("pattern-run members share the run's thread, also when the run works in the
 
 test("a spawned child joins its parent's thread in the same worktree and gets a child thread in its own", { skip }, () => withStore(async ({ store }) => {
   const parent = address("claude", 7);
-  const other = `${ROOT}/.claude/worktrees/ai-collab-cursor-2`;
+  const other = `${ROOT}/.claude/worktrees/temmo-cursor-2`;
   // Children come first in the input: assignment still places the parent before them.
   const sessions = [
     { address: address("codex", 8), cwd: ROOT, worktree: "", parent },
@@ -155,7 +155,7 @@ test("status, pin and rename update the thread; list puts pinned first and hides
 
 test("an operator message sent in a thread carries the id in its envelope and on its event row", { skip }, () => withStore(async ({ store, schema, cfg }) => {
   const { id } = await store.threads.create({ project: "demo", title: "chat" });
-  const operator = { ...cfg, enabled: true, project: "demo", peer: "operator", session: "", peers: ["claude"], stateDir: tempDir({ after }, "ai-collab-threads-state-") };
+  const operator = { ...cfg, enabled: true, project: "demo", peer: "operator", session: "", peers: ["claude"], stateDir: tempDir({ after }, "temmo-threads-state-") };
   await sendMessage(operator, address("claude", 1), "hello", { threadId: id });
   const [row] = await query(`SELECT message, thread_id FROM ${schema}.events`);
   assert.equal(row.thread_id, id);

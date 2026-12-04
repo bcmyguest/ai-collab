@@ -8,12 +8,12 @@ test("the start note carries cued lessons only; a cue-less entry stays in the li
   const sd = tempDir(t, "lessons-note-cue-");
   const dir = lessonsDir(sd, "proj", "claude");
   storeLessons(dir, "claude", [
-    { lesson: "Do not restart ai-collab services.", evidence: "a hook blocked a restart", at: 1000 },
+    { lesson: "Do not restart temmo services.", evidence: "a hook blocked a restart", at: 1000 },
     { cue: "a browser test checks UI text", lesson: "rebuild the bundle first", evidence: "stale label until npm run build", at: 2000 },
   ]);
   const note = lessonsNote(sd, "proj", "claude", {});
   assert.match(note, /- When a browser test checks UI text: rebuild the bundle first/);
-  assert.ok(!note.includes("restart ai-collab services"));
+  assert.ok(!note.includes("restart temmo services"));
   storeLessons(lessonsDir(sd, "proj", "codex"), "codex", [{ lesson: "only a cue-less lesson", evidence: "e" }]);
   assert.equal(lessonsNote(sd, "proj", "codex", {}), "", "no cued lesson, no note");
 });

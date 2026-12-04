@@ -27,7 +27,7 @@ async function until(check, what, ms = 4000) {
 
 // A loopback OpenCode service: scripted REST answers, a recorded call log, and an SSE stream the test writes to.
 async function fakeService() {
-  const state = tempDir({ after }, "ai-collab-opencode-svc-");
+  const state = tempDir({ after }, "temmo-opencode-svc-");
   const calls = [];
   const streams = [];
   const permissions = new Map();

@@ -14,7 +14,7 @@
     { "glob": "test/golden/**", "reason": "goldens" },
     { "glob": "runner/**", "reason": "the runner" },
     { "glob": "lib/{bus,bus-postgres,messaging}.ts", "reason": "the bus" },
-    { "glob": "scripts/ai-collab-bus.mjs", "reason": "the bus" },
+    { "glob": "scripts/temmo-bus.mjs", "reason": "the bus" },
     { "glob": "lib/{approval,approvals,signed-approval,operator-token,agent-guard,subagent-guard,team-permission}*", "reason": "security or approval code" },
     { "glob": "lib/sandbox*", "reason": "sandbox code" },
     { "glob": "lib/builder/policy.ts", "reason": "sandbox code" },

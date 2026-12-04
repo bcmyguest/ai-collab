@@ -6,13 +6,13 @@ import path from "node:path";
 export const PLUGIN_COPY_MAX_BYTES = 50 * 1024 * 1024;
 const PLUGIN_ALWAYS = ["package.json", "README.md", "LICENSE"];
 const NEVER = /(^|\/)(node_modules|\.git|\.next[^/]*)(\/|$)/;
-// Harnesses that run the plugin from a copy under ~/.local/share/ai-collab (lib/setup.ts installPlugin).
+// Harnesses that run the plugin from a copy under ~/.local/share/temmo (lib/setup.ts installPlugin).
 export const COPIED_PLUGINS = ["claude", "codex"];
 
 /** The commands that make an installed plugin load its refreshed copy; Codex re-adding from a local marketplace reinstalls it. */
 export function pluginUpdateCommands(peer: string): string[][] {
-  if (peer === "claude") return [["plugin", "marketplace", "update", "ai-collab"], ["plugin", "update", "ai-collab@ai-collab"]];
-  if (peer === "codex") return [["plugin", "add", "ai-collab@ai-collab"]];
+  if (peer === "claude") return [["plugin", "marketplace", "update", "temmo"], ["plugin", "update", "temmo@temmo"]];
+  if (peer === "codex") return [["plugin", "add", "temmo@temmo"]];
   return [];
 }
 
@@ -55,7 +55,7 @@ export function packPluginCopy(root: string, dest: string) {
 export function refreshPluginCopies(root: string, home: string): string[] {
   const refreshed: string[] = [];
   for (const peer of COPIED_PLUGINS) {
-    const dest = path.join(home, ".local", "share", "ai-collab", `${peer}-plugin`);
+    const dest = path.join(home, ".local", "share", "temmo", `${peer}-plugin`);
     if (!fs.existsSync(dest)) continue;
     packPluginCopy(root, dest);
     refreshed.push(peer);

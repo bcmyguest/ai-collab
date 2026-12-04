@@ -38,7 +38,7 @@ export const CLAUDE_PERMISSION_AUTO = "auto-afk";
 export const CLAUDE_PERMISSION_INHERIT = "inherit";
 // Every value a Claude permission setting may name: defaults.json, a team.dot attribute, or a start option.
 export const CLAUDE_PERMISSION_VALUES: readonly string[] = [CLAUDE_PERMISSION_AUTO, CLAUDE_PERMISSION_INHERIT, ...CLAUDE_PERMISSION_MODES];
-export const REQUIRE_RUN_CODE_ENV = "AI_COLLAB_REQUIRE_RUN_CODE";
+export const REQUIRE_RUN_CODE_ENV = "TEMMO_REQUIRE_RUN_CODE";
 export const CODEX_CODE_MODE_KEY = "features.code_mode";
 // The harness each agent binary runs as, by the binary's name. A Map, so a name like "constructor" finds nothing.
 const BINARY_HARNESS = new Map<string, Harness>([
@@ -103,8 +103,8 @@ export function codexCodeModeArgs(on: boolean): string[] {
 export function codexRequiredRunCodeArgs(): string[] {
   const script = (name: string) => JSON.stringify(fileURLToPath(new URL(`../scripts/${name}-mcp.mjs`, import.meta.url)));
   return [
-    "-c", `mcp_servers.ai-collab={command="node",args=[${script("ai-collab")},"codex"],env_vars=["${REQUIRE_RUN_CODE_ENV}"]}`,
-    "-c", `mcp_servers.ai-collab-code={command="node",args=[${script("ai-collab-code")},"codex"],tool_timeout_sec=150}`,
+    "-c", `mcp_servers.temmo={command="node",args=[${script("temmo")},"codex"],env_vars=["${REQUIRE_RUN_CODE_ENV}"]}`,
+    "-c", `mcp_servers.temmo-code={command="node",args=[${script("temmo-code")},"codex"],tool_timeout_sec=150}`,
   ];
 }
 

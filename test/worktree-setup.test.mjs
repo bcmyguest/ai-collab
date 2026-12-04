@@ -17,8 +17,8 @@ function cursorFile(dir, config) {
 }
 
 test("setup reads setup-worktree-unix over setup-worktree, and the worktree's file over the root's", (t) => {
-  const root = tempDir(t, "ai-collab-wsetup-root-");
-  const tree = tempDir(t, "ai-collab-wsetup-tree-");
+  const root = tempDir(t, "temmo-wsetup-root-");
+  const tree = tempDir(t, "temmo-wsetup-tree-");
   assert.equal(setupSteps(tree, root), null, "no file, no setup");
   cursorFile(root, { "setup-worktree": ["echo generic"], "setup-worktree-unix": ["echo unix"] });
   assert.deepEqual(setupSteps(tree, root).steps, [["sh", "-c", "echo unix"]]);
@@ -27,8 +27,8 @@ test("setup reads setup-worktree-unix over setup-worktree, and the worktree's fi
 });
 
 test("setup runs each command in the worktree with ROOT_WORKTREE_PATH, and stops at the first failure", async (t) => {
-  const root = tempDir(t, "ai-collab-wsetup-root-");
-  const tree = tempDir(t, "ai-collab-wsetup-tree-");
+  const root = tempDir(t, "temmo-wsetup-root-");
+  const tree = tempDir(t, "temmo-wsetup-tree-");
   cursorFile(root, { "setup-worktree": ["echo one >> log", "printf %s \"$ROOT_WORKTREE_PATH\" > root", "echo broke >&2; exit 3", "echo never >> log"] });
   const setup = await setupWorktree(tree, root);
   assert.equal(setup.ok, false);
@@ -40,8 +40,8 @@ test("setup runs each command in the worktree with ROOT_WORKTREE_PATH, and stops
 });
 
 test("a setup past its deadline is killed with the tools it started", async (t) => {
-  const root = tempDir(t, "ai-collab-wsetup-root-");
-  const tree = tempDir(t, "ai-collab-wsetup-tree-");
+  const root = tempDir(t, "temmo-wsetup-root-");
+  const tree = tempDir(t, "temmo-wsetup-tree-");
   cursorFile(root, { "setup-worktree": ["(sleep 1; touch late) & sleep 5"] });
   const setup = await setupWorktree(tree, root, { timeoutMs: 300 });
   assert.equal(setup.ok, false);
@@ -55,18 +55,18 @@ test("a runner worktree start runs the project's setup there and tells the sessi
   t.after(() => fake.close());
   let runner;
   t.after(() => runner?.stop());
-  const home = tempDir(t, "ai-collab-wsetup-runner-");
+  const home = tempDir(t, "temmo-wsetup-runner-");
   const root = path.join(home, "demo");
-  mkdirSync(path.join(home, ".config", "ai-collab"), { recursive: true });
+  mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { encoding: "utf8" });
   execFileSync("git", ["init", "--quiet", "--template=", "-b", "main", root]);
   cursorFile(root, { "setup-worktree": ["printf ready > .setup-done"] });
   git("add", ".cursor");
   git("commit", "--quiet", "-m", "setup");
-  writeFileSync(path.join(home, ".config", "ai-collab", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
+  writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo" }]));
   const env = {
-    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), AI_COLLAB_STATE_DIR: path.join(home, "state"),
-    AI_COLLAB_URL: fake.url, AI_COLLAB_PROJECT: "demo", AI_COLLAB_PEER: "runner", AI_COLLAB_PEERS: "opencode,operator,runner", AI_COLLAB_TIMEOUT_MS: "2000",
+    PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), TEMMO_STATE_DIR: path.join(home, "state"),
+    TEMMO_URL: fake.url, TEMMO_PROJECT: "demo", TEMMO_PEER: "runner", TEMMO_PEERS: "opencode,operator,runner", TEMMO_TIMEOUT_MS: "2000",
   };
   const adapter = createFakeAdapter({ harness: "opencode" });
   runner = createRunner({ projects: [loadConfig(env, { cwd: root })], adapters: new Map([["opencode", adapter]]), durable: openDurable(":memory:"), env, startGapMs: 0, watch: false, startTimeoutMs: 2000, now: () => 1_800_000_000_000 });
@@ -81,8 +81,8 @@ test("a runner worktree start runs the project's setup there and tells the sessi
 });
 
 test("a script setup runs as named", async (t) => {
-  const root = tempDir(t, "ai-collab-wsetup-root-");
-  const tree = tempDir(t, "ai-collab-wsetup-tree-");
+  const root = tempDir(t, "temmo-wsetup-root-");
+  const tree = tempDir(t, "temmo-wsetup-tree-");
   cursorFile(root, { "setup-worktree-unix": "setup.sh" });
   writeFileSync(path.join(root, ".cursor", "setup.sh"), "#!/bin/sh\npwd > where\n");
   chmodSync(path.join(root, ".cursor", "setup.sh"), 0o755);
