@@ -4,7 +4,8 @@
  * Claude's AskUserQuestion is asked in PreToolUse (decideQuestion): a phone answer returns permissionDecision "allow" with updatedInput.answers.
  * In mode off (Claude and Codex) the hook publishes the same fields as {kind:"approval-view", mode:"terminal"}, a view-only card, returns
  * no decision at once, and a later hook event of that session closes it with reason "terminal".
- * The ai-collab.approval event carries the card. "reply <id> allow|deny" or a choice answer replies.
+ * The ai-collab.approval event carries the card. "reply <id> allow|deny" or a choice answer replies; only a reply the bus
+ * stamped operator-verified (lib/operator-token.ts) decides, so another bus client's reply grants nothing.
  * The ai-collab.approval-end event closes both card types.
  * No answer, AFK turned off by the operator, an operator Skip, the hook being killed, or any failure returns no decision,
  * so the harness shows its own terminal prompt. Nothing here ever allows or denies on its own.
@@ -237,7 +238,8 @@ async function phoneRound(cfg: Cfg, host: string, req: ApprovalRequest, { now, s
   }
   const outcome = await waitForOperatorReply({
     cfg, topic: broadcastTopic(cfg.project), id, deadline, signal, mode: "stream", since: String(Math.floor(t0 / 1000)),
-    questions: req.questions, afterMode: baseTs, stream, read: (reply) => replyDecision(req, reply.answer),
+    // Only a reply the bus stamped operator-verified decides; a shared-token "reply <id> allow" grants nothing.
+    questions: req.questions, afterMode: baseTs, stream, read: (reply) => reply.verified ? replyDecision(req, reply.answer) : null,
   });
   const decision = outcome.status === "reply" ? outcome.value : null;
   if (decision) sendReceipts(cfg, [(outcome as { messageId: string }).messageId]);

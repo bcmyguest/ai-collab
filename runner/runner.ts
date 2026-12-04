@@ -1866,7 +1866,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   async function onNtfy(cfg: Json, topic: Json, ev: Json) {
     const reply = parsePhoneReply(ev.message || "");
     if (reply && topic === broadcastTopic(cfg.project)) {
-      if (!APPROVAL_ID.test(reply.id)) return;
+      // Only a reply the bus stamped operator-verified answers an owned approval; a shared-token reply grants nothing.
+      if (!APPROVAL_ID.test(reply.id) || ev.verified !== true) return;
       for (const s of sessions.values()) {
         const card = s.pending.get(reply.id);
         const decision = card ? replyDecision(card, reply.answer) : null;
