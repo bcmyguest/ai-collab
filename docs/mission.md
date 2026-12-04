@@ -66,6 +66,10 @@ Every scheduled harness command gets one more block after the mission: the run r
 
 The review is appended after the mission, so it is the last thing the prompt says, and a plain script (`node`, a shell script) gets neither block. `reviewBlock()` is the text; `withReview()` is what `tickFn` calls. The runner records no copy of a review: the review is a chat post and the lessons live in openmem and git.
 
+## The factory
+
+The [factory](teams.md#factory-config-per-repo) reads the same file. Its tick, `runner/factory-tick.mjs`, is a `node` command, so the runner appends no mission or review to it; it passes the mission file's path in the factory run's task instead. `.ai-collab/factory/factory.json` `"mission"` names the file (default `MISSION.md`), and the tick skips with `skipped: no mission file` when it is missing. The factory PM reads the goals and the CEO writes each direction against the vision. For the factory the file holds the product vision only: agents, harnesses and models live on the graph roles, so a rule that names a role, a builder count or a model belongs in the pattern, not here.
+
 ## Limits
 
 - One mission file per project, at the root. A schedule whose `cwd` is outside every registered project gets no mission appended.
