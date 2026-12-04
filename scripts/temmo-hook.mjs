@@ -170,7 +170,7 @@ async function main() {
   // Harness² ship-time disclosure (docs/harness2-v2.md step 1b): an agent about to commit, push or land
   // gets the stage file for that moment, resolved by the portable core (harness-core/, docs/adr/0001).
   if (argv.includes("--read-gate") && host === "claude" && key === "pretooluse"
-      && (msg.tool_name === "Bash" || msg.tool_name === "mcp__plugin_temmo_temmo__request_pr")) {
+      && (msg.tool_name === "Bash" || /^mcp__plugin_(?:temmo_temmo|ai-collab_ai-collab)__request_pr$/.test(msg.tool_name ?? ""))) {
     try {
       const { resolveStage, stageForCommand } = await harnessCore();
       const stage = msg.tool_name === "Bash" ? stageForCommand(msg.tool_input?.command) : "pr";

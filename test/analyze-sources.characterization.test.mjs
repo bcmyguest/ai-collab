@@ -18,6 +18,12 @@ test("a temmo MCP read tool is mcp_read; run_code and run_read_code keep their o
   assert.deepEqual(classifyCall({ name: "mcp__temmo-code__run_read_code" }), { path: "run_read_code", tool: "run_read_code" });
 });
 
+test("tool names from before the rename classify the same way", () => {
+  assert.deepEqual(classifyCall({ name: "mcp__plugin_ai-collab_ai-collab__task_list" }), { path: "mcp_read", tool: "task_list" });
+  assert.deepEqual(classifyCall({ name: "mcp__plugin_ai-collab_ai-collab-code__run_code" }), { path: "run_code", tool: "run_code" });
+  assert.equal(classifyCall({ name: "mcp__ai-collab__send" }).path, null);
+});
+
 test("a temmo MCP write tool and a server-code tool outside the read set are not reads", () => {
   assert.equal(classifyCall({ name: "mcp__plugin_temmo_temmo__send" }).path, null);
   assert.equal(classifyCall({ name: "mcp__temmo-code__run_write" }).path, null);
