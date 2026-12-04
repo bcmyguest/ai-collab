@@ -50,7 +50,7 @@ import { ALLOW_HOST_AGENT_ENV } from "../lib/agent-guard.ts";
 import { noSubagentEnv } from "../lib/subagent-guard.ts";
 import { lessonsNote } from "../lib/lessons.ts";
 import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
-import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
+import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
@@ -804,7 +804,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // Harness² phase 3: a host session gets the lesson note through the hook's SessionStart context; only an OpenShell
     // sandbox, whose hooks cannot read the library on the host, carries it in the first prompt.
     const sandboxLessons = place === "openshell" ? input.lessons ?? "" : "";
-    let next: Json = { text: (spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + sandboxLessons + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    // The hook stands down for an owned session, so the prompt is where it learns its own address. A team member may replace
+    // another session whose label its brief names (a takeover), so its first prompt names its own; a builder's brief is fixed.
+    const selfNote = () => (s.record.spawn ? spawnSelfNote(s.record.address) : builder ? "" : ownedSelfNote(s.record.address));
+    const member = Boolean(s.record.managed || patternRun);
+    let next: Json = { text: input.prompt + (spawn || member ? selfNote() : "") + sandboxLessons + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
     // fyi input never starts a turn: an fyi-only batch waits here and runs ahead of the next other input.
     let held: Json[] = [];
@@ -894,8 +898,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         continue;
       }
       if (finished?.restart) {
-        // The fresh conversation opens on the original task and the pad; a spawned child keeps its self note.
-        const task = (s.record.spawn ? input.prompt + spawnSelfNote(s.record.address) : input.prompt) + sandboxLessons;
+        // The fresh conversation opens on the original task and the pad. It runs under a new native id, so the self note
+        // names the address the runner and registry keep, not a label derived from that id.
+        const task = input.prompt + selfNote() + sandboxLessons;
         next = { text: [task, await sessionPad(s)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
@@ -1310,7 +1315,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const checked: Json = checkPrompt(spawned && typeof prompt === "string" ? spawnBriefNote(prompt, parent) : prompt);
     if (checked.error) fail(400, checked.error);
     // The self note joins the first prompt once the address is known; every label is 16 hex digits, so its length is known now.
-    const selfNote = spawned ? spawnSelfNote(`${harness}#${"0".repeat(16)}`).length : 0;
+    const selfNote = spawned ? spawnSelfNote(`${harness}#${"0".repeat(16)}`).length : builderId === undefined && (managedInput === true || patternRun) ? ownedSelfNote(`${harness}#${"0".repeat(16)}`).length : 0;
     if (checked.text.length + selfNote > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + selfNote - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
     if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) fail(400, "Invalid model name");
     if (codeMode !== undefined && parseCodeMode(codeMode) === undefined) fail(400, "codeMode must be on or off");
