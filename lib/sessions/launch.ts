@@ -124,7 +124,7 @@ export function projectRoot(name: string, env: NodeJS.ProcessEnv = process.env):
 }
 
 /** Where this project can start a session: its folder, a new git worktree (git repo and git installed), an openshell sandbox. */
-export function availablePlaces(cfg: SessionCfg, env: NodeJS.ProcessEnv = process.env): string[] {
+export function availablePlaces(cfg: Pick<SessionCfg, "project">, env: NodeJS.ProcessEnv = process.env): string[] {
   const { PATH } = childEnv(env);
   const places = ["folder"];
   let root = "";
@@ -140,6 +140,11 @@ export function defaultStartPlace(places: string[], harness: string, env: NodeJS
   if (!places.includes(preferred)) return "folder";
   if (preferred === "openshell" && !openshellHarnesses(env).includes(harness)) return "folder";
   return preferred;
+}
+
+/** The configured default place for a start that startSession launches itself: OpenShell only with a shared sandbox. */
+export function sessionStartPlace(cfg: Pick<SessionCfg, "project">, harness: string, env: NodeJS.ProcessEnv = process.env): string {
+  return defaultStartPlace(availablePlaces(cfg, env).filter((place) => place !== "openshell" || openshellRunner(env)), harness, env);
 }
 
 // Worktree name and branch for one start: ai-collab-<harness>-<UTC stamp> on branch ai-collab/<harness>-<stamp>.
