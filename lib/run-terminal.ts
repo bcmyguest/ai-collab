@@ -201,7 +201,7 @@ const tail = (text: string) => {
 /**
  * The operator's decision from the UI server. Run executes the stored bytes only when their recomputed sha256 equals
  * the hash the browser computed from what it showed, and, given the pinned fields the UI first showed, only when the
- * stored request still matches them; a mismatch closes the request. Returns the status at once; onUpdate fires as
+ * stored request still matches them; a mismatch closes the request. Returns the status at once; onUpdate fires once the run starts, as
  * output arrives and when the script ends.
  */
 export function decideRun({ stateDir, project, id, decision, sha256: shown, pinned, by = "operator", onUpdate = () => {}, env = process.env, now = Date.now() }: {
@@ -234,6 +234,8 @@ export function decideRun({ stateDir, project, id, decision, sha256: shown, pinn
   if (!claim(stateDir, project, id, { decision: "run", by, at: now })) refuse("already decided");
   audit(stateDir, { event: "run", ...fields, decision, cwd: request.cwd, script: request.script });
   execute(stateDir, request, by, onUpdate, env);
+  // The folder watch cannot see result.json, so push the running card now rather than at the first output or the exit.
+  onUpdate();
   return { id, status: "running" };
 }
 

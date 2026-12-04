@@ -16,7 +16,7 @@ export async function fixtureModels(stateDir, env, options = {}) {
   return listModels(stateDir, env, { ...options, peers: ["claude", "codex"] });
 }
 
-export async function phoneFixture({ homeSessions = false, inactive = false, kanban = false, threads: withThreads = false, start, models, peers = "claude" } = {}) {
+export async function phoneFixture({ homeSessions = false, inactive = false, kanban = false, threads: withThreads = false, start, models, peers = "claude", env: extraEnv = {} } = {}) {
   const { createUi, installUi } = await import("../web/server/ui.ts");
   const { broadcastTopic, inboxTopic, loadProjects, sessionLabel } = await import("../lib/config.ts");
   const { addTask, taskStoreFile, writeStore } = await import("../lib/tasks.ts");
@@ -26,7 +26,7 @@ export async function phoneFixture({ homeSessions = false, inactive = false, kan
   const names = [homeSessions ? "jev-debugger" : "decision-first", "decision-second"];
   const ids = ["123456789abc", "abcdef123456"];
   const env = { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"),
-    XDG_DATA_HOME: join(dir, "data"), AI_COLLAB_STATE_DIR: join(dir, "state") };
+    XDG_DATA_HOME: join(dir, "data"), AI_COLLAB_STATE_DIR: join(dir, "state"), ...extraEnv };
   const projectsConfig = names.map(project => {
     const root = join(dir, project);
     mkdirSync(root);

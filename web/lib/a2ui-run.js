@@ -41,7 +41,8 @@ export function runOperations(request, now = Date.now()) {
     text("reason", request.reason),
     text("from", "From " + request.session, "caption"),
     { id: "cwd", component: "Script", label: "cwd", text: request.cwd },
-    { id: "script", component: "Script", label: "Script", text: { path: "/script" }, sha256: request.sha256, shown: { path: "/shown" } },
+    // A decided card folds its script, so its outcome and output fit a phone screen.
+    { id: "script", component: "Script", label: "Script", text: { path: "/script" }, sha256: request.sha256, shown: { path: "/shown" }, ...(pending ? {} : { collapsed: true }) },
   ];
   const children = ["heading", "reason", "from", "cwd", "script"];
   if (pending) {
