@@ -25,10 +25,8 @@ const PROJECT = "calc-demo";
 // The sessions' reported working directory: a fixed path, so no temp or home path shows in a frame.
 const CWD = "/work/calc-demo";
 const FRAME_GAP_MS = 1000 / 20; // capture at most 20 frames per second
-const EASE_WAIT_MS = 850;
+const DWELL_MS = 600;
 const FAST = 3;
-const SPOT_ZOOM = 1;
-const SPOT_PAD = 6;
 const PING_MS = 4500;
 const RUN_MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
@@ -181,51 +179,12 @@ async function recorder(page, dir) {
     frames, cameras, captions, speeds, t0: Date.now(),
     caption(title, sub) { if (captions.at(-1)?.title !== title) captions.push({ t: Date.now(), title, sub, step: captions.length + 1 }); },
     // Plays a waiting stretch (hook processes, typing) at FAST× in the output.
-    async fast(fn) { speeds.push({ t: Date.now(), speed: FAST }); try { return await fn(); } finally { speeds.push({ t: Date.now(), speed: 1 }); } },
+    async fast(fn, speed = FAST) { speeds.push({ t: Date.now(), speed }); try { return await fn(); } finally { speeds.push({ t: Date.now(), speed: 1 }); } },
     wait,
-    // Eases toward the union of the locators' boxes at the given zoom, clamped to the viewport.
-    // left: keep the boxes' left edge in view and let a wide row run off the right edge.
-    async focus(locators, { zoom = 1.7, anchor = "center", left = false } = {}) {
-      const boxes = (await Promise.all(locators.map((l) => l.boundingBox().catch(() => null)))).filter(Boolean);
-      if (!boxes.length) return;
-      const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
-      const x1 = Math.max(...boxes.map((b) => b.x + b.width)), y1 = Math.max(...boxes.map((b) => b.y + b.height));
-      const z = Math.max(1, Math.min(zoom, left ? Infinity : VIEWPORT.width / (x1 - x0 + 24), VIEWPORT.height / (y1 - y0 + 24)));
-      const w = VIEWPORT.width / z, h = VIEWPORT.height / z;
-      const x = left ? x0 - 12 : (x0 + x1) / 2 - w / 2;
-      const y = anchor === "top" ? y0 - 16 : anchor === "bottom" ? y1 + 16 - h : (y0 + y1) / 2 - h / 2;
-      const clamp = (v, max) => Math.min(Math.max(v, 0), max);
-      cameras.push({ t: Date.now(), rect: { x: clamp(x, VIEWPORT.width - w), y: clamp(y, VIEWPORT.height - h), w, h } });
-      await wait(EASE_WAIT_MS);
-    },
-    // Rings the locators' elements without dimming the page (a full-screen dim rewrites every GIF pixel twice); the ring follows them as the page scrolls.
-    async spotlight(locators, { zoom = SPOT_ZOOM, ...rest } = {}) {
-      await page.evaluate(() => document.querySelectorAll("[data-demo-spot]").forEach((el) => el.removeAttribute("data-demo-spot")));
-      for (const l of locators) await l.evaluate((el) => el.setAttribute("data-demo-spot", "")).catch(() => {});
-      await page.evaluate((pad) => {
-        if (window.__demoSpot) return;
-        const ring = Object.assign(document.createElement("div"), { id: "demo-spot" });
-        ring.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;border-radius:14px;box-shadow:0 0 0 2px #a5b4fc,0 0 24px 4px #6366f199;opacity:0;transition:opacity .3s";
-        document.body.append(ring);
-        window.__demoSpot = true;
-        const tick = () => {
-          const rects = [...document.querySelectorAll("[data-demo-spot]")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
-          if (rects.length) {
-            const x0 = Math.min(...rects.map((r) => r.left)) - pad, y0 = Math.min(...rects.map((r) => r.top)) - pad;
-            const x1 = Math.max(...rects.map((r) => r.right)) + pad, y1 = Math.max(...rects.map((r) => r.bottom)) + pad;
-            Object.assign(ring.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: y1 - y0 + "px", opacity: "1" });
-          } else ring.style.opacity = "0";
-          requestAnimationFrame(tick);
-        };
-        tick();
-      }, SPOT_PAD);
-      await this.focus(locators, { zoom, ...rest });
-    },
-    async wide() {
-      await page.evaluate(() => document.querySelectorAll("[data-demo-spot]").forEach((el) => el.removeAttribute("data-demo-spot"))).catch(() => {});
-      cameras.push({ t: Date.now(), rect: null });
-      await wait(EASE_WAIT_MS);
-    },
+    // Holds the full screen on a beat long enough to read it; no zoom or highlight ring.
+    async focus() { await wait(DWELL_MS); },
+    async spotlight() { await wait(DWELL_MS); },
+    async wide() {},
     async stop() { await wait(200); running = false; await loop; },
   };
 }
