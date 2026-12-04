@@ -1,5 +1,6 @@
 /**
- * The demo story: the operator asks two agents for a calculator and watches them work from a phone.
+ * The demo story: the operator asks two agents for a calculator, watches one work, runs a review pattern, answers a task
+ * decision and gets pinged when it's done, all from a phone.
  * Every row comes from the real system: hook processes with fake payloads, lib/messaging.ts sendMessage, the
  * Next.js UI. Selectors use roles, labels and text; optional beats (approval card, Home) are skipped when absent.
  */
@@ -14,16 +15,32 @@ const CALC_SOURCE = `<output aria-label="Display">0</output>
 const PING_ASK = "ping me when it's done";
 const TESTS = "▶ calculator\n  ✔ adds 2 + 3 (0.4ms)\n  ✔ multiplies 12 × 7 (0.1ms)\n  ✔ divides by zero → ∞ (0.1ms)\n  ✔ chains 1 + 2 × 3 (0.1ms)\n  ✔ clears with C (0.1ms)\n  ✔ toggles sign ± (0.1ms)\nℹ tests 6\nℹ pass 6\nℹ fail 0";
 
+const DECISION = { text: "Should C clear only the last entry, or everything?", options: ["Clear everything", "Last entry; AC clears all"], pick: "Clear everything" };
+
+// The demo project's task store: one open question for the operator, the rest across the board.
+function taskStore(owner) {
+  const at = Date.now() - 600_000;
+  const task = (id, title, status, priority, extra = {}) => ({ id, title, status, priority, blockers: [], progress: [], created: at, updated: at, ...extra });
+  return { v: 1, tasks: [
+    task("calc-clear-key", "Decide what the C key clears", "open", "P1", { owner, question: { text: DECISION.text, by: owner, at, options: DECISION.options } }),
+    task("calc-keyboard", "Keyboard input for calc.html", "building", "P1", { owner, progress: [{ at, by: owner, text: "Digits and operators wired; Enter next" }] }),
+    task("calc-tests", "Tests for every operator", "done", "P2", { progress: [{ at, by: owner, text: "6/6 pass" }] }),
+    task("calc-history", "Show the last five results", "open", "P3", { blockers: ["calc-keyboard"] }),
+  ] };
+}
+
 // Runs the scenario; rec records camera, caption and speed marks against the live screencast.
-export async function scenario({ page, rec, agents, fake, screenshot, project, pings }) {
+export async function scenario({ page, rec, agents, fake, screenshot, project, pings, runs, writeTasks }) {
   const { claude, codex } = agents;
   const log = page.getByRole("log");
   const composer = page.getByLabel("Message", { exact: true });
-  const ticks = (label) => log.getByRole("img", { name: label, exact: true }).last();
   const skipped = [];
 
   // 1. Chat: a broadcast with two @mentions, picked from the mention list; ticks go ✓ → ✓✓ → read.
   rec.caption("Chat with your agents", "@mention a harness or a session");
+  // Both sessions report first, so @claude and @codex go to them directly instead of starting new ones.
+  await claude.run({ hook_event_name: "SessionStart", source: "startup" }, true);
+  await codex.run({ hook_event_name: "SessionStart", source: "startup" }, true);
   await composer.waitFor();
   await rec.wait(600);
   await composer.click();
@@ -48,7 +65,7 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
     }
   });
   await rec.wait(300);
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /^Send · / }).click();
   const sent = log.getByText("build a small calculator app", { exact: false }).last();
   await sent.waitFor();
   const state = log.getByRole("img", { name: /^(Sent|Delivered|Read)$/ }).last();
@@ -57,14 +74,12 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   await rec.wait(600);
   await rec.fast(async () => {
     await claude.run({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "/work/calc-demo/package.json" }, tool_use_id: "t_pkg" }, true);
-    await ticks("Delivered").waitFor({ timeout: 8000 }).catch(() => {});
   });
   await rec.wait(700);
   await rec.fast(async () => {
     await claude.run({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: "/work/calc-demo/package.json" }, tool_response: { type: "text", file: { filePath: "/work/calc-demo/package.json", content: "{ \"scripts\": { \"test\": \"node --test\" } }" } }, tool_use_id: "t_pkg" }, true);
     await claude.run({ hook_event_name: "UserPromptSubmit", prompt: "build a small calculator app" });
     await codex.run({ hook_event_name: "UserPromptSubmit", turn_id: "t1", prompt: "write the calculator tests" });
-    await ticks("Read").waitFor({ timeout: 8000 }).catch(() => {});
   });
   await rec.wait(900);
   await rec.wide();
@@ -83,11 +98,11 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   await rec.fast(async () => {
     await composer.click();
     await composer.pressSequentially(PING_ASK, { delay: 35 });
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: /^Send · / }).click();
+    await claude.receive(PING_ASK);
     await log.getByText(PING_ASK).last().waitFor();
   });
   await rec.wait(500);
-  await page.getByRole("tab", { name: "Activity" }).click();
   await log.getByText(PING_ASK).last().waitFor();
   await rec.fast(async () => {
     await claude.run({ hook_event_name: "MessageDisplay", message_id: "m1", index: 0, final: true, delta: "I'll write the page, then run the tests." }, true);
@@ -105,53 +120,31 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   await rec.wide();
   await write.click();
 
-  // 3. Subagent: one collapsed row that counts steps; expand it, then it finishes.
-  rec.caption("Subagents stay tidy", "One row per run · tap to expand");
-  const sub = { agent_id: "agent-explore-1", agent_type: "Explore" };
-  await rec.fast(async () => {
-    await claude.run({ ...sub, hook_event_name: "SubagentStart" }, true);
-    await claude.run({ ...sub, hook_event_name: "PreToolUse", tool_name: "Glob", tool_input: { pattern: "**/*.test.mjs" }, tool_use_id: "t_s1" }, true);
-    await claude.run({ ...sub, hook_event_name: "PostToolUse", tool_name: "Glob", tool_input: { pattern: "**/*.test.mjs" }, tool_response: { filenames: ["test/calc.test.mjs"] }, tool_use_id: "t_s1" }, true);
-  });
-  const run = log.getByRole("button", { name: /^Subagent · Explore( · in \S+)? · running/ }).last();
-  await run.waitFor();
-  await rec.spotlight([run], { left: true });
-  await rec.fast(async () => {
-    await claude.run({ ...sub, hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "/work/calc-demo/test/calc.test.mjs" }, tool_use_id: "t_s2" }, true);
-    await claude.run({ ...sub, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: "/work/calc-demo/test/calc.test.mjs" }, tool_response: { type: "text", file: { filePath: "/work/calc-demo/test/calc.test.mjs", content: "test(\"adds\", () => assert.equal(add(2, 3), 5));" } }, tool_use_id: "t_s2" }, true);
-  });
-  await rec.wait(500);
-  await run.click();
-  await rec.wait(300);
-  await rec.spotlight([run, log.locator("[data-subagent]").last()], { anchor: "top", left: true });
-  await rec.wait(600);
-  await rec.fast(async () => {
-    await claude.run({ ...sub, hook_event_name: "SubagentStop", last_assistant_message: "Tests live in test/calc.test.mjs and cover +, −, ×, ÷." }, true);
-    await log.getByRole("button", { name: /^Subagent · Explore( · in \S+)? · done/ }).last().waitFor();
-  });
-  await rec.wait(1000);
+  // 3. Pattern: a fix-and-review run past its first handoff; the graph marks the active role and counts each handoff.
+  rec.caption("Run a team as a pattern", "Roles and handoffs from a DOT graph");
+  const started = await runs.start("fix-and-review", "Add keyboard input to calc.html");
+  const run = await runs.advance(started, "scope", "Digits, operators, Enter and Escape");
+  await page.evaluate((hash) => { location.hash = hash; }, "level=patterns&project=" + encodeURIComponent(project) + "&run=" + run.id);
+  const graph = page.getByRole("img", { name: /graph/i }).or(page.locator("svg").filter({ has: page.locator("text") })).first();
+  await page.getByText("active implementer").first().waitFor();
+  await rec.wait(900);
+  await rec.spotlight([graph], { anchor: "top" });
+  await rec.wait(1600);
   await rec.wide();
-  await rec.fast(async () => {
-    await claude.run({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "npm test", description: "Run the calculator tests" }, tool_use_id: "t_bash" }, true);
-    await rec.wait(600);
-    await claude.run({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "npm test" }, tool_response: { stdout: TESTS, stderr: "" }, tool_use_id: "t_bash" }, true);
-  });
-  await rec.wait(600);
 
-  // 4. Another harness: Codex runs the suite and reports back in the project chat.
-  rec.caption("Every harness, one chat", "Claude Code, Codex and Cursor side by side");
-  await rec.fast(async () => {
-    await goProject(page, project);
-    await log.getByText("On it: one", { exact: false }).last().waitFor();
-    await codex.run({ hook_event_name: "PreToolUse", turn_id: "t1", tool_name: "Bash", tool_input: { command: "node --test test/calc.test.mjs" }, tool_use_id: "c_test" }, true);
-    await codex.run({ hook_event_name: "PostToolUse", turn_id: "t1", tool_name: "Bash", tool_input: { command: "node --test test/calc.test.mjs" }, tool_response: TESTS, tool_use_id: "c_test" }, true);
-    await codex.say("@claude 6 tests for calc.html, all passing ✅");
-  });
-  const passing = log.getByText("all passing", { exact: false }).last();
-  await passing.waitFor();
-  await rec.spotlight([passing], { left: true });
-  await rec.wait(1100);
+  // 4. Tasks: the board puts the open question first; one tap answers it without starting an agent turn.
+  rec.caption("Decide from the task board", "Agents ask; one tap answers");
+  writeTasks(taskStore(claude.id));
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: /^Tasks/ }).click();
+  const needs = page.getByRole("region", { name: "Needs your decision" });
+  await needs.waitFor();
+  await rec.wait(800);
+  await rec.spotlight([needs], { anchor: "top" });
+  await rec.wait(1400);
+  await needs.getByRole("button", { name: DECISION.pick }).click();
+  await needs.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   await rec.wide();
+  await rec.wait(1200);
 
   // 5. Ping: Claude answers the direct message with a screenshot; the UI's push becomes a banner; a tap opens the thread.
   rec.caption("Get pinged when it's done", "Push for replies, questions and approvals");
@@ -169,7 +162,7 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
     await page.evaluate((hash) => { location.hash = hash; }, url.slice(url.indexOf("#")));
   }
   rec.caption("Screenshots, inline", "Agents attach images to their messages");
-  const image = log.getByRole("img", { name: /calculator/i }).last();
+  const image = log.locator("img[src]").last();
   await image.waitFor();
   await image.evaluate((img) => img.complete || new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }));
   await rec.wait(500);
@@ -181,7 +174,7 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   // 6a. Optional: an approval card answered with Allow, when this build has phone approvals.
   if (!(await approval({ page, rec, claude, fake, project }))) skipped.push("approval card");
 
-  // 6b. Optional: the Home overview, else the Activity overview.
+  // 6b. Optional: the Threads list of every session.
   rec.caption("Everything at a glance", "Who is online, working, or waiting");
   if (!(await overview(page))) skipped.push("overview");
   await rec.wait(1800);
@@ -223,24 +216,18 @@ async function approval({ page, rec, claude, fake, project }) {
   await rec.spotlight([(await card.count()) ? card : allow]);
   await rec.wait(1100);
   await allow.click();
-  await decision;
+  // A hook that never sees the verified answer must not hang the recording.
+  await Promise.race([decision, new Promise((resolve) => setTimeout(resolve, 10_000))]);
   await page.getByText(/allowed/i).last().waitFor({ timeout: 5000 }).catch(() => {});
   await rec.wait(1200);
   await rec.wide();
   return true;
 }
 
-// Shows a Home overview when the build has one, else the Activity overview of all agents.
+// Shows the Threads list: every session with its harness, state and last line; false when the bar has no Threads button.
 async function overview(page) {
-  const home = page.getByRole("button", { name: /^home$/i }).or(page.getByRole("link", { name: /^home$/i })).or(page.getByRole("tab", { name: /^home$/i }));
-  if (await home.count()) { await home.first().click(); return true; }
-  try {
-    await page.getByRole("button", { name: "Projects", exact: true }).click({ timeout: 2000 });
-    await page.getByRole("dialog").getByRole("button", { name: /^Activity/ }).first().click({ timeout: 2000 });
-    await page.getByText(/Activity · all agents/).waitFor({ timeout: 4000 });
-    return true;
-  } catch {
-    await page.keyboard.press("Escape").catch(() => {});
-    return false;
-  }
+  const threads = page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: /^Threads/ });
+  if (!(await threads.count())) return false;
+  await threads.click();
+  return true;
 }
