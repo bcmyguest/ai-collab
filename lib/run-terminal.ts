@@ -3,10 +3,10 @@
  * Requests live under <stateDir>/<project>/run-terminal/<id>/; decision.json is created once (O_EXCL), so a request runs
  * at most once. Nothing here reads the bus: the only path to decideRun is the UI server's authenticated HTTP route.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import type { Readable } from "node:stream";
+import os from "node:os";
 import path from "node:path";
 import { autoDefaults } from "./config.ts";
 import { readJson, writeFileAtomic } from "./store.ts";
@@ -42,6 +42,10 @@ const SERVER_ENV = /^(AI_COLLAB_|NEXT_|__NEXT|NODE_ENV$|NODE_OPTIONS$)/;
 // The request fields the card shows; a stored request that no longer matches what was shown cannot run.
 export const SHOWN = ["session", "cwd", "reason", "script", "sha256", "timeoutS", "createdAt", "expiresAt"];
 export const FINAL = ["done", "lost", "rejected", "expired", "refused"];
+// The wrapper records the script's exit status to a file, then exits the way the script did, so a server that
+// restarted mid-run still learns the outcome. Arguments: $1 the script, $2 the exit file.
+const WRAPPER = 'bash --noprofile --norc -c "$1"; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"; '
+  + 'if [ "$code" -gt 128 ]; then trap - "$((code - 128))" 2>/dev/null; kill -s "$((code - 128))" $$; fi; exit "$code"';
 
 /** On when AI_COLLAB_RUN_IN_TERMINAL=1, or defaults.json sets "runInTerminal": true and the variable is not 0. */
 export function runInTerminalEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -144,11 +148,19 @@ export function closeRun(stateDir: string, project: string, id: string, why: str
   return true;
 }
 
-/** Marks runs the previous UI server left at running as lost: their process died with it. */
-export function markLost(stateDir: string, project: string, now: number = Date.now()): void {
+/**
+ * Settles runs a previous UI server left at running: one whose script finished records its exit, one still running
+ * (its scope outlived the server) is followed again, and one whose process is gone without an exit is lost.
+ */
+export function recoverRuns(stateDir: string, project: string, onUpdate: Update = () => {}, now: number = Date.now()): void {
   for (const request of listRunRequests(stateDir, project, now).filter((item) => item.status === "running")) {
     const result = readJson<Json>(path.join(dirOf(stateDir, project, request.id), "result.json")) || {};
-    writeResult(stateDir, project, request.id, { ...result, status: "lost", lostAt: now });
+    const by = readDecision(stateDir, project, request.id)?.by || "operator";
+    if (exitOf(stateDir, request) || alive(result.pid, request.id)) {
+      follow(stateDir, request, by, onUpdate, { pid: result.pid, startedAt: Number(result.startedAt) || now, unit: result.unit });
+      continue;
+    }
+    writeResult(stateDir, project, request.id, { ...result, ...tails(stateDir, request), status: "lost", lostAt: now });
     audit(stateDir, { event: "lost", id: request.id, project, session: request.session, sha256: request.sha256 });
   }
 }
@@ -193,11 +205,6 @@ export function listRunRequests(stateDir: string, project: string, now: number =
   return out.sort((a, b) => b.createdAt - a.createdAt).slice(0, LIST_MAX);
 }
 
-const tail = (text: string) => {
-  const bytes = Buffer.from(text, "utf8");
-  return bytes.length <= TAIL_BYTES ? text : bytes.subarray(bytes.length - TAIL_BYTES).toString("utf8");
-};
-
 /**
  * The operator's decision from the UI server. Run executes the stored bytes only when their recomputed sha256 equals
  * the hash the browser computed from what it showed, and, given the pinned fields the UI first showed, only when the
@@ -237,47 +244,138 @@ export function decideRun({ stateDir, project, id, decision, sha256: shown, pinn
   return { id, status: "running" };
 }
 
-// Runs the request's script with bash in its cwd, as this process's user without its own variables, killing its process group at the timeout.
+const logFile = (stateDir: string, request: RunRequest, key: "stdout" | "stderr") => path.join(dirOf(stateDir, request.project, request.id), `${key}.log`);
+const exitFile = (stateDir: string, request: RunRequest) => path.join(dirOf(stateDir, request.project, request.id), "exit");
+
+/** The last TAIL_BYTES of a log file, "" when it is missing. */
+function readTail(file: string): string {
+  let fd: number;
+  try { fd = fs.openSync(file, "r"); } catch { return ""; }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const length = Math.min(size, TAIL_BYTES);
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, size - length);
+    return buffer.toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+const tails = (stateDir: string, request: RunRequest) => ({ stdoutTail: readTail(logFile(stateDir, request, "stdout")), stderrTail: readTail(logFile(stateDir, request, "stderr")) });
+
+/** The script's exit as the wrapper recorded it, or null before it ends. */
+function exitOf(stateDir: string, request: RunRequest): { exitCode: number | null; signal: NodeJS.Signals | null } | null {
+  let text: string;
+  try { text = fs.readFileSync(exitFile(stateDir, request), "utf8").trim(); } catch { return null; }
+  const code = Number(text);
+  if (!/^\d+$/.test(text)) return { exitCode: null, signal: null };
+  const signal = code > 128 ? (Object.entries(os.constants.signals).find(([, number]) => number === code - 128)?.[0] as NodeJS.Signals | undefined) : undefined;
+  return signal ? { exitCode: null, signal } : { exitCode: code, signal: null };
+}
+
+/** True while pid is this run's wrapper: the process exists and its command line names the run's folder. */
+function alive(pid: unknown, id: string): boolean {
+  if (!Number.isInteger(pid) || (pid as number) < 2) return false;
+  try { return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(`/${id}/exit`); } catch { return false; }
+}
+
+/**
+ * The command that starts the wrapper. Under systemd the run gets its own transient scope, so a restart of the UI
+ * service (which kills the service's control group) leaves it running; AI_COLLAB_RUN_SCOPE=0 turns that off.
+ */
+function launcher(stateDir: string, request: RunRequest, env: NodeJS.ProcessEnv) {
+  const args = ["--noprofile", "--norc", "-c", WRAPPER, "ai-collab-run", request.script, exitFile(stateDir, request)];
+  const systemdRun = env.INVOCATION_ID && env.AI_COLLAB_RUN_SCOPE !== "0" ? findOnPath("systemd-run", env.PATH) : "";
+  if (!systemdRun) return { file: "bash", args, unit: undefined };
+  const unit = `ai-collab-run-${request.id}`;
+  return { file: systemdRun, args: ["--user", "--scope", "--quiet", "--collect", `--unit=${unit}`, "--", "bash", ...args], unit };
+}
+
+function findOnPath(name: string, pathEnv: string | undefined): string {
+  for (const dir of (pathEnv || "").split(path.delimiter).filter(Boolean)) {
+    const file = path.join(dir, name);
+    try { fs.accessSync(file, fs.constants.X_OK); return file; } catch { /* not here */ }
+  }
+  return "";
+}
+
+// Runs the request's script with bash in its cwd, as this process's user without its own variables. Output goes to
+// files in the run's folder, not pipes, so the script keeps writing when the server that started it exits.
 function execute(stateDir: string, request: RunRequest, by: string, onUpdate: Update, env: NodeJS.ProcessEnv): void {
   const startedAt = Date.now();
-  const output = { stdout: "", stderr: "" };
+  const out = fs.openSync(logFile(stateDir, request, "stdout"), "w", 0o600);
+  const err = fs.openSync(logFile(stateDir, request, "stderr"), "w", 0o600);
+  const { file, args, unit } = launcher(stateDir, request, env);
+  let child: ChildProcess;
+  try {
+    child = spawn(file, args, { cwd: request.cwd, env: Object.fromEntries(Object.entries(env).filter(([name]) => !SERVER_ENV.test(name))), stdio: ["ignore", out, err], detached: true });
+  } finally {
+    fs.closeSync(out);
+    fs.closeSync(err);
+  }
+  follow(stateDir, request, by, onUpdate, { pid: child.pid, startedAt, unit }, child);
+}
+
+/**
+ * Tracks a started run until it ends: refreshes the output tails while it runs, kills its process group at the
+ * timeout, and writes the final result. child is set when this server started the run; an adopted run is polled.
+ */
+function follow(stateDir: string, request: RunRequest, by: string, onUpdate: Update, run: { pid?: number; startedAt: number; unit?: string }, child?: ChildProcess): void {
+  const { pid, startedAt, unit } = run;
   let timedOut = false;
-  let flush: NodeJS.Timeout | null = null;
   let finished = false;
-  const result = (extra: Json) => ({ status: "running", startedAt, stdoutTail: output.stdout, stderrTail: output.stderr, ...extra });
-  const save = () => {
-    flush = null;
-    writeResult(stateDir, request.project, request.id, result({}));
+  let shown = "";
+  const result = (extra: Json) => ({ status: "running", startedAt, ...(pid ? { pid } : {}), ...(unit ? { unit } : {}), ...tails(stateDir, request), ...extra });
+  const refresh = () => {
+    const current = result({});
+    const key = current.stdoutTail + "\0" + current.stderrTail;
+    if (key === shown) return;
+    shown = key;
+    writeResult(stateDir, request.project, request.id, current);
     onUpdate();
   };
-  writeResult(stateDir, request.project, request.id, result({}));
-  const child = spawn("bash", ["--noprofile", "--norc", "-c", request.script], { cwd: request.cwd, env: Object.fromEntries(Object.entries(env).filter(([name]) => !SERVER_ENV.test(name))), stdio: ["ignore", "pipe", "pipe"], detached: true });
-  const collect = (stream: Readable, key: "stdout" | "stderr") => {
-    stream.setEncoding("utf8");
-    stream.on("data", (chunk: string) => {
-      output[key] = tail(output[key] + chunk);
-      flush ??= setTimeout(save, FLUSH_MS);
-    });
-  };
-  collect(child.stdout, "stdout");
-  collect(child.stderr, "stderr");
-  const kill = (signal: NodeJS.Signals) => { try { if (child.pid) process.kill(-child.pid, signal); } catch { /* the group already exited */ } };
-  const timer = setTimeout(() => {
-    timedOut = true;
-    kill("SIGTERM");
-    setTimeout(() => kill("SIGKILL"), KILL_GRACE_MS).unref();
-  }, request.timeoutS * 1000);
+  const kill = (signal: NodeJS.Signals) => { try { if (pid) process.kill(-pid, signal); } catch { /* the group already exited */ } };
   const finish = (exitCode: number | null, signal: NodeJS.Signals | null, error: string | undefined) => {
     if (finished) return;
     finished = true;
+    clearInterval(poll);
     clearTimeout(timer);
-    clearTimeout(flush ?? undefined);
     const finishedAt = Date.now();
     const done = result({ status: "done", exitCode, signal, timedOut, finishedAt, durationMs: finishedAt - startedAt, ...(error ? { error } : {}) });
     writeResult(stateDir, request.project, request.id, done);
     audit(stateDir, { event: "finished", id: request.id, project: request.project, session: request.session, sha256: request.sha256, by, exitCode, signal, timedOut, durationMs: done.durationMs });
     onUpdate();
   };
+  writeResult(stateDir, request.project, request.id, result({}));
+  const poll = setInterval(() => {
+    if (!child) {
+      const exit = exitOf(stateDir, request);
+      if (exit) return finish(exit.exitCode, exit.signal, undefined);
+      if (!alive(pid, request.id)) return timedOut ? finish(null, "SIGTERM", undefined) : lost();
+    }
+    refresh();
+  }, FLUSH_MS);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    kill("SIGTERM");
+    setTimeout(() => kill("SIGKILL"), KILL_GRACE_MS).unref();
+  }, Math.max(0, startedAt + request.timeoutS * 1000 - Date.now()));
+  // An adopted run that vanished without an exit record died outside this server: it is lost, as before.
+  const lost = () => {
+    finished = true;
+    clearInterval(poll);
+    clearTimeout(timer);
+    writeResult(stateDir, request.project, request.id, result({ status: "lost", lostAt: Date.now() }));
+    audit(stateDir, { event: "lost", id: request.id, project: request.project, session: request.session, sha256: request.sha256 });
+    onUpdate();
+  };
+  if (!child) {
+    // An adopted run does not hold the server open, as a child it started does.
+    poll.unref();
+    timer.unref();
+    return;
+  }
   child.on("error", (error) => finish(null, null, error.message));
   child.on("close", (code, signal) => finish(code, signal, undefined));
 }
