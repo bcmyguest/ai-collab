@@ -39,7 +39,7 @@ function lab(sandboxes, defaults) {
   return { home, root, env };
 }
 
-const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "temmo-other", "b-four-555555"];
+const SIX = ["b-one-111111", "b-two-222222", "b-three-333333", "s-pm-444444", "ai-collab-other", "b-four-555555"];
 
 test("the cap is 6 by default, read from maxSandboxes, and skips run_code's sandboxes", () => {
   assert.equal(DEFAULT_MAX_SANDBOXES, 6);
@@ -52,7 +52,7 @@ test("the cap is 6 by default, read from maxSandboxes, and skips run_code's sand
 test("the refusal names every counted sandbox; an existing sandbox the start reuses never counts as new", async () => {
   const { env } = lab([...SIX, "ai-collab-code", "aic-ro-9f9f"]);
   const refusal = await sandboxCapRefusal({ openshell: OPENSHELL, env, name: "ai-collab-demo" });
-  assert.match(refusal, /6 OpenShell sandboxes are running \(b-one-111111, b-two-222222, b-three-333333, s-pm-444444, temmo-other, b-four-555555\); the cap is 6/);
+  assert.match(refusal, /6 OpenShell sandboxes are running \(b-one-111111, b-two-222222, b-three-333333, s-pm-444444, ai-collab-other, b-four-555555\); the cap is 6/);
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env, name: "b-one-111111" }), "");
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env: lab(SIX.slice(0, 5)).env, name: "new" }), "");
 });

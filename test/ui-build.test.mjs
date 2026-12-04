@@ -39,7 +39,7 @@ if [ -n "$MOCK_RESTART_STATUS" ]; then exit "$MOCK_RESTART_STATUS"; fi
     process.exit(id === "smoke-fails" ? 7 : 0);
   `);
   const build = (id, options = [], env = {}) => spawnSync(process.execPath, [path.join(deploy, "build-ui.mjs"), id, ...options], {
-    env: { ...process.env, TEMMO_NEXT_DIST: "", PATH: root + path.delimiter + process.env.PATH,
+    env: { ...process.env, XDG_CONFIG_HOME: path.join(root, "config"), TEMMO_NEXT_DIST: "", PATH: root + path.delimiter + process.env.PATH,
       MOCK_DEPLOY_LOG: log, TEMMO_UI_VERIFY_URL: "http://localhost:9876/", ...env },
     encoding: "utf8",
   });
