@@ -13,7 +13,7 @@ import { configDir } from "./config.ts";
 import { ensureOperatorToken, operatorTokenFile } from "./operator-token.ts";
 import { pgReachable } from "./postgres.ts";
 import { readJson } from "./store.ts";
-import { PLUGIN_COPY_MAX_BYTES, packPluginCopy } from "./plugin-copy.ts";
+import { PLUGIN_COPY_MAX_BYTES, packPluginCopy, pluginUpdateCommands } from "./plugin-copy.ts";
 
 export { PLUGIN_COPY_MAX_BYTES, packPluginCopy };
 import { installCursorPlugin, packageRoot } from "./install-cursor.ts";
@@ -165,6 +165,11 @@ function installPlugin(peer: string, { root, home, env, run }: { root: string; h
     for (const args of [["plugin", "marketplace", "add", root], ["plugin", "install", "ai-collab@ai-collab"]]) {
       const r = run("claude", args);
       if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return `claude ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
+    }
+    // "already installed" leaves the old version recorded; update moves it to the refreshed copy.
+    for (const args of pluginUpdateCommands("claude")) {
+      const r = run("claude", args);
+      if (r.code !== 0) return `claude ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`;
     }
     return "";
   }

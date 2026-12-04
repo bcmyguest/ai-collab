@@ -6,7 +6,7 @@ import { broadcastTopic, stateDir } from "./config.ts";
 import { checkoutBranch, deployLink, dbosVersion, dirty, inFlight, installUnits, pointLink, readLink, resolveSource, unitsInstalled } from "./deploy-tree.ts";
 import { AUTO_DEPLOY_TIMEOUT_MS, HOST_CHECKOUT, SERVICES, deployHost, execRun, finishBranch, mergeNode, npmCommand, readLastDeploy, requestLand, restartServices, writeLastDeploy } from "./land.ts";
 import { operatorConfigs } from "./mode.ts";
-import { refreshPluginCopies } from "./plugin-copy.ts";
+import { pluginUpdateCommands, refreshPluginCopies } from "./plugin-copy.ts";
 import { refreshCursorPlugin } from "./install-cursor.ts";
 import { publish } from "./messaging.ts";
 import { withLock } from "./state.ts";
@@ -282,10 +282,31 @@ async function deployTree(flags: Flags, { env, run, hostCheckout, npm, nodePath,
   if (!env.HOME) return built;
   try {
     const peers = refreshPluginCopies(built.tree, env.HOME);
+    const failures = await updateInstalledPlugins(run, env, peers);
     if (refreshCursorPlugin(built.tree, env.HOME)) peers.push("cursor");
-    return peers.length ? { ...built, line: `${built.line}; refreshed ${peers.join(", ")} plugin` } : built;
+    const line = [built.line, ...(peers.length ? [`refreshed ${peers.join(", ")} plugin`] : []), ...failures].join("; ");
+    return { ...built, line };
   } catch (error) {
     // The services already run the new tree; a stale plugin copy is reported, not a failed deploy.
     return { ...built, line: `${built.line}; plugin refresh failed: ${(error as Error).message}` };
   }
+}
+
+// A fresh copy alone leaves Claude and Codex on the version they installed; they load the update on restart.
+async function updateInstalledPlugins(run: Run, env: NodeJS.ProcessEnv, peers: string[]): Promise<string[]> {
+  const failures: string[] = [];
+  for (const peer of peers) {
+    for (const args of pluginUpdateCommands(peer)) {
+      const cmd = `${peer} ${args.join(" ")}`;
+      try {
+        const r = await run(peer, args, { env, encoding: "utf8" });
+        if (r.status === 0) continue;
+        failures.push(`${cmd} failed: ${(r.stderr || r.stdout || `exit ${r.status}`).trim().split("\n").pop()}`);
+      } catch (error) {
+        failures.push(`${cmd} failed: ${(error as Error).message}`);
+      }
+      break;
+    }
+  }
+  return failures;
 }
