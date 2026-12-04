@@ -25,7 +25,7 @@ const WRITER_TIMEOUT_MS = 180_000;
 const FAILURE_DETAIL_MAX = 300;
 const TEAM_NAME_HINT = "team-name";
 /** The models a vague request falls back to; the first is the house default. */
-const HOUSE_MODELS = `cursor:${FALLBACK_MODEL}, claude:claude-haiku-5-5, then plain codex or opencode`;
+const HOUSE_MODELS = `cursor:${FALLBACK_MODEL}, claude:claude-haiku-5-5, opencode:lemonade/Qwen-Qwen4-35B-A3B-Loom, then plain codex or opencode`;
 
 // The team.dot rules a writing agent needs, in the order it fills the file in.
 const CONTRACT = `- Name the digraph for the team: digraph "NAME" { ... }. It must match the team name exactly.

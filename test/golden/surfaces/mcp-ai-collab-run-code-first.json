@@ -703,7 +703,7 @@
     },
     {
       "name": "spawn_agent",
-      "description": "Start a child agent of any harness (claude, codex, cursor, opencode; harness:model picks a model) with a brief. Returns its address at once; the child messages you its result after each run, so call wait (until=message) or keep working. At most 4 live children per session, 2 levels deep; close a finished child with close_agent to free its slot.",
+      "description": "Start a child agent of any harness (claude, codex, cursor, opencode; harness:model picks a model) with a brief. Returns its address at once; the child messages you its result after each run, so call wait (until=message) or keep working. At most 4 live children per session, 2 levels deep; close a finished child with close_agent to free its slot. For extra hands on bounded work, use claude:claude-haiku-5-5 or the local, free opencode:lemonade/Qwen-Qwen4-35B-A3B-Loom.",
       "inputSchema": {
         "type": "object",
         "required": [
