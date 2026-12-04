@@ -23,10 +23,10 @@ return tasks
 Read the blockers listed on your task and their current states. Replace `my-task` with the assigned task ID.
 
 ```js
-const { tasks } = await ai.task_list();
-const byId = new Map(tasks.map((task) => [task.id, task]));
-const task = byId.get("my-task");
+const [task] = (await ai.task_list({ ids: ["my-task"] })).tasks;
 if (!task) return null;
+const { tasks } = task.blockers.length ? await ai.task_list({ ids: task.blockers }) : { tasks: [] };
+const byId = new Map(tasks.map((blocker) => [blocker.id, blocker]));
 return task.blockers.map((id) => ({ id, status: byId.get(id)?.status ?? "unknown" }));
 ```
 
@@ -36,10 +36,10 @@ Check the assigned task and locate reviewers tagged in the project. Replace `my-
 
 ```js
 const [{ tasks }, { agents }] = await Promise.all([
-  ai.task_list(),
+  ai.task_list({ ids: ["my-task"] }),
   ai.list_agents({ tags: ["role:reviewer"] }),
 ]);
-const task = tasks.find(({ id }) => id === "my-task");
+const [task] = tasks;
 return {
   task: task ? { id: task.id, status: task.status, owner: task.owner, last: task.last } : null,
   reviewers: agents.slice(0, 20).map(({ address, activity }) => ({ address, activity })),

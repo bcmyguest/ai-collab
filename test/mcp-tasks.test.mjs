@@ -38,7 +38,7 @@ test("task_list and task_update read and change the store through MCP", { timeou
   }
   const json = (result) => JSON.parse(result.content[0].text);
 
-  const all = json(await call("task_list", { session: LABEL }));
+  const all = json(await call("task_list", { session: LABEL, include_done: true }));
   assert.deepEqual(all.tasks.map((task) => task.id), ["alpha", "beta"]);
   assert.deepEqual(json(await call("task_list", { session: LABEL, status: "done" })).tasks.map((task) => task.id), ["beta"]);
 

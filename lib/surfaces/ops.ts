@@ -18,10 +18,10 @@ import { listPatterns } from "../catalog/patterns.ts";
 import { advanceRun, runStatus } from "../pattern-runs.ts";
 import { listModels } from "../models.ts";
 import { interruptSession } from "../sessions/control.ts";
-import { ID_MAX, STATUSES, TASK_PRIORITIES, openTasks, sortTasks } from "../tasks.ts";
+import { ID_MAX, STATUSES, TASK_PRIORITIES, openTasks } from "../tasks.ts";
 import { BODY, IDENTITY, MESSAGE_ID, URGENT, WAIT, type JsonSchema, type Surface } from "./schema.ts";
 import { postToChannel } from "./channel-post.ts";
-import { taskView, updateTask } from "./task-view.ts";
+import { listTasks, updateTask } from "./task-view.ts";
 import { passJs, type Args, type SurfaceConfig } from "./types.ts";
 import { RUN_TERMINAL_OPS } from "./run-terminal-ops.ts";
 import { closeAgent, spawnAgent } from "../spawn.ts";
@@ -604,14 +604,18 @@ export const OPS: Op[] = [
   },
   {
     name: "task_list",
-    description: "List the project's tasks (id, title, priority, status, owner, run, blockers, last progress, and the build review packet on a task waiting for review), sorted by priority then status. Pass status to filter.",
+    description: "Search the project's tasks, sorted by priority then status. Rows are compact (id, title, priority, status, owner, run, blockers, last note, an open question) and skip done tasks unless status=done or include_done. query matches words in id, title and detail; limit caps rows (default 30; total gives the match count). ids returns those tasks in full: detail, last progress, question and build review packet.",
     inputSchema: {
       type: "object", required: ["session"], additionalProperties: false,
-      properties: { status: { type: "string", enum: STATUSES }, session: IDENTITY },
+      properties: {
+        status: { type: "string", enum: STATUSES }, query: { type: "string", maxLength: 200 },
+        ids: { type: "array", maxItems: 50, items: { type: "string", maxLength: ID_MAX } },
+        limit: { type: "integer", minimum: 1, maximum: 200 }, include_done: { type: "boolean" }, session: IDENTITY,
+      },
     },
     surfaces: ["mcp", "code"],
     needsSession: true,
-    handler: (args, { cfg, env }) => ({ tasks: sortTasks(openTasks(cfg.project, env).list()).filter((t) => !args.status || t.status === args.status).map(taskView) }),
+    handler: (args, { cfg, env }) => listTasks(openTasks(cfg.project, env).list(), passJs(args)),
   },
   {
     name: "task_update",
