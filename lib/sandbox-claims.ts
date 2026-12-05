@@ -155,33 +155,6 @@ const LIST_WORK = 'export GIT_EXEC_PATH="$2" LD_LIBRARY_PATH="$3"; for d in "$1"
   + ' h=$("$4" -C "$d" rev-parse --verify -q HEAD 2>/dev/null) || h=""; if [ -n "$s" ]; then c=dirty; else c=clean; fi; printf "%s\t%s\t%s\n" "$n" "$c" "$h"; done';
 
 /**
- * The folders under WORK that no live claim owns, each with why it must stay ("" when it may go): a folder may go only
- * when its clone is clean (no changed tracked files and no untracked ones; ignored files do not count) and its HEAD is a
- * commit the host repo has. A failed listing is an error, so a caller never takes it for an empty WORK.
- */
-export async function unclaimedWork(a: {
-  env: Env; exec: Exec; sandbox: string; owned: Set<string>; hostRepo: string;
-}): Promise<{ work: { name: string; keep: string }[] } | { error: string }> {
-  const listed = await a.exec(a.sandbox, ["sh", "-c", LIST_WORK, "sh", WORK, `${TOOLS}/git-core`, `${TOOLS}/lib`, `${TOOLS}/git-core/git`]);
-  if (listed.code !== 0) return { error: listed.stderr.trim() || `exit ${listed.code}` };
-  const work: { name: string; keep: string }[] = [];
-  for (const line of listed.stdout.split("\n").filter(Boolean)) {
-    const [name, state, head = ""] = line.split("\t");
-    if (!workdirName(name) || a.owned.has(name)) continue;
-    work.push({ name, keep: await keepReason(a, state, head) });
-  }
-  return { work };
-}
-
-async function keepReason(a: { env: Env; hostRepo: string }, state: string, head: string): Promise<string> {
-  if (state !== "clean") return state === "dirty" ? "uncommitted changes" : state === "nogit" ? "not a git clone" : "git status failed";
-  if (!/^[0-9a-f]{40,64}$/.test(head)) return "no HEAD commit";
-  if (!a.hostRepo) return "no host repo to check its HEAD against";
-  const known = await runTool("git", ["-C", a.hostRepo, "cat-file", "-e", `${head}^{commit}`], { env: a.env, timeoutMs: GIT_TIMEOUT_MS });
-  return known.code !== 0 ? `HEAD ${head.slice(0, 8)} is not in ${a.hostRepo}` : "";
-}
-
-/**
  * Deletes the folders under WORK that no live claim owns, left by sessions whose release never removed them. A folder
  * goes only when its clone is clean (no changed tracked files and no untracked ones; ignored files do not count) and its HEAD is a commit the host repo has; the rest are kept and logged.
  */
@@ -190,13 +163,20 @@ export async function sweepWork(a: {
 }): Promise<{ removed: string[]; kept: string[] }> {
   const removed: string[] = [];
   const kept: string[] = [];
-  const copies = await unclaimedWork(a);
-  if ("error" in copies) {
-    a.log(`${a.label}: could not list ${WORK} in ${a.sandbox}: ${copies.error}`);
+  const listed = await a.exec(a.sandbox, ["sh", "-c", LIST_WORK, "sh", WORK, `${TOOLS}/git-core`, `${TOOLS}/lib`, `${TOOLS}/git-core/git`]);
+  if (listed.code !== 0) {
+    a.log(`${a.label}: could not list ${WORK} in ${a.sandbox}: ${listed.stderr.trim() || `exit ${listed.code}`}`);
     return { removed, kept };
   }
-  for (const { name, keep } of copies.work) {
-    if (keep) { kept.push(name); a.log(`${a.label}: kept ${WORK}/${name} in ${a.sandbox}: ${keep}`); continue; }
+  for (const line of listed.stdout.split("\n").filter(Boolean)) {
+    const [name, state, head = ""] = line.split("\t");
+    if (!workdirName(name) || a.owned.has(name)) continue;
+    const keep = (why: string) => { kept.push(name); a.log(`${a.label}: kept ${WORK}/${name} in ${a.sandbox}: ${why}`); };
+    if (state !== "clean") { keep(state === "dirty" ? "uncommitted changes" : state === "nogit" ? "not a git clone" : "git status failed"); continue; }
+    if (!/^[0-9a-f]{40,64}$/.test(head)) { keep("no HEAD commit"); continue; }
+    if (!a.hostRepo) { keep("no host repo to check its HEAD against"); continue; }
+    const known = await runTool("git", ["-C", a.hostRepo, "cat-file", "-e", `${head}^{commit}`], { env: a.env, timeoutMs: GIT_TIMEOUT_MS });
+    if (known.code !== 0) { keep(`HEAD ${head.slice(0, 8)} is not in ${a.hostRepo}`); continue; }
     if (await removeWork({ exec: a.exec, sandbox: a.sandbox, name, log: a.log, label: a.label })) removed.push(name);
   }
   if (removed.length || kept.length) a.log(`${a.label}: swept ${a.sandbox}: removed ${removed.length}, kept ${kept.length} unclaimed folder(s)`);

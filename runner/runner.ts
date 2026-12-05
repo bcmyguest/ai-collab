@@ -42,12 +42,10 @@ import { mergeIntoParent, parentBranch } from "../lib/thread-branch.ts";
 import { PROMPT_MAX_CHARS, childEnv, checkPrompt, claudePermissionFor, projectRoot, worktreeNames } from "../lib/sessions/launch.ts";
 import { findExecutable } from "../lib/sessions/scope.ts";
 import { modelShape } from "../lib/harness.ts";
-import { addSample, appendTurnUsage, turnRecords, type UsageSample } from "../lib/turn-usage.ts";
-import { TURN_USAGE } from "./contract.ts";
 import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { needsDecision, openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
-import { listOwned, nextPermission, ownedFile, readOwned, sessionRecords, writeOwned } from "../lib/sessions/registry.ts";
+import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
 import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
 import { padFreshness } from "../lib/pad-fresh.ts";
 import { createPadActivity, takeLines, trackEvent } from "../lib/pad-activity.ts";
@@ -62,7 +60,6 @@ import { lessonsNote } from "../lib/lessons.ts";
 import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
-import { liveBuilders, sessionsLive, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
 import { isEvent, ourMetadata } from "../lib/names.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
@@ -73,7 +70,7 @@ type Json = any;
 type RunnerOptions = {
   projects: Json[]; adapters: Map<string, Json>; durable: Json; env?: NodeJS.ProcessEnv; git?: typeof runGit; now?: () => number;
   startGapMs?: number; approvalMs?: number; stallMs?: number; restartTokens?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
-  scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; sweepMs?: number; delivery?: Json; startTimeoutMs?: number;
+  scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; delivery?: Json; startTimeoutMs?: number;
   // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
   // git and gh on the host for request_pr's push and PR (lib/sandbox-pr.ts); tests inject a fake gh.
@@ -212,10 +209,8 @@ export function isStreamIdleTimeout(error: Json): boolean {
 const REAP_MS = 60_000;
 // How often the start queue re-checks its limits without an event that frees a slot.
 const QUEUE_PUMP_MS = 2_000;
-// How often the runner removes OpenShell sandboxes no live builder or session owns (lib/sandbox-sweep.ts).
-const SWEEP_MS = 60 * 60_000;
 
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log: writeLog = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, sweepMs = SWEEP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log: writeLog = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
   // Every runner log line goes out with the known secrets masked (lib/redact.ts).
   const log = redactingLog(writeLog, () => secretSeeds(env, [autoDefaults(env)?.tokenFile], projects.map((p) => (p as { token?: unknown }).token)));
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
@@ -233,7 +228,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   let lastStartAt = 0;
   let pumpTimer: Json = null;
   let reapTimer: Json = null;
-  let sweepTimer: Json = null;
   // Worktrees placeCwd created in this process, so only a new one runs its setup.
   const freshWorktrees = new Set<string>();
   let stopped = false;
@@ -327,17 +321,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     });
   }
 
-  // Writes the turn's token use, one record per role, stamped with its pattern run and node (null outside a run).
-  function recordTurnUsage(s: Json) {
-    const r = s.record;
-    const acc: Map<string, UsageSample> = s.turnUsage ?? new Map();
-    s.turnUsage = undefined;
-    try {
-      const records = turnRecords(acc, { harness: r.harness, model: r.model ?? null, ts: now(), run: r.patternRun ?? null, node: r.patternRole ?? null, pr: null });
-      appendTurnUsage(join(s.cfg.stateDir, s.cfg.project, "turn-usage.jsonl"), records);
-    } catch (error: Json) { log(`${r.harness}: turn usage write failed: ${error.message}`); }
-  }
-
   // The latest context token count an adapter reported on STATE_DELTA (Codex); the threshold restart reads it at turn end (piece 5).
   function trackContextTokens(s: Json, e: Json) {
     if (e.type !== EventType.STATE_DELTA || !Array.isArray(e.delta)) return;
@@ -423,11 +406,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
     const limit = e.type === EventType.CUSTOM && isEvent(e.name, LIMIT) ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
-    // Token use is accumulated for the turn in progress and never published.
-    if (e.type === EventType.CUSTOM && isEvent(e.name, TURN_USAGE)) {
-      if (r.run || s.compacting) addSample(s.turnUsage ??= new Map(), e.value);
-      return;
-    }
     // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
     trackContextTokens(s, e);
     // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
@@ -438,7 +416,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         r.run = { id: e.runId, startedAt: now() };
         // The pattern reaper's clock: updatedAt moves on every save (a restart, a resume), a turn only here.
         r.lastTurnAt = now();
-        s.turnUsage = undefined;
         s.lastReply = undefined;
         delete r.cut;
         save(s);
@@ -456,7 +433,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         r.status = "idle";
         r.run = null;
         r.lastTurnAt = now();
-        recordTurnUsage(s);
         for (const card of [...r.approvals]) closeApproval(s, card.id, "cancelled");
         save(s);
         if (e.type === EventType.RUN_ERROR) s.finished.set(ourMetadata(e.metadata).runId, { outcome: "error", message: e.message, ...(r.builder && isBlockingLimit(limit) ? { usageLimit: true } : {}) });
@@ -2215,10 +2191,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const handle = await liveHandle(s);
     if (s.switchingModel) fail(409, "Wait for the model switch to finish");
     if (!handle.compact) return { status: "unsupported", detail: `${s.record.harness} has no outside compaction trigger` };
-    // Compaction usage is recorded on its own, since a compaction runs outside any turn.
-    let counts;
-    s.compacting = true;
-    try { counts = await handle.compact(); } finally { s.compacting = false; recordTurnUsage(s); }
+    const counts = await handle.compact();
     const span = Number.isFinite(counts?.before) && Number.isFinite(counts?.after) ? `${counts.before} → ${counts.after} tokens.` : "";
     return { status: "succeeded", detail: `Compacted the session in place. ${span}`.trim(), ...(counts?.before !== undefined ? { before: counts.before } : {}), ...(counts?.after !== undefined ? { after: counts.after } : {}) };
   }
@@ -2429,7 +2402,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (const id of sessionIds) claims.drop(id);
     // A deploy restarts this process. Sandboxes kept from the previous run get the policy this build writes, idle or not.
     await reapplyPolicies();
-    if (watch) await sweepSandboxes().catch((error: Json) => log(`sandbox sweep failed: ${error.message}`));
     for (const cfg of configs.values()) {
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
@@ -2450,29 +2422,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }, reapMs);
       reapTimer.unref();
     }
-    if (watch && sweepMs > 0) {
-      sweepTimer = setInterval(() => sweepSandboxes().catch((error: Json) => log(`sandbox sweep failed: ${error.message}`)), sweepMs);
-      sweepTimer.unref();
-    }
     const recovered = [];
     for (const id of ids) if (await isSession(id)) recovered.push(id);
     return recovered;
-  }
-
-  /**
-   * Removes the temmo sandboxes no live builder or project session owns. A project is live while it has a session
-   * that has not ended, so a sandbox of a running session is never removed.
-   */
-  async function sweepSandboxes() {
-    const live = {
-      builder: liveBuilders(env),
-      project: (project: string) => {
-        const cfg = configs.get(project);
-        if (!cfg) return false;
-        return listOwned(cfg).some((record) => (record as Json).status !== "ended") || sessionsLive(sessionRecords(cfg));
-      },
-    };
-    return sweepOrphanSandboxes({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, live, log });
   }
 
   /**
@@ -2668,8 +2620,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     reapTimer = null;
     clearInterval(queueTimer);
     queueTimer = null;
-    clearInterval(sweepTimer);
-    sweepTimer = null;
     watchers.abort();
     for (const s of sessions.values()) clearTimeout(s.prClose);
     await durable.close();
