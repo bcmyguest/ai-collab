@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { loadProjects, stateDir, autoDefaults, autoDeployEnabled } from "../lib/config.ts";
-import { autoDeployEntry, readLastDeploy, restartNote } from "../lib/land.ts";
+import { autoDeployEntry } from "../lib/land.ts";
 import { HARNESSES } from "./contract.ts";
 import { openWorkflows } from "../lib/workflows.ts";
 import { pgUrl } from "../lib/postgres.ts";
@@ -76,10 +76,6 @@ export async function main(env = process.env) {
     control = await listenControl(runner, runnerSocket(env));
     await durable.startSchedules();
     startTaskWakes(entries, runner, { env, log });
-    // The deploy that restarted this runner never sees its own tick logged; the new runner reports the restart.
-    let note = null;
-    try { note = restartNote(readLastDeploy(env), Date.now()); } catch { /* an unreadable record names no restart */ }
-    if (note) log(note);
     log(`listening on ${control.path}; adapters ${[...adapters.keys()].join(", ") || "none"}; recovered ${recovered.length} session(s); schedules ${schedules.join(", ") || "none"}`);
   } catch (error) {
     await control?.close();

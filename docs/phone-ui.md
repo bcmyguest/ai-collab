@@ -313,7 +313,7 @@ Runs in the host checkout (`/home/b/ai-collab`):
 | Tracked files changed, or checkout not on `main` | `skipped: <reason>`; nothing pulled |
 | `git pull --ff-only` fails | `skipped: git pull --ff-only: <git message>` |
 | HEAD unchanged after the pull | `skipped: HEAD unchanged at <sha>` |
-| Runner turns in flight, or the DBOS app version changes | `skipped: <reasons>; --force restarts anyway` (`--if-moved` defers, then drains turns instead: [Auto-deploy on a busy runner](deploy-drain.md)) |
+| Runner turns in flight, or the DBOS app version changes | `skipped: <reasons>; --force restarts anyway` |
 | `npm ci --include=dev`, the build, the UI restart or the UI verify fails | `failed: <step>` |
 | Pull moved HEAD and the deploy succeeds | `deployed <old>..<new>` |
 

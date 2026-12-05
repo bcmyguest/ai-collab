@@ -25,7 +25,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 // oxlint-disable-next-line typescript/no-explicit-any -- schedules.json entries are user JSON checked field by field
 type Json = any;
-export type ScheduleEntry = { name: string; everyMs: number; cwd: string; command: string[]; timeoutMs: number; wakeOnTasks?: string; sandbox?: true; workspace?: string; reportsOutcome?: true };
+export type ScheduleEntry = { name: string; everyMs: number; cwd: string; command: string[]; timeoutMs: number; wakeOnTasks?: string; sandbox?: true; workspace?: string };
 export type CommandResult = { ok: boolean; exitCode: number | null; signal: NodeJS.Signals | null; timedOut: boolean; durationMs: number; tail: string; cut?: string };
 export type RunOptions = { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; signal?: AbortSignal; graceMs?: number; scope?: { env?: NodeJS.ProcessEnv; label?: string; description?: string } | null };
 /** The durable workflow context a tick runs in (lib/durable). */
@@ -259,9 +259,7 @@ export function tickFn(entry: ScheduleEntry, { env = process.env, log = () => {}
       // A failed command's reason is its first error line, else its last output line.
       const errorLine = lines.find((l) => /^\w*(Error|Exception)\b|\berror:/i.test(l)) ?? lines.at(-1) ?? "";
       const reason = notStarted ? (lines[0] ?? "").slice(0, 160)
-        : !result.ok && typeof result.exitCode === "number" ? `exit ${result.exitCode}${errorLine ? `: ${errorLine.slice(0, 160)}` : ""}`
-        // A command whose exit 0 covers several outcomes (auto-deploy: unchanged, deferred, deployed) names the one it had.
-        : result.ok && entry.reportsOutcome ? (lines.at(-1) ?? "no outcome printed").slice(0, 160) : "";
+        : !result.ok && typeof result.exitCode === "number" ? `exit ${result.exitCode}${errorLine ? `: ${errorLine.slice(0, 160)}` : ""}` : "";
       const how = result.timedOut ? " (timed out)" : result.signal ? ` (${result.signal})` : reason ? ` (${reason})` : "";
       log(`${entry.name}: ${result.ok ? "ok" : "failed"}${how} in ${result.durationMs} ms`);
     }

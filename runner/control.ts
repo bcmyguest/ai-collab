@@ -44,10 +44,6 @@ export interface ControlRunner {
   respond(target: string, id: string, answer: { decision: unknown; answers?: unknown; scope?: "session" }): Awaitable<Json>;
   /** Replaces the policy on every harness's project sandboxes that exist now (docs/sandbox-proposals.md). */
   reapplyPolicies(): Awaitable<Json>;
-  /** The deploy drain (docs/deploy-drain.md): hold new turns for ttlMs, release, or report the hold. */
-  holdTurns(ttlMs: number): Awaitable<Json>;
-  releaseTurns(): Awaitable<Json>;
-  turnHold(): Awaitable<Json>;
 }
 type HttpError = Error & { status?: unknown };
 
@@ -118,15 +114,6 @@ export async function route(runner: ControlRunner, method: string | undefined, u
   if (area === "builder-continuations" && !a && method === "POST") return [201, await runner.continueBuilder(input)];
   // A host-side sandbox-change approval asks every harness adapter to re-put its policy on the sandboxes that exist.
   if (area === "sandbox" && a === "reapply-policies" && !b && method === "POST") return [200, await runner.reapplyPolicies()];
-  if (area === "turn-hold" && !a) {
-    if (method === "GET") return [200, await runner.turnHold()];
-    if (method === "POST") {
-      if (!Number.isInteger(input.ttlMs) || input.ttlMs <= 0) fail(400, "Give ttlMs, a positive integer");
-      return [200, await runner.holdTurns(input.ttlMs)];
-    }
-    if (method === "DELETE") return [200, await runner.releaseTurns()];
-    fail(405, "Method not allowed");
-  }
   if (area === "start-queue" && !b) {
     if (!a && method === "GET") return [200, await runner.queuedStarts()];
     if (a && method === "DELETE") {
