@@ -1,0 +1,22 @@
+name: recorded-verify
+
+# Harness² v2 step 2 (docs/harness2-v2.md): the PR body carries a recorded verify written by
+# `harness verify --pr <number>`; this check fails when its sha is not the PR head or its checks failed.
+# "edited" reruns it when the author records a new verify after pushing.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  recorded-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: node harness-core/bin/harness.mjs verify --check --event "$GITHUB_EVENT_PATH"

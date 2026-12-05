@@ -1,7 +1,7 @@
 {
   "name": "harness-core",
   "version": "0.1.0",
-  "description": "Harness² v2 portable core: ship-time stage disclosure over a neutral .harness/ folder.",
+  "description": "Harness² v2 portable core: ship-time stage disclosure and recorded verify over a neutral .harness/ folder.",
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
