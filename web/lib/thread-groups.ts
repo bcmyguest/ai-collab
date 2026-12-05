@@ -30,13 +30,14 @@ const NAME_WORDS = 5;
 const NAME_CHARS = 40;
 
 /**
- * True when a session waits on the operator: an open question or approval card (usage limits included), an AFK hold, an
+ * True when a session waits on the operator: an open question or approval card (usage limits included), a run request the
+ * server marks waiting (agent.waiting), an AFK hold, an
  * unanswered task question it asked or owns, or a runner-held harness marked offline with a reason (exited or stalled),
  * which only the operator's restart brings back.
  */
 export function needsYou(agent: Agent, tasks: OperatorTask[], now: number): boolean {
   const state = sessionState(agent, now);
-  if (state === "waiting" || state === "afk") return true;
+  if (state === "waiting" || state === "afk" || agent.waiting === true) return true;
   if (!agent.online && typeof agent.offlineReason === "string" && agent.offlineReason) return true;
   if ((agent.pending as { expiresAt?: number }[] | undefined)?.some(item => !(item.expiresAt && item.expiresAt < now))) return true;
   return tasks.some(task => task.question && !task.question.answer && (task.question.by === agent.id || task.owner === agent.id));
