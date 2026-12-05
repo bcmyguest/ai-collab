@@ -1,0 +1,10 @@
+// antimemetics: the Anti-Memetics Division. The factory calls it after each blitz; its goal is to remove code.
+digraph "antimemetics" {
+  graph [description="Anti-Memetics Division: removes what the repo no longer needs (dead code, stale rules, unused functionality, redundant tests), one item per commit, with evidence.", landing="pr", fallbacks="claude:claude-opus-5-5"];
+  head [agent="claude:claude-opus-5-5", prompt="Head of the Anti-Memetics Division. Your goal is to remove code. Add task antimemetics-<date>, set it building. Find what the repo no longer needs, most lines first: dead code (unreferenced functions, files, exports, deps; check dynamic use), stale rules (oncebitten rules that never fired per oncebitten stats or duplicate another; prose rules in AGENTS.md, MISSION.md, docs, memory that code or oncebitten already enforce or that contradict code), unused functionality, tests covering only removed code or duplicating another. Removing user-facing functionality needs the operator's approval through task_update first; remove the rest without asking. One item per commit, with its imports, docs and only-its tests; never weaken a kept assertion. Run typecheck, lint, oncebitten check and the touched tests, then send ready for review with the evidence. After the last promote, land with LAND_FINISH and send finished."];
+  reviewer [agent="claude:claude-opus-5-5", prompt="Check the removal handed to you. Repeat the head's evidence search yourself; if anything still uses an item, decline with where. Re-run the named tests. Confirm no kept test lost an assertion and no unrelated file changed. Do not edit code. Promote when clean, else decline with the exact fix."];
+  head -> reviewer [on="ready for review", kind="pair", required=true];
+  reviewer -> head [on="declined", kind="pair", required=false, cap=3];
+  reviewer -> head [on="promoted", kind="pair", required=false];
+  head -> done [on="finished", kind="pair", required=true];
+}
