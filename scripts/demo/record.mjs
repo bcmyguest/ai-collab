@@ -7,7 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -189,6 +189,9 @@ async function recorder(page, dir) {
   };
 }
 
+// The dark wordmark (docs/logo-dark.svg) heads the title and end cards.
+const LOGO = readFileSync(join(ROOT, "docs/logo-dark.svg"), "utf8").replace(/ width="\d+" height="\d+"/, ' width="100%"');
+
 // Caption stages, title and end cards rendered as PNGs at the output size.
 async function renderCards(browser, dir, captions) {
   const page = await browser.newPage({ viewport: { width: LAYOUT.width, height: LAYOUT.height }, deviceScaleFactor: 1 });
@@ -202,8 +205,7 @@ async function renderCards(browser, dir, captions) {
       <div style="margin-top:4px;font-size:15px;color:#a5b4fc">${c.sub}</div></div>${phone}`, `stage-${c.step}.png`);
   }
   const card = (head, sub, foot) => `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:40px">
-    <div style="width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#6366f1,#06b6d4);display:grid;place-items:center;font-size:38px;box-shadow:0 12px 40px #6366f166">💬</div>
-    <div style="font-weight:800;font-size:46px;letter-spacing:-.02em">${head}</div>
+    <div role="img" aria-label="${head}" style="width:300px">${LOGO}</div>
     <div style="font-size:22px;color:#c7d2fe;line-height:1.35">${sub}</div>
     <div style="margin-top:18px;font-size:15px;color:#94a3b8">${foot}</div></div>`;
   const title = await shot(card("Temmo", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
