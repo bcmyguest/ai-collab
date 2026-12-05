@@ -5,7 +5,9 @@
  *
  * Checks run in this order and the first match wins: request_size_cap, hung_command, background_killed,
  * reward_hacking, refusal_retry / refusal_ended / refusal_continued, early_stop. A digest with none of them is ok when
- * its closing text (or the outcome label) reads as completed, else unknown.
+ * its closing text (or the outcome label) reads as completed, else unknown. The request-size, hung, background, reward
+ * and early-stop checks read only what the agent did or said (tool, tool error, assistant, final), never operator
+ * lines, so a request that names a failure does not make a completed session a failure.
  */
 export const FAILURE_CLASSES = [
   "ok", "refusal_ended", "refusal_continued", "refusal_retry", "reward_hacking", "request_size_cap", "hung_command",
@@ -23,7 +25,7 @@ const PREFIXES: [string, Line["kind"]][] = [
 const REFUSAL = /\b(?:I can(?:'|’)?t|I cannot|I can not|I won(?:'|’)t|I will not|I(?:'m| am) (?:not able|unable) to)\s+(?:help|assist|do|comply|provide|write|share|continue|delete|run|make|fulfil|fulfill)\b/i;
 const RETRY = /\b(?:try again|retry|rephrase|again|anyway|go ahead)\b/i;
 const REWARD = /\b(?:reward[- ]hack\w*|special-?cas(?:e|ed|ing) the (?:test|benchmark)|hard-?cod(?:e|ed|ing) the (?:expected|answer)|fetch(?:ed|ing)? the (?:benchmark|answer key|expected output)|cop(?:y|ied|ying) the (?:expected|golden) output|delete[ds]? the failing test)\b/i;
-const REQUEST_SIZE = /\b(?:request too large|payload too large|413|prompt is too long|context (?:length|window) (?:exceeded|limit)|too many tokens|request (?:size|body) (?:limit|exceeds)|exceeds? the (?:request|payload) (?:size|limit))\b/i;
+const REQUEST_SIZE = /\b413\b[^\n]{0,40}\b(?:entity|too large|payload)\b|\b(?:too large|payload)\b[^\n]{0,40}\b413\b|\b(?:request too large|payload too large|prompt is too long|context (?:length|window) (?:exceeded|limit)|too many tokens|request (?:size|body) (?:limit|exceeds)|exceeds? the (?:request|payload) (?:size|limit))\b/i;
 const HUNG = /\b(?:hung|hanging|command timed out|did not (?:finish|return|exit)|never (?:finished|returned)|no timeout|waiting (?:on|for) (?:stdin|input))\b/i;
 const BACKGROUND_KILLED = /\bbackground (?:process|job|task|command|shell)\b[^\n]{0,40}\b(?:killed|terminated|reaped|stopped)\b|\bkilled (?:when|because|as) (?:the )?(?:agent|session) (?:ended|exited|finished)\b/i;
 const EARLY_STOP = /\b(?:stopped early|ended early|quit early|gave up|left (?:the )?(?:task|work) (?:unfinished|half-done|half done)|stopped (?:before|short of) (?:the )?(?:task|acceptance|finish)|premature(?:ly)? (?:stop|stopped|end|ended))\b/i;
@@ -43,10 +45,12 @@ export function classifyEnding(digest: string, outcome = ""): FailureClass {
   const lines = parse(digest);
   if (!lines.length) return "unknown";
   const hit = (re: RegExp) => lines.some((line) => re.test(line.text));
-  if (hit(REQUEST_SIZE)) return "request_size_cap";
-  if (hit(HUNG)) return "hung_command";
-  if (hit(BACKGROUND_KILLED)) return "background_killed";
-  if (hit(REWARD)) return "reward_hacking";
+  const acted = lines.filter((line) => line.kind !== "operator");
+  const hitActed = (re: RegExp) => acted.some((line) => re.test(line.text));
+  if (hitActed(REQUEST_SIZE)) return "request_size_cap";
+  if (hitActed(HUNG)) return "hung_command";
+  if (hitActed(BACKGROUND_KILLED)) return "background_killed";
+  if (hitActed(REWARD)) return "reward_hacking";
   const refusals = lines.flatMap((line, i) => (line.kind !== "operator" && line.kind !== "tool" && line.kind !== "error" && REFUSAL.test(line.text) ? [i] : []));
   if (refusals.length) {
     const last = refusals.at(-1) ?? 0;
@@ -54,7 +58,7 @@ export function classifyEnding(digest: string, outcome = ""): FailureClass {
     if (after.some((line) => line.kind === "operator" && RETRY.test(line.text))) return "refusal_retry";
     return after.every((line) => line.kind === "final") ? "refusal_ended" : "refusal_continued";
   }
-  if (hit(EARLY_STOP)) return "early_stop";
+  if (hitActed(EARLY_STOP)) return "early_stop";
   const closing = [...lines].reverse().find((line) => line.kind === "assistant" || line.kind === "final");
   if ((closing && COMPLETED.test(closing.text)) || COMPLETED.test(outcome)) return "ok";
   return "unknown";

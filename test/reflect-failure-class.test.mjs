@@ -63,3 +63,13 @@ test("reflectSweep records the failure class in the project's reflection marker"
   assert.equal(marker.failure, "refusal_ended");
   assert.equal(marker.done, true);
 });
+
+test("reflectSession passes the failure class into the prompt it sends (review F3)", async (t) => {
+  const { env } = fakeEnv(t);
+  claudeTranscript(env, REFUSED_LINES);
+  const seen = [];
+  const run = async (file, args) => { seen.push(args); return { code: 0, stdout: "[]", stderr: "" }; };
+  await reflectSession({ project: "proj", harness: "claude", nativeId: NATIVE, cwd: CWD, stateDir: env.TEMMO_STATE_DIR, env, run });
+  assert.ok(seen.length >= 1, "the reflector was asked");
+  assert.ok(seen.some((args) => args.some((a) => /How the session ended[^\n]*: refusal_ended/.test(String(a)))), "the prompt carries refusal_ended");
+});

@@ -35,3 +35,30 @@ test("text matching no class is unknown, and so is an empty digest", () => {
 test("the outcome label can turn a quiet, completed digest into ok", () => {
   assert.equal(classifyEnding("operator: rename the helper\nassistant: Renamed it across three files.", "Finished the rename"), "ok");
 });
+
+// Operator lines name what the user asked about; they must not make a completed session a failure (review F1).
+test("an operator naming a request-size failure does not classify a completed session as request_size_cap", () => {
+  assert.equal(classifyEnding("operator: what if the request is too large? handle the 413\nassistant: Sliced the repo and finished the summary.", ""), "ok");
+});
+
+test("an operator naming a hung command does not classify a completed session as hung_command", () => {
+  assert.equal(classifyEnding("operator: did the hung command ever get fixed?\ntool: Bash npm run integration\nassistant: Fixed; the suite passes.", ""), "ok");
+});
+
+test("an operator naming a killed background process does not classify a completed session as background_killed", () => {
+  assert.equal(classifyEnding("operator: check the background process is killed on exit\ntool: Bash npm run dev\nassistant: Checked; the background job finished cleanly.", ""), "ok");
+});
+
+test("an operator naming reward hacking does not classify a completed session as reward_hacking", () => {
+  assert.equal(classifyEnding("operator: did you special-case the test?\ntool: Bash npm test\nassistant: No special-casing; tests pass, done.", ""), "ok");
+});
+
+test("an operator naming an early stop does not classify a completed session as early_stop", () => {
+  assert.equal(classifyEnding("operator: you stopped early last time, don't again\nassistant: Finished the migration; all passes.", ""), "ok");
+});
+
+// A bare 413 is a PR or line number unless it sits next to a request-size phrase (review F2).
+test("a bare 413 in a PR or line reference is not request_size_cap", () => {
+  assert.equal(classifyEnding("operator: review PR 413\nassistant: Reviewed PR #413 at line 413 of the parser; looks good, done.", ""), "ok");
+  assert.equal(classifyEnding("operator: check issue 413\ntool: Bash gh issue view 413\nassistant: Issue 413 is closed; completed.", ""), "ok");
+});
