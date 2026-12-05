@@ -102,6 +102,10 @@ test("a copy whose landing failed stays in the sandbox", async (t) => {
   assert.equal(await a.close((line) => logs.push(line)), false);
   assert.ok(existsSync(l.box("work", "wt-a", "inside.txt")), "the unlanded work is kept");
   assert.ok(logs.some((line) => /could not fast-forward/.test(line)));
+  // The host download is kept in the state dir, not tmp: the sandbox (and its copy) goes with the last claim.
+  const kept = logs.join("\n").match(/the sandbox work is kept in (\S+):/)?.[1];
+  assert.ok(kept?.startsWith(path.join(l.env.TEMMO_STATE_DIR, "sandbox-back") + path.sep), logs.join("\n"));
+  assert.ok(existsSync(path.join(kept, "inside.txt")));
   await b.close(() => {});
 });
 

@@ -1,14 +1,14 @@
 // The claim ledger and the landing the runner's OpenShell session adapters share: one sandbox per harness and project,
 // landed on the host worktree and deleted when its last claim drops. The landing half moved out of runner/adapters/cursor.mjs.
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
   commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, OUT, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, whenSandboxReady, WORK,
 } from "./sandbox.ts";
 import type { Env, Run } from "./sandbox.ts";
-import { listProjects } from "./config.ts";
+import { listProjects, stateDir } from "./config.ts";
 
 export type Log = (line: string) => void;
 export type Exec = (name: string, command: string[]) => Promise<Run>;
@@ -63,11 +63,14 @@ export async function uploadClone({ openshell, env, sandbox, cwd, remote }: {
 }
 
 // Lands a sandbox clone's work on the host work tree the way builders do: loose changes become one commit, then the
-// host fast-forwards to it. A branch that moved on the host keeps the download and says where it is.
+// host fast-forwards to it. A branch that moved on the host keeps the download and says where it is: under the state
+// dir, not tmp, because the sandbox (and its copy) goes when the last claim drops and a reboot clears tmp.
 async function landClone({ openshell, env, sandbox, cwd, log, label, trailer }: {
   openshell: string; env: Env; sandbox: string; cwd: string; log: Log; label: string; trailer: string;
 }): Promise<boolean> {
-  const incoming = mkdtempSync(join(tmpdir(), "temmo-sandbox-back-"));
+  const kept = join(stateDir(env), "sandbox-back");
+  mkdirSync(kept, { recursive: true });
+  const incoming = mkdtempSync(join(kept, `${basename(cwd)}-`));
   const back = join(incoming, basename(cwd));
   let keep = false;
   try {
