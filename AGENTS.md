@@ -8,7 +8,7 @@ Test waits: poll a completion invariant until a deadline instead of a fixed slee
 
 This file is a map. Open the page that owns the task:
 
-- Setup and testing: [docs/development.md](docs/development.md); runner tests wait on the published event, not idle: [Runner tests](docs/development.md#runner-tests)
+- Setup and testing: [docs/development.md](docs/development.md); runner tests wait on the published event, not idle: [Runner tests](docs/development.md#runner-tests); OpenShell sandbox code runs in a real sandbox before merge: [OpenShell sandbox testing](docs/development.md#openshell-sandbox-testing)
 - Primitives catalog, read before adding or changing a building block; reuse what exists, read its adrs first: [.harness/primitives.yaml](.harness/primitives.yaml)
 - Decisions: [docs/adr/](docs/adr/)
 - Commit / push / PR / review: [.harness/stages/](.harness/stages/) (`commit.md`, `push.md`, `pr.md`, `review.md`)
