@@ -16,7 +16,7 @@ import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatt
 import { statePath } from "../lib/state.ts";
 import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
 import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, publish, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
-import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
+import { openQuestions, parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { fetchOriginEnd } from "../lib/fetch-origin.ts";
 import { execRun, type LandRun } from "../lib/land.ts";
@@ -38,7 +38,7 @@ import { PROMPT_MAX_CHARS, childEnv, checkPrompt, claudePermissionFor, projectRo
 import { findExecutable } from "../lib/sessions/scope.ts";
 import { modelShape } from "../lib/harness.ts";
 import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
-import { openTasks } from "../lib/tasks.ts";
+import { needsDecision, openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
 import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
@@ -1610,6 +1610,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return;
     }
     if (done.outcome !== "success" || done.restart || turn.messageIds?.length) return;
+    // A role waiting on the operator is neither nudged nor counted; the answer's turn counts as usual.
+    if (waitsOnOperator(s)) return;
     let run;
     try { run = runStatus(patternConfig(s.record.project), s.record.patternRun); } catch { return; }
     const plan = nudgePlan(run, s.record.address, s.record.patternNudge, patternNudges(env));
@@ -1622,6 +1624,16 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       delete s.record.patternNudge;
       save(s);
       if (await failoverMember(s, plan.reason)) done.replaced = true;
+    }
+  }
+
+  // An unanswered ask_question, an open approval card, or a task question this session put to the operator.
+  function waitsOnOperator(s: Json): boolean {
+    if (s.record.approvals?.length || openQuestions(s.cfg).length) return true;
+    try {
+      return openTasks(s.record.project, env).list().some((task: Json) => needsDecision(task) && task.question?.by === s.record.address);
+    } catch {
+      return false;
     }
   }
 

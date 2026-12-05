@@ -28,12 +28,13 @@ async function eventually(check, what, ms = BUDGET_MS) {
 }
 
 // A fake whose reply hands off once the input contains `trigger`; otherwise it only echoes.
-function handingAdapter(harness, trigger) {
+function handingAdapter(harness, trigger, { onEvent = null } = {}) {
   const adapter = createFakeAdapter({ harness, capabilities: { places: ["openshell"] } });
   const open = adapter.open;
   adapter.open = (options, context) => open(options, {
     ...context,
     emit(event) {
+      onEvent?.(event);
       if (trigger && event.type === EventType.TEXT_MESSAGE_CHUNK && event.delta.includes(trigger)) {
         event = { ...event, delta: 'Done.\nPATTERN_ADVANCE {"event":"planned"}' };
       }
@@ -114,6 +115,31 @@ test("with the nudges spent the role fails over to its fallback model inside the
     assert.equal(run.failovers.length, 1);
     assert.match(run.failovers[0].reason, /ended 3 turns without a handoff/);
     assert.equal(sends(cursor).length, 3);
+  });
+});
+
+test("a turn that ends with an open operator question gets no nudge and no failover, and the answer's turn hands off", async () => {
+  let ctxRef = null;
+  let label = "";
+  // The brief turn asks the operator (ask_question records the open question in the session's state) before it ends.
+  const onEvent = (event) => {
+    if (event.type === EventType.RUN_STARTED && !label) label = event.threadId.split("#")[1];
+    if (event.type === EventType.TEXT_MESSAGE_CHUNK && event.delta.includes("Groom the backlog")) {
+      const dir = join(ctxRef.cfg.stateDir, ctxRef.cfg.project, "sessions", "claude");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${label}.questions.json`), JSON.stringify({ open: [{ id: "0123456789ab", important: true, askedAt: Date.now() }] }));
+    }
+  };
+  const claude = handingAdapter("claude", "answer: go ahead", { onEvent });
+  await withRunner({ dot: DUO, adapters: [claude] }, async ({ ctx, runner }) => {
+    ctxRef = ctx;
+    const started = await startRun(ctx.cfg, "duo", "Groom the backlog", ctx.env);
+    await eventually(() => runner.get(started.session).status === "idle" && sends(claude).length === 1, "the brief turn to end");
+    await runner.send(started.session, { text: "answer: go ahead", messageIds: ["9000001"] });
+    const run = await eventually(() => { const r = runStatus(ctx.cfg, started.id); return r.status !== "running" ? r : null; }, "the run to settle");
+    assert.equal(run.status, "done", run.error);
+    assert.equal(run.failovers, undefined);
+    assert.deepEqual(sends(claude).map((call) => call.text.includes("without a handoff")), [false, false], "no nudge between the question and the answer");
   });
 });
 
