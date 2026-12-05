@@ -37,6 +37,12 @@ function openRuns(agent: Agent): Run[] {
   return ((agent.subagents || []) as Run[]).filter(run => !run.child && !run.done);
 }
 
+/** A session that has ended along with every child under it; the tree folds these behind one row. */
+export function endedSession(agent: Agent, all: Agent[], depth = 0): boolean {
+  if (!agent.gone) return false;
+  return depth >= 3 || all.filter(kid => kid.parent === agent.id && kid.id !== agent.id).every(kid => endedSession(kid, all, depth + 1));
+}
+
 /** Every agent working under a thread: its live sessions, their live child sessions and their unfinished subagent runs. */
 export function workingCount(sessions: Agent[], all: Agent[], now: number): number {
   const seen = new Set<string>();
@@ -56,10 +62,30 @@ export function SessionTree({ sessions, all, label, title, selected, now, open, 
   const listed = new Set(sessions.map(agent => agent.id));
   const roots = sessions.filter(agent => !agent.parent || !listed.has(String(agent.parent)));
   const childrenOf = (id: string) => all.filter(agent => agent.parent === id && agent.id !== id);
+  const folded = roots.filter(agent => endedSession(agent, all));
   const node = (agent: Agent, depth: number): React.ReactNode => <SessionItem key={agent.id} agent={agent} name={agent.missing ? agent.peer + " session " + agent.id.split("#")[1]?.slice(0, 6) : shortName(agent, title)} selected={selected} now={now} open={open} listen={listen} stop={stop}>
     {depth < 3 && childrenOf(agent.id).map(child => node(child, depth + 1))}
   </SessionItem>;
-  return <ul aria-label={label} className="ml-3 flex flex-col gap-px pl-1">{roots.map(agent => node(agent, 0))}</ul>;
+  const holds = (agent: Agent, depth: number): boolean => agent.id === selected.session || (depth < 3 && childrenOf(agent.id).some(child => holds(child, depth + 1)));
+  const current = selected.level === "session" && folded.some(agent => holds(agent, 0));
+  return <ul aria-label={label} className="ml-3 flex flex-col gap-px pl-1">
+    {roots.filter(agent => !folded.includes(agent)).map(agent => node(agent, 0))}
+    {folded.length > 0 && <EndedSessions count={folded.length} current={current}>{folded.map(agent => node(agent, 0))}</EndedSessions>}
+  </ul>;
+}
+
+/** Ended sessions fold behind one row, shut unless the open session is among them, so live work stays in view. */
+function EndedSessions({ count, current, children }: { count: number; current: boolean; children: React.ReactNode }) {
+  // Null until the operator toggles, so opening an ended session from elsewhere unfolds the row.
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const open = toggled ?? current;
+  return <li className="flex min-w-0 flex-col" data-ended-group>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(ROW, "items-center py-0.5 text-xs text-muted-foreground max-md:py-2")}>
+      <ChevronRight aria-hidden className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}/>
+      {count} ended {count === 1 ? "session" : "sessions"}
+    </button>
+    {open && <ul className="flex flex-col gap-px">{children}</ul>}
+  </li>;
 }
 
 /** One session: live dot, harness mark, name, its state, "model · where", then its subagent runs and children. */
