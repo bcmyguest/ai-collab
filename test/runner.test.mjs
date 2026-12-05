@@ -1,4 +1,5 @@
 import { parseWireEnvelope } from "../lib/agui.ts";
+import { SANDBOX_GIT_NOTE } from "../lib/sandbox-pr.ts";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -490,7 +491,7 @@ test("starting a Cursor session in OpenShell defaults to full-access and complet
     const started = await runner.start({ project: "demo", harness: "cursor", place: "openshell", prompt: "offline smoke" });
     assert.equal(runner.get(started.session).permissionMode, "full-access");
     await until(() => rows(fake).some((row) => row.type === "stop"), "Cursor stop row");
-    assert.ok(rows(fake).some((row) => row.output === "echo: offline smoke"));
+    assert.ok(rows(fake).some((row) => row.output === `echo: offline smoke${SANDBOX_GIT_NOTE}`));
     const launch = readFileSync(ctx.env.FAKE_CURSOR_LOG, "utf8").trim().split("\n").map(JSON.parse)
       .find((entry) => entry.kind === "argv");
     assert.deepEqual(launch?.args, ["--force", "acp"]);

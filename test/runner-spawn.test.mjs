@@ -14,6 +14,7 @@ import { openDurable } from "../lib/durable.ts";
 import { createRunner } from "../runner/runner.ts";
 import { route } from "../runner/control.ts";
 import { createFakeAdapter } from "../runner/adapters/fake.ts";
+import { SANDBOX_GIT_NOTE } from "../lib/sandbox-pr.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
@@ -238,7 +239,8 @@ test("close-child refuses a session that is not the caller's spawned child", (t)
 }));
 
 test("a spawn brief counts both spawn notes against the 4000-character prompt limit", (t) => withRunner(t, async ({ runner, adapter }) => {
-  const overhead = spawnBriefNote("x", PARENT).length - 1 + spawnSelfNote(`codex#${"0".repeat(16)}`).length;
+  // The child runs in OpenShell, so its first prompt also carries the sandbox git note.
+  const overhead = spawnBriefNote("x", PARENT).length - 1 + spawnSelfNote(`codex#${"0".repeat(16)}`).length + SANDBOX_GIT_NOTE.length;
   const longest = PROMPT_MAX_CHARS - overhead;
   await assert.rejects(runner.start(spawnInput("y".repeat(longest + 1))), { status: 400 });
   await runner.start(spawnInput("z".repeat(longest)));

@@ -459,6 +459,7 @@ function boxedHandle(handle: Json, box: CliBox, log: (line: string) => void) {
     ...handle,
     send: withSelfNote(handle, `codex#${sessionLabel(handle.nativeId)}`),
     syncBack: (opts?: { commitsOnly?: boolean }) => box.syncBack(log, opts),
+    fetchOrigin: (ref: string) => box.fetchOrigin(ref),
     async close() {
       if (closed) return;
       closed = true;

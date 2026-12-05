@@ -34,7 +34,8 @@ export async function spawnAgent(cfg: SpawnCfg, input: SpawnInput, { env = proce
   if (checked.error) throw new Error(checked.error);
   const body = {
     project: cfg.project, harness: parsed.harness, prompt: checked.text, place: input.worktree ? "worktree" : "folder",
-    managed: true, parent, spawn: true, system: false, ...(input.pad === false ? { pad: false } : {}),
+    // worktree: true keeps the child on its own branch, which it takes to a PR with request_pr (docs/threads.md).
+    ...(input.worktree ? { ownBranch: true } : {}), managed: true, parent, spawn: true, system: false, ...(input.pad === false ? { pad: false } : {}),
     ...(input.padRestart === false ? { padRestart: false } : {}), ...(model ? { model } : {}),
   };
   let reply;

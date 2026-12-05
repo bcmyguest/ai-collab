@@ -18,6 +18,8 @@ import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAg
 import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { fetchOriginEnd } from "../lib/fetch-origin.ts";
+import { execRun, type LandRun } from "../lib/land.ts";
+import { PR_NOTE_MAX, SANDBOX_GIT_NOTE, prRequestEnd, pushSessionPr } from "../lib/sandbox-pr.ts";
 import { formatInbox } from "../lib/format.ts";
 import { attachmentOf, cacheAttachmentsWithin, localizedAttachment } from "../lib/attachment-cache.ts";
 import { operatorVerified, streamEvents } from "../lib/messaging.ts";
@@ -64,9 +66,17 @@ type RunnerOptions = {
   scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; delivery?: Json; startTimeoutMs?: number;
   // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
+  // git and gh on the host for request_pr's push and PR (lib/sandbox-pr.ts); tests inject a fake gh.
+  landRun?: LandRun;
+  // How long a spawned child with an open PR waits for a message before the runner closes it.
+  prIdleCloseMs?: number;
 };
 
 export const START_TIMEOUT_MS = 60_000;
+/** A spawned child whose request_pr opened its PR closes after this long with no message to it (docs/approvals.md). */
+export const PR_IDLE_CLOSE_MS = 10 * 60_000;
+// While the child's turn still runs, the close checks again this often.
+const PR_CLOSE_RECHECK_MS = 60_000;
 export const START_GAP_MS = 10_000;
 export const CLOSE_WAIT_MS = 10_000;
 export const MANUAL_RUN_GAP_MS = 10_000;
@@ -188,7 +198,7 @@ export function isStreamIdleTimeout(error: Json): boolean {
 // The stall reaper's pass interval: a gone role fails over within about this long after its offline limit.
 const REAP_MS = 60_000;
 
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
@@ -606,12 +616,13 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
   }
 
-  // A plain OpenShell session's commits reach its host worktree branch when each turn ends, so the operator lands that
-  // branch by name like any worktree session's. Pattern members (land finish), builders and spawned children (mergeChild)
-  // land their own way. Uncommitted work stays in the sandbox; a failure is noted once per distinct reason.
+  // An OpenShell session's commits reach its host worktree branch when each turn ends, so the operator lands that branch
+  // by name like any worktree session's, or the agent opens its PR with request_pr. Pattern members (land finish), builders
+  // and spawned children with a merge target (mergeChild) land their own way; a child on its own branch lands here.
+  // Uncommitted work stays in the sandbox; a failure is noted once per distinct reason.
   async function landTurn(s: Json) {
     const r = s.record;
-    if (r.place !== "openshell" || r.builder || r.patternRun || r.spawn || !s.live?.syncBack) return;
+    if (r.place !== "openshell" || r.builder || r.patternRun || r.spawn?.mergeInto || !s.live?.syncBack) return;
     try {
       const landed = await s.live.syncBack({ commitsOnly: true });
       delete s.landNote;
@@ -625,6 +636,62 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       s.landNote = note;
       await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, { type: EventType.CUSTOM, name: NOTICE, value: note }));
     }
+  }
+
+  // request_pr from a session this runner owns: its sandbox commits come to its host worktree branch first, then the host
+  // pushes that branch (never main or master) and opens or updates its PR; the URL goes to the channel and to the agent.
+  // A session this runner does not own, or one in the project root, is answered not-owned and gets the operator card.
+  async function openSessionPr(cfg: Json, topic: string, address: string, id: string, note: string) {
+    const answer = (reason: string, extra: Json = {}) =>
+      publish(cfg, topic, prRequestEnd(cfg, id, { reason: reason as Json, ...extra }), { title: "PR request" }).catch(() => undefined);
+    const s = sessions.get(address);
+    if (!s || s.record.status === "ended") return void await answer("not-owned", { why: `no live runner session ${address}` });
+    if (s.record.place === "folder") return void await answer("not-owned", { why: "this session runs in the project checkout, which has no branch of its own" });
+    if (s.openingPr) return void await answer("failed", { why: "a PR request is already running for this session" });
+    s.openingPr = true;
+    await answer("accepted");
+    try {
+      const boxed = s.record.place === "openshell";
+      const opened = await pushSessionPr({
+        cwd: s.record.cwd, note, run: landRun,
+        ...(boxed ? { syncBack: async () => {
+          if (!s.live?.syncBack) throw new Error(`${s.record.harness} cannot copy sandbox work to the host`);
+          await s.live.syncBack({ commitsOnly: true });
+        } } : {}),
+      });
+      log(`${address}: ${opened.created ? "opened" : "updated"} ${opened.url} from ${opened.branch}`);
+      await answer("done", opened);
+      await sendMessage(cfg, "all", `PR ${opened.created ? "opened" : "updated"} for ${address} from ${opened.branch}: ${opened.url}`)
+        .catch((error: Json) => log(`${address}: could not post the PR link: ${error.message}`));
+      if (s.record.spawn) armPrClose(cfg, s, opened.url);
+    } catch (error: Json) {
+      await answer("failed", { why: error?.message || String(error) });
+    } finally {
+      s.openingPr = false;
+    }
+  }
+
+  // A spawned child with its PR open has finished its task: unless a message reaches it within prIdleCloseMs, the runner
+  // closes it, which frees its sandbox and child slot; the branch and PR stay. A turn still running closes once idle.
+  function armPrClose(cfg: Json, s: Json, url: string) {
+    clearTimeout(s.prClose);
+    const address = s.record.address;
+    const fire = async () => {
+      s.prClose = undefined;
+      if (stopped || s.record.status === "ended" || s.closing) return;
+      if (s.record.status === "running") {
+        s.prClose = setTimeout(fire, Math.min(prIdleCloseMs, PR_CLOSE_RECHECK_MS));
+        s.prClose.unref?.();
+        return;
+      }
+      const minutes = Math.round(prIdleCloseMs / 60_000);
+      log(`${address}: closing; its PR ${url} is open and no message came in ${minutes} min`);
+      await close(address).catch((error: Json) => log(`${address}: PR idle close failed: ${error.message}`));
+      await sendMessage(cfg, s.record.parent, `${REPORT_PREFIX} ${address} closed: its PR ${url} is open and no message came in ${minutes} min`)
+        .catch((error: Json) => log(`${address}: could not tell its parent about the close: ${error.message}`));
+    };
+    s.prClose = setTimeout(fire, prIdleCloseMs);
+    s.prClose.unref?.();
   }
 
   // The folder a session runs in: the project root, a fresh worktree, or (OpenShell) a worktree the sandbox syncs.
@@ -809,7 +876,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // another session whose label its brief names (a takeover), so its first prompt names its own; a builder's brief is fixed.
     const selfNote = () => (s.record.spawn ? spawnSelfNote(s.record.address) : builder ? "" : ownedSelfNote(s.record.address));
     const member = Boolean(s.record.managed || patternRun);
-    let next: Json = { text: input.prompt + (spawn || member ? selfNote() : "") + sandboxLessons + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
+    // Every OpenShell session but a builder learns how its work leaves the sandbox: it has no remote (lib/sandbox-pr.ts).
+    const gitNote = place === "openshell" && !builder ? SANDBOX_GIT_NOTE : "";
+    let next: Json = { text: input.prompt + (spawn || member ? selfNote() : "") + sandboxLessons + gitNote + setupNote(setup), messageIds: [], system: input.system ?? Boolean(builder || patternRun) };
     let unread: Json[] = [];
     // fyi input never starts a turn: an fyi-only batch waits here and runs ahead of the next other input.
     let held: Json[] = [];
@@ -901,7 +970,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       if (finished?.restart) {
         // The fresh conversation opens on the original task and the pad. It runs under a new native id, so the self note
         // names the address the runner and registry keep, not a label derived from that id.
-        const task = input.prompt + selfNote() + sandboxLessons;
+        const task = input.prompt + selfNote() + sandboxLessons + gitNote;
         next = { text: [task, await sessionPad(s)].filter(Boolean).join("\n\n"), messageIds: [], system: true };
         continue;
       }
@@ -1278,7 +1347,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   durable.register("session", sessionWorkflow);
 
   /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
-  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, ownBranch: ownBranchInput, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1290,12 +1359,16 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       fail(409, `spawn_agent runs ${harness} children in OpenShell with full access, and OpenShell is not installed on the runner host (set TEMMO_OPENSHELL_BIN or install openshell)`);
     }
     if (!PLACES.includes(place)) fail(400, "Unknown start place");
-    // One branch per thread: a worktree or OpenShell child of a parent on a thread branch starts from it and merges back (docs/threads.md).
+    // One branch per thread: a child spawned without a worktree of its own (spawn_agent worktree false) starts from its
+    // parent's thread branch and merges back; a worktree: true child keeps its own branch from the default base and opens
+    // its own PR with request_pr (docs/threads.md).
     const branchChild = spawned && (place === "worktree" || place === "openshell");
-    if (branchChild && mergeInto === undefined && !pickBase && !pickBranch && !worktreePath) {
+    const ownBranch = spawned && ownBranchInput === true;
+    if (branchChild && !ownBranch && mergeInto === undefined && !pickBase && !pickBranch && !worktreePath) {
       const branch = await parentCheckoutBranch(project, parent);
       if (branch) [pickBase, mergeInto] = [branch, branch];
     }
+    if (ownBranch && mergeInto !== undefined) fail(400, "a child on its own branch has no merge target");
     if (mergeInto !== undefined && (!branchChild || typeof mergeInto !== "string" || !BRANCH_NAME.test(mergeInto))) fail(400, "mergeInto needs a spawned worktree or OpenShell child and a branch name");
     // An OpenShell session runs in a worktree too, so it may name one (a tag posted in a thread names the thread's).
     const pick = await startPick(project, branchChild || place === "openshell" ? "worktree" : place, { base: pickBase, branch: pickBranch, worktreePath });
@@ -1317,7 +1390,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if (checked.error) fail(400, checked.error);
     // The self note joins the first prompt once the address is known; every label is 16 hex digits, so its length is known now.
     const selfNote = spawned ? spawnSelfNote(`${harness}#${"0".repeat(16)}`).length : builderId === undefined && (managedInput === true || patternRun) ? ownedSelfNote(`${harness}#${"0".repeat(16)}`).length : 0;
-    if (checked.text.length + selfNote > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + selfNote - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
+    // An OpenShell session's first prompt also carries the sandbox git note (lib/sandbox-pr.ts).
+    const notes = selfNote + (place === "openshell" && builderId === undefined ? SANDBOX_GIT_NOTE.length : 0);
+    if (checked.text.length + notes > PROMPT_MAX_CHARS) fail(400, `The brief is ${checked.text.length + notes - PROMPT_MAX_CHARS} characters over the ${PROMPT_MAX_CHARS}-character first prompt once the spawn notes are added`);
     if (model !== undefined && (typeof model !== "string" || !MODEL.test(model))) fail(400, "Invalid model name");
     if (codeMode !== undefined && parseCodeMode(codeMode) === undefined) fail(400, "codeMode must be on or off");
     if (pad !== undefined && typeof pad !== "boolean") fail(400, "pad must be true or false");
@@ -2091,6 +2166,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       ).finally(() => { s.fetching = false; });
       return;
     }
+    // request_pr (lib/sandbox-pr.ts): a runner-owned session asks its runner to push its branch and open its PR.
+    if (broadcast && m?.kind === "pr-request" && isValidName(m.from) && APPROVAL_ID.test(String(m.id)) && SESSION_LABEL.test(String(m.session))) {
+      void openSessionPr(cfg, topic, `${m.from}#${m.session}`, String(m.id), typeof m.note === "string" ? m.note.slice(0, PR_NOTE_MAX) : "");
+      return;
+    }
     if (m?.kind !== "msg" || typeof m.body !== "string" || !isValidName(m.from)) return;
     const sender = typeof m.session === "string" && SESSION_LABEL.test(m.session) ? m.session : "";
     const attachment = attachmentOf(ev);
@@ -2151,6 +2231,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // The operator's own words feed the pad's constraints; a peer's are untrusted and never copied (piece 4).
     if (!s.record.padOff && (from === "operator" || message.operatorBroadcast === true)) recordPadConstraints(s.cfg, s.record.address, "operator", message.body);
     const fyi = message.priority === "fyi";
+    // A direct or operator message to a child waiting on its PR keeps it open (armPrClose).
+    if (s.prClose && !fyi && (isDirect || from === "operator" || message.operatorBroadcast === true)) {
+      clearTimeout(s.prClose);
+      s.prClose = undefined;
+    }
     if (s.record.status === "ended" || s.closing || wakeTail.has(s.record.address)) {
       // A spawned child its parent is closing stays closed: a wake would rerun a finished task. An fyi wakes nothing;
       // it stays in the session's inbox.
@@ -2208,6 +2293,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     clearInterval(reapTimer);
     reapTimer = null;
     watchers.abort();
+    for (const s of sessions.values()) clearTimeout(s.prClose);
     await durable.close();
     for (const s of sessions.values()) {
       for (const timer of s.timers.values()) clearTimeout(timer);

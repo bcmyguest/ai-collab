@@ -158,7 +158,7 @@
     },
     {
       "name": "request_pr",
-      "description": "Ask the operator to open this thread's pull request. The phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel. Fire and forget: check the channel for the outcome.",
+      "description": "Open this session's pull request. In a runner-owned session (an OpenShell sandbox) the runner copies your sandbox commits to your branch, pushes it (never main or master), opens or updates its PR with note as the body, and returns the URL. Elsewhere the phone shows a Create PR card; the operator's tap opens the PR on the host from the thread's branch and the URL is posted to the channel.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -175,6 +175,13 @@
             "type": "string",
             "maxLength": 500,
             "description": "Proof of testing and any risk notes; used as the PR body."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 180,
+            "description": "How long to wait for the runner's push and PR before answering pending."
           }
         }
       }
@@ -729,7 +736,7 @@
           "worktree": {
             "type": "boolean",
             "default": false,
-            "description": "Run the child in a new git worktree instead of this folder."
+            "description": "Run the child on its own branch in a new git worktree; it opens its own PR with request_pr. Without it the child shares this thread's branch and its commits merge into it."
           },
           "pad": {
             "type": "boolean",
