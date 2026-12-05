@@ -5,7 +5,7 @@ description: Create a new memory file (a durable project fact) in the project's 
 
 # New memory file
 
-Memory lives at `<project>/.ai-collab/memory/` as an OKF v0.3 bundle: one fact per file, `index.md` catalogs them.
+Memory lives at `<project>/.temmo/memory/` as an OKF v0.3 bundle: one fact per file, `index.md` catalogs them. A repo `temmo setup` has not moved yet keeps it at `.ai-collab/memory/` while `.temmo/` is absent.
 
 ## Preferred: one call
 
@@ -17,7 +17,7 @@ or the MCP tool `harness_surface` with `action: "memory_add"`, `name`, `text` (a
 
 ## By hand
 
-Write `.ai-collab/memory/<name>.md` — lowercase name, hyphens ok — opening with a YAML frontmatter block whose only required key is `type`:
+Write `.temmo/memory/<name>.md` — lowercase name, hyphens ok — opening with a YAML frontmatter block whose only required key is `type`:
 
 ```markdown
 ---

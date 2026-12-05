@@ -14,7 +14,7 @@ function fakeEnv(t) {
   const proj = join(root, "proj");
   mkdirSync(join(env.XDG_CONFIG_HOME, "temmo"), { recursive: true });
   writeFileSync(join(env.XDG_CONFIG_HOME, "temmo", "projects.json"), JSON.stringify([{ root: proj, project: "proj" }]));
-  mkdirSync(join(proj, ".ai-collab"), { recursive: true });
+  mkdirSync(join(proj, ".temmo"), { recursive: true });
   return { env, proj };
 }
 

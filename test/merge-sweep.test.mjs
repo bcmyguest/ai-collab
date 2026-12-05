@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { mergeSweep, parsePolicy, needsOperator, openFindings } from "../lib/merge-sweep.ts";
 
-const POLICY = readFileSync(new URL("../.ai-collab/factory/merge-policy.json", import.meta.url), "utf8");
+const POLICY = readFileSync(new URL("../.temmo/factory/merge-policy.json", import.meta.url), "utf8");
 const live = POLICY.replace('"mode": "shadow"', '"mode": "live"');
 const sha = (c) => c.repeat(40);
 const green = [{ status: "COMPLETED", conclusion: "SUCCESS" }];
@@ -86,12 +86,12 @@ test("an open finding at or above blockSeverity blocks; only its author clears i
 test("pending checks wait, non-team branches are ignored, and the policy comes from origin/main", async () => {
   const f = fakes({ prs: [pr(9, "d", { statusCheckRollup: [{ status: "IN_PROGRESS" }] }), { ...pr(10, "e"), headRefName: "feat/x" }], tasks: [approved("foo", "d")] });
   assert.deepEqual((await mergeSweep({ cwd: "/repo", tasks: f.tasks, run: f.run })).map((item) => [item.pr, item.action]), [[9, "waiting"]]);
-  assert.ok(ran(f, "git show origin/main:.ai-collab/factory/merge-policy.json"));
+  assert.ok(ran(f, "git show origin/main:.temmo/factory/merge-policy.json"));
 });
 
 test("the shipped policy guards itself, the runner, the bus, oncebitten, CI, goldens, sandbox code, renames from guarded paths and big diffs", () => {
   const policy = parsePolicy(POLICY);
-  for (const file of [".ai-collab/factory/merge-policy.json", "runner/runner.ts", "lib/bus.ts", ".oncebitten/rules/x.yaml", ".github/workflows/ci.yml", "test/golden/surfaces/cli.json", "lib/sandbox.ts", "lib/approvals.ts", "lib/config.ts"]) {
+  for (const file of [".temmo/factory/merge-policy.json", ".ai-collab/factory/merge-policy.json", "runner/runner.ts", "lib/bus.ts", ".oncebitten/rules/x.yaml", ".github/workflows/ci.yml", "test/golden/surfaces/cli.json", "lib/sandbox.ts", "lib/approvals.ts", "lib/config.ts"]) {
     assert.notDeepEqual(needsOperator(policy, [modified(file)]), [], file);
   }
   assert.deepEqual(needsOperator(policy, [modified("lib/foo.ts"), modified("docs/x.md"), added("test/new.test.mjs")]), []);
@@ -121,14 +121,14 @@ test("the factory tick is off until defaults.json says factory: true, then sweep
   mkdirSync(join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ factory: true }));
   assert.match((await factoryTick({ cfg, root, runner, env, run: f.run, tasks: f.tasks }))[0], /^skipped: no mission file MISSION.md/);
-  mkdirSync(join(root, ".ai-collab", "factory"), { recursive: true });
-  writeFileSync(join(root, ".ai-collab", "factory", "factory.json"), JSON.stringify({ mission: "docs/VISION.md" }));
+  mkdirSync(join(root, ".temmo", "factory"), { recursive: true });
+  writeFileSync(join(root, ".temmo", "factory", "factory.json"), JSON.stringify({ mission: "docs/VISION.md" }));
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "docs", "VISION.md"), "# Vision\n");
   let started;
   const seen = { ...runner, startPattern: async (input) => { started = input; return runner.startPattern(input); } };
   assert.deepEqual(await factoryTick({ cfg, root, runner: seen, env, run: f.run, tasks: f.tasks }), ["sweep: #7 merged (foo): low risk", "started: run fac0001"]);
   assert.match(started.task, /Mission file: docs\/VISION.md\.$/);
-  writeFileSync(join(root, ".ai-collab", "factory", "factory.json"), JSON.stringify({ mission: "../etc/passwd" }));
+  writeFileSync(join(root, ".temmo", "factory", "factory.json"), JSON.stringify({ mission: "../etc/passwd" }));
   await assert.rejects(factoryTick({ cfg, root, runner, env, run: f.run, tasks: f.tasks }), /repo-relative/);
 });

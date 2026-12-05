@@ -51,7 +51,7 @@ test("saveTeamText and listPatterns agree on a team the editor saved", async () 
   const saved = await saveTeamText(cfg, "pipe", TEXT, env, MODELS);
   assert.equal(saved.source, "project");
   assert.equal(listPatterns(cfg, env).pipe.source, "project");
-  assert.equal(teamTextOf(listPatterns(cfg, env).pipe), readFileSync(path.join(root, ".ai-collab", "teams", "pipe", "team.dot"), "utf8"));
+  assert.equal(teamTextOf(listPatterns(cfg, env).pipe), readFileSync(path.join(root, ".temmo", "teams", "pipe", "team.dot"), "utf8"));
 });
 
 test("a project pattern's editor text is its canonical DOT; a global or built-in one is read-only text", () => {
@@ -66,10 +66,10 @@ test("a team.dot symlink to a file outside the repo is not listed and its text i
   const { env, cfg, root } = setup();
   const secret = path.join(path.dirname(root), "secret-key.txt");
   writeFileSync(secret, "PRIVATE KEY MATERIAL\n");
-  mkdirSync(path.join(root, ".ai-collab", "teams", "linked"), { recursive: true });
-  symlinkSync(secret, path.join(root, ".ai-collab", "teams", "linked", "team.dot"));
+  mkdirSync(path.join(root, ".temmo", "teams", "linked"), { recursive: true });
+  symlinkSync(secret, path.join(root, ".temmo", "teams", "linked", "team.dot"));
   assert.equal(listPatterns(cfg, env).linked, undefined);
-  assert.equal(teamTextOf({ name: "linked", file: path.join(root, ".ai-collab", "teams", "linked", "team.dot"), source: "project" }), "");
+  assert.equal(teamTextOf({ name: "linked", file: path.join(root, ".temmo", "teams", "linked", "team.dot"), source: "project" }), "");
 });
 
 test("the shipped templates list fix-and-review with its DOT text", () => {
@@ -93,7 +93,7 @@ test("sourceLine returns the line a parse error names", () => {
 test("a new team with an existing name is refused and the file is untouched", async () => {
   const { env, cfg, root } = setup();
   await saveTeamText(cfg, "pipe", TEXT, env, MODELS, { create: true });
-  const file = path.join(root, ".ai-collab", "teams", "pipe", "team.dot");
+  const file = path.join(root, ".temmo", "teams", "pipe", "team.dot");
   const before = readFileSync(file, "utf8");
   await assert.rejects(saveTeamText(cfg, "pipe", TEXT.replace('"A."', '"Changed."'), env, MODELS, { create: true }), /already exists/);
   assert.equal(readFileSync(file, "utf8"), before);
@@ -104,7 +104,7 @@ test("an edit save keeps the operator's comments and removes the JSON pattern it
   await createPattern(cfg, { name: "pipe", roles: [{ id: "a", responsibility: "A.", harness: "claude" }, { id: "b", responsibility: "B.", harness: "codex" }], handoffs: [{ from: "a", to: "b", on: "go", required: true }, { from: "b", to: "done", on: "finish", required: true }] }, env, MODELS);
   const text = `// hand-written note\n${TEXT}`;
   await saveTeamText(cfg, "pipe", text, env, MODELS);
-  assert.equal(readFileSync(path.join(root, ".ai-collab", "teams", "pipe", "team.dot"), "utf8"), text);
+  assert.equal(readFileSync(path.join(root, ".temmo", "teams", "pipe", "team.dot"), "utf8"), text);
   const projects = JSON.parse(readFileSync(path.join(env.HOME, ".config", "temmo", "projects.json"), "utf8"));
   assert.equal(projects[0].patterns?.pipe, undefined, "the JSON entry is gone");
 });

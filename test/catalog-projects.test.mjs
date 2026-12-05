@@ -93,7 +93,7 @@ test("saveTeamText writes the operator's text as given, with one trailing newlin
   const { env, cfg, root } = setup();
   const text = 'digraph "pair" {\n  lead [agent="claude", prompt="Scope it."];\n  lead -> done [on="scope", required=true];\n}';
   await saveTeamText(cfg, "pair", text, env, {});
-  const file = path.join(root, ".ai-collab", "teams", "pair", "team.dot");
+  const file = path.join(root, ".temmo", "teams", "pair", "team.dot");
   assert.equal(readFileSync(file, "utf8"), `${text}\n`);
   await saveTeamText(cfg, "pair", `${text}\n`, env, {}, { create: false });
   assert.equal(readFileSync(file, "utf8"), `${text}\n`);

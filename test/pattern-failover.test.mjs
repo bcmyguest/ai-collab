@@ -23,8 +23,8 @@ async function fixture(t, fallbacks = ["codex:gpt-6.2-sol", "cursor:auto", "clau
   t.after(() => fake.close());
   const home = tempDir({ after }, "temmo-pattern-failover-");
   const root = path.join(home, "repo");
-  mkdirSync(path.join(root, ".ai-collab", "teams", "duo"), { recursive: true });
-  writeFileSync(path.join(root, ".ai-collab", "teams", "duo", "team.dot"), TEAM);
+  mkdirSync(path.join(root, ".temmo", "teams", "duo"), { recursive: true });
+  writeFileSync(path.join(root, ".temmo", "teams", "duo", "team.dot"), TEAM);
   mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
   writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks }));

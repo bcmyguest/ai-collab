@@ -56,7 +56,7 @@ Survey, 2026-12-02 (read only; files read, not run).
 | v2 piece | Lift from | Gap |
 |---|---|---|
 | Gate on push and PR | oncebitten `gate pre-push`, `gate pr`, proof hashes (`oncebitten:docs/gate.md`, `src/proof.rs`) | Rules are repo-specific |
-| CI watcher | `.ai-collab/scripts/ci-wait.mjs` (exit 0/1/2) + `personal-skills:skills/babysit-pr` rerun bucket | No tick loop, no rerun, no "needs agent" exit |
+| CI watcher | `.temmo/scripts/ci-wait.mjs` (exit 0/1/2) + `personal-skills:skills/babysit-pr` rerun bucket | No tick loop, no rerun, no "needs agent" exit |
 | Hooks | `.pre-commit-config.yaml`, `personal-skills:skills/pre-commit-setup`, template-* repos | `setup_prek.sh` skips pre-push |
 | PR description | `skills/land/SKILL.md`, `personal-skills:skills/land-change` | No PR template file in any repo |
 | Path-based gating | `spec/tla/MAP.json`, `tools/tla-tie.mjs`, `dangerfile.ts` | Maps to specs, not risk tiers |
@@ -70,7 +70,7 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
 ## Steps
 
 1. **Ship-time stages.** 1a (Built 2026-12-03): `setup_prek.sh` installs the pre-push hook; `.harness/stages/{commit,push,pr,review}.md`
-   hold stage guidance; the land, CI-wait, golden and deploy lines leave `.ai-collab/tool-guidance.md`, so they
+   hold stage guidance; the land, CI-wait, golden and deploy lines leave `.temmo/tool-guidance.md`, so they
    stop riding on every prompt; `.github/pull_request_template.md`. 1b (Built 2026-12-03): the temmo tool hook prints the stage
    file when an agent runs `git commit`, `git push` or land. 1d (Built 2026-12-03, E1): Codex, Cursor, OpenCode and Pi get the same stage text as a
    denial of the first commit, push or land per session and stage (the only pre-call output verified on all four); the
@@ -106,7 +106,7 @@ flowchart LR
 ## Inputs
 
 - v1 map: runner report, 2026-12-02 (load timing, enforced vs advised checks, portability). Gaps it found:
-  ship-time guidance rides on every prompt (`scripts/temmo-hook.mjs:99`, `.ai-collab/tool-guidance.md`);
+  ship-time guidance rides on every prompt (`scripts/temmo-hook.mjs:99`, `.temmo/tool-guidance.md`);
   `land --proof` pastes text unchecked (`lib/land.ts:167`); lessons split per harness (`lib/lessons.ts:90`).
 - Inventory: runner report, 2026-12-02. `setup_prek.sh:20` installs only the pre-commit and commit-msg hooks,
   so a fresh clone never runs the pre-push hooks `tla-tie` and `oncebitten-gate-system`; this checkout has a

@@ -66,10 +66,10 @@ selection) and MemPro (arXiv 2606.00619: memory systems as evolvable programs; a
 runnable implementations with per-node evaluation logs), endorsed by the operator 2026-12-02:
 
 - **Version the surface. *Built (2026-12-02).* ** Every surface write archives the previous body under
-  `.ai-collab/.history/` (newest 20 kept) and appends one line to `.ai-collab/surface-log.jsonl` (who,
+  `.temmo/.history/` (newest 20 kept) and appends one line to `.temmo/surface-log.jsonl` (who,
   what, when). `harness_surface` actions `history`/`restore` and the CLI subcommands list and put back
   versions, so a regressed edit is one restore from its parent — MemPro's tree in git-friendly form:
-  the surface is committed project knowledge (`.ai-collab/.gitignore` ships the defaults: `.history/`
+  the surface is committed project knowledge (`.temmo/.gitignore` ships the defaults: `.history/`
   and `surface-log.jsonl` stay local), and a phase-4 candidate is a branch of it.
 - **Evaluation log per edit. *Built (2026-12-02).* ** The reflector's brief lists the project's recent
   surface edits; where a session's record bears on one, the model answers
@@ -183,10 +183,10 @@ project root:
 | Path | Component | Role |
 | --- | --- | --- |
 | `AGENTS.local.md` | c1 system prompt | Overlay on the session's system channel; edits apply on the next turn |
-| `.ai-collab/memory/` (OKF bundle) | c3 memory | Durable project facts as an OKF v0.3 bundle: `memory/index.md` catalogs one-fact-per-file concepts whose YAML frontmatter requires only `type` (file-based, not a vector store) |
-| `.ai-collab/tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
+| `.temmo/memory/` (OKF bundle) | c3 memory | Durable project facts as an OKF v0.3 bundle: `memory/index.md` catalogs one-fact-per-file concepts whose YAML frontmatter requires only `type` (file-based, not a vector store) |
+| `.temmo/tool-guidance.md` | c4 tool guidance | Parameter contracts and failure-avoidance tips |
 | `.agents/skills/<name>/SKILL.md` | c6 skills | On-demand SOPs; the start note indexes name + description |
-| `.ai-collab/scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
+| `.temmo/scripts/<name>.mjs` | c7 scripts | Deterministic helpers; indexed at start for `node` |
 
 `temmo harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log` and the
 MCP tool `harness_surface`

@@ -16,14 +16,14 @@ type Writer = { write: (chunk: string) => void };
 
 const USAGE = `usage: temmo harness-surface <list|ensure|read|write|memory-add|memory-edit|history|restore|log> [args]
   list                 show always-on files, memory concepts, skills and scripts for this project
-  ensure               create stubs (AGENTS.local.md, .ai-collab/memory|scripts, .agents/skills)
+  ensure               create stubs (AGENTS.local.md, .temmo/memory|scripts, .agents/skills)
   read <path>          print one surface file (AGENTS.local.md, memory/index.md, memory/<name>.md,
                        tool-guidance.md, skills/<name>/SKILL.md, scripts/<name>.mjs)
   write <path> [text|-]
                        write a surface file (stdin when text is - or omitted with a pipe);
                        memory/<name>.md is an OKF concept and needs frontmatter with a type
   memory-add <name> <text...>
-                       file one memory fact (.ai-collab/memory/<name>.md) and index it
+                       file one memory fact (.temmo/memory/<name>.md) and index it
   memory-edit <name> [text...]
                        change an existing fact's body and/or fields; omitted fields keep their value
   history <path>       archived previous versions of one surface file (newest first)

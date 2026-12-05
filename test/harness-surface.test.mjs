@@ -50,9 +50,9 @@ test("ensureSurface writes stubs at standard paths, once, and never overwrites e
   ensureSurface(root);
   const overlay = path.join(root, "AGENTS.local.md");
   assert.match(readFileSync(overlay, "utf8"), /c1:/);
-  assert.match(readFileSync(path.join(root, ".ai-collab", "memory", "index.md"), "utf8"), /okf_version: "0.3"/);
+  assert.match(readFileSync(path.join(root, ".temmo", "memory", "index.md"), "utf8"), /okf_version: "0.3"/);
   assert.ok(existsSync(path.join(root, ".agents", "skills", "README.md")));
-  assert.ok(existsSync(path.join(root, ".ai-collab", "scripts", "README.md")));
+  assert.ok(existsSync(path.join(root, ".temmo", "scripts", "README.md")));
   writeSurfaceFile(root, "AGENTS.local.md", "Be concise.\n");
   ensureSurface(root);
   assert.equal(readFileSync(overlay, "utf8"), "Be concise.\n");
@@ -139,7 +139,7 @@ test("read and list refuse escapes; list reports empty always-on until filled", 
 test("ensureSurface writes the default .gitignore once and never overwrites it", () => {
   const root = tempRoot();
   ensureSurface(root);
-  const file = path.join(root, ".ai-collab", ".gitignore");
+  const file = path.join(root, ".temmo", ".gitignore");
   const gi = readFileSync(file, "utf8");
   assert.match(gi, /^\.history\/$/m);
   assert.match(gi, /^surface-log\.jsonl$/m);
@@ -180,7 +180,7 @@ test("memory_add and memory_edit record the edit log; edit archives the concept"
 test("readSurfaceLog skips junk lines; recentSurfaceEdits excludes verdicts; history prunes to 20", () => {
   const root = tempRoot();
   ensureSurface(root);
-  appendFileSync(path.join(root, ".ai-collab", "surface-log.jsonl"), "not json\n{nope}\n");
+  appendFileSync(path.join(root, ".temmo", "surface-log.jsonl"), "not json\n{nope}\n");
   for (let i = 0; i < 25; i++) writeSurfaceFile(root, "tool-guidance.md", `rule ${i}\n`);
   logSurfaceEdit(root, { t: Date.now(), op: "verdict", path: "tool-guidance.md", verdict: "helped", evidence: "used it" });
   assert.equal(readSurfaceLog(root).length, 26);

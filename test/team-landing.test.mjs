@@ -51,8 +51,8 @@ async function fixture(t, teams) {
   mkdirSync(root);
   mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   for (const [name, text] of Object.entries(teams)) {
-    mkdirSync(path.join(root, ".ai-collab", "teams", name), { recursive: true });
-    writeFileSync(path.join(root, ".ai-collab", "teams", name, "team.dot"), text);
+    mkdirSync(path.join(root, ".temmo", "teams", name), { recursive: true });
+    writeFileSync(path.join(root, ".temmo", "teams", name, "team.dot"), text);
   }
   writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex" }]));
   const env = { ...peerEnv(fake, { peer: "operator", stateDir: path.join(home, "state"), TEMMO_PEERS: "claude,codex", TEMMO_PROJECT: "demo" }), HOME: home };

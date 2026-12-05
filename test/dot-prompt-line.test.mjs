@@ -37,7 +37,7 @@ test("checkTeamText reports the line of a node that has no prompt", () => {
 
 test("a team file without a prompt lists as invalid with its line", () => {
   const { env, cfg, root } = setup();
-  const dir = path.join(root, ".ai-collab", "teams", "pipe");
+  const dir = path.join(root, ".temmo", "teams", "pipe");
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "team.dot"), FULL.replace(', prompt="B."', ""));
   assert.equal(listPatterns(cfg, env).pipe.invalid, 'line 3: role "b" needs a prompt');

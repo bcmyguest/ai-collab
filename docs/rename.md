@@ -14,6 +14,7 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
 | `AI_COLLAB_*` | `TEMMO_*` | Yes: `TEMMO_<name>` is read first and `AI_COLLAB_<name>` is the fallback |
 | Plugin and MCP server `ai-collab`, tools `mcp__plugin_ai-collab_ai-collab__*` | `temmo`, `mcp__plugin_temmo_temmo__*` | Sessions started before the rename keep their tool names. The hold check and the analysis code read both names |
 | `.ai-collab-off` | `.temmo-off` | Yes |
+| Per-repo folder `.ai-collab/` (memory, scripts, teams, factory policy) | `.temmo/` | Yes: while only `.ai-collab/` exists, readers and writers use it (`repoDir` in `lib/names.ts`); when both exist, `.temmo/` wins. The merge sweep reads `.temmo/factory/merge-policy.json` from `origin/main`, else the old path |
 | Repo `bcmyguest/ai-collab`, docs `bcmyguest.github.io/ai-collab` | `bcmyguest/temmo`, `bcmyguest.github.io/temmo` | GitHub redirects the old repo URL after the rename |
 
 `lib/names.ts` holds the names and the fallbacks. `applyEnvAliases` runs when a process loads that module. Every entry point imports the module first. The function copies each `AI_COLLAB_<name>` to `TEMMO_<name>`, unless `TEMMO_<name>` is already set, and then deletes the old key. Deleting it means a child process cannot get back a variable its parent removed under the new name. `productDir` returns `<base>/temmo`, or returns `<base>/ai-collab` while only the old directory exists.
@@ -31,6 +32,8 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
    - Cursor: removes the old plugin folder and its hook entries.
    - OpenCode: removes the old shim and its MCP entries.
 
+5. It moves each joined repo's `.ai-collab/` folder (from `projects.json` and auto-joined repos) to `.temmo/`, links the old name to the new one for sessions started before the rename, and adds `/.ai-collab` to the repo's `.git/info/exclude` so the link stays out of `git status`. A folder git tracks stays where it is, because moving it would leave the checkout dirty: setup prints the `git mv .ai-collab .temmo` to commit. When both folders exist, setup moves neither and asks you to merge them.
+
 A second run of setup changes nothing.
 
 ## Names that stay ai-collab
@@ -42,6 +45,5 @@ These names are stored data, or other processes rely on them:
 - Sandbox names: each project's sandbox `ai-collab-<project>` and the shared `run_code` sandbox `ai-collab-code`. The runner reuses existing sandboxes by name. The sandbox policy entry `ai_collab` also stays, so a policy reapplied to a live sandbox does not change.
 - The Postgres database and user `ai_collab`, the `ai_collab` schema, the `bus` schema, and the compose project `ai-collab-postgres`, which names the data container.
 - The DBOS application name and `DBOS_APP_VERSION` (`ai-collab-1`), so workflows recorded before the rename still recover. A new version makes the runner refuse to boot while old runs are pending.
-- The per-repo `.ai-collab/` folder (memory, scripts, teams, factory policy). Every joined repo has its own copy.
 - `refs/ai-collab/archive`, the builder worktree prefix `ai-collab-wt-`, and the AG-UI metadata key `aiCollab`. Each is stored in repos, state or transcripts.
 - The operator's checkout path `~/ai-collab`.

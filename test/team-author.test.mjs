@@ -105,7 +105,7 @@ test("invalid DOT is refused with the parser's line, and nothing is written", as
   assert.equal(draft.line, 4);
   assert.match(draft.error, /^line 4: agent harness must be one of/);
   await assert.rejects(saveAuthoredTeam(cfg, { name: "scout", dot: draft.dot, env, models: MODELS }), /agent harness must be one of/);
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout", "team.dot")), false);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout", "team.dot")), false);
   assert.equal(existsSync(path.join(globalDir, "scout", "team.dot")), false);
 });
 
@@ -130,7 +130,7 @@ test("a validated draft saves as a project team and reads back from the pattern 
   const draft = draftTeam(cfg, { name: "scout", reply: REPLIES.scout, env });
   const saved = await saveAuthoredTeam(cfg, { name: "scout", dot: draft.dot, scope: "project", env, models: MODELS });
   assert.equal(saved.source, "project");
-  const file = path.join(root, ".ai-collab", "teams", "scout", "team.dot");
+  const file = path.join(root, ".temmo", "teams", "scout", "team.dot");
   assert.equal(saved.file, file);
   assert.equal(readFileSync(file, "utf8"), `${draft.dot.trimEnd()}\n`);
   const listed = listPatterns(cfg, env).scout;
@@ -144,13 +144,13 @@ test("global scope saves under the config directory, not inside the project", as
   const saved = await saveAuthoredTeam(cfg, { name: "scout", dot: draft.dot, scope: "global", env, models: MODELS });
   assert.equal(saved.source, "global");
   assert.equal(saved.file, path.join(globalDir, "scout", "team.dot"));
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout", "team.dot")), false);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout", "team.dot")), false);
   assert.equal(listPatterns(cfg, env).scout.source, "global");
 });
 
 test("an existing name is refused until the replacement is confirmed, and the file stays as it was", async () => {
   const { env, cfg, root } = setup();
-  const file = path.join(root, ".ai-collab", "teams", "scout", "team.dot");
+  const file = path.join(root, ".temmo", "teams", "scout", "team.dot");
   const first = draftTeam(cfg, { name: "scout", reply: REPLIES.scout, env });
   await saveAuthoredTeam(cfg, { name: "scout", dot: first.dot, env, models: MODELS });
   const before = readFileSync(file, "utf8");
@@ -211,7 +211,7 @@ test("one authoring turn builds the brief, asks the writer, and checks what come
   assert.match(calls[0].file, /cursor-agent$/);
   assert.deepEqual(calls[0].args.slice(0, 4), ["-p", "--trust", "--model", "deepseek-v41-flash-1017-high"]);
   assert.equal(made.pattern.roles.length, 2);
-  assert.equal(existsSync(path.join(env.HOME, "repo", ".ai-collab", "teams", "scout")), false, "an authoring turn writes nothing");
+  assert.equal(existsSync(path.join(env.HOME, "repo", ".temmo", "teams", "scout")), false, "an authoring turn writes nothing");
 });
 
 test("a writing agent that fails or answers no DOT reports it without writing", async () => {

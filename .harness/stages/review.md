@@ -1,6 +1,6 @@
 # Review
 
-- Wait for every CI run to finish before merging: `gh pr checks <n>`, or `node .ai-collab/scripts/ci-wait.mjs <n>` to block until all land.
+- Wait for every CI run to finish before merging: `gh pr checks <n>`, or `node .temmo/scripts/ci-wait.mjs <n>` to block until all land.
 - On a single failed run, read `gh run view --job <id> --log-failed` first.
 - Treat a sibling run of the same commit passing as a flake: find its cause before merging or dismissing.
 - Read Danger warnings: code mapped in `spec/tla/MAP.json` must change with its spec ([Tying code to specs](../../docs/verification.md#tying-code-to-specs)).

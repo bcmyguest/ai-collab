@@ -22,6 +22,17 @@ export const SERVICE_ROLES = ["bus", "ui", "runner"] as const;
 export type ServiceRole = typeof SERVICE_ROLES[number];
 export const serviceName = (role: ServiceRole): string => `${NAME}-${role}`;
 export const legacyServiceName = (role: ServiceRole): string => `${LEGACY_NAME}-${role}`;
+/** The per-repo folder (memory, scripts, teams, factory policy); `.ai-collab` before the rename. */
+export const REPO_DIR = ".temmo";
+export const LEGACY_REPO_DIR = ".ai-collab";
+
+/** A repo's folder: <root>/.temmo, or <root>/.ai-collab while only the old one exists (setup moves it). */
+export function repoDir(root: string): string {
+  const next = path.join(root, REPO_DIR);
+  const old = path.join(root, LEGACY_REPO_DIR);
+  return !existsSync(next) && existsSync(old) ? old : next;
+}
+
 // Bus topics keep the old prefix: they key stored history, and sessions started before the rename publish there.
 export const TOPIC_PREFIX = "ai-collab-";
 

@@ -55,7 +55,7 @@ const oneLine = (value: unknown): string => String(value ?? "").replace(/\s+/g, 
 
 const scopeLine = (scope: string): string => (scope === "global"
   ? "Scope: global — the file is saved in the config directory and every project can use it."
-  : "Scope: project — the file is saved in this project's .ai-collab/teams folder.");
+  : "Scope: project — the file is saved in this project's .temmo/teams folder.");
 
 function turnLines(turns: ChatTurn[]): string[] {
   const lines: string[] = [];

@@ -8,7 +8,9 @@ type Json = any;
 type Tasks = { list(): Json[]; update(id: string, patch: Json): Promise<Json> };
 
 const SHA = /^[0-9a-f]{40}$/;
-export const POLICY_PATH = ".ai-collab/factory/merge-policy.json";
+export const POLICY_PATH = ".temmo/factory/merge-policy.json";
+// Where main kept the policy before the rename; read when main has no .temmo copy yet.
+export const LEGACY_POLICY_PATH = ".ai-collab/factory/merge-policy.json";
 export const MODES = ["disabled", "shadow", "live"] as const;
 export const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export const MERGE_OPTION = "Merge";
@@ -76,12 +78,14 @@ async function gh(run: LandRun, cwd: string, argv: string[]): Promise<string> {
   return String(result.stdout).trim();
 }
 
-/** The base branch's policy. Throws when it is missing or malformed. */
+/** The base branch's policy, from .temmo or else the old .ai-collab path. Throws when it is missing or malformed. */
 export async function basePolicy(run: LandRun, cwd: string): Promise<Policy> {
   await run("git", ["fetch", "--quiet", "origin", "main"], { cwd, encoding: "utf8" });
-  const shown = await run("git", ["show", `origin/main:${POLICY_PATH}`], { cwd, encoding: "utf8" });
-  if (shown.status !== 0) throw new Error(`no merge policy at origin/main:${POLICY_PATH}`);
-  return parsePolicy(String(shown.stdout));
+  for (const file of [POLICY_PATH, LEGACY_POLICY_PATH]) {
+    const shown = await run("git", ["show", `origin/main:${file}`], { cwd, encoding: "utf8" });
+    if (shown.status === 0) return parsePolicy(String(shown.stdout));
+  }
+  throw new Error(`no merge policy at origin/main:${POLICY_PATH}`);
 }
 
 /**

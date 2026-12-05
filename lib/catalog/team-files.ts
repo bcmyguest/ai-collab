@@ -1,7 +1,8 @@
-/** Team files: one team.dot per team, in <root>/.ai-collab/teams/<name>/ or <config>/temmo/teams/<name>/. The folder name is the team name. */
+/** Team files: one team.dot per team, in <root>/.temmo/teams/<name>/ (or the old .ai-collab) or <config>/temmo/teams/<name>/. The folder name is the team name. */
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { configDir, isValidName } from "../config.ts";
+import { repoDir } from "../names.ts";
 import { readJson, withLockSync, writeFileAtomic, writeJson } from "../store.ts";
 
 const TEAM_FILE = "team.dot";
@@ -12,7 +13,7 @@ const SAVE_WAIT_MS = 500;
 export type TeamFile = { name: string; file: string; text: string };
 
 export const globalTeamsDir = (env: NodeJS.ProcessEnv): string => join(configDir(env), "teams");
-export const projectTeamsDir = (root: string): string => join(root, ".ai-collab", "teams");
+export const projectTeamsDir = (root: string): string => join(repoDir(root), "teams");
 export const teamFilePath = (dir: string, name: string): string => join(dir, name, TEAM_FILE);
 
 /** True for a regular file. A symlink is not one: a cloned repo could point team.dot at any file on the machine. */

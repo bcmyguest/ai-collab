@@ -30,8 +30,8 @@ async function fixture(t, team = TEAM) {
   t.after(() => fake.close());
   const home = tempDir({ after }, "temmo-graph-fallbacks-");
   const root = path.join(home, "repo");
-  mkdirSync(path.join(root, ".ai-collab", "teams", "duo"), { recursive: true });
-  writeFileSync(path.join(root, ".ai-collab", "teams", "duo", "team.dot"), team);
+  mkdirSync(path.join(root, ".temmo", "teams", "duo"), { recursive: true });
+  writeFileSync(path.join(root, ".temmo", "teams", "duo", "team.dot"), team);
   mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ root, project: "demo", url: fake.url, peers: "claude,codex,cursor" }]));
   writeFileSync(path.join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ fallbacks: DEFAULT_CHAIN }));

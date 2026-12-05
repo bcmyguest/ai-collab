@@ -24,7 +24,7 @@ Hard rules. The oncebitten rules in `.oncebitten/rules/` enforce these for every
 Working with the operator:
 
 - Fix small things without asking: review nits and follow-ups, cleanups, docs fixes, and queuing the obvious next piece of work. Report what you did. Everything else goes back to asking: anything costly to reverse, that spends money, destroys data or another agent's work, changes scope, or that you are unsure is small.
-- When the operator says to remember a rule or preference, add it to this file in a PR; keep `.ai-collab/memory/` for project facts.
+- When the operator says to remember a rule or preference, add it to this file in a PR; keep `.temmo/memory/` for project facts.
 
 Native subagents are off in this repo for every harness (checked-in `.claude/settings.json`, `.codex/config.toml`, `opencode.json`); use `spawn_agent`.
 

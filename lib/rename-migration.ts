@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { LEGACY_NAME, NAME, PRODUCT, SERVICE_ROLES, legacyServiceName, renamedDirs, serviceName, unitsDir } from "./names.ts";
+import { LEGACY_NAME, LEGACY_REPO_DIR, NAME, PRODUCT, REPO_DIR, SERVICE_ROLES, legacyServiceName, renamedDirs, serviceName, unitsDir } from "./names.ts";
 
 type Run = (cmd: string, args: string[]) => { code: number; stdout: string; stderr: string };
 
@@ -36,6 +36,50 @@ export function migrateDirs(env: NodeJS.ProcessEnv): string[] {
     } catch (error) {
       notes.push(`moving ${from} failed: ${(error as Error).message}`);
     }
+  }
+  return notes;
+}
+
+/**
+ * Moves each joined repo's .ai-collab folder to .temmo, links the old name to the new one for sessions started
+ * before the rename, and keeps that link out of git status through .git/info/exclude. A folder git tracks is left
+ * alone: moving it would leave the checkout dirty (auto-deploy skips a dirty pull), so the note names the git mv
+ * to commit. Readers fall back to .ai-collab while .temmo is absent (names.ts repoDir), so an unmoved repo works.
+ */
+export function migrateRepoDirs(roots: string[], run: Run): string[] {
+  const notes: string[] = [];
+  for (const root of [...new Set(roots)]) {
+    const from = path.join(root, LEGACY_REPO_DIR);
+    const to = path.join(root, REPO_DIR);
+    let stat: fs.Stats | null = null;
+    try { stat = fs.lstatSync(from); } catch { continue; }
+    if (stat.isSymbolicLink()) continue;
+    if (!stat.isDirectory()) { notes.push(`${from} is not a directory; left alone`); continue; }
+    if (fs.existsSync(to)) { notes.push(`${from} and ${to} both exist; merge them by hand, then rerun setup`); continue; }
+    const tracked = run("git", ["-C", root, "ls-files", "--", LEGACY_REPO_DIR]);
+    if (tracked.code === 0 && tracked.stdout.trim()) {
+      notes.push(`${from} is tracked in git; run \`git -C ${root} mv ${LEGACY_REPO_DIR} ${REPO_DIR}\` and commit it`);
+      continue;
+    }
+    try {
+      move(from, to);
+      fs.symlinkSync(REPO_DIR, from, "dir");
+      notes.push(`moved ${from} to ${to} and linked the old path`);
+    } catch (error) {
+      notes.push(`moving ${from} failed: ${(error as Error).message}`);
+      continue;
+    }
+    const exclude = run("git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"]);
+    const excludeFile = exclude.code === 0 ? exclude.stdout.trim() : "";
+    if (!excludeFile) continue;
+    try {
+      const text = fs.existsSync(excludeFile) ? fs.readFileSync(excludeFile, "utf8") : "";
+      const line = `/${LEGACY_REPO_DIR}`;
+      if (!text.split("\n").includes(line)) {
+        fs.mkdirSync(path.dirname(excludeFile), { recursive: true });
+        fs.appendFileSync(excludeFile, `${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`);
+      }
+    } catch { /* the link still works; git status lists it */ }
   }
   return notes;
 }

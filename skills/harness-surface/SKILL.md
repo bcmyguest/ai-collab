@@ -10,10 +10,12 @@ Editable per-project files that temmo injects into every agent session. All live
 | Path | Role |
 | --- | --- |
 | `AGENTS.local.md` | system prompt overlay (whole file is injected) |
-| `.ai-collab/memory/` | OKF memory bundle: `index.md` catalog + one fact per `memory/<name>.md` |
-| `.ai-collab/tool-guidance.md` | tool parameter contracts and failure-avoidance tips |
+| `.temmo/memory/` | OKF memory bundle: `index.md` catalog + one fact per `memory/<name>.md` |
+| `.temmo/tool-guidance.md` | tool parameter contracts and failure-avoidance tips |
 | `.agents/skills/<name>/SKILL.md` | on-demand skills |
-| `.ai-collab/scripts/<name>.mjs` | deterministic helper scripts (run with node) |
+| `.temmo/scripts/<name>.mjs` | deterministic helper scripts (run with node) |
+
+A repo that `temmo setup` has not moved yet keeps these files under `.ai-collab/`; use that folder while `.temmo/` is absent.
 
 Edits take effect on the agent's next turn; nothing needs a restart.
 
@@ -38,5 +40,5 @@ Plain file edits work too — the paths are ordinary project files.
 - Memory files are OKF v0.3 concepts: YAML frontmatter whose only required key is `type`; `title`, `description`, `tags`, `sources`, `verified`, `stale_after` optional. `index.md` and `log.md` are reserved — never concepts. Keep `index.md` current: `* [Title](file.md) - one-line summary`.
 - One fact per memory file; keep each file short.
 - `AGENTS.local.md` is injected whole: keep it to durable instructions, not notes.
-- Surface files are local to the machine; gitignore `.ai-collab/` if they should not be committed.
+- Surface files are local to the machine; gitignore `.temmo/` if they should not be committed.
 - Details: `docs/harness-improvement.md` in the temmo repo.
