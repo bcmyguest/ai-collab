@@ -11,7 +11,7 @@ import { askQuestion, openQuestions, waitRequestedAt } from "../lib/questions.ts
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 
 const envelopes = (fake, kind) => fake.state.publishes.map((p) => { try { return { ...parseWireEnvelope(p.message), topic: p.topic, title: p.title }; } catch { return null; } })

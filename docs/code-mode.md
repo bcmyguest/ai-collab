@@ -64,18 +64,18 @@ The CLI read commands follow the same rule: `peers`, `history`, `agents`, `sessi
 
 ### Where the program runs
 
-Never on the host. The server runs `openshell sandbox exec` into the sandbox `ai-collab-code` (override:
+Never on the host. The server runs `openshell sandbox exec` into the sandbox `temmo-code` (override:
 `TEMMO_CODE_SANDBOX`, 1-19 characters), creating it on first use with OpenShell's default policy (no network:
 `fetch` fails with `EACCES`; no host files). `TEMMO_CODE_POLICY` names a policy file for a new sandbox. Without
 `openshell` on PATH (or `TEMMO_OPENSHELL_BIN`), or when the sandbox cannot be created, `run_code` returns an error
 and runs nothing.
 
 The sandbox image has no node, so the first run uploads the host's node binary and the libraries the image lacks
-(`libatomic.so.1`) to `/sandbox/.ai-collab-code/rt/`, about 150 MB, and reuses them while the node build matches
+(`libatomic.so.1`) to `/sandbox/.temmo-code/rt/`, about 150 MB, and reuses them while the node build matches
 (`TEMMO_CODE_NODE` picks another node). The `ai.*` calls travel as JSON lines over the exec's stdin and stdout,
 the only channel into a sandbox. Measured: a two-call program returns in about 1.5 s, the first run included.
 
-Remove the sandbox with `openshell sandbox delete ai-collab-code`; the next run creates it again.
+Remove the sandbox with `openshell sandbox delete temmo-code`; the next run creates it again. A machine set up before the rename keeps using its `ai-collab-code` sandbox while no `temmo-code` exists; delete `ai-collab-code` to move to the new name.
 
 ### Read-only programs for roles
 

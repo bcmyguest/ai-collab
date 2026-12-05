@@ -182,7 +182,7 @@ test("full-access creates the project sandbox and runs acp --force inside it", a
   const handle = await adapter.open(optionsFor(t, { place: "openshell", permissionMode: "full-access", permission: { force: true } }), ctx);
   const calls = readLines(t.env.FAKE_OPENSHELL_LOG);
   assert.deepEqual(calls[0], ["sandbox", "list", "-o", "json"]);
-  assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "ai-collab.managed=true", "--label", "ai-collab.project=demo", "--label", "ai-collab.kind=session", "--label", "ai-collab.owner=demo", "--label", `ai-collab.version=${VERSION}`]);
+  assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "temmo.managed=true", "--label", "temmo.project=demo", "--label", "temmo.kind=session", "--label", "temmo.owner=demo", "--label", `temmo.version=${VERSION}`]);
   const exec = calls.find((c) => c[1] === "exec" && c.includes("acp"));
   assert.deepEqual(exec.slice(0, 7), ["sandbox", "exec", "--no-tty", "-n", "ai-collab-demo", "--env", "TEMMO_OWNED=cursor"]);
   assert.deepEqual(exec.slice(exec.indexOf("--") + 1), ["cursor-agent", "--force", "acp"]);

@@ -12,7 +12,7 @@ import { currentMode, currentModeKnown, latestMode, operatorConfigs, parseMode, 
 import { runCli } from "../lib/cli.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const mode = (m, ts, extra = {}) => JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: m, ts, ...extra });
 
 test("mode envelope parsing accepts only the fixed contract", () => {
@@ -125,8 +125,8 @@ test("publishMode and `temmo afk` reach every project in projects.json", async (
 
   assert.deepEqual(await publishMode(cfgs, "on", { now: 42 }), [{ project: "one", ok: true }, { project: "two", ok: true }]);
   assert.deepEqual(fake.state.publishes.map((p) => [p.topic, parseWireEnvelope(p.message)]), [
-    ["ai-collab-one--to--all", { v: 1, kind: "mode", from: "operator", mode: "on", ts: 42 }],
-    ["ai-collab-two--to--all", { v: 1, kind: "mode", from: "operator", mode: "on", ts: 42 }],
+    ["temmo-one--to--all", { v: 1, kind: "mode", from: "operator", mode: "on", ts: 42 }],
+    ["temmo-two--to--all", { v: 1, kind: "mode", from: "operator", mode: "on", ts: 42 }],
   ]);
   await assert.rejects(publishMode(cfgs, "away"), /mode must be one of/);
 

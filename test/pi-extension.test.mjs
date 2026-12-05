@@ -61,7 +61,7 @@ test("the host MCP entry starts the temmo server, and its send_to_all reaches th
   const result = await request("tools/call", { name: "send_to_all", arguments: { body: "hello from pi", session: LABEL } });
   assert.notEqual(result.isError, true, JSON.stringify(result));
   const posted = fake.state.publishes.at(-1);
-  assert.equal(posted.topic, "ai-collab-demo--to--all");
+  assert.equal(posted.topic, "temmo-demo--to--all");
   assert.ok(JSON.stringify(posted).includes("hello from pi"));
 });
 

@@ -21,7 +21,7 @@ test("input sent to a woken session is either refused or reaches the harness", a
     await until(() => runner.get(session).status === "idle", "idle");
     await runner.close(session);
     await until(() => runner.get(session).status === "ended", "ended");
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "hang please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "hang please"));
     const wakeId = `${WAKE}:${session}:${ev.id}`;
     await until(() => runner.get(session).status === "running" && runner.get(session).run, "wake running");
     let reply;

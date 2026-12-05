@@ -13,7 +13,7 @@ import { createFakeAdapter } from "../runner/adapters/fake.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
-const TO_CODEX = "ai-collab-demo--to--codex";
+const TO_CODEX = "temmo-demo--to--codex";
 const stalls = (fake) => fake.state.publishes.filter((p) => p.topic === TO_CODEX)
   .map((p) => parseWireEnvelope(p.message))
   .filter((e) => e?.body?.includes("has had no activity for"));

@@ -24,12 +24,12 @@ export interface CompactResult { before?: number; after?: number }
 export interface Decision { behavior: "allow" | "deny"; answers?: Record<string, string>; message?: string; scope?: "once" | "session" }
 
 type RunnerCustomEvent = CustomEvent & (
-  | { name: "ai-collab.notice" | "ai-collab.error"; value: string }
-  | { name: "ai-collab.approval-requested"; value: {
+  | { name: "temmo.notice" | "temmo.error"; value: string }
+  | { name: "temmo.approval-requested"; value: {
       interruptId: string; reason: "tool_approval" | "question"; toolCallId?: string;
       toolCallName: string; summary: string; questions?: unknown[];
     } }
-  | { name: "ai-collab.approval-resolved"; value: {
+  | { name: "temmo.approval-resolved"; value: {
       interruptId: string; status: "resolved" | "cancelled"; reason: "allowed" | "denied" | "answered" | "cancelled";
     } }
 );

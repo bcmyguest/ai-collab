@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-// The wire names have no node dependency: the browser bundle reads them through lib/agui.ts.
+// The wire names (topics, event names, labels, metadata key) have no node dependency: the browser bundle reads them.
 export * from "./wire-names.ts";
 
 export const PRODUCT = "Temmo";
@@ -50,9 +50,6 @@ export function worktreePath(dir: string, id: string): string {
 /** Where prune archives refs; refs written before the rename stay under the old namespace and are still read. */
 export const ARCHIVE_NS = "refs/temmo/archive";
 export const LEGACY_ARCHIVE_NS = "refs/ai-collab/archive";
-
-// Bus topics keep the old prefix: they key stored history, and sessions started before the rename publish there.
-export const TOPIC_PREFIX = "ai-collab-";
 
 /** The systemd user unit dir: $XDG_CONFIG_HOME/systemd/user. */
 export function unitsDir(env: NodeJS.ProcessEnv = process.env): string {

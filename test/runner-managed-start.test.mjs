@@ -83,12 +83,12 @@ test("a managed open, owned wake and adopted wake pass SessionStart; a grandchil
     await until(() => runner.get(session).status === "idle", "idle");
     await runner.close(session);
     await until(() => runner.get(session).status === "ended", "ended");
-    const owned = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "owned wake"));
+    const owned = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "owned wake"));
     await until(() => durable.status(`${WAKE}:${session}:${owned.id}`)?.status === "SUCCESS", "owned wake");
 
     const member = "codex-thread-detached-member";
     await recordSession({ ...ctx.cfg, peer: "codex", session: sessionLabel(member) }, { id: member, cwd: ctx.root, harness: "codex", event: "stop", managed: true });
-    const adopted = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(member), "adopted wake"));
+    const adopted = fake.inject("temmo-demo--to--codex", direct(sessionLabel(member), "adopted wake"));
     await runner.pump();
     await until(() => durable.status(`${WAKE}:codex#${sessionLabel(member)}:${adopted.id}`)?.status === "SUCCESS", "adopted wake");
 

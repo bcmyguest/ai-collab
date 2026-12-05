@@ -23,7 +23,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const CLAUDE_ID = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e";
 const LABEL = sessionLabel(CLAUDE_ID);
 const ADDRESS = `claude#${LABEL}`;
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = { id: ADDRESS, harness: "claude", sessionId: CLAUDE_ID, online: true, peer: "claude", session: LABEL };
 const HOLD = { host: "claude", input: { stop_hook_active: false }, sliceMaxS: 10, queued: null };
 

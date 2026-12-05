@@ -29,8 +29,8 @@ import { loadAdapters } from "../runner/main.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const ACTIVITY = "ai-collab-demo--activity";
-const BROADCAST = "ai-collab-demo--to--all";
+const ACTIVITY = "temmo-demo--activity";
+const BROADCAST = "temmo-demo--to--all";
 
 // A throwaway HOME with projects.json, a state dir, a durable log file and a project config on the fake ntfy.
 function setup(fake) {
@@ -137,7 +137,7 @@ test("start opens a session, claims the registry, and publishes prompt, text and
     assert.equal(adapter.calls[0].options.env.TEMMO_OWNED, undefined);
     const listed = listSessions({ ...ctx.cfg, peers: [] }).find((s) => s.id === started.session);
     assert.equal(listed.online, true);
-    const status = envelopes(fake, "ai-collab-demo--status").filter((e) => e.session === label).map((e) => e.event);
+    const status = envelopes(fake, "temmo-demo--status").filter((e) => e.session === label).map((e) => e.event);
     assert.deepEqual(status, ["start", "stop"]);
   } finally {
     await runner.stop();
@@ -321,13 +321,13 @@ test("an operator message to an owned session becomes its next run and gets a re
     const { session, nativeId } = await runner.start({ project: "demo", harness: "codex", prompt: "first" });
     await until(() => runner.get(session).status === "idle", "idle");
     const label = sessionLabel(nativeId);
-    const ev = fake.inject("ai-collab-demo--to--codex", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "codex", toSession: label, operatorThread: true, ts: new Date().toISOString(), body: "please add tests" }));
+    const ev = fake.inject("temmo-demo--to--codex", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "codex", toSession: label, operatorThread: true, ts: new Date().toISOString(), body: "please add tests" }));
     await until(() => adapter.calls.filter((c) => c.op === "send").length === 2, "delivery");
     const text = adapter.calls.filter((c) => c.op === "send")[1].text;
     assert.match(text, /please add tests/);
     assert.match(text, /reply_to_operator/);
     await settleReceipts();
-    const receipt = await until(() => envelopes(fake, "ai-collab-demo--receipts").find((e) => e.ids.includes(ev.id)), "receipt");
+    const receipt = await until(() => envelopes(fake, "temmo-demo--receipts").find((e) => e.ids.includes(ev.id)), "receipt");
     assert.equal(receipt.session, label);
   } finally {
     await runner.stop();

@@ -12,7 +12,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
 const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const HOOKS = JSON.parse(readFileSync(fileURLToPath(new URL("../hooks/hooks.json", import.meta.url)), "utf8"));
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const QUESTIONS = [
   { question: "Which framework?", header: "Framework", multiSelect: false, options: [{ label: "React", description: "Component library" }, { label: "Vue" }] },

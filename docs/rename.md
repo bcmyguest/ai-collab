@@ -18,6 +18,10 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
 | Builder worktrees `ai-collab-wt-<id>` | `temmo-wt-<id>` | Yes: a builder whose `ai-collab-wt-<id>` exists keeps it (`worktreePath`); state files hold the full path |
 | Prune archives `refs/ai-collab/archive/…` | `refs/temmo/archive/…` | Yes: prune reads an archive under the new namespace first, then the old one, so an old archive still counts |
 | AG-UI metadata key `aiCollab` | `temmo` | Yes: readers take `metadata.temmo`, else `metadata.aiCollab` (`ourMetadata`), so recorded events still parse |
+| Bus topics `ai-collab-<project>--…` | `temmo-<project>--…` | Yes: the bus stores every post under the `temmo-` name and serves both names as one topic, history included |
+| Event names `ai-collab.<kind>` (`ai-collab.msg`, `ai-collab.notice`…) | `temmo.<kind>` | Yes: readers take the kind after either prefix (`eventKind` in `lib/wire-names.ts`) |
+| Sandbox labels `ai-collab.managed/project/kind/owner/version` | `temmo.…` | Yes: label reads take `temmo.<key>`, else `ai-collab.<key>` (`labelValue`) |
+| `run_code` sandbox `ai-collab-code`, runtime `/sandbox/.ai-collab-code` | `temmo-code`, `/sandbox/.temmo-code` | Yes: a live `ai-collab-code` is reused while no `temmo-code` exists |
 | Repo `bcmyguest/ai-collab`, docs `bcmyguest.github.io/ai-collab` | `bcmyguest/temmo`, `bcmyguest.github.io/temmo` | GitHub redirects the old repo URL after the rename |
 
 `lib/names.ts` holds the names and the fallbacks. `applyEnvAliases` runs when a process loads that module. Every entry point imports the module first. The function copies each `AI_COLLAB_<name>` to `TEMMO_<name>`, unless `TEMMO_<name>` is already set, and then deletes the old key. Deleting it means a child process cannot get back a variable its parent removed under the new name. `productDir` returns `<base>/temmo`, or returns `<base>/ai-collab` while only the old directory exists.
@@ -39,13 +43,21 @@ The product was called ai-collab. It is now Temmo. The package, CLI, plugins, MC
 
 A second run of setup changes nothing.
 
+## Bus topics, event names and sandboxes
+
+The bus topics, the AG-UI event names, the sandbox labels and the `run_code` sandbox moved in one step. Each one has stored copies or a running reader, so new code writes the new name and reads both:
+
+- Topics. `temmo-<project>--…` is the topic name, and `ai-collab-<project>--…` is its alias. The bus server stores each publish under the `temmo-` name, whichever name the client used. A poll or stream on either name reads both stored names, and each event carries the name the client asked for. History stored under the old names still shows, and a session started before the rename still sees new posts. Clients compare topics as before. The UI's local history cache renames its old rows once when it opens.
+- Event names. Writers emit `temmo.<kind>` (`temmo.msg`, `temmo.notice`…). Readers take the kind after either prefix, so stored `ai-collab.<kind>` envelopes still parse. The browser's remembered alert level is read from the new key, then the old one.
+- Sandbox labels. New sandboxes get `temmo.managed/project/kind/owner/version`. A label lookup reads the `temmo.` key, then the `ai-collab.` key. OpenShell sets labels only at create, so cleanup and the cap still find a live sandbox by its old labels.
+- The `run_code` sandbox. The shared sandbox is `temmo-code`, with its runtime under `/sandbox/.temmo-code`. Before it creates the sandbox, `ensureSandbox` looks for the old name `ai-collab-code` and reuses that sandbox while no `temmo-code` exists. The runtime is uploaded once more, to the new folder. The sandbox holds no work, so deleting `ai-collab-code` by hand moves a machine to the new name.
+
 ## Names that stay ai-collab
 
 These names are stored data, or other processes rely on them:
 
-- Bus topics `ai-collab-<project>--…`. They key the stored channel history, and sessions started before the rename publish to them.
-- Bus event types and OpenShell sandbox labels such as `ai-collab.msg` and `ai-collab.owner`. Cleanup finds existing sandboxes by these labels.
-- Sandbox names: each project's sandbox `ai-collab-<project>` and the shared `run_code` sandbox `ai-collab-code`. The runner reuses existing sandboxes by name. The sandbox policy entry `ai_collab` also stays, so a policy reapplied to a live sandbox does not change.
+- Cursor's project sandbox `ai-collab-<project>`. A session the runner restores after a restart finds its sandbox, its sandbox claim and the edits it copies back by a name computed from the project. No record keeps the name a session ran in. Under a new name, a restored session would sync from a sandbox that does not exist. Cleanup, which selects by labels, could then delete the old sandbox before its edits came back. Renaming it needs the runner to record each session's sandbox name first.
+- The network policy entry `ai_collab` in sandbox policies (`lib/builder/policy.ts`). The runner reapplies policies to live sandboxes on every start. Whether OpenShell accepts a renamed entry on a live sandbox, or drops its bus route, has not been tested. The name appears nowhere outside the policy file.
 - The Postgres database and user `ai_collab`, the `ai_collab` schema, the `bus` schema, and the compose project `ai-collab-postgres`, which names the data container.
 - The DBOS application name and `DBOS_APP_VERSION` (`ai-collab-1`), so workflows recorded before the rename still recover. A new version makes the runner refuse to boot while old runs are pending.
 - The operator's checkout path `~/ai-collab`.

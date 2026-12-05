@@ -1,5 +1,5 @@
 // AG-UI 1.0 wire discriminators used by the dependency-free hook and MCP codec.
-import { META_KEY, ourMetadata } from "./wire-names.ts";
+import { EVENT_PREFIX, META_KEY, eventKind, ourMetadata } from "./wire-names.ts";
 
 const EventType = Object.freeze({
   CUSTOM: "CUSTOM",
@@ -16,7 +16,7 @@ const EventType = Object.freeze({
 });
 
 // Kept across the product rename: stored events and sessions started before it use these names.
-const CUSTOM_PREFIX = "ai-collab.";
+const CUSTOM_PREFIX = EVENT_PREFIX;
 // oxlint-disable-next-line typescript/no-explicit-any -- wire events and envelopes are untrusted JSON checked field by field
 type Json = any;
 // parseWireEnvelope's memo: about 40 hub topics of 500 events each fit.
@@ -218,8 +218,9 @@ export function eventToEnvelope(raw: unknown): Json {
 /** Project an already validated event. */
 export function projectEvent(event: Json): Json {
   if (event.type === EventType.CUSTOM) {
-    if (!event.name.startsWith(CUSTOM_PREFIX) || !object(event.value)) return null;
-    const kind = event.name.slice(CUSTOM_PREFIX.length);
+    // Envelopes stored before the rename are named ai-collab.<kind>; eventKind reads both prefixes.
+    const kind = eventKind(event.name);
+    if (kind === null || !object(event.value)) return null;
     return ENVELOPE_KINDS.has(kind) ? { ...event.value, v: 1, kind } : null;
   }
   const context = ourMetadata(event.metadata);

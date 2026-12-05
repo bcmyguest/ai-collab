@@ -181,7 +181,7 @@ sequenceDiagram
   participant R as Each recipient's inbox
   S->>B: GET /threads/<id>/channel (members and settings)
   Note over S: thread-listening rule, registry roles, mentions
-  S->>B: publish the post on ai-collab-<project>--th-<hex>, thread_id set
+  S->>B: publish the post on temmo-<project>--th-<hex>, thread_id set
   S->>R: one direct copy per recipient: threadId, channel = post id
   Note over R: the existing inbox, hook, wait and dispatcher paths deliver it
 ```

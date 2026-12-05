@@ -9,7 +9,7 @@ import { allowLabel } from "../web/lib/a2ui.js";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const BASH = { tool_name: "Bash", tool_input: { command: "make" } };
 const AFK_ON = () => ({ mode: "on", ts: 0 });

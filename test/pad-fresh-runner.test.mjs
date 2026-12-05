@@ -146,7 +146,7 @@ async function wakeSend(t, { padOff = false, git = fakeGit() } = {}) {
     head: SHA_OLD,
     stampedAt: 1,
   });
-  fake.inject("ai-collab-demo--to--codex", direct(label, "wake up"));
+  fake.inject("temmo-demo--to--codex", direct(label, "wake up"));
   await until(() => adapter.calls.some((c) => c.op === "send" && c.text.includes("wake up")), "wake send");
   return adapter.calls.find((c) => c.op === "send" && c.text.includes("wake up")).text;
 }

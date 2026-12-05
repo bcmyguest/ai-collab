@@ -1,10 +1,11 @@
 import { EventType } from "@ag-ui/core";
 import { parseSSEStream, runHttpRequest } from "@ag-ui/client";
 import { parseEvent, projectEvent } from "../../lib/agui.ts";
+import { isEvent } from "../../lib/wire-names.ts";
 import { A2UI_ACTIVITY } from "./a2ui.js";
 
-export const ACTIVITY_BATCH = "ai-collab.activity-batch";
-export const STREAM_ERROR = "ai-collab.stream-error";
+export const ACTIVITY_BATCH = "temmo.activity-batch";
+export const STREAM_ERROR = "temmo.stream-error";
 
 /** Collect activity rows until the server completes a reset or append batch. */
 export function projectUiEvents() {
@@ -18,10 +19,10 @@ export function projectUiEvents() {
     if (event.type === EventType.ACTIVITY_SNAPSHOT && event.activityType === A2UI_ACTIVITY && Array.isArray(event.content.a2ui_operations)) {
       return { type: event.type, event: "surface", data: { id: event.messageId, operations: event.content.a2ui_operations } };
     }
-    if (event.type === EventType.CUSTOM && event.name === STREAM_ERROR) {
+    if (event.type === EventType.CUSTOM && isEvent(event.name, STREAM_ERROR)) {
       return { type: event.type, event: "problem", data: event.value };
     }
-    if (event.type === EventType.CUSTOM && event.name === ACTIVITY_BATCH) {
+    if (event.type === EventType.CUSTOM && isEvent(event.name, ACTIVITY_BATCH)) {
       if (typeof event.value?.reset !== "boolean") return null;
       const data = { reset: event.value.reset, items };
       items = [];

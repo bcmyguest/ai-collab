@@ -46,9 +46,9 @@ test("a plain direct message steers a running session; an fyi one queues for the
     const { session } = await runner.start({ project: "demo", harness: "codex", prompt: "hang please" });
     await until(() => runner.get(session).status === "running", "running");
     const label = session.split("#")[1];
-    fake.inject("ai-collab-demo--to--codex", direct(label, "stuck?"));
+    fake.inject("temmo-demo--to--codex", direct(label, "stuck?"));
     await until(() => adapter.calls.some((c) => c.op === "steer" && c.text.includes("stuck?")), "the plain message steered");
-    fake.inject("ai-collab-demo--to--codex", direct(label, "for later", { priority: "fyi" }));
+    fake.inject("temmo-demo--to--codex", direct(label, "for later", { priority: "fyi" }));
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(!adapter.calls.some((c) => c.op === "steer" && c.text.includes("for later")), "fyi never steers");
     assert.equal(runner.get(session).status, "running");

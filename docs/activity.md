@@ -1,6 +1,6 @@
 # Activity
 
-Hooks publish what each harness exposes about a session's work to `ai-collab-<project>--activity`, one bus message per event. The operator UI shows it live. Turn it off with `TEMMO_ACTIVITY=off` in the harness environment or `"activity": "off"` in the `projects.json` entry.
+Hooks publish what each harness exposes about a session's work to `temmo-<project>--activity`, one bus message per event. The operator UI shows it live. Turn it off with `TEMMO_ACTIVITY=off` in the harness environment or `"activity": "off"` in the `projects.json` entry.
 
 ## What is published
 

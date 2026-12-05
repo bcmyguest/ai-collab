@@ -28,7 +28,7 @@ async function wakeSend(t, { padOff = false } = {}) {
   await until(() => runner.get(session).status === "ended", "ended");
   const label = sessionLabel(nativeId);
   updatePad({ ...ctx.cfg, peer: "codex", session: label }, { label, sections: { objective: "finish the wake feature", dead_ends: "do not touch delivery" } });
-  fake.inject("ai-collab-demo--to--codex", direct(label, "wake up"));
+  fake.inject("temmo-demo--to--codex", direct(label, "wake up"));
   await until(() => adapter.calls.some((c) => c.op === "send" && c.text.includes("wake up")), "wake send");
   return adapter.calls.find((c) => c.op === "send" && c.text.includes("wake up")).text;
 }

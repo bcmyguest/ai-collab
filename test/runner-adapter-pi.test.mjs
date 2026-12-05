@@ -13,8 +13,8 @@ import { makeRunner, setup, until } from "./helpers/runner-ctx.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const FAKE_PI = fileURLToPath(new URL("./helpers/fake-pi.mjs", import.meta.url));
-const APPROVAL_REQUESTED_NAME = "ai-collab.approval-requested";
-const APPROVAL_RESOLVED_NAME = "ai-collab.approval-resolved";
+const APPROVAL_REQUESTED_NAME = "temmo.approval-requested";
+const APPROVAL_RESOLVED_NAME = "temmo.approval-resolved";
 // LINE SEPARATOR, which Node readline treats as a line end and JSON allows inside a string.
 const LS = String.fromCharCode(0x2028);
 

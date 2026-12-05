@@ -122,10 +122,10 @@ test("MCP: version comes from package.json; send_to_all replies to broadcasts an
 
   assert.deepEqual(await call("send_to_all", { body: "Done with step 1", session, reply_to: "m00000001" }), { sent: true, mode: "off" });
   const reply = parseWireEnvelope(fake.state.publishes.at(-1).message);
-  assert.equal(fake.state.publishes.at(-1).topic, "ai-collab-demo--to--all");
+  assert.equal(fake.state.publishes.at(-1).topic, "temmo-demo--to--all");
   assert.deepEqual([reply.from, reply.session, reply.to, reply.replyTo, reply.body], ["alice", session, "all", "m00000001", "Done with step 1"]);
 
-  fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "quiet", ts: Date.now() }));
+  fake.inject("temmo-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "quiet", ts: Date.now() }));
   const { claimInbox } = await import("../lib/messaging.ts");
   await claimInbox(loadConfig({ ...env, TEMMO_SESSION: session }));
   const before = fake.state.publishes.length;

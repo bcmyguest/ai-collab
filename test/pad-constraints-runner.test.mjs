@@ -9,8 +9,8 @@ import { createFakeAdapter } from "../runner/adapters/fake.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { gitRepo, makeRunner, setup, until } from "./helpers/runner-ctx.mjs";
 
-const INBOX = "ai-collab-demo--to--codex";
-const ALL = "ai-collab-demo--to--all";
+const INBOX = "temmo-demo--to--codex";
+const ALL = "temmo-demo--to--all";
 const BRIEF = "Fix the login bug.\nnever push main\n- always run the tests before landing";
 
 const operatorMsg = (label, body) => JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "codex", toSession: label, operatorThread: true, ts: new Date().toISOString(), body });

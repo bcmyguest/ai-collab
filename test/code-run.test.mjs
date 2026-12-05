@@ -135,7 +135,7 @@ test("without openshell nothing runs, and the error says why", async () => {
   assert.throws(() => codeSandbox({ PATH: "/nonexistent", TEMMO_OPENSHELL_BIN: "/x/openshell", TEMMO_CODE_SANDBOX: "Bad_Name" }), /not a valid sandbox name/);
   await assert.rejects(prepareSandbox({ env: { PATH: "/nonexistent" } }), /needs OpenShell/);
   const failing = { PATH: "/nonexistent", TEMMO_OPENSHELL_BIN: "/x/openshell" };
-  await assert.rejects(prepareSandbox({ env: failing, ensure: async () => { throw new Error("gateway down"); } }), /could not reach its OpenShell sandbox ai-collab-code; nothing ran: gateway down/);
+  await assert.rejects(prepareSandbox({ env: failing, ensure: async () => { throw new Error("gateway down"); } }), /could not reach its OpenShell sandbox temmo-code; nothing ran: gateway down/);
 });
 
 test("prepareSandbox uploads node and its marker once, then reuses the staged runtime", async (t) => {
@@ -144,8 +144,8 @@ test("prepareSandbox uploads node and its marker once, then reuses the staged ru
   const env = { PATH: process.env.PATH, LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, TEMMO_OPENSHELL_BIN: fake.bin, FAKE_OPENSHELL_STATE: fake.state, FAKE_OPENSHELL_LOG: fake.log };
   const uploads = () => readFileSync(fake.log, "utf8").split("\n").filter((l) => l.includes('"upload"')).length;
   const first = await prepareSandbox({ env, nodePath: fake.node, libs: async () => [] });
-  assert.deepEqual(first, { openshell: fake.bin, name: "ai-collab-code" });
-  const staged = join(dir, "sandboxes", "ai-collab-code", REMOTE_DIR.replace(/^\/sandbox\//, ""), "rt");
+  assert.deepEqual(first, { openshell: fake.bin, name: "temmo-code" });
+  const staged = join(dir, "sandboxes", "temmo-code", REMOTE_DIR.replace(/^\/sandbox\//, ""), "rt");
   assert.ok(existsSync(join(staged, "node")));
   assert.ok(existsSync(join(staged, "MARKER")));
   assert.equal(uploads(), 1);
@@ -207,7 +207,7 @@ test("the MCP server lists run_code, runs a program in the (fake) sandbox, and a
   assert.match(readFileSync(create[create.indexOf("--policy") + 1], "utf8"), /network_policies: \{\}/);
   assert.ok(operations.some((args) => args[1] === "delete" && args[2] === readSandbox));
   const execs = readFileSync(fake.log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((a) => a[1] === "exec");
-  assert.ok(execs.some((a) => a.includes(`${REMOTE_DIR}/rt/node`) && a.includes("ai-collab-code")), "the program ran through openshell sandbox exec");
+  assert.ok(execs.some((a) => a.includes(`${REMOTE_DIR}/rt/node`) && a.includes("temmo-code")), "the program ran through openshell sandbox exec");
   const { result: bad } = await server.request("tools/call", { name: "run_code", arguments: { code: "return 1", session: "nope" } });
   assert.equal(bad.isError, true);
   assert.match(bad.content[0].text, /session label/);
@@ -224,8 +224,8 @@ test("the MCP server refuses to run when openshell is missing", async (t) => {
 });
 
 test("programArgv runs the bootstrap through sandbox exec with the staged node", async () => {
-  const argv = await programArgv({ openshell: "openshell", name: "ai-collab-code" });
-  assert.deepEqual(argv.slice(0, 6), ["openshell", "sandbox", "exec", "--no-tty", "-n", "ai-collab-code"]);
+  const argv = await programArgv({ openshell: "openshell", name: "temmo-code" });
+  assert.deepEqual(argv.slice(0, 6), ["openshell", "sandbox", "exec", "--no-tty", "-n", "temmo-code"]);
   assert.ok(argv.includes(`LD_LIBRARY_PATH=${REMOTE_DIR}/rt/lib`));
   assert.deepEqual(argv.slice(argv.indexOf("--") + 1, argv.indexOf("--") + 4), [`${REMOTE_DIR}/rt/node`, "--max-old-space-size=256", "-e"]);
 });

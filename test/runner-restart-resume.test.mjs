@@ -6,7 +6,7 @@ import { createFakeAdapter } from "../runner/adapters/fake.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { gitRepo, makeRunner as makeCtxRunner, setup as setupCtx, until } from "./helpers/runner-ctx.mjs";
 
-const TO_CODEX = "ai-collab-demo--to--codex";
+const TO_CODEX = "temmo-demo--to--codex";
 
 // The shared runner test home, removed after the test.
 function setup(t, fake) {

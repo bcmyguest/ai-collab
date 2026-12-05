@@ -29,7 +29,7 @@ test("a direct message during close either runs or wakes the session afterwards"
     const closed = runner.close(session);
     await until(() => closing, "close in progress");
     assert.notEqual(runner.get(session).status, "ended", "the record is not ended yet");
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "late direct message"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "late direct message"));
     await closed;
     await until(() => runner.get(session).status === "ended", "ended");
     await new Promise((r) => setTimeout(r, 500));

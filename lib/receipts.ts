@@ -1,7 +1,7 @@
 import { alertPriority, readAlertLevel } from "./alerts.ts";
 /**
  * Read receipts: when a hook, MCP tool or CLI command hands messages to an agent, it publishes
- * The ai-collab.receipt event carries the reader and read message IDs to ai-collab-<project>--receipts.
+ * The temmo.receipt event carries the reader and read message IDs to temmo-<project>--receipts.
  * Best effort: publishes run in the background, never throw, and are capped at RECEIPT_TIMEOUT_MS.
  */
 import { MESSAGE_MAX_BYTES, SESSION_LABEL, isValidName, receiptsTopic } from "./config.ts";

@@ -87,7 +87,7 @@ test("an idle timeout is a normal reconnect; an open timeout and an HTTP rejecti
   try {
     const cfg = { ...ctx.cfg, timeoutMs: 250 };
     await assert.rejects(
-      (async () => { for await (const ev of streamEvents(cfg, ["ai-collab-demo--to--all"], {})) void ev; })(),
+      (async () => { for await (const ev of streamEvents(cfg, ["temmo-demo--to--all"], {})) void ev; })(),
       (error) => /subscribe timed out/.test(error.message) && isStreamIdleTimeout(error) === false,
     );
   } finally {

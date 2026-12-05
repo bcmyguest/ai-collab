@@ -41,7 +41,7 @@ test("historical observations without correlation IDs stay identifiable as activ
     const envelope = { ...ACTIVITY, ...row };
     const event = envelopeToEvent(JSON.stringify(envelope));
     assert.equal(event.type, EventType.CUSTOM);
-    assert.equal(event.name, "ai-collab.activity");
+    assert.equal(event.name, "temmo.activity");
     assert.deepEqual(parseWireEnvelope(JSON.stringify(event)), envelope);
   }
 });
@@ -61,7 +61,7 @@ test("chat, receipts, approvals, mode, status and alerts retain Temmo fields", (
     const envelope = { v: 1, kind, from: "claude", session: SESSION, ts: TS, ...fields };
     const event = envelopeToEvent(envelope);
     assert.equal(event.type, EventType.CUSTOM);
-    assert.equal(event.name, `ai-collab.${kind}`);
+    assert.equal(event.name, `temmo.${kind}`);
     assert.equal(event.timestamp, Date.parse(TS));
     assert.equal(Object.hasOwn(event.value, "v"), false);
     assert.deepEqual(parseWireEnvelope(JSON.stringify(event)), envelope);
@@ -73,7 +73,7 @@ test("dual reads skip malformed, foreign and unprojectable records", () => {
   assert.equal(parseWireEnvelope("reply abc123 yes"), null);
   assert.equal(envelopeToEvent({ v: 2, kind: "msg" }), null);
   assert.equal(parseWireEnvelope({ type: EventType.CUSTOM, name: "foreign.msg", value: { body: "hi" } }), null);
-  assert.equal(parseWireEnvelope({ type: EventType.CUSTOM, name: "ai-collab.msg", value: [] }), null);
+  assert.equal(parseWireEnvelope({ type: EventType.CUSTOM, name: "temmo.msg", value: [] }), null);
   assert.equal(parseWireEnvelope({ type: EventType.STATE_SNAPSHOT, snapshot: {} }), null);
   assert.equal(parseWireEnvelope({ type: EventType.TEXT_MESSAGE_CHUNK, delta: "hi" }), null);
 });

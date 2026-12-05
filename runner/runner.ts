@@ -55,7 +55,7 @@ import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-se
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
-import { ourMetadata } from "../lib/names.ts";
+import { isEvent, ourMetadata } from "../lib/names.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- harness protocol frames, session records and runner requests are JSON
@@ -380,7 +380,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if ((e.type === EventType.RUN_STARTED || e.type === EventType.RUN_FINISHED) && e.threadId !== r.address) {
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
-    const limit = e.type === EventType.CUSTOM && e.name === LIMIT ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
+    const limit = e.type === EventType.CUSTOM && isEvent(e.name, LIMIT) ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
     // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
     trackContextTokens(s, e);
     // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
@@ -417,7 +417,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         s.wake();
         break;
     }
-    if (e.type === EventType.CUSTOM && e.name === APPROVAL_REQUESTED) {
+    if (e.type === EventType.CUSTOM && isEvent(e.name, APPROVAL_REQUESTED)) {
       const request = e.value;
       const id = randomBytes(6).toString("hex");
       const card = { id, interruptId: request.interruptId, tool: request.toolCallName, summary: request.summary };
@@ -431,7 +431,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       enqueuePublish(s, () => publishApproval(s.cfg, r.harness, { ...card, questions: request.questions }, approvalMs).catch((error: Json) => log(`approval publish failed: ${error.message}`)));
       return;
     }
-    if (e.type === EventType.CUSTOM && e.name === APPROVAL_RESOLVED) {
+    if (e.type === EventType.CUSTOM && isEvent(e.name, APPROVAL_RESOLVED)) {
       const card = r.approvals.find((a: Json) => a.interruptId === e.value.interruptId);
       if (card) closeApproval(s, card.id, e.value.reason);
       return;

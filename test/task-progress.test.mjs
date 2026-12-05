@@ -99,5 +99,5 @@ test("a corrupt task store does not fail or repeat a progress post", { timeout: 
   const sent = JSON.parse(result.content[0].text);
   assert.equal(sent.sent, true);
   assert.match(sent.notes[0], /task store unavailable/);
-  assert.equal(fake.state.publishes.filter((p) => p.topic === "ai-collab-demo--to--all").length, 1);
+  assert.equal(fake.state.publishes.filter((p) => p.topic === "temmo-demo--to--all").length, 1);
 });

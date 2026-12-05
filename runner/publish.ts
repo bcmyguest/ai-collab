@@ -1,7 +1,7 @@
 // Publishes runner activity as AG-UI and sends status, approvals, receipts and alerts on their existing topics.
 import { contentToText, EventType } from "@ag-ui/core";
 import { broadcastTopic } from "../lib/config.ts";
-import { ourMetadata } from "../lib/names.ts";
+import { isEvent, ourMetadata } from "../lib/names.ts";
 import { approvalEnd } from "../lib/operator.ts";
 import { publish } from "../lib/messaging.ts";
 import { publishStatus } from "../lib/messaging.ts";
@@ -62,8 +62,8 @@ export function activityFor(e: Json, { system }: { system?: boolean } = {}): Jso
       }
       return e.stepName === "compact" ? [compactRow(e.type, meta)] : [];
     case EventType.CUSTOM:
-      if (e.name === ERROR) return [{ type: "error", output: e.value }];
-      return e.name === NOTICE ? [{ type: "text", tool: "Notification", output: e.value }] : [];
+      if (isEvent(e.name, ERROR)) return [{ type: "error", output: e.value }];
+      return isEvent(e.name, NOTICE) ? [{ type: "text", tool: "Notification", output: e.value }] : [];
     case EventType.RUN_FINISHED:
       return [{ type: "stop", input: ["turn ended", e.outcome?.type === "cancelled" ? "interrupted" : "", meta?.reason].filter(Boolean).join(" · ") }];
     case EventType.RUN_ERROR:

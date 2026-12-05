@@ -562,7 +562,7 @@ async function ownedBuilderTest(t, prompt, { restart = false, restartFallback = 
   await runner.settle();
   const label = address.split("#")[1];
   const activity = ntfy.state.publishes
-    .filter(row => row.topic === "ai-collab-demo--activity")
+    .filter(row => row.topic === "temmo-demo--activity")
     .map(row => parseWireEnvelope(row.message))
     .filter(row => row?.session === label);
   assert.ok(activity.some(row => row.type === "prompt" && row.system === true && row.input?.startsWith("hang")));

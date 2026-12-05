@@ -66,7 +66,7 @@ test("wire follows the project config and env and keeps distinct tool-result IDs
   assert.equal(config.wire, "agui");
   await sendMessage(config, "bob", "one copy");
   assert.equal(fake.state.publishes.length, 1);
-  assert.equal(parseEvent(fake.state.publishes[0].message)?.name, "ai-collab.msg");
+  assert.equal(parseEvent(fake.state.publishes[0].message)?.name, "temmo.msg");
   const row = { type: "tool_result", callId: "same-call", output: "ok" };
   const results = Array.from({ length: 2 }, () => parseEvent(buildActivity(config, "claude", row).message));
   assert.ok(results.every(event => event?.type === "TOOL_CALL_RESULT" && event.toolCallId === row.callId));

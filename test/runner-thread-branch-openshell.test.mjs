@@ -18,7 +18,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 const OPENSHELL = fileURLToPath(new URL("./helpers/fake-openshell.mjs", import.meta.url));
 chmodSync(OPENSHELL, 0o755);
 const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
-const TO_CODEX = "ai-collab-demo--to--codex";
+const TO_CODEX = "temmo-demo--to--codex";
 
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...ID, ...args], { encoding: "utf8" }).trim();
 

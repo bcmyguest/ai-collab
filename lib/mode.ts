@@ -1,7 +1,7 @@
 import { alertPriority, readAlertLevel } from "./alerts.ts";
 /**
  * Operator AFK mode: on (away), off (present, default), quiet (alerts and blocking questions only).
- * The ai-collab.mode event carries the mode, timestamp and optional GitHub login. Latest timestamp wins.
+ * The temmo.mode event carries the mode, timestamp and optional GitHub login. Latest timestamp wins.
  * Sessions learn the mode from claimInbox (recorded in session state) and from one fetch at SessionStart.
  * A failed fetch is unknown, not off: off is what the topic says when its cached history holds no mode envelope.
  */

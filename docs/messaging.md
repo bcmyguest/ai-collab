@@ -198,7 +198,7 @@ Tested with fake hook payloads, not with real harness runs.
 
 ## Receipts
 
-An agent publishes a read receipt the moment a message reaches it: when a hook injects it (SessionStart, UserPromptSubmit, PostToolUse, or a Stop continuation), when `temmo inbox` prints it (with or without `--peek`), or when `wait_for_answer` (or the Stop hook's important-question check) returns a phone reply. One delivery is one publish to `ai-collab-<project>--receipts`, split only to stay within 4095 bytes:
+An agent publishes a read receipt the moment a message reaches it: when a hook injects it (SessionStart, UserPromptSubmit, PostToolUse, or a Stop continuation), when `temmo inbox` prints it (with or without `--peek`), or when `wait_for_answer` (or the Stop hook's important-question check) returns a phone reply. One delivery is one publish to `temmo-<project>--receipts`, split only to stay within 4095 bytes:
 
 ```json
 {"v":1,"kind":"receipt","from":"claude","session":"<16-hex label>","ids":["<message id>","…"],"state":"read","ts":"<ISO time>"}

@@ -57,9 +57,10 @@ export const CALLS_MAX = 200;
 /** Clipped text and how many characters were cut. */
 export type Clipped = { text: string; cut: number };
 // The sandbox runs programs only; openshell 0.1.9 caps a sandbox name at 19 characters.
-// The shared run_code sandbox keeps its pre-rename name and folder, so the one already created is reused.
-export const CODE_SANDBOX = "ai-collab-code";
-export const REMOTE_DIR = "/sandbox/.ai-collab-code";
+export const CODE_SANDBOX = "temmo-code";
+// The shared sandbox's name before the rename: while no temmo-code exists, a live ai-collab-code is reused (docs/rename.md).
+export const LEGACY_CODE_SANDBOX = "ai-collab-code";
+export const REMOTE_DIR = "/sandbox/.temmo-code";
 const STREAM_MAX_BYTES = 4 * 1024 * 1024;
 const STDERR_KEEP = 2000;
 const KILL_GRACE_MS = 2000;
@@ -278,9 +279,11 @@ export async function prepareSandbox({ env = process.env, nodePath = env.TEMMO_C
   run ??= lib.runTool;
   ensure ??= lib.ensureSandbox;
   upload ??= lib.uploadTree;
-  const { openshell, name, policy } = sandbox;
+  const { openshell, policy } = sandbox;
+  let { name } = sandbox;
+  const legacyName = name === CODE_SANDBOX ? LEGACY_CODE_SANDBOX : undefined;
   try {
-    await ensure({ openshell, env, name, policy, recreateBroken: true, labels: lib.sandboxLabels({ project: RUN_CODE, kind: "code", owner: name }) });
+    name = (await ensure({ openshell, env, name, legacyName, policy, recreateBroken: true, labels: lib.sandboxLabels({ project: RUN_CODE, kind: "code", owner: name }) })) || name;
   } catch (error) {
     throw new Error(`run_code could not reach its OpenShell sandbox ${name}; nothing ran: ${(error as Error).message}`);
   }

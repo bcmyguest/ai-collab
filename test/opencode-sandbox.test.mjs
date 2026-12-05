@@ -132,7 +132,7 @@ test("an openshell session runs on the sandboxed server, and its close lands the
 
   const [created] = sandboxes(t);
   assert.equal(created.name, BOX);
-  assert.equal(created.labels["ai-collab.owner"], "opencode-demo");
+  assert.equal(created.labels["temmo.owner"], "opencode-demo");
   assert.equal(readFileSync(box(t, "work", "repo", "host.txt"), "utf8"), "host\n", "the worktree is uploaded");
   assert.ok(existsSync(box(t, "work", "repo", ".git")), "as a git clone");
   assert.ok(existsSync(box(t, "opencode", "opencode")), "the binary is installed at /sandbox/opencode/opencode");
@@ -170,7 +170,7 @@ test("an openshell session runs on the sandboxed server, and its close lands the
 
 test("two sessions of a project share one sandbox and one server; the last close deletes it; Cursor's sandbox is left alone", async () => {
   const t = lab();
-  writeFileSync(t.env.FAKE_OPENSHELL_STATE, JSON.stringify({ sandboxes: [{ name: sandboxName("demo"), phase: "Ready", labels: { "ai-collab.managed": "true", "ai-collab.project": "demo", "ai-collab.kind": "session", "ai-collab.owner": "demo" } }] }));
+  writeFileSync(t.env.FAKE_OPENSHELL_STATE, JSON.stringify({ sandboxes: [{ name: sandboxName("demo"), phase: "Ready", labels: { "temmo.managed": "true", "temmo.project": "demo", "temmo.kind": "session", "temmo.owner": "demo" } }] }));
   const adapter = openCodeAdapter({ env: t.env });
   const first = await adapter.open(options(t), ctx());
   const second = await adapter.open(options(t), ctx());

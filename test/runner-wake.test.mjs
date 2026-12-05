@@ -58,11 +58,11 @@ test("a direct message to a closed owned session wakes it for one run and closes
     await runner.close(session);
     await until(() => runner.get(session).status === "ended", "ended");
 
-    fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "all", ts: new Date().toISOString(), body: "hello all" }));
+    fake.inject("temmo-demo--to--all", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "all", ts: new Date().toISOString(), body: "hello all" }));
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(adapter.calls.filter((c) => c.op === "resume").length, 0, "a broadcast must not wake a closed session");
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "wake up please"));
     const wakeId = `${WAKE}:${session}:${ev.id}`;
     await until(() => durable.status(wakeId)?.status === "SUCCESS", "wake");
     assert.deepEqual(durable.status(wakeId).output, { ended: "closed again after a message" });
@@ -89,7 +89,7 @@ test("a direct message to a closed session that is not owned adopts it and wakes
     const label = sessionLabel(nativeId);
     await recordSession({ ...ctx.cfg, peer: "codex", session: label }, { id: nativeId, cwd: ctx.root, harness: "codex", event: "stop", model: "gpt-test" });
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "adopt and answer"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "adopt and answer"));
     const started = await runner.pump();
     const wakeId = `${WAKE}:codex#${label}:${ev.id}`;
     assert.ok(started.includes(wakeId), `pump started ${started.join(", ")}`);
@@ -118,7 +118,7 @@ test("a closed claude session with no loaded adapter records that and leaves its
     const nativeId = "claude-chat-1";
     const label = sessionLabel(nativeId);
     await recordSession({ ...ctx.cfg, peer: "claude", session: label }, { id: nativeId, cwd: ctx.root, harness: "claude", event: "stop" });
-    const ev = fake.inject("ai-collab-demo--to--claude", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "claude", toSession: label, operatorThread: true, ts: new Date().toISOString(), body: "for claude" }));
+    const ev = fake.inject("temmo-demo--to--claude", JSON.stringify({ v: 1, kind: "msg", from: "operator", to: "claude", toSession: label, operatorThread: true, ts: new Date().toISOString(), body: "for claude" }));
     const wakeId = `${WAKE}:claude#${label}:${ev.id}`;
     await runner.pump();
     await until(() => durable.status(wakeId)?.status === "SUCCESS", "no-adapter wake");
@@ -146,7 +146,7 @@ test("the runner wakes an exited Cursor session for queued operator messages and
     const scfg = { ...ctx.cfg, peer: "cursor", session: label };
     await recordSession(scfg, { id: nativeId, cwd: ctx.root, harness: "cursor", event: "SessionEnd" });
 
-    const send = (body, extra = {}) => fake.inject("ai-collab-demo--to--cursor", JSON.stringify({
+    const send = (body, extra = {}) => fake.inject("temmo-demo--to--cursor", JSON.stringify({
       v: 1, kind: "msg", from: "operator", to: "cursor", toSession: label, operatorThread: true, body, ...extra,
     }));
     send("phone message");

@@ -1,7 +1,7 @@
 // Constants and validators of the owned-session contract (docs/owned-sessions-contract.md, runner/types.d.ts).
 import { EventType } from "@ag-ui/core";
 import { EventSchema } from "@ag-ui/core/schemas";
-import { ourMetadata } from "../lib/names.ts";
+import { EVENT_PREFIX, isEvent, ourMetadata } from "../lib/names.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- events and permission settings are adapter JSON checked field by field
 type Json = any;
@@ -14,12 +14,12 @@ export const EVENT_TYPES = [
   EventType.TOOL_CALL_RESULT, EventType.STEP_STARTED, EventType.STEP_FINISHED, EventType.STATE_DELTA,
   EventType.CUSTOM, EventType.RUN_FINISHED, EventType.RUN_ERROR,
 ];
-export const APPROVAL_REQUESTED = "ai-collab.approval-requested";
-export const APPROVAL_RESOLVED = "ai-collab.approval-resolved";
-export const NOTICE = "ai-collab.notice";
-export const ERROR = "ai-collab.error";
+export const APPROVAL_REQUESTED = `${EVENT_PREFIX}approval-requested`;
+export const APPROVAL_RESOLVED = `${EVENT_PREFIX}approval-resolved`;
+export const NOTICE = `${EVENT_PREFIX}notice`;
+export const ERROR = `${EVENT_PREFIX}error`;
 // A harness limit: value is a lib/limits.ts classification. The runner alerts once per session and window.
-export const LIMIT = "ai-collab.limit";
+export const LIMIT = `${EVENT_PREFIX}limit`;
 export const RESOLVE_REASONS = ["allowed", "denied", "answered", "cancelled"];
 export const STATE_PATHS = ["/contextTokens", "/contextWindow", "/model", "/permissionMode"];
 
@@ -122,13 +122,13 @@ export function eventProblem(e: Json): string | null | undefined {
 }
 
 function customProblem({ name, value }: Json): string | null {
-  if (name === NOTICE || name === ERROR) return isText(value) ? null : "event text required";
-  if (name === LIMIT) return isText(value?.harness) ? null : "invalid limit";
-  if (name === APPROVAL_REQUESTED) {
+  if (isEvent(name, NOTICE) || isEvent(name, ERROR)) return isText(value) ? null : "event text required";
+  if (isEvent(name, LIMIT)) return isText(value?.harness) ? null : "invalid limit";
+  if (isEvent(name, APPROVAL_REQUESTED)) {
     return isText(value?.interruptId) && ["tool_approval", "question"].includes(value.reason) &&
       isText(value.toolCallName) && typeof value.summary === "string" ? null : "invalid approval request";
   }
-  if (name === APPROVAL_RESOLVED) {
+  if (isEvent(name, APPROVAL_RESOLVED)) {
     return isText(value?.interruptId) && ["resolved", "cancelled"].includes(value.status) && RESOLVE_REASONS.includes(value.reason)
       ? null : "invalid approval resolution";
   }

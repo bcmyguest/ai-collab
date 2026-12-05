@@ -13,7 +13,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 const PASSWORD = "test-password";
 const AUTH = `Basic ${Buffer.from(`opencode:${PASSWORD}`).toString("base64")}`;
 const SID = "ses_test";
-const APPROVAL_REQUESTED_NAME = "ai-collab.approval-requested";
+const APPROVAL_REQUESTED_NAME = "temmo.approval-requested";
 
 async function until(check, what, ms = 4000) {
   const end = Date.now() + ms;

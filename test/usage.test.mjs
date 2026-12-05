@@ -52,7 +52,7 @@ test("one alert per crossing above 200,000; failed publish retries; a drop re-ar
 
   assert.equal((await reportContext(cfg, 200_001)).alerted, true);
   const [alert] = alerts();
-  assert.equal(alert.topic, "ai-collab-demo--to--all");
+  assert.equal(alert.topic, "temmo-demo--to--all");
   assert.match(alert.title, /alice#aabbccddeeff0123 context 200001 tokens/);
   assert.deepEqual(parseWireEnvelope(alert.message), {
     v: 1, kind: "alert", from: "alice", session: "aabbccddeeff0123", contextTokens: 200001, threshold: 200000,

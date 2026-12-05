@@ -23,7 +23,7 @@ import { tempDir } from "./helpers/tmp.mjs";
 
 const SHARED = "tk_shared_agent_token";
 const OPERATOR = "op_ui_server_only_token";
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const S = sessionLabel("session-verified");
 const QID = "0123456789ab";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");

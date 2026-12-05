@@ -28,7 +28,7 @@ test("a wake whose send may have started the turn marks the message delivered, n
     await until(() => runner.get(session).status === "ended", "ended");
 
     const label = sessionLabel(nativeId);
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "wake up please"));
     await until(() => durable.status(`${WAKE}:${session}:${ev.id}`)?.status === "SUCCESS", "wake");
 
     assert.equal(published(fake, "may have taken the message; not resent: codex turn/start timed out"), true);
@@ -57,7 +57,7 @@ test("a wake whose send did not start releases the message for the hooks", async
     await until(() => runner.get(session).status === "ended", "ended");
 
     const label = sessionLabel(nativeId);
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "wake up please"));
     await until(() => durable.status(`${WAKE}:${session}:${ev.id}`)?.status === "SUCCESS", "wake");
 
     assert.equal(published(fake, "did not take the message"), true);
