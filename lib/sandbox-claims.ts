@@ -168,10 +168,22 @@ export async function linkDeps(a: {
  * Lands the sandbox clone's commits on the host worktree without downloading the clone (a clone with its history runs to
  * gigabytes): one git bundle of what is new since the host HEAD travels alone. Uncommitted work stays in the sandbox.
  * Returns how many commits landed; throws when the host worktree moved on or cannot fast-forward.
+ * Lands on one worktree run one at a time: the turn-end land and request_pr's land can overlap, and two git fetches and
+ * merges into one worktree race. A later land finds the earlier one's commits already there.
  */
-export async function landCommits(a: {
-  openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; landing: Landing;
-}): Promise<number> {
+export function landCommits(a: LandArgs): Promise<number> {
+  const prior = landsInFlight.get(a.cwd) ?? Promise.resolve();
+  const landed = prior.then(() => landCommitsNow(a));
+  const tail = landed.then(() => undefined, () => undefined);
+  landsInFlight.set(a.cwd, tail);
+  void tail.then(() => { if (landsInFlight.get(a.cwd) === tail) landsInFlight.delete(a.cwd); });
+  return landed;
+}
+
+type LandArgs = { openshell: string; env: Env; exec: Exec; sandbox: string; cwd: string; log: Log; landing: Landing };
+const landsInFlight = new Map<string, Promise<void>>();
+
+async function landCommitsNow(a: LandArgs): Promise<number> {
   const base = (await git(a.cwd, ["rev-parse", "HEAD"], a.env)).trim();
   const repo = `${WORK}/${basename(a.cwd)}`;
   const sandboxGit = `${TOOLS}/bin/git`;
@@ -179,7 +191,8 @@ export async function landCommits(a: {
   if (counted.code !== 0) throw new Error(`the sandbox clone does not have the host's ${base.slice(0, 8)}: ${counted.stderr.trim() || `exit ${counted.code}`}`);
   const ahead = Number(counted.stdout.trim()) || 0;
   if (!ahead) return 0;
-  const remote = `${OUT}/land`;
+  // One sandbox serves every session of the project, so each worktree bundles into its own folder.
+  const remote = `${OUT}/land/${basename(a.cwd)}`;
   // bundle runs git-pack-objects, which the uploaded git finds through the tool env that exec does not pass.
   const made = await a.exec(a.sandbox, ["sh", "-c", 'export GIT_EXEC_PATH="$5" LD_LIBRARY_PATH="$6"; rm -rf "$1" && mkdir -p "$1" && "$2" -C "$3" bundle create "$1/land.bundle" "$4..HEAD"', "sh", remote, sandboxGit, repo, base, `${TOOLS}/git-core`, `${TOOLS}/lib`]);
   if (made.code !== 0) throw new Error(`could not bundle the sandbox commits: ${made.stderr.trim() || `exit ${made.code}`}`);
