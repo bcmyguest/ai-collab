@@ -13,11 +13,12 @@ export type Thread = {
   place?: string; titleSource?: string | null;
 };
 export type ThreadRow = Thread & { shown: string; agents: Agent[]; harnesses: string[] };
+export type OperatorTask = { owner?: string; question?: { by?: string; answer?: unknown } | null };
 export type GroupId = "pinned" | "waiting" | "working" | "active" | "settled" | "snoozed" | "archived";
 
 // Open groups first, in the order the operator acts on them; snoozed and archived start collapsed.
 export const GROUPS: [GroupId, string][] = [
-  ["pinned", "Pinned"], ["waiting", "Waiting on you"], ["working", "Working"], ["active", "Active"],
+  ["waiting", "Needs you"], ["pinned", "Pinned"], ["working", "Working"], ["active", "Active"],
   ["settled", "Settled"], ["snoozed", "Snoozed"], ["archived", "Archived"],
 ];
 export const COLLAPSED: GroupId[] = ["snoozed", "archived"];
@@ -28,16 +29,25 @@ export const INACTIVE_MS = 24 * 3_600_000;
 const NAME_WORDS = 5;
 const NAME_CHARS = 40;
 
-/** Each thread with its session cards, shown status and harnesses, placed in one group; archived stays archived even when pinned. */
-export function threadGroups(threads: Thread[] = [], agents: Agent[] = [], now: number): Record<GroupId, ThreadRow[]> {
+/** True when a session waits on the operator: an open question or approval card (usage limits included), an AFK hold, or an unanswered task question it asked or owns. */
+export function needsYou(agent: Agent, tasks: OperatorTask[], now: number): boolean {
+  const state = sessionState(agent, now);
+  if (state === "waiting" || state === "afk") return true;
+  if ((agent.pending as { expiresAt?: number }[] | undefined)?.some(item => !(item.expiresAt && item.expiresAt < now))) return true;
+  return tasks.some(task => task.question && !task.question.answer && (task.question.by === agent.id || task.owner === agent.id));
+}
+
+/** Each thread with its session cards, shown status and harnesses, placed in one group; Needs you comes before pinned, snoozed and archived. */
+export function threadGroups(threads: Thread[] = [], agents: Agent[] = [], now: number, tasks: OperatorTask[] = []): Record<GroupId, ThreadRow[]> {
   const byId = new Map(agents.map(agent => [agent.id, agent]));
   const groups = Object.fromEntries(GROUPS.map(([id]) => [id, [] as ThreadRow[]])) as Record<GroupId, ThreadRow[]>;
   for (const thread of threads) {
     const sessions = (thread.sessions || []).map(id => byId.get(id)).filter((agent): agent is Agent => Boolean(agent));
-    const shown = threadStatus(thread.status, sessions, now, (thread.sessions || []).length) as string;
+    const status = threadStatus(thread.status, sessions, now, (thread.sessions || []).length) as string;
+    const shown = sessions.some(agent => !agent.gone && needsYou(agent, tasks, now)) ? "waiting" : status;
     const harnesses = [...new Set((thread.sessions || []).map(id => byId.get(id)?.peer || id.split("#")[0]).filter(Boolean))];
     const row = { ...thread, shown, agents: sessions, harnesses };
-    const group: GroupId = shown === "archived" || shown === "snoozed" ? shown : thread.pinned ? "pinned"
+    const group: GroupId = shown === "waiting" || shown === "archived" || shown === "snoozed" ? shown : thread.pinned ? "pinned"
       : (GROUPS.some(([id]) => id === shown) ? shown : "active") as GroupId;
     groups[group].push(row);
   }
