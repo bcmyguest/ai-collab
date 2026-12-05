@@ -10,4 +10,4 @@ message = "Restarting, stopping or killing a temmo service ends every running ag
 
 [steer.trigger]
 tool = "{bash,shell,run_shell_command}"
-command = '(^|[;&|(\n\x22\x27\x60])\s*((sudo\s+|env\s+(\S+=\S+\s+)*)?systemctl\b[^;&|\n]*\s(restart|stop|kill|try-restart|reload-or-restart|try-reload-or-restart)\b[^;&|\n]*temmo|(pkill|killall)\b[^;&|\n]*temmo)'
+command = '(^|[;&|(\n\x22\x27\x60])\s*((sudo\s+|env\s+(\S+=\S+\s+)*)?systemctl\b[^;&|\n]*\s(restart|stop|kill|try-restart|reload-or-restart|try-reload-or-restart)\b[^;&|\n]*temmo|(pkill|killall)\b[^;&|\n]*temmo|kill\b[^;&|\n]*(\$\(|\x60)\s*pgrep\b[^;&|\n]*temmo)'
