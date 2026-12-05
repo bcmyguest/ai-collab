@@ -341,11 +341,11 @@ export function boxedLean() {
 }
 
 /** The handle with a close that waits for the sandboxed CLI, lands the work and releases the sandbox, and a syncBack for land finish. */
-function boxedHandle(handle: Json, box: CliBox, stopped: () => Promise<void>, log: (line: string) => void) {
+function boxedHandle(handle: Json, box: CliBox, stopped: () => Promise<void>, log: (line: string) => void, address: string) {
   let closed = false;
   return {
     ...handle,
-    send: withSelfNote(handle, `claude#${sessionLabel(handle.nativeId)}`),
+    send: withSelfNote(handle, address),
     syncBack: (opts?: { commitsOnly?: boolean }) => box.syncBack(log, opts),
     fetchOrigin: (ref: string) => box.fetchOrigin(ref),
     async close() {
@@ -374,10 +374,11 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
     return { box, stopped, lean: boxedLean(), launch: { spawnClaudeCodeProcess: spawner, pathToClaudeCodeExecutable: CLAUDE_IN, mcpServersDelivery: "initialize", ...mcp } };
   }
 
-  async function started(session: Json, label: string, boxed: Json, ctx: SessionContext) {
+  // address: the owned record's, which a restart keeps while the native id changes; the self note must name it.
+  async function started(session: Json, label: string, boxed: Json, ctx: SessionContext, address: string) {
     if (!boxed) return attach(session, label, handshakeMs);
     try {
-      return boxedHandle(await attach(session, label, handshakeMs), boxed.box, boxed.stopped, ctx.log);
+      return boxedHandle(await attach(session, label, handshakeMs), boxed.box, boxed.stopped, ctx.log, address);
     } catch (error) {
       await boxed.stopped();
       await boxed.box.close(ctx.log);
@@ -401,7 +402,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       const session = startSession({
         query, ctx, nativeId, cwd: boxed ? boxed.box.workdir : options.cwd, model: options.model, permission: options.permission, env: options.env, codeMode: options.codeMode, managed: options.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: options.allowFullAccess === true,
       });
-      return started(session, "claude session", boxed, ctx);
+      return started(session, "claude session", boxed, ctx, `claude#${sessionLabel(nativeId)}`);
     },
     async resume(record: Json, ctx: SessionContext, childVars: Json) {
       // A /permission value is the SDK mode for this resume; without one the runner's mode for the record stands.
@@ -412,7 +413,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       const session = startSession({
         query, ctx, nativeId: record.nativeId, address: record.address, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, resume: true, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
-      return started(session, "claude resume", boxed, ctx);
+      return started(session, "claude resume", boxed, ctx, record.address);
     },
     // A threshold restart's fresh conversation (roadmap stage 3, piece 5): a new native id, so the old transcript is not resumed.
     async restart(record: Json, ctx: SessionContext, childVars: Json) {
@@ -422,7 +423,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       const session = startSession({
         query, ctx, nativeId: randomUUID(), address: record.address, cwd: boxed ? boxed.box.workdir : record.cwd, model: record.model, permission: settings, env: childVars, codeMode: record.codeMode, managed: record.managed === true, launch: boxed?.launch, lean: boxed?.lean, allowFullAccess: record.allowFullAccess === true,
       });
-      return started(session, "claude restart", boxed, ctx);
+      return started(session, "claude restart", boxed, ctx, record.address);
     },
     async listModels(childVars: Json) {
       return probe(query, { env: childEnv(childVars) }, (init: Json) => init.models.map((m: Json) => ({ id: m.value, label: m.displayName })));

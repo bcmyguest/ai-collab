@@ -453,11 +453,11 @@ async function openThread(pool: Json, options: Json, ctx: SessionContext) {
 }
 
 /** The handle with a close that lands the sandbox work and releases the sandbox, and a syncBack for land finish. */
-function boxedHandle(handle: Json, box: CliBox, log: (line: string) => void) {
+function boxedHandle(handle: Json, box: CliBox, log: (line: string) => void, address?: string) {
   let closed = false;
   return {
     ...handle,
-    send: withSelfNote(handle, `codex#${sessionLabel(handle.nativeId)}`),
+    send: withSelfNote(handle, address ?? `codex#${sessionLabel(handle.nativeId)}`),
     syncBack: (opts?: { commitsOnly?: boolean }) => box.syncBack(log, opts),
     fetchOrigin: (ref: string) => box.fetchOrigin(ref),
     async close() {
@@ -495,9 +495,10 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
     const box = await sandbox.open({ project, cwd, home: vars?.HOME, log: ctx.log, ...(resumeId ? { id: resumeId, resume: true } : {}) });
     return { box, argv: box.argv(APP_SERVER_ARGS, codexSandboxEnv(managed)) };
   }
-  async function boxed(box: CliBox, ctx: SessionContext, start: () => Promise<Json>) {
+  // address: the owned record's on a resume or restart (a restart starts a new thread); an open names its new thread.
+  async function boxed(box: CliBox, ctx: SessionContext, start: () => Promise<Json>, address?: string) {
     try {
-      return boxedHandle(await start(), box, ctx.log);
+      return boxedHandle(await start(), box, ctx.log, address);
     } catch (error) {
       await box.close(ctx.log);
       throw error;
@@ -618,12 +619,12 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
     async resume(record: Json, ctx: SessionContext, resumeEnv: Json, staged: Json) {
       if (record.place !== "openshell" || staged?.argv || record.builder) return resume(record, ctx, resumeEnv, staged);
       const { box, argv } = await openBox(record.project, record.cwd, resumeEnv, record.managed === true, ctx, record.address);
-      return boxed(box, ctx, () => resume(record, ctx, resumeEnv, { argv, workdir: box.workdir }));
+      return boxed(box, ctx, () => resume(record, ctx, resumeEnv, { argv, workdir: box.workdir }), record.address);
     },
     async restart(record: Json, ctx: SessionContext, restartEnv: Json, staged: Json) {
       if (record.place !== "openshell" || staged?.argv || record.builder) return restart(record, ctx, restartEnv, staged);
       const { box, argv } = await openBox(record.project, record.cwd, restartEnv, record.managed === true, ctx, record.address);
-      return boxed(box, ctx, () => restart(record, ctx, restartEnv, { argv, workdir: box.workdir }));
+      return boxed(box, ctx, () => restart(record, ctx, restartEnv, { argv, workdir: box.workdir }), record.address);
     },
   };
 }
