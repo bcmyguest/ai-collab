@@ -16,6 +16,7 @@ The peer hooks and MCP server need only Node 24+ (builtin `fetch`). The operator
 | [Install](install.md) | Per-harness install by hand |
 | [Configuration](configuration.md) | `defaults.json` auto-join, `projects.json`, environment variables |
 | [Phone UI](phone-ui.md) | Home, chat, activity, starting sessions, Tailscale, push |
+| [Auto-deploy on a busy runner](deploy-drain.md) | How auto-deploy defers, drains turns and restarts, and what it logs |
 | [AFK mode](afk.md) | Progress posts, phone questions, Stop-hook waits |
 | [Approvals and questions](approvals.md) | Permission prompts and questions answered from the phone |
 | [Run in terminal](run-in-terminal.md) | An agent proposes a script; the operator reads it and clicks Run on the phone (off by default) |

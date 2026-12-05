@@ -165,6 +165,23 @@ export async function inFlight(env: Env, { request = runnerRequest }: { request?
   }
 }
 
+/** Asks the runner to start no new turn for ttlMs; false when the runner does not answer or has no hold route. */
+export async function holdTurns(env: Env, ttlMs: number, { request = runnerRequest }: { request?: typeof runnerRequest } = {}): Promise<boolean> {
+  try {
+    const res = await request("POST", "/v1/turn-hold", { ttlMs }, { socket: runnerSocket(env), timeoutMs: 3000 });
+    return res.status === 200 && res.body?.holding === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Lifts the runner's turn hold; a runner that does not answer has none to lift. */
+export async function releaseTurns(env: Env, { request = runnerRequest }: { request?: typeof runnerRequest } = {}): Promise<void> {
+  try {
+    await request("DELETE", "/v1/turn-hold", undefined, { socket: runnerSocket(env), timeoutMs: 3000 });
+  } catch { /* nothing held */ }
+}
+
 /** Resolve a deploy source (path or branch name) to { kind, tree, ref }. */
 export async function resolveSource(from: string, { run, hostCheckout, env, cwd }: { run: Run; hostCheckout: string; env: Env; cwd: string }): Promise<DeploySource> {
   if (from.startsWith("/") || from.startsWith("./") || from.startsWith("../")) {
