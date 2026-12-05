@@ -68,7 +68,7 @@ The review is appended after the mission, so it is the last thing the prompt say
 
 ## The factory
 
-The [factory](teams.md#factory-config-per-repo) reads the same file. Its tick, `runner/factory-tick.mjs`, is a `node` command, so the runner appends no mission or review to it; it passes the mission file's path in the factory run's task instead. `.temmo/factory/factory.json` `"mission"` names the file (default `MISSION.md`), and the tick skips with `skipped: no mission file` when it is missing. The factory PM reads the goals and the CEO writes each direction against the vision. For the factory the file holds the product vision only: agents, harnesses and models live on the graph roles, so a rule that names a role, a builder count or a model belongs in the pattern, not here. This repo keeps its ops runbook (gates, isolated suite, deploy checks, tick reporting) in [PM and factory operations](development.md#pm-and-factory-operations), not in `MISSION.md`.
+The [factory](teams.md#factory-config-per-repo) reads the same file. Its tick, `runner/factory-tick.mjs`, is a `node` command, so the runner appends no mission or review to it; it passes the mission file's path in the factory run's task instead. `.temmo/factory/factory.json` `"mission"` names the file (default `MISSION.md`), and the tick skips with `skipped: no mission file` when it is missing. The factory PM reads the goals and the CEO writes each direction against the vision. For the factory the file holds the product vision only: agents, harnesses and models live on the graph roles, so a rule that names a role, a builder count or a model belongs in the pattern, not here.
 
 ## Limits
 

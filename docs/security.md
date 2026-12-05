@@ -98,30 +98,6 @@ What Claude Code's `allow` does, per its docs:
 
 Limits: an agent running unsandboxed on the host as the operator's user can read the 0600 private key and sign its own approval, and can delete burnt-nonce markers under `$TEMMO_STATE_DIR/approvals/used/` to replay a token within its 10 minutes; the same limit as the operator token. A hosted UI refuses to sign, because the agent machine's gate trusts only the local public key.
 
-## When a guard fails
-
-A guard that denies (subagent, store read, oncebitten steer) fails open: if it crashes, times out or cannot read its input, the call goes ahead. A guard that grants (phone approvals, signed approvals) fails closed: if it fails, it makes no decision and the harness's own permission prompt decides. `test/guard-failure-modes.test.mjs` pins each row it can reach without a live harness.
-
-| Guard | Hook crash or unreadable input | Bus down | Timeout |
-|---|---|---|---|
-| Managed subagent and shell-start denial (`lib/subagent-guard.ts` `managedDenial`, PreToolUse `--read-gate`) | Open: `scripts/temmo-hook.mjs` catches every error and prints `{}` with exit 0; a payload that is not JSON gets `{}` | No effect: it reads only `TEMMO_MANAGED` and the owned session record on disk | Open: stdin is read for at most 2 s, and a cut-off payload does not parse; Claude registers the gate with a 10 s timeout |
-| Owned-record check (`managedOwned`, Cursor's shared process) | Open: an unreadable or corrupt record reads as not managed | No effect | As above |
-| Managed start ticket (`managedStartAllowed`, SessionStart) | Closed: a managed env with no ticket file, a bad ticket or a ticket bound to another process gets `continue: false` (`test/managed-start-ticket.test.mjs`); an error thrown before that check still prints `{}` | No effect: the ticket is a file under the state dir | Open: Claude registers SessionStart with a 20 s timeout |
-| Host agent guard (`lib/agent-guard.ts`) | Closed for what it lists: `assertHostAgent` throws before the spawn in `temmo job run`, schedule ticks and session launch | No effect: it reads only the argv and env | None: it runs in-process |
-| Phone approvals (`lib/approvals.ts` `decideApproval`, `decideQuestion`) | Closed: any failure is no decision (`{}`), so the harness shows its own prompt | Closed: the card publish fails, `phoneRound` returns null, no decision | Closed: `TEMMO_APPROVAL_S` (540 s) ends the wait with reason `timeout` before Claude's 600 s hook timeout |
-| Signed approvals (`lib/signed-approval.ts` `takeApproval`, `--read-gate` / `--approval-gate`) | Closed: a corrupt, forged, expired or replayed token is a refusal, which prints `{}` (no `allow`) | No effect: tokens, keys and burnt nonces are files | Closed: a cancelled gate returns no `allow` |
-| oncebitten steer rules (`.oncebitten/rules/`, `oncebitten steer`) | Open: `oncebitten steer` always exits 0; a payload that is not JSON, or a cwd outside a git repository, prints an error to stderr and no decision (oncebitten 0.5.0) | No effect: it reads only the repository | Open, as for any hook |
-| oncebitten push gate (`.pre-commit-config.yaml` `oncebitten-gate-system`, pre-push) | Closed: a non-zero exit stops the push; a missing or stale proof is only a warning (`oncebitten gate --help`) | No effect | None set |
-
-Per Claude Code's [hooks reference](https://code.claude.com/docs/en/hooks), a hook that exits non-zero (other than 2) is a non-blocking error and the call runs; a hook that times out is cancelled and likewise decides nothing. That is why a crashed deny guard fails open and a crashed grant guard grants nothing. This repository has not checked what Codex, Cursor, OpenCode and pi do with a crashed or timed-out hook.
-
-### Limits
-
-- The deny guards are not a security boundary against a session that wants out: a crash, a slow disk or a cut-off payload lets the call through. The boundary is the OpenShell sandbox.
-- The host agent guard is a denylist of each harness's known approval-off flags plus any `--dangerously-*` flag. A new approval-off flag under another name passes until it is added to `UNSAFE_FLAGS`.
-- A managed session whose `TEMMO_MANAGED` is unset and whose owned record cannot be read is treated as an operator session, so its subagent and shell-start calls go ahead.
-- The SessionStart ticket check is a backstop for shell starts that the command check misses. On a host with no `/proc` (macOS, Windows), the ticket file alone decides.
-
 ## The UI
 
 The UI has no login unless you add [GitHub sign-in](github-sign-in.md). Access control is the loopback bind plus Tailscale. Every `POST /api/*` must come from the UI's own origin, which blocks cross-site request forgery, and pages carry a per-request script nonce in their Content Security Policy. The server keeps the bus token and raw harness session IDs; the browser sees only `peer#label` identities.

@@ -2,7 +2,7 @@
 // The console shell: hash routing, the header for each level, the streamed screen (via useStream),
 // pull-to-refresh, scroll memory, and the wiring from every action to its /api call.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleStop, CornerLeftUp, Eraser, ListTodo, PanelRight, Plus, RotateCw, UserPlus } from "lucide-react";
+import { CircleStop, CornerLeftUp, ListTodo, PanelRight, Plus, RotateCw, UserPlus } from "lucide-react";
 import { ThreadPrimitive, getExternalStoreMessages } from "@assistant-ui/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { LandReviews } from "./land-reviews";
 import { DeployedBanner, Land } from "./land-panel";
 import { OutcomeRequest } from "./outcomes";
 import { TaskBoard } from "./tasks";
-import { afterClear, liveRows, projectThread, sessionTurns, withoutAnswered } from "@/lib/project-feed";
+import { liveRows, projectThread, sessionTurns, withoutAnswered } from "@/lib/project-feed";
 import { projectViewCounts, selectionHash } from "@/lib/selection";
 import { agentName } from "@/lib/sidebar";
 import { canStop, sessionState } from "@/lib/session-state";
@@ -345,14 +345,11 @@ export function Console({ account }) {
   }
   // The raw view keeps every tool call as its own row; the timeline and subagents fold them into turns and runs.
   // A run link's window (selected.window) cuts the timeline to the rows of that schedule run.
-  // A cleared chat starts at its clear marker: older messages and turns stay on the bus but leave the view.
-  const cleared = (level === "project" || level === "session") && ready ? data.cleared || 0 : 0;
   const windowRows = useMemo(() => {
     const from = selected.window?.from;
     const to = selected.window?.to;
-    const shown = afterClear(activity, cleared);
-    return Number.isSafeInteger(from) && Number.isSafeInteger(to) ? shown.filter(row => row.time * 1000 >= from && row.time * 1000 <= to) : shown;
-  }, [activity, selected.window, cleared]);
+    return Number.isSafeInteger(from) && Number.isSafeInteger(to) ? activity.filter(row => row.time * 1000 >= from && row.time * 1000 <= to) : activity;
+  }, [activity, selected.window]);
   const rows = useMemo(() => watching || inline ? groupSubagents(activityRows(windowRows)) : [], [watching, inline, windowRows]);
   // The raw panel keeps every tool call as its own row, newest first.
   const rawRows = useMemo(() => raw ? activityRows(windowRows).slice().reverse() : [], [raw, windowRows]);
@@ -363,12 +360,7 @@ export function Console({ account }) {
   const leaveRun = () => navigate({ ...selected, project, subagent: "" });
   // Answers whose card is listed show in the card, so their bubbles stay out of both threads.
   const queue = level === "session" && ready ? data.messages.filter(item => item.queued && item.to === target) : [];
-  const visible = useMemo(() => withoutAnswered(afterClear(level === "session" ? data.messages.filter(item => !item.queued) : data.messages, cleared)), [data.messages, level, cleared]);
-  // Clearing asks first; the strip above the chat offers Show earlier to undo it.
-  function clearChat(session) {
-    if (!window.confirm("Clear this chat? Earlier messages leave this view on every device; agents keep them and Show earlier brings them back.")) return;
-    void action("clear-history", session ? { session } : {}, "Chat cleared");
-  }
+  const visible = useMemo(() => withoutAnswered(level === "session" ? data.messages.filter(item => !item.queued) : data.messages), [data.messages, level]);
   // A run window keeps the chat messages that arrived during the same run, so they sit beside its rows.
   const scoped = useMemo(() => {
     const from = selected.window?.from;
@@ -556,7 +548,6 @@ export function Console({ account }) {
           <SessionMenu node={{ ...agent, project }} disabled={working} map={() => navigate({ project, level: "compactions" })} dispose={node => action("dispose", { project: node.project, target: node.id }, "Disposed")}
             raw={openRaw} label={"Session actions for " + selected.session} detailsAction={<>
               <DropdownMenuItem disabled={!ready || working} onSelect={() => action("compact", { target: selected.session }, "Compaction requested")}>Compact</DropdownMenuItem>
-              <DropdownMenuItem disabled={!ready || working} onSelect={() => clearChat(selected.session)}>Clear chat</DropdownMenuItem>
               {stoppable(agent) && <DropdownMenuItem disabled={!ready}
                 onSelect={() => action("interrupt", { target: selected.session }, "Interrupt requested")}>Interrupt</DropdownMenuItem>}
               {agent.runnerStatus && <DropdownMenuItem variant="destructive" disabled={!ready}
@@ -565,8 +556,6 @@ export function Console({ account }) {
         </div>}
         {level === "session" && selected.session && <Button variant={panel ? "secondary" : "ghost"} size="icon" aria-label={panel ? "Close panel" : "Open panel"} aria-pressed={Boolean(panel)}
           title="Diff, PR, activity, tasks and raw" onClick={() => setPanel(panel ? "activity" : wide ? "diff" : "subagents")}><PanelRight/></Button>}
-        {level === "project" && project && <Button variant="ghost" size="icon" aria-label={"Clear the " + project + " chat"} title="Clear chat"
-          disabled={!ready || working} onClick={() => clearChat("")}><Eraser/></Button>}
         {level === "project" && project && <Button variant={shownPanel ? "secondary" : "ghost"} size="icon" aria-label={shownPanel ? "Close tasks" : "Open tasks"} aria-pressed={Boolean(shownPanel)}
           title="Tasks and the plan" onClick={() => setProjectPanel(!projectPanel)}><ListTodo/></Button>}
       </header>
@@ -594,10 +583,6 @@ export function Console({ account }) {
         {selected.window && <div className="mx-auto mt-2 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">One schedule run · {new Date(selected.window.from).toLocaleString()} to {new Date(selected.window.to).toLocaleString()}</span>
           <Button size="sm" variant="outline" onClick={() => navigate({ project, level: "session", harness: selected.harness, session: selected.session, tab: "activity" })}>Show all</Button>
-        </div>}
-        {cleared > 0 && !composing && <div data-chat-cleared className="mx-auto mt-2 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">Chat cleared · {new Date(cleared * 1000).toLocaleString()}</span>
-          <Button size="sm" variant="outline" disabled={working} onClick={() => action("clear-history", { ...(level === "session" ? { session: selected.session } : {}), restore: true }, "Chat restored")}>Show earlier</Button>
         </div>}
         {loadError && <div role="alert" className="mx-auto mt-2 flex w-full max-w-3xl items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
           <span className="flex-1">{loadError}</span>

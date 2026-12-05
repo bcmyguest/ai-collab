@@ -32,8 +32,8 @@ const TASK_PROGRESS_SCHEMA = {
 export type TaskOp = "list" | "update" | "add" | "progress";
 /** Where the routes find projects, registries and stores: the bus process's own environment. */
 export type TaskHost = { env: NodeJS.ProcessEnv };
-export type Caller = SurfaceConfig & { project: string; peer: string; session: string };
-export type HttpError = Error & { status?: number };
+type Caller = SurfaceConfig & { project: string; peer: string; session: string };
+type HttpError = Error & { status?: number };
 /** What each op answers: the task_list and task_update results, the added task, and how many building tasks took a note. */
 export type TaskReplies = {
   list: ReturnType<typeof listTasks>;
@@ -45,9 +45,9 @@ type TaskReply = TaskReplies[TaskOp];
 
 const SCHEMAS: Record<TaskOp, Record<string, unknown>> = { list: TASK_LIST_SCHEMA, update: TASK_UPDATE_SCHEMA, add: TASK_ADD_SCHEMA, progress: TASK_PROGRESS_SCHEMA };
 
-export const refuse = (status: number, message: string): HttpError => Object.assign(new Error(message), { status });
+const refuse = (status: number, message: string): HttpError => Object.assign(new Error(message), { status });
 
-export async function readJson(req: IncomingMessage): Promise<Args> {
+async function readJson(req: IncomingMessage): Promise<Args> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
@@ -63,7 +63,7 @@ export async function readJson(req: IncomingMessage): Promise<Args> {
 }
 
 /** The caller's config: a project this host serves and a session its registry lists under that peer. */
-export function callerOf(host: TaskHost, body: Args, args: Args): Caller {
+function callerOf(host: TaskHost, body: Args, args: Args): Caller {
   const project = typeof body.project === "string" ? body.project : "";
   const peer = typeof body.peer === "string" ? body.peer : "";
   if (!isValidName(project)) throw refuse(400, "invalid project");
@@ -90,7 +90,7 @@ async function run(op: TaskOp, caller: Caller, args: Args, env: NodeJS.ProcessEn
   }
 }
 
-export function reply(res: ServerResponse, status: number, value: unknown): boolean {
+function reply(res: ServerResponse, status: number, value: unknown): boolean {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(value));
   return true;

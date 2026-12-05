@@ -11,17 +11,15 @@ export const LANE_GAP = 26;
 const CHAR_W = 6.6;
 
 /**
- * A listed pattern as a graph: nodes with agent (harness:model), count, skill and fallback, or the pattern a call node runs; edges with on, kind, required and cap.
+ * A listed pattern as a graph: nodes with agent (harness:model), count, skill and fallback; edges with on, kind, required and cap.
  * A handoff with no kind is pair, the team.dot default; a pattern with no count or skill shows one instance and none.
  * Graph attributes permission, landing and fallbacks are kept only when the pattern sets them.
  */
 export function toGraph(pattern) {
-  const nodes = (pattern.roles ?? []).map(role => role.pattern
-    ? { id: role.id, agent: "", count: role.count ?? 1, skill: "", pattern: role.pattern }
-    : {
-      id: role.id, agent: role.model ? `${role.harness}:${role.model}` : role.harness ?? "", count: role.count ?? 1, skill: role.skill ?? "",
-      ...(role.fallback ? { fallback: role.fallback } : {}),
-    });
+  const nodes = (pattern.roles ?? []).map(role => ({
+    id: role.id, agent: role.model ? `${role.harness}:${role.model}` : role.harness ?? "", count: role.count ?? 1, skill: role.skill ?? "",
+    ...(role.fallback ? { fallback: role.fallback } : {}),
+  }));
   const edges = (pattern.handoffs ?? []).map(handoff => ({
     from: handoff.from, to: handoff.to, on: handoff.on, kind: handoff.kind ?? DEFAULT_KIND, required: handoff.required,
     ...(handoff.cap !== undefined ? { cap: handoff.cap } : {}),
@@ -47,7 +45,7 @@ export function toDot(graph, name) {
   if (graph.fallbacks?.length) attrs.push(`fallbacks=${quote(graph.fallbacks.join(","))}`);
   if (attrs.length) lines.push(`  graph [${attrs.join(", ")}];`);
   for (const node of graph.nodes) {
-    const fields = [node.pattern ? `pattern=${quote(node.pattern)}` : `agent=${quote(node.agent)}`, `count=${node.count}`];
+    const fields = [`agent=${quote(node.agent)}`, `count=${node.count}`];
     if (node.skill) fields.push(`skill=${quote(node.skill)}`);
     if (node.fallback) fields.push(`fallback=${quote(node.fallback)}`);
     lines.push(`  ${quote(node.id)} [${fields.join(", ")}];`);
@@ -61,9 +59,9 @@ export function toDot(graph, name) {
   return lines.join("\n");
 }
 
-/** Node depth from the roots (the first node unless graph.roots names them) over the edges; a node no edge reaches sits at depth 0. */
+/** Node depth from the first node over the edges; a node no edge reaches sits at depth 0. */
 function depthsOf(graph) {
-  const depth = new Map((graph.roots ?? [graph.nodes[0].id]).map(id => [id, 0]));
+  const depth = new Map([[graph.nodes[0].id, 0]]);
   for (let grew = true; grew;) {
     grew = false;
     for (const edge of graph.edges) {
@@ -165,30 +163,4 @@ export function edgeLines(edge, used = null) {
 /** The node's first line: its id, with ×count when a role runs more than once. */
 export function nodeTitle(node) {
   return node.count > 1 ? `${node.id} ×${node.count}` : node.id;
-}
-
-/**
- * How teams call each other: a node per team that calls or is called, an edge per call node from the caller to the team it runs.
- * Teams no other team calls are the roots, so each sits in the top row; a node carries pattern only when that team is listed.
- */
-export function teamCallGraph(patterns) {
-  const known = new Map(patterns.map(pattern => [pattern.name, pattern]));
-  const edges = [];
-  for (const pattern of patterns) {
-    for (const role of pattern.roles ?? []) {
-      if (!role.pattern) continue;
-      const count = role.count ?? 1;
-      edges.push({ from: pattern.name, to: role.pattern, on: count > 1 ? `${role.id} ×${count}` : role.id, kind: "calls", required: true });
-    }
-  }
-  const order = [];
-  for (const edge of edges) for (const name of [edge.from, edge.to]) if (!order.includes(name)) order.push(name);
-  const called = new Set(edges.map(edge => edge.to));
-  const roots = order.filter(name => !called.has(name));
-  const nodes = [...roots, ...order.filter(name => called.has(name))].map(name => {
-    const pattern = known.get(name);
-    const roles = pattern?.roles?.length ?? 0;
-    return { id: name, agent: "", count: 1, skill: "", detail: pattern ? `${roles} role${roles === 1 ? "" : "s"}` : "not listed", ...(pattern ? { pattern: name } : {}) };
-  });
-  return { description: "", nodes, edges, maxVisits: null, roots: roots.length ? roots : nodes.slice(0, 1).map(node => node.id) };
 }

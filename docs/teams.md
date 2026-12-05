@@ -197,7 +197,7 @@ The PM, lanes and reviewers run in OpenShell by default, so their `task_list`, `
 
 Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A scheduled host tick, `node runner/factory-tick.mjs` (`lib/factory-tick.ts`), runs the merge sweep (`lib/merge-sweep.ts`) and then starts the factory run unless one is unsettled. The sweep re-evaluates every open `team/*` PR into `main` from scratch on each tick, so each push is checked again:
 
-1. A task's progress must record `approved <head sha>`, written by the reviewer of the run named by the PR's `team/<run id>` branch (an address in the run file's `reviewer` instances, or one a failover replaced). The sweep ignores approvals, findings and resolutions written by any other session, so an engineer cannot approve its own PR. A ready PR whose head has no approval (a push after review) goes back to draft.
+1. A task's progress must record `approved <head sha>`. A ready PR whose head has no approval (a push after review) goes back to draft.
 2. No review finding at or above `blockSeverity` may be open. The reviewer records `finding <severity> <id>: <text>`; only the finding's author clears it with `resolved <id>`, so the engineer cannot clear the gate.
 3. Every check on that head must pass (`gh pr checks`).
 4. The operator taps Merge or Hold on a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, when the PR changes a `never` path, a test that exists on `main`, a path outside a non-empty `only` list, more than `maxFiles` files or more than `maxLines` lines. A rename is checked on both paths. The answer binds to that head.
@@ -268,7 +268,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 ## Surfaces
 
 - CLI: `temmo pattern list|show|create|delete|start|runs|status|advance|cancel`. `pattern start` and `pattern cancel` are for the operator's shell.
-- MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only). In an OpenShell sandbox both reads go to the host through the bus (`POST /patterns/list`, `POST /patterns/status`, `lib/pattern-route.ts`), with the same caller checks as [the task routes](tasks.md#sandboxed-sessions); the sandbox's own state dir holds no runs.
+- MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only).
 - Chat: `@<pattern> <task>` starts a run; the text after the tag is the task.
 - Web, Patterns page (the project's **Teams** view in the rail or the phone's bottom bar):
   - The list has a "New team" button. It opens the editor on the shipped template, renamed to the team name you type.
@@ -282,7 +282,6 @@ A model-based test drives these rules with random advances, overrides, member cr
 A writing agent turns a plain-language request into one `team.dot`; the operator confirms before anything is written.
 
 - "Describe a team" on the Patterns list opens the composer (`#level=patterns&author=1`). "Refine with agent" on a project or global team's page opens it on that team (`&pattern=<name>`), so the agent sees the team as it is now and changes only what you ask.
-- A node that runs another team (`pattern="<name>"`) is a link in the team's graph and its role list: click or press Enter on it to open that team's own graph. When any team calls another, the Patterns list draws "How teams call each other", one arrow per call node from the caller to the team it runs (factory → feature, blitz, antimemetics, release); each team in it opens that team.
 - The brief carries the `team.dot` rules, the name and scope, the current team, and the operator's messages. It is one start prompt, so it has the same 4000-character cap; the oldest history is dropped first, then the current team is cut, then the request.
 - The writing agent answers with one fenced ```dot block. The reply is checked by `checkTeamText`, the same parse and validate a save uses; the draft shows its graph, roles and DOT, and nothing is written.
 - The name is what you typed, else the team being refined, else the digraph the agent wrote. A name typed after the draft renames the digraph on save, as the editor does. A name already in use needs the confirm, which replaces it (`authorReplace`).

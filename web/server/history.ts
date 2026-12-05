@@ -12,10 +12,6 @@ export type History = {
   events: (topic: string, limit?: number) => Json[];
   position: (conversation: string, reader: string) => number;
   mark: (conversation: string, reader: string, sequence: number) => void;
-  /** When the operator last cleared the conversation's chat (epoch seconds), else 0. */
-  cleared: (conversation: string) => number;
-  /** Hides what came before `time`; 0 shows the whole chat again. The events stay. */
-  clear: (conversation: string, time: number) => void;
   close: () => void;
 };
 
@@ -37,7 +33,6 @@ export function openHistory(cfg: { stateDir: string; url: string; token?: string
       conversation TEXT NOT NULL, reader TEXT NOT NULL, sequence INTEGER NOT NULL,
       PRIMARY KEY (conversation, reader)
     );
-    CREATE TABLE IF NOT EXISTS cleared (conversation TEXT PRIMARY KEY, time REAL NOT NULL);
   `);
   // Rows cached under an ai-collab- topic move to its temmo- name once, keeping their rowid (the read sequence);
   // a row the new name already holds is dropped (docs/rename.md).
@@ -56,9 +51,6 @@ export function openHistory(cfg: { stateDir: string; url: string; token?: string
     ON CONFLICT (conversation, reader) DO UPDATE SET sequence = excluded.sequence
       WHERE excluded.sequence > read_positions.sequence
   `);
-  const cleared = db.prepare("SELECT time FROM cleared WHERE conversation = ?");
-  const clear = db.prepare("INSERT INTO cleared VALUES (?, ?) ON CONFLICT (conversation) DO UPDATE SET time = excluded.time");
-  const unclear = db.prepare("DELETE FROM cleared WHERE conversation = ?");
   return {
     add(topic, events) {
       if (!events.length) return [];
@@ -78,8 +70,6 @@ export function openHistory(cfg: { stateDir: string; url: string; token?: string
     },
     position: (conversation, reader) => (position.get(conversation, reader)?.sequence as number | undefined) ?? 0,
     mark: (conversation, reader, sequence) => mark.run(conversation, reader, sequence),
-    cleared: conversation => (cleared.get(conversation)?.time as number | undefined) ?? 0,
-    clear: (conversation, time) => { if (time > 0) clear.run(conversation, time); else unclear.run(conversation); },
     close: () => db.close(),
   };
 }

@@ -10,7 +10,6 @@
  *   GET  /<topic>/json?poll=1&since=   cached bounded read (NDJSON)
  *   GET  /<t1,t2>/json?since=          streaming subscription (NDJSON until close)
  *   POST /tasks/<op>              the host task store for sandboxed sessions (lib/task-route.ts)
- *   POST /patterns/<op>           the host's patterns and pattern runs for sandboxed sessions (lib/pattern-route.ts)
  *
  * Durability: events and attachments survive a restart, and retention is days instead of ntfy's 12 h
  * cache, so an AFK gap or a runner restart cannot drop an approval or a reply. No rate limits: the
@@ -23,7 +22,6 @@ import { agentsRoute, type AgentDirectory } from "./agents-route.ts";
 import { threadChannelRoute, type ThreadChannelStore } from "./thread-channel-store.ts";
 import { isOperatorCredential } from "./operator-token.ts";
 import { taskRoute, type TaskHost } from "./task-route.ts";
-import { patternRoute } from "./pattern-route.ts";
 import { canonicalTopic, topicAliases } from "./names.ts";
 
 export const DEFAULT_RETENTION_MS = 7 * 24 * 3_600_000;
@@ -365,7 +363,6 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
 
     if (agentsRoute(directory, req, res, url)) return;
     if (await taskRoute(tasks, req, res, url)) return;
-    if (await patternRoute(tasks, req, res, url)) return;
     if (await threadChannelRoute(store, req, res, url)) return;
     if (await threadRoute(store, req, res, url)) return;
     res.writeHead(404);

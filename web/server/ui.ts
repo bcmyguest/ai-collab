@@ -109,7 +109,7 @@ export { mentionedNames, mentionedTeams, startOnlyMentions };
 
 const INSTANCE = Symbol.for("temmo.ui");
 const shared = globalThis as typeof globalThis & { [INSTANCE]?: Json };
-const ACTIONS = ["history", "messages", "send", "reply", "nudge", "queue", "compact", "model", "wake", "afk", "alerts", "close", "reopen", "delete","approve", "a2ui", "start", "models", "dispose", "team", "interrupt", "end", "command", "pattern", "decide", "move-task", "continue-builder", "recover-builder", "project-pause", "land-reviews", "land", "create-pr", "review", "skip", "request-outcome", "approve-outcome", "accept-outcome", "thread", "clear-history"];
+const ACTIONS = ["history", "messages", "send", "reply", "nudge", "queue", "compact", "model", "wake", "afk", "alerts", "close", "reopen", "delete","approve", "a2ui", "start", "models", "dispose", "team", "interrupt", "end", "command", "pattern", "decide", "move-task", "continue-builder", "recover-builder", "project-pause", "land-reviews", "land", "create-pr", "review", "skip", "request-outcome", "approve-outcome", "accept-outcome", "thread"];
 const HOSTED_ACTIONS = new Set(["history", "messages", "send", "reply", "afk", "approve", "a2ui", "skip"]);
 const START_GAP_MS = 10_000;
 const REFRESH_MS = 10_000;
@@ -440,9 +440,6 @@ function cardContext(cfg: Json, agent: Json) {
   const { tokens, window } = readContext({ stateDir: cfg.stateDir, project: cfg.project, peer: agent.peer, session: agent.session } as Cfg);
   return tokens === null ? {} : { context: { tokens, window } };
 }
-
-// The clear marker's key: the project chat has no session.
-const chatKey = (project: string, session: string) => JSON.stringify([project, session]);
 
 function recipient(cfg: Json, target: Json, exact = false) {
   if (typeof target !== "string") reject(400, "Select a recipient");
@@ -1575,8 +1572,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         return waiting.has(agent.id) ? { ...withHistory, waiting: true } : withHistory;
       }),
       messages: thread ? threadPosts(project, thread, list) : scope === "home" ? [] : messages(project, { harness, session }, list),
-      // The project or session chat shows only what came after this (epoch seconds; 0 when never cleared).
-      cleared: thread || scope === "home" ? 0 : project.hub.history.cleared(chatKey(project.cfg.project, session)),
       ...(cards ? { sessions: cards } : {}),
       ...(scope === "home" ? {
         ...(!hosted ? { shipped: shown.flatMap(item => item.failed ? [] :
@@ -2064,15 +2059,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       }
       const project = projectFor(name);
       const { cfg, operator, topic } = project;
-      // Clear hides the project or session chat before now; restore shows it again. Bus messages and the UI cache stay.
-      if (action === "clear-history") {
-        const session = input.session === undefined ? "" : input.session;
-        if (session) recipient(cfg, session, true);
-        if (input.restore !== undefined && typeof input.restore !== "boolean") reject(400, "restore must be true or false");
-        project.hub.history.clear(chatKey(cfg.project, session), input.restore ? 0 : Date.now() / 1000);
-        broadcast();
-        return json(200, { status: input.restore ? "Chat restored" : "Chat cleared" });
-      }
       if (action === "thread") {
         if (!project.threads) reject(403, "Threads are unavailable here");
         return json(200, await project.threads.handle(input));

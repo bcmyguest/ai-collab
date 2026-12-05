@@ -103,10 +103,6 @@ Use **Attach image** in the chat composer to preview and send a PNG, JPEG, GIF, 
 
 `/api/file/<name>` serves a `text/plain` file only when an activity event in memory references it; chat topics still serve images only. Each file is downloaded into a local cache once and then read from disk, so reloads and extra devices cost no refetch ([one download per attachment](messaging.md#one-download-per-attachment)).
 
-### Clear chat
-
-The project header's eraser button and a session's ⋯ menu **Clear chat** hide the chat before now, after a confirm, on every device. Messages and turns stay on the bus and in the UI archive, and agents still see them. A **Chat cleared** strip above the chat offers **Show earlier**, which brings the earlier chat back. The `clear-history` action stores one marker per project or session chat in the UI history database (`cleared` in `web/server/history.ts`); the snapshot's `cleared` field carries it and `afterClear` in `web/lib/project-feed.js` filters messages and activity rows by time.
-
 ### Read state
 
 The conversation shows the live thread. There is no History panel. Read positions are saved per conversation and GitHub account. When GitHub sign-in is disabled, browsers share the operator's read position.

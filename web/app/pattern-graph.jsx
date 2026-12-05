@@ -5,8 +5,7 @@ import { NODE_H, NODE_W, edgeLines, layoutGraph, nodeTitle } from "@/lib/pattern
 import { firedCounts } from "@/lib/pattern-view";
 
 // Nodes are roles, arrows are handoffs: solid when required, dashed for guidance. `used` is a run; `active` names the node it is on.
-// With `openTeam`, a node that runs a team (node.pattern) is a link to that team's own graph.
-export function RoleGraph({ graph, active = "", used = null, label = "Pattern graph", openTeam = null }) {
+export function RoleGraph({ graph, active = "", used = null, label = "Pattern graph" }) {
   const markerId = "arrow" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const geo = layoutGraph(graph);
   const fired = used ? firedCounts(used) : null;
@@ -32,17 +31,10 @@ export function RoleGraph({ graph, active = "", used = null, label = "Pattern gr
     })}
     {geo.nodes.map(node => {
       const isActive = node.id === active;
-      const detail = node.detail ?? (node.pattern ? `runs @${node.pattern}` : [node.agent, node.skill].filter(Boolean).join(" · "));
-      const opens = Boolean(openTeam && node.pattern);
-      const link = opens ? {
-        role: "link", tabIndex: 0, "aria-label": `Open team ${node.pattern}`, className: "group cursor-pointer outline-none",
-        onClick: () => openTeam(node.pattern),
-        onKeyDown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openTeam(node.pattern); } },
-      } : {};
-      return <g key={node.id} {...link}>
+      const detail = [node.agent, node.skill].filter(Boolean).join(" · ");
+      return <g key={node.id}>
         <rect x={node.x} y={node.y} width={NODE_W} height={NODE_H} rx={10} strokeWidth="1.5"
-          className={cn(isActive ? "fill-primary stroke-primary" : node.done ? "fill-muted stroke-border" : "fill-card stroke-border",
-            opens && "group-hover:stroke-primary group-focus-visible:stroke-ring group-focus-visible:[stroke-width:3]")}>
+          className={cn(isActive ? "fill-primary stroke-primary" : node.done ? "fill-muted stroke-border" : "fill-card stroke-border")}>
           <title>{node.id}</title>
         </rect>
         <text x={node.x + NODE_W / 2} y={node.y + 19} textAnchor="middle" fontSize="13" fontWeight="600" className={cn("font-mono", isActive ? "fill-primary-foreground" : "fill-foreground")}>{nodeTitle(node)}</text>

@@ -24,12 +24,11 @@ function fakes({ prs, policy = live, files = {}, tasks: list }) {
   };
   const updates = [];
   const tasks = { list: () => list, update: async (id, patch) => { updates.push([id, patch]); return {}; } };
-  return { run, tasks, runOf: feature, calls, updates };
+  return { run, tasks, calls, updates };
 }
-const feature = (id) => ({ id, instances: { engineer: ["run:feat#engineer"], reviewer: ["run:feat#reviewer"] } });
-const pr = (n, c, extra = {}) => ({ number: n, headRefName: `team/featrun${n}`, headRefOid: sha(c), isDraft: true, statusCheckRollup: green, ...extra });
+const pr = (n, c, extra = {}) => ({ number: n, headRefName: `team/run${n}`, headRefOid: sha(c), isDraft: true, statusCheckRollup: green, ...extra });
 const approved = (id, c, { progress = [], ...extra } = {}) => ({ id, progress: [{ by: "run:feat#reviewer", text: `approved ${sha(c)}` }, ...progress], ...extra });
-const actions = async (f) => (await mergeSweep({ cwd: "/repo", tasks: f.tasks, runOf: f.runOf, run: f.run })).map((item) => item.action);
+const actions = async (f) => (await mergeSweep({ cwd: "/repo", tasks: f.tasks, run: f.run })).map((item) => item.action);
 const ran = (f, text) => f.calls.some((call) => call.join(" ") === text);
 
 test("an approved low-risk PR on a green head merges by rebase on that head, and its task moves to done", async () => {
@@ -77,16 +76,16 @@ test("an open finding at or above blockSeverity blocks; only its author clears i
     { by: "run:feat#engineer", text: "resolved r1" },
   ];
   const blocked = fakes({ prs: [pr(7, "a")], files: { 7: [modified("lib/foo.ts")] }, tasks: [approved("foo", "a", { progress })] });
-  const out = await mergeSweep({ cwd: "/repo", tasks: blocked.tasks, runOf: blocked.runOf, run: blocked.run });
+  const out = await mergeSweep({ cwd: "/repo", tasks: blocked.tasks, run: blocked.run });
   assert.deepEqual(out.map((item) => [item.action, item.detail]), [["blocked", "open findings: high r1"]]);
   const cleared = [...progress, { by: "run:feat#reviewer", text: "resolved r1" }];
   assert.deepEqual(await actions(fakes({ prs: [pr(7, "a")], files: { 7: [modified("lib/foo.ts")] }, tasks: [approved("foo", "a", { progress: cleared })] })), ["merged"]);
-  assert.deepEqual(openFindings({ progress }, "low", new Set(["run:feat#reviewer"])), ["high r1", "low r2"]);
+  assert.deepEqual(openFindings({ progress }, "low"), ["high r1", "low r2"]);
 });
 
 test("pending checks wait, non-team branches are ignored, and the policy comes from origin/main", async () => {
   const f = fakes({ prs: [pr(9, "d", { statusCheckRollup: [{ status: "IN_PROGRESS" }] }), { ...pr(10, "e"), headRefName: "feat/x" }], tasks: [approved("foo", "d")] });
-  assert.deepEqual((await mergeSweep({ cwd: "/repo", tasks: f.tasks, runOf: f.runOf, run: f.run })).map((item) => [item.pr, item.action]), [[9, "waiting"]]);
+  assert.deepEqual((await mergeSweep({ cwd: "/repo", tasks: f.tasks, run: f.run })).map((item) => [item.pr, item.action]), [[9, "waiting"]]);
   assert.ok(ran(f, "git show origin/main:.temmo/factory/merge-policy.json"));
 });
 
@@ -120,8 +119,6 @@ test("the factory tick is off until defaults.json says factory: true, then sweep
   const root = mkdtempSync(join(tmpdir(), "factory-root-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(home, ".config", "temmo"), { recursive: true });
-  mkdirSync(join(env.TEMMO_STATE_DIR, "runner", "pattern-runs", "demo"), { recursive: true });
-  writeFileSync(join(env.TEMMO_STATE_DIR, "runner", "pattern-runs", "demo", "featrun7.json"), JSON.stringify(feature("featrun7")));
   writeFileSync(join(home, ".config", "temmo", "defaults.json"), JSON.stringify({ factory: true }));
   assert.match((await factoryTick({ cfg, root, runner, env, run: f.run, tasks: f.tasks }))[0], /^skipped: no mission file MISSION.md/);
   mkdirSync(join(root, ".temmo", "factory"), { recursive: true });
