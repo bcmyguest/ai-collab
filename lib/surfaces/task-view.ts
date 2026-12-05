@@ -89,12 +89,7 @@ export function listTasks(all: TaskView[], args: TaskListArgs) {
 export async function updateTask(cfg: SurfaceConfig, args: TaskUpdateArgs, env: NodeJS.ProcessEnv) {
   const backend = openTasks(cfg.project, env);
   const patch: Record<string, unknown> = {};
-  const caller = `${cfg.peer}#${cfg.session}`;
-  // owner=you with status=building is a claim: one store write that refuses a task another owner holds (lib/tasks.ts claimTask).
-  // It goes first in the patch, so a refused claim writes nothing else.
-  const claim = args.owner === caller && args.status === "building";
-  if (claim) patch.claim = caller;
-  for (const key of ["status", "title", "detail", "run", "owner", "priority"] as const) if (args[key] !== undefined && !(claim && (key === "owner" || key === "status"))) patch[key] = args[key];
+  for (const key of ["status", "title", "detail", "run", "owner", "priority"] as const) if (args[key] !== undefined) patch[key] = args[key];
   if (args.block_on !== undefined) patch.block = args.block_on;
   if (args.ask !== undefined && args.clear_question) throw new Error("ask and clear_question cannot be combined");
   if (args.options !== undefined && args.ask === undefined) throw new Error("options need ask");

@@ -80,7 +80,6 @@ import { runnerSocket } from "../../runner/control.ts";
 import { CLAUDE_CLI_MODES, runnerModeOfClaude } from "../../runner/contract.ts";
 import { readScheduleRuns, readSchedules } from "./schedules.ts";
 import { rankLessons, readProjectLessons } from "../../lib/lessons.ts";
-import { concurrencyView } from "../../lib/concurrency.ts";
 import { quotedReply, splitQuotedReply, usableReplyId } from "../lib/reply-quote.js";
 import { answerMessage, answerText, terminalMessages } from "../lib/operator-messages.js";
 import { A2UI_ACTIVITY, choiceAnswers, surfaceAnswer, surfaceOf } from "../lib/a2ui.js";
@@ -2629,16 +2628,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     }
   }
 
-  // Read-only concurrency limits from defaults.json (lib/concurrency.ts). Sign-in applies as to the event stream.
-  function concurrency(request: Request) {
-    try {
-      caller(request);
-      return json(200, concurrencyView(env));
-    } catch (err: Json) {
-      return json(err.status || 400, { error: err.message });
-    }
-  }
-
   // Read-only runner schedules; ?runs=<name> returns that schedule's latest runs. Sign-in applies as to the event stream.
   async function schedules(request: Request) {
     try {
@@ -2657,7 +2646,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     events,
     schedules,
     lessons,
-    concurrency,
     reviewDiff,
     threadDiff,
     refs,

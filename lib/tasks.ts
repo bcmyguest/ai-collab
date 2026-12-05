@@ -297,25 +297,6 @@ export function ownTask(doc: TaskDoc, id: string, address: string, now: number =
   return task;
 }
 
-/** Statuses in which an owner holds a task against a claim. */
-export const CLAIM_HELD = ["building", "review"];
-
-export class TaskClaimedError extends Error {}
-
-/**
- * Claims a task for `address`: owner and status building in one store write under the store lock. Refuses a task another
- * owner holds (building or review), so two lanes or two factory runs never take the same task. Claiming your own task again
- * changes nothing but the time.
- */
-export function claimTask(doc: TaskDoc, id: string, address: string, now: number = Date.now()): Task {
-  const task = findTask(doc, id);
-  if (task.owner && task.owner !== address && CLAIM_HELD.includes(task.status)) throw new TaskClaimedError(`task ${id} is claimed by ${task.owner} (${task.status}); pick another task, or set status first to take it over`);
-  task.owner = address;
-  task.status = "building";
-  task.updated = now;
-  return task;
-}
-
 /** Removes a task; refuses while another task still lists it as a blocker, naming those tasks. Returns the task. */
 export function removeTask(doc: TaskDoc, id: string): Task {
   const task = findTask(doc, id);
@@ -435,7 +416,7 @@ export function answerTask(doc: TaskDoc, id: string, { text, by }: { text: unkno
 /** A task waits on the operator while it has a question with no answer. */
 export const needsDecision = (task: Task): boolean => Boolean(task.question && !task.question.answer);
 
-// Applies a patch of { status, title, detail, run, priority, owner, claim, block, review, progress: {by, text}, ask, answer } to one task.
+// Applies a patch of { status, title, detail, run, priority, owner, block, review, progress: {by, text}, ask, answer } to one task.
 function applyPatch(doc: TaskDoc, id: string, patch: Json, now: number): Task {
   // oxlint-disable-next-line quality/no-known-value-widening -- looked up by a runtime patch key
   const setters: Record<string, (value: Json) => Task> = {
@@ -445,7 +426,6 @@ function applyPatch(doc: TaskDoc, id: string, patch: Json, now: number): Task {
     run: (value) => setTaskField(doc, id, "run", value, now),
     priority: (value) => setTaskField(doc, id, "priority", value, now),
     owner: (value) => ownTask(doc, id, value, now),
-    claim: (value) => claimTask(doc, id, value, now),
     block: (value) => blockTask(doc, id, value, now),
     review: (value) => setReview(doc, id, value, now),
     progress: (value) => addProgress(doc, id, value, now),
