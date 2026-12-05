@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { autoDefaults } from "./config.ts";
-import { repoDir } from "./names.ts";
+import { REPO_DIR, repoDir } from "./names.ts";
 import { mergeSweep } from "./merge-sweep.ts";
 import { runStatus } from "./pattern-runs.ts";
 import { patternTick } from "./pattern-tick.ts";
@@ -15,6 +15,7 @@ import type { Cfg } from "./messaging.ts";
 type Json = any;
 
 export const FACTORY_TASK = "Run the factory: groom the backlog from the CEO direction, build ready tasks in three lanes, blitz every 5 merges.";
+export const FACTORY_CONFIG = `${REPO_DIR}/factory/factory.json`;
 
 /** The repo-relative factory.json: under .temmo, or the old .ai-collab while setup has not moved it. */
 export function factoryConfig(root: string): string {
