@@ -13,6 +13,7 @@ const CHAR_W = 6.6;
 /**
  * A listed pattern as a graph: nodes with agent (harness:model), count, skill and fallback; edges with on, kind, required and cap.
  * A handoff with no kind is pair, the team.dot default; a pattern with no count or skill shows one instance and none.
+ * Graph attributes permission, landing and fallbacks are kept only when the pattern sets them.
  */
 export function toGraph(pattern) {
   const nodes = (pattern.roles ?? []).map(role => ({
@@ -23,7 +24,12 @@ export function toGraph(pattern) {
     from: handoff.from, to: handoff.to, on: handoff.on, kind: handoff.kind ?? DEFAULT_KIND, required: handoff.required,
     ...(handoff.cap !== undefined ? { cap: handoff.cap } : {}),
   }));
-  return { description: pattern.description ?? "", nodes, edges, maxVisits: pattern.maxVisits ?? null };
+  return {
+    description: pattern.description ?? "", nodes, edges, maxVisits: pattern.maxVisits ?? null,
+    ...(pattern.permission ? { permission: pattern.permission } : {}),
+    ...(pattern.landing ? { landing: pattern.landing } : {}),
+    ...(pattern.fallbacks?.length ? { fallbacks: [...pattern.fallbacks] } : {}),
+  };
 }
 
 const quote = text => `"${String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -34,6 +40,9 @@ export function toDot(graph, name) {
   const attrs = [];
   if (graph.description) attrs.push(`description=${quote(graph.description)}`);
   if (graph.maxVisits !== null && graph.maxVisits !== undefined) attrs.push(`max_visits=${graph.maxVisits}`);
+  if (graph.permission) attrs.push(`permission=${quote(graph.permission)}`);
+  if (graph.landing) attrs.push(`landing=${quote(graph.landing)}`);
+  if (graph.fallbacks?.length) attrs.push(`fallbacks=${quote(graph.fallbacks.join(","))}`);
   if (attrs.length) lines.push(`  graph [${attrs.join(", ")}];`);
   for (const node of graph.nodes) {
     const fields = [`agent=${quote(node.agent)}`, `count=${node.count}`];
