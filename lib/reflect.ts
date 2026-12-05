@@ -22,6 +22,7 @@ import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
 import { logSurfaceEdit, readSurfaceLog, recentSurfaceEdits, type SurfaceLogEntry } from "./harness-surface.ts";
 import { updateJson } from "./store.ts";
+import { classifyEnding, type FailureClass } from "./failure-taxonomy.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- transcript JSONL entries and model replies are untyped JSON
 type Json = any;
@@ -473,7 +474,7 @@ export async function activityDigest(bus: Cfg, address: string, { maxChars = DIG
  * The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. With a library, the
  * brief lists its entries and asks for {reinforces, evidence} where the session shows a listed contrast again.
  */
-export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [], surface = [] }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[]; surface?: SurfaceLogEntry[] }): string {
+export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [], surface = [], failure = "" }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[]; surface?: SurfaceLogEntry[]; failure?: string }): string {
   const lines = [
     `You are reading the record of one finished agent session: project "${project}", harness "${harness}". Write entries for a library that future ${harness} sessions on this project read at start. Write at most ${LESSONS_PER_SESSION}; zero or one is usual.`,
     "",
@@ -518,6 +519,7 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "", lib
   if (surface.length) shapes.push('{"surface": 1, "verdict": "helped", "evidence": "..."}');
   lines.push("Answer with one JSON array and nothing else:", `[${shapes.join(", ")}]`);
   if (outcome) lines.push("", `What the session was working on: ${outcome}`);
+  if (failure) lines.push("", `How the session ended (classified from the digest, advisory): ${failure}`);
   lines.push("", "Session digest (chronological, trimmed):", digest);
   const text = lines.join("\n");
   return text.length <= DIGEST_MAX_CHARS + 4_000 ? text : text.slice(0, DIGEST_MAX_CHARS + 4_000);
@@ -613,9 +615,11 @@ export async function askReflect(prompt: string, { harness, model = "", env = pr
  * Reflect one finished session: digest its transcript, ask the cheap model for lessons, and store the ones
  * that cite an observation. Thin evidence writes nothing. `run` injects the model call in tests.
  */
-export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null, bus = null, address = "", root = "" }: {
+export async function reflectSession({ project, harness, nativeId = "", cwd = "", outcome = "", stateDir: sd, env = process.env, now = Date.now, run = null, bus = null, address = "", root = "", onFailureClass }: {
   project: string; harness: string; nativeId?: string; cwd?: string; outcome?: string; stateDir: string; env?: NodeJS.ProcessEnv; now?: () => number; run?: ExecFn | null;
   bus?: Cfg | null; address?: string; root?: string;
+  /** Receives how the session ended, classified from its digest, before the reflector is asked; the outcome's shape stays the lesson result. */
+  onFailureClass?: (failure: FailureClass) => void;
 }): Promise<ReflectOutcome> {
   let { digest } = digestTranscript(harness, { nativeId, cwd, env });
   if (!digest && bus && address) digest = await activityDigest(bus, address).catch(() => "");
@@ -623,7 +627,9 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   const dir = lessonsDir(sd, project, harness);
   const library = rankLessons(readLessons(dir).filter((l) => l.cue)).slice(0, LIBRARY_IN_BRIEF);
   const surface = root ? recentSurfaceEdits(root) : [];
-  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library, surface });
+  const failure = classifyEnding(digest, outcome);
+  onFailureClass?.(failure);
+  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library, surface, failure });
   const chosen = reflectModel(env);
   let answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
   let via = "";
@@ -665,15 +671,15 @@ function storeReply(reply: string, { dir, harness, library, now }: { dir: string
 
 // ---------- the sweep ----------
 
-type ReflectMarker = Record<string, { at: number; tries: number; done: boolean }>;
+type ReflectMarker = Record<string, { at: number; tries: number; done: boolean; failure?: string }>;
 
 // The project's reflection markers: address -> the session end last reflected, how often it was tried, and whether it finished.
-function markReflected(file: string, address: string, at: number, ok: boolean): void {
+function markReflected(file: string, address: string, at: number, ok: boolean, failure?: FailureClass): void {
   updateJson<ReflectMarker>(file, (current) => {
     const markers = current && typeof current === "object" ? current : {};
     const previous = markers[address];
     const sameEnd = previous && previous.at === at;
-    return { ...markers, [address]: { at, tries: sameEnd ? previous.tries + 1 : 1, done: ok } };
+    return { ...markers, [address]: { at, tries: sameEnd ? previous.tries + 1 : 1, done: ok, ...(failure ? { failure } : {}) } };
   });
 }
 
@@ -715,13 +721,15 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
   const buses = new Map<string, Cfg>(picked.length ? loadProjects(env, { host: "runner" }).map((cfg) => [cfg.project, cfg as Cfg]) : []);
   for (const item of picked) {
     const at = Number(item.session.seenAt) || now();
+    let failure: FailureClass | undefined;
     const result = await reflectSession({
       project: item.project, harness: item.session.harness, nativeId: item.session.sessionId, cwd: item.session.cwd,
       outcome: cleanName(item.session.activity || item.session.name || ""), stateDir: sd, env, now, run,
       bus: buses.get(item.project) ?? null, address: item.session.id, root: item.root,
+      onFailureClass: (cls) => { failure = cls; },
     });
     // A busy marker file only means this session may be reflected again next sweep; the lessons stay stored.
-    try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed"); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
+    try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed", failure); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
     reflected += 1;
     stored += result.added;
     if (result.status === "failed") failed += 1;
