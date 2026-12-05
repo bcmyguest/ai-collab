@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Records the README demo: the in-process bus (test/helpers/fake-ntfy.mjs), the built Next.js UI, real hook processes and sendMessage
- * drive scripts/demo/scenario.mjs in a 390×844 dark phone viewport; a CDP screenshot loop captures frames
- * and encode.mjs turns them into the GIF. Touches no real bus topic, config or session.
- * Usage: npm run demo [-- --out docs/demo.gif --keep]
+ * drive scripts/demo/scenario.mjs in a 390×844 dark phone viewport; CDP Page.startScreencast captures a frame per paint
+ * and encode.mjs resamples them to 30 fps for the MP4, WebM and README GIF. Touches no real bus topic, config or session.
+ * Usage: npm run demo [-- --out docs/demo.gif --keep] (also writes demo.mp4, demo.webm and demo-poster.png beside --out)
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import http from "node:http";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -24,11 +25,9 @@ const CALCULATOR = join(ROOT, "scripts/demo/calculator.html");
 const PROJECT = "calc-demo";
 // The sessions' reported working directory: a fixed path, so no temp or home path shows in a frame.
 const CWD = "/work/calc-demo";
-const FRAME_GAP_MS = 1000 / 20; // capture at most 20 frames per second
 const DWELL_MS = 600;
 const FAST = 3;
 const PING_MS = 4500;
-const RUN_MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 const { values: args } = parseArgs({ options: { out: { type: "string", default: join(ROOT, "docs/demo.gif") }, keep: { type: "boolean", default: false } } });
 
@@ -50,10 +49,8 @@ const { startFakeNtfy } = await import(join(ROOT, "test/helpers/fake-ntfy.mjs"))
 const { loadConfig, sessionLabel } = await import(join(ROOT, "lib/config.ts"));
 const { claimInbox, replyToOperator, sendMessage } = await import(join(ROOT, "lib/messaging.ts"));
 const { createUi, installUi } = await import(join(ROOT, "web/server/ui.ts"));
-const { advanceRun, runStatus, startRun } = await import(join(ROOT, "lib/pattern-runs.ts"));
-const { taskStoreFile } = await import(join(ROOT, "lib/tasks.ts"));
 const { scenario } = await import("./scenario.mjs");
-const { encode, LAYOUT, VIEWPORT } = await import("./encode.mjs");
+const { encode, summary, LAYOUT, VIEWPORT } = await import("./encode.mjs");
 
 const STAGE_CSS = `*{box-sizing:border-box;margin:0}body{width:${LAYOUT.width}px;height:${LAYOUT.height}px;overflow:hidden;font-family:Inter,"Segoe UI","DejaVu Sans",system-ui,sans-serif;color:#f8fafc;
 background:radial-gradient(120% 70% at 15% 0%,#312e81 0%,transparent 60%),radial-gradient(90% 60% at 100% 100%,#0e7490 0%,transparent 55%),#0b1020}`;
@@ -125,17 +122,6 @@ function agent(env, host, sessionId) {
   };
 }
 
-// Pattern runs on the demo store: role starts are stubbed to addresses, and each clock read moves 60 s past the start gate.
-function patternRuns(cfg, env) {
-  let n = 0, t = Date.now() - 3_600_000;
-  const now = () => (t += 60_000);
-  const start = async (_cfg, options) => ({ status: "started", session: `${options.harness}#${(++n).toString(16).padStart(16, "0")}`, detail: "demo" });
-  return {
-    start: (name, task) => startRun(cfg, name, task, env, { start, models: RUN_MODELS, now }),
-    advance: (run, event, note) => { const live = runStatus(cfg, run.id); return advanceRun(cfg, run.id, event, { note, caller: live.sessions[live.active], env, start, now }); },
-  };
-}
-
 async function startNext(instance) {
   installUi(instance);
   const next = createRequire(join(ROOT, "package.json"))("next");
@@ -157,23 +143,22 @@ async function calculatorShot(browser, file) {
   await page.close();
 }
 
-// Camera, caption and speed marks against wall-clock time, plus a CDP screenshot loop (device pixels) to PNG files.
+// Camera, caption and speed marks against wall-clock time, plus CDP screencast frames (device pixels, one per paint) to files.
+// Each frame keeps the compositor's timestamp, so encode.mjs can resample to a steady rate however unevenly paints arrive.
 async function recorder(page, dir) {
   const frames = [], cameras = [], captions = [], speeds = [];
   const cdp = await page.context().newCDPSession(page);
-  let running = true, count = 0;
-  const loop = (async () => {
-    while (running) {
-      const t = Date.now();
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, ...VIEWPORT, scale: 2 } }).catch(() => ({}));
-      if (!data) continue;
-      const file = `f${String(count++).padStart(5, "0")}.png`;
-      writeFileSync(join(dir, file), Buffer.from(data, "base64"));
-      frames.push({ t, file });
-      const rest = FRAME_GAP_MS - (Date.now() - t);
-      if (rest > 0) await new Promise((r) => setTimeout(r, rest));
-    }
-  })();
+  const writes = [];
+  let count = 0;
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    const file = `f${String(count++).padStart(5, "0")}.png`;
+    writes.push(writeFile(join(dir, file), Buffer.from(data, "base64")));
+    frames.push({ t: metadata.timestamp ? Math.round(metadata.timestamp * 1000) : Date.now(), file });
+  });
+  await cdp.send("Page.startScreencast", { format: "png", maxWidth: VIEWPORT.width * 2, maxHeight: VIEWPORT.height * 2, everyNthFrame: 1 });
+  // A paint at the start, so the timeline opens with a frame even if the page stays still.
+  await page.evaluate(() => { document.body.style.outline = "0 solid transparent"; requestAnimationFrame(() => { document.body.style.outline = ""; }); });
   const wait = (ms) => page.waitForTimeout(ms);
   return {
     frames, cameras, captions, speeds, t0: Date.now(),
@@ -185,7 +170,7 @@ async function recorder(page, dir) {
     async focus() { await wait(DWELL_MS); },
     async spotlight() { await wait(DWELL_MS); },
     async wide() {},
-    async stop() { await wait(200); running = false; await loop; },
+    async stop() { await wait(200); await cdp.send("Page.stopScreencast").catch(() => {}); await Promise.all(writes); },
   };
 }
 
@@ -209,7 +194,7 @@ async function renderCards(browser, dir, captions) {
     <div style="font-size:22px;color:#c7d2fe;line-height:1.35">${sub}</div>
     <div style="margin-top:18px;font-size:15px;color:#94a3b8">${foot}</div></div>`;
   const title = await shot(card("Temmo", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
-  const end = await shot(card("Temmo", "chat · activity · patterns<br>tasks · decisions", "self-hosted over a local message bus"), "end.png");
+  const end = await shot(card("Temmo", "ask · watch · answer<br>approve · get pinged", "self-hosted over a local message bus"), "end.png");
   await page.close();
   return { title, end };
 }
@@ -243,18 +228,20 @@ try {
   // Spinners repaint every frame and the GIF stores each changed pixel; a still spinner keeps the file small.
   await page.addStyleTag({ content: ".animate-spin{animation:none!important}" });
   pings.show = (payload) => page.evaluate(banner, { payload, ms: PING_MS }).catch(() => {});
+  // Both sessions report and finish their startup turn before recording, so @claude and @codex reach them directly and no frame shows them working before the ask.
+  for (const a of [agents.claude, agents.codex]) await a.run({ hook_event_name: "SessionStart", source: "startup" }, true);
+  for (const a of [agents.claude, agents.codex]) await a.run({ hook_event_name: "Stop" }, true);
+  await page.getByRole("status").filter({ hasText: /working/i }).first().waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
   const rec = await recorder(page, frameDir);
   rec.t0 = Date.now();
-  const writeTasks = (doc) => { const file = taskStoreFile(PROJECT, env); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(doc)); };
-  const runs = patternRuns(operator, env);
-  const { skipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings, runs, writeTasks });
+  const { skipped, clipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings });
   await rec.stop();
   const cards = await renderCards(browser, frameDir, rec.captions);
-  writeFileSync(join(frameDir, "timeline.json"), JSON.stringify({ t0: rec.t0, t1: Date.now(), frames: rec.frames, cameras: rec.cameras, captions: rec.captions, speeds: rec.speeds, ...cards, skipped }));
-  console.log(`recorded ${rec.frames.length} frames in ${((rec.frames.at(-1).t - rec.t0) / 1000).toFixed(1)} s${skipped.length ? "; skipped: " + skipped.join(", ") : ""}`);
+  writeFileSync(join(frameDir, "timeline.json"), JSON.stringify({ t0: rec.t0, t1: Date.now(), frames: rec.frames, cameras: rec.cameras, captions: rec.captions, speeds: rec.speeds, ...cards, skipped, clipped }));
+  console.log(`recorded ${rec.frames.length} frames in ${((rec.frames.at(-1).t - rec.t0) / 1000).toFixed(1)} s${skipped.length ? "; skipped: " + skipped.join(", ") : ""}${clipped.length ? "; not whole on screen: " + clipped.join(", ") : ""}`);
   mkdirSync(dirname(args.out), { recursive: true });
   const result = await encode(frameDir, args.out);
-  console.log(`${args.out}: ${(result.bytes / 1048576).toFixed(2)} MB, ${result.seconds} s, ${result.frames} GIF frames at ${result.fps} fps`);
+  console.log(summary(result));
 } catch (err) {
   console.error(err);
   exit = 1;

@@ -1,8 +1,10 @@
 /**
- * The demo story: the operator asks two agents for a calculator, watches one work, runs a review pattern, answers a task
- * decision and gets pinged when it's done, all from a phone.
+ * The demo story, from the operator's side: ask Claude for a calculator in chat, watch it work, then let push
+ * notifications lead the way. A question pings the phone and one tap opens it to answer; an approval pings and gets
+ * Allow; the "done" ping opens the reply with a screenshot; the Threads list closes on every session at a glance.
  * Every row comes from the real system: hook processes with fake payloads, lib/messaging.ts sendMessage, the
- * Next.js UI. Selectors use roles, labels and text; optional beats (approval card, Home) are skipped when absent.
+ * Next.js UI. Selectors use roles, labels and text; optional beats (approval card, Threads) are skipped when absent.
+ * Each focal element is scrolled whole into its scroll area; one that cannot fit is listed in the result's clipped.
  */
 import { broadcastTopic } from "../../lib/config.ts";
 
@@ -15,34 +17,23 @@ const CALC_SOURCE = `<output aria-label="Display">0</output>
 const PING_ASK = "ping me when it's done";
 // The queued ping waits on delivery for several seconds; play it fast enough to read as a beat, not a stall.
 const IDLE_FAST = 12;
-const TESTS = "▶ calculator\n  ✔ adds 2 + 3 (0.4ms)\n  ✔ multiplies 12 × 7 (0.1ms)\n  ✔ divides by zero → ∞ (0.1ms)\n  ✔ chains 1 + 2 × 3 (0.1ms)\n  ✔ clears with C (0.1ms)\n  ✔ toggles sign ± (0.1ms)\nℹ tests 6\nℹ pass 6\nℹ fail 0";
-
-const DECISION = { text: "Should C clear only the last entry, or everything?", options: ["Clear everything", "Last entry; AC clears all"], pick: "Clear everything" };
-
-// The demo project's task store: one open question for the operator, the rest across the board.
-function taskStore(owner) {
-  const at = Date.now() - 600_000;
-  const task = (id, title, status, priority, extra = {}) => ({ id, title, status, priority, blockers: [], progress: [], created: at, updated: at, ...extra });
-  return { v: 1, tasks: [
-    task("calc-clear-key", "Decide what the C key clears", "open", "P1", { owner, question: { text: DECISION.text, by: owner, at, options: DECISION.options } }),
-    task("calc-keyboard", "Keyboard input for calc.html", "building", "P1", { owner, progress: [{ at, by: owner, text: "Digits and operators wired; Enter next" }] }),
-    task("calc-tests", "Tests for every operator", "done", "P2", { progress: [{ at, by: owner, text: "6/6 pass" }] }),
-    task("calc-history", "Show the last five results", "open", "P3", { blockers: ["calc-keyboard"] }),
-  ] };
-}
+// Claude's AskUserQuestion: the PreToolUse hook puts it on the phone as a choice card and a push.
+const DECISION = {
+  question: "Should C clear only the last entry, or everything?", header: "C key", pick: "Clear everything",
+  options: [{ label: "Clear everything", description: "Like a pocket calculator" }, { label: "Last entry only", description: "AC clears all" }],
+};
+const COMMIT = "git commit -am \"feat: calculator\"";
 
 // Runs the scenario; rec records camera, caption and speed marks against the live screencast.
-export async function scenario({ page, rec, agents, fake, screenshot, project, pings, runs, writeTasks }) {
+export async function scenario({ page, rec, agents, fake, screenshot, project, pings }) {
   const { claude, codex } = agents;
   const log = page.getByRole("log");
   const composer = page.getByLabel("Message", { exact: true });
-  const skipped = [];
+  const skipped = [], clipped = [];
+  const show = (name, locators) => reveal(page, rec, locators).then((ok) => { if (!ok) clipped.push(name); });
 
-  // 1. Chat: a broadcast with two @mentions, picked from the mention list; ticks go ✓ → ✓✓ → read.
-  rec.caption("Chat with your agents", "@mention a harness or a session");
-  // Both sessions report first, so @claude and @codex go to them directly instead of starting new ones.
-  await claude.run({ hook_event_name: "SessionStart", source: "startup" }, true);
-  await codex.run({ hook_event_name: "SessionStart", source: "startup" }, true);
+  // 1. Ask: a broadcast with two @mentions, picked from the mention list; ticks go ✓ → ✓✓ → read.
+  rec.caption("Ask your agents", "@mention them in the project chat");
   await composer.waitFor();
   await rec.wait(600);
   await composer.click();
@@ -88,11 +79,12 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   await claude.say("On it: one `calc.html`, no build step. I'll post a screenshot when it runs.");
   const reply = log.getByText("On it: one", { exact: false }).last();
   await reply.waitFor();
+  await show("Claude's reply", [reply]);
   await rec.spotlight([reply], { left: true });
   await rec.wait(1000);
 
-  // 2. Agent working: open Claude's session thread and stream its tool calls.
-  rec.caption("Watch an agent work", "Live tool calls, results and code");
+  // 2. Watch: open Claude's session thread and stream its tool calls.
+  rec.caption("Watch it work", "Live tool calls, results and code");
   await rec.wide();
   await log.getByRole("button", { name: "Open " + claude.id, exact: true }).last().click();
   await composer.waitFor();
@@ -117,70 +109,58 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
   await rec.fast(() => claude.run({ hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: "/work/calc-demo/calc.html", content: CALC_SOURCE }, tool_response: { type: "create", filePath: "/work/calc-demo/calc.html" }, tool_use_id: "t_write" }, true));
   await write.click();
   await rec.wait(300);
+  await show("Write tool call", [write]);
   await rec.spotlight([write], { anchor: "top", left: true });
   await rec.wait(1500);
   await rec.wide();
   await write.click();
+  // The operator leaves the thread; from here on, notifications bring them back.
+  await goProject(page, project);
+  await rec.wait(600);
 
-  // 3. Pattern: a fix-and-review run past its first handoff; the graph marks the active role and counts each handoff.
-  rec.caption("Run a team as a pattern", "Roles and handoffs from a DOT graph");
-  const started = await runs.start("fix-and-review", "Add keyboard input to calc.html");
-  const run = await runs.advance(started, "scope", "Digits, operators, Enter and Escape");
-  await page.evaluate((hash) => { location.hash = hash; }, "level=patterns&project=" + encodeURIComponent(project) + "&run=" + run.id);
-  const graph = page.getByRole("img", { name: /graph/i }).or(page.locator("svg").filter({ has: page.locator("text") })).first();
-  await page.getByText("active implementer").first().waitFor();
-  await rec.wait(900);
-  await rec.spotlight([graph], { anchor: "top" });
-  await rec.wait(1600);
-  await rec.wide();
+  // 3. A question: Claude's AskUserQuestion pings the phone; a tap on the banner opens its thread at the choice card.
+  // The phone answers questions and approvals only in AFK mode, as when the operator is away from the terminal.
+  fake.inject(broadcastTopic(project), JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
+  rec.caption("Your phone asks", "Tap the ping, tap an answer");
+  let since = pings.shown.length;
+  const asked = claude.run({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "t_ask",
+    tool_input: { questions: [{ question: DECISION.question, header: DECISION.header, multiSelect: false, options: DECISION.options }] } });
+  await tapPing({ page, rec, pings, project, since });
+  const choice = page.getByRole("radio", { name: DECISION.pick }).last();
+  if (await choice.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+    const card = page.locator("[data-surface], [data-card=choice]").filter({ has: choice }).last();
+    const submit = card.getByRole("button", { name: "Submit", exact: true });
+    await show("choice card", [(await card.count()) ? card : choice, submit]);
+    await rec.wait(900);
+    await choice.click();
+    await rec.wait(500);
+    await submit.click();
+    await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    await rec.wait(1100);
+  } else skipped.push("choice card");
 
-  // 4. Tasks: the board puts the open question first; one tap answers it without starting an agent turn.
-  rec.caption("Decide from the task board", "Agents ask; one tap answers");
-  writeTasks(taskStore(claude.id));
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: /^Tasks/ }).click();
-  const needs = page.getByRole("region", { name: "Needs your decision" });
-  await needs.waitFor();
-  await rec.wait(800);
-  await rec.spotlight([needs], { anchor: "top" });
-  await rec.wait(1400);
-  await needs.getByRole("button", { name: DECISION.pick }).click();
-  await needs.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-  await rec.wide();
-  await rec.wait(1200);
+  // 4. An approval: the commit's permission request pings; the tap opens the card and Allow lets it run.
+  if (!(await approval({ page, rec, claude, pings, project, show }))) skipped.push("approval card");
 
-  // 5. Ping: Claude answers the direct message with a screenshot; the UI's push becomes a banner; a tap opens the thread.
-  rec.caption("Get pinged when it's done", "Push for replies, questions and approvals");
-  const before = pings.shown.length;
+  // 5. Done: Claude answers the direct message with a screenshot; that ping opens the reply.
+  rec.caption("Pinged when it's done", "With a screenshot of the result");
+  since = pings.shown.length;
   await claude.reply(PING_ASK, "Done ✨ calculator built, 6/6 tests pass. 12 × 7 = 84 on the live page:", { attachment: screenshot });
-  const ping = page.locator("#demo-ping");
-  await ping.waitFor({ timeout: 8000 });
-  await rec.wait(400);
-  await rec.spotlight([ping]);
-  await rec.wait(1500);
-  await rec.wide();
-  // Tap the banner; once it has slid away, open the same link the notification carries.
-  const url = pings.shown.at(-1)?.url;
-  if (!(await ping.click({ timeout: 1000 }).then(() => true, () => false)) && pings.shown.length > before && url) {
-    await page.evaluate((hash) => { location.hash = hash; }, url.slice(url.indexOf("#")));
-  }
-  rec.caption("Screenshots, inline", "Agents attach images to their messages");
+  await tapPing({ page, rec, pings, project, since });
   const image = log.locator("img[src]").last();
   await image.waitFor();
   await image.evaluate((img) => img.complete || new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }));
-  await rec.wait(500);
-  await image.scrollIntoViewIfNeeded();
+  await rec.wait(300);
+  await show("screenshot reply", [log.getByText("Done ✨", { exact: false }).last(), image]);
   await rec.spotlight([image]);
   await rec.wait(1600);
   await rec.wide();
 
-  // 6a. Optional: an approval card answered with Allow, when this build has phone approvals.
-  if (!(await approval({ page, rec, claude, fake, project }))) skipped.push("approval card");
-
-  // 6b. Optional: the Threads list of every session.
+  // 6. The Threads list of every session.
   rec.caption("Everything at a glance", "Who is online, working, or waiting");
   if (!(await overview(page))) skipped.push("overview");
   await rec.wait(1800);
-  return { skipped };
+  return { skipped, clipped };
 }
 
 // Opens the project chat through the Projects menu, falling back to the URL hash.
@@ -194,34 +174,70 @@ async function goProject(page, project) {
   }
 }
 
-// A real PermissionRequest hook blocks until the operator taps Allow; returns false when no card appears.
-async function approval({ page, rec, claude, fake, project }) {
-  fake.inject(broadcastTopic(project), JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
-  const decision = claude.run({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git commit -am \"feat: calculator\"", description: "Commit the calculator" } });
-  const allow = page.getByRole("button", { name: "Allow", exact: true }).last();
-  // The approval's push arrives first; the banner shows it, then the card is answered in the project chat.
+// Holds on the push banner, then taps it to open its thread; with no banner, opens the link of the first push after
+// since (a pings.shown length), else the project chat.
+async function tapPing({ page, rec, pings, project, since }) {
   const ping = page.locator("#demo-ping");
-  if (await ping.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
-    rec.caption("Approve from anywhere", "Allow or deny a tool call");
-    await rec.wait(300);
+  if (await ping.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+    await rec.wait(400);
     await rec.spotlight([ping]);
-    await rec.wait(1400);
-    await rec.wide();
-    await ping.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+    await rec.wait(900);
+    if (await ping.click({ timeout: 1000 }).then(() => true, () => false)) return true;
   }
-  await goProject(page, project);
+  const url = pings.shown[since]?.url;
+  if (url) await page.evaluate((hash) => { location.hash = hash; }, url.slice(url.indexOf("#")));
+  else await goProject(page, project);
+  return false;
+}
+
+// Scrolls the nearest scroll area so the union of locators sits whole inside it, centred when it fits, top-aligned when
+// taller; resolves false when part of it is still outside the visible screen.
+async function reveal(page, rec, locators) {
+  const handles = (await Promise.all(locators.map((l) => l.elementHandle({ timeout: 2000 }).catch(() => null)))).filter(Boolean);
+  if (!handles.length) return false;
+  const measure = ([els, scroll]) => {
+    const rects = els.map((el) => el.getBoundingClientRect());
+    const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+    let area = els[0].parentElement;
+    while (area && !(area.scrollHeight > area.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(area).overflowY))) area = area.parentElement;
+    const frame = area ? area.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    // A fixed or sticky bar (header, composer) over the area's edge hides what sits under it.
+    const covered = (y) => { const hit = document.elementFromPoint(innerWidth / 2, y); return hit && !(area || document.body).contains(hit) ? hit.getBoundingClientRect() : null; };
+    let viewTop = Math.max(frame.top, 0), viewBottom = Math.min(frame.bottom, innerHeight);
+    const over = covered(viewTop + 1), under = covered(viewBottom - 1);
+    if (over) viewTop = Math.max(viewTop, over.bottom);
+    if (under) viewBottom = Math.min(viewBottom, under.top);
+    const pad = 12;
+    if (scroll) {
+      const room = viewBottom - viewTop - 2 * pad;
+      const delta = bottom - top <= room ? (top + bottom) / 2 - (viewTop + viewBottom) / 2 : top - viewTop - pad;
+      if (Math.abs(delta) > 1) (area || document.scrollingElement).scrollBy({ top: delta, behavior: "smooth" });
+      return true;
+    }
+    return top >= viewTop - 1 && bottom <= viewBottom + 1;
+  };
+  await page.evaluate(measure, [handles, true]).catch(() => {});
+  await rec.wait(450);
+  return page.evaluate(measure, [handles, false]).catch(() => false);
+}
+
+// A real PermissionRequest hook blocks until the operator taps Allow; returns false when no card appears.
+async function approval({ page, rec, claude, pings, project, show }) {
+  const since = pings.shown.length;
+  const decision = claude.run({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: COMMIT, description: "Commit the calculator" } });
+  rec.caption("Approve from anywhere", "Allow the commit from the ping");
+  await tapPing({ page, rec, pings, project, since });
+  const allow = page.getByRole("button", { name: "Allow", exact: true }).last();
   if (!(await allow.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
-  await allow.scrollIntoViewIfNeeded();
-  await rec.wait(300);
-  rec.caption("Approve from anywhere", "Allow or deny a tool call");
-  const card = page.locator("[data-card=approval]").last();
+  const card = page.locator("[data-surface], [data-card=approval]").filter({ has: allow }).last();
+  await show("approval card", [(await card.count()) ? card : allow]);
   await rec.spotlight([(await card.count()) ? card : allow]);
-  await rec.wait(1100);
+  await rec.wait(900);
   await allow.click();
   // A hook that never sees the verified answer must not hang the recording.
   await Promise.race([decision, new Promise((resolve) => setTimeout(resolve, 10_000))]);
   await page.getByText(/allowed/i).last().waitFor({ timeout: 5000 }).catch(() => {});
-  await rec.wait(1200);
+  await rec.wait(1100);
   await rec.wide();
   return true;
 }

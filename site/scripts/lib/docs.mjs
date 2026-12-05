@@ -202,6 +202,25 @@ export function localizeMedia(md, basePath, files = []) {
   return out.replace(/\b(src|srcset|poster)="(?:\.\/)?([^"/]+)"/g, (whole, attr, name) => (files.includes(name) ? `${attr}="${base}media/${name}"` : whole));
 }
 
+/**
+ * On the site home, the demo GIF becomes a looping video (WebM, then MP4) with a poster; the GIF stays as the
+ * fallback. GitHub READMEs cannot play repo-relative video, so README.md keeps its GIF.
+ * @param {string} md
+ */
+export function demoVideo(md) {
+  return md.replace(/^<img src="(?:\.\/)?demo\.gif" alt="([^"]*)"[^>]*?\/?>$/m, (_m, alt) =>
+    [
+      '<p align="center">',
+      `<video autoplay muted loop playsinline width="390" height="815" poster="demo-poster.png" aria-label="${alt}">`,
+      '<source src="demo.webm" type="video/webm" />',
+      '<source src="demo.mp4" type="video/mp4" />',
+      `<img src="demo.gif" alt="${alt}" width="390" />`,
+      '</video>',
+      '</p>',
+    ].join('\n'),
+  );
+}
+
 const PICTURE = /<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)"\s*\/?>\s*<img src="([^"]+)" alt="([^"]*)"[^>]*?\/?>\s*<\/picture>/g;
 const PLAIN_IMG = /<img src="([^"]+)" alt="([^"]*)"[^>]*?\/?>/g;
 const CENTERED = /<p align="center">\n([\s\S]*?)\n<\/p>/g;

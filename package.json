@@ -98,7 +98,6 @@
     "danger": "14.1.0",
     "esbuild": "0.28.2",
     "fast-check": "^4.11.0",
-    "gifenc": "^1.0.3",
     "oxlint": "^1.95.0",
     "playwright-core": "1.65.1",
     "sharp": "^0.35.5",
