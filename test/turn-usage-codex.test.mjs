@@ -15,7 +15,7 @@ function setup() {
   const events = [];
   const ctx = { emit: (event) => events.push(event), log: () => {}, signal: new AbortController().signal };
   const adapter = codexAdapter({ command: { file: process.execPath, args: [FAKE, ...APP_SERVER_ARGS], version: [FAKE, "--version"] } });
-  const env = { PATH: process.env.PATH, FAKE_CODEX_LOG: join(tempDir({ after }, "codex-usage-"), "fake.log") };
+  const env = { PATH: process.env.PATH, ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}), FAKE_CODEX_LOG: join(tempDir({ after }, "codex-usage-"), "fake.log") };
   const options = { project: "p", cwd: "/tmp", place: "folder", permissionMode: "auto", permission: permissionSettings("codex", "auto", "folder").settings, env };
   return { adapter, events, ctx, options };
 }
