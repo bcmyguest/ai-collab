@@ -39,7 +39,7 @@ const CONTRACT = `- Name the digraph for the team: digraph "NAME" { ... }. It mu
 - cap=1..10 limits a role-to-role handoff's repeats. A pair edge needs the same count on both roles.
 - "done" only receives an edge; never declare it. At least one edge must reach done.
 - Every role must be reachable from the first role, which is the entry role.
-- graph [description="one sentence", max_visits=1..50] is optional.
+- graph [description="one sentence", max_visits=1..50, fallbacks="harness:model,harness:model"] is optional; fallbacks is the chain every role falls back on after its own fallback.
 - No node/edge defaults, no subgraphs, no variables. Quote ids that contain "-".
 - Prefer few roles: one per distinct responsibility, and one handoff event per real transition.`;
 
