@@ -75,7 +75,7 @@ To read a brief from a file, use `temmo builder start --task <id> --brief <file>
 - Run the host gate with the installed Node and npm binaries. The smaller sandbox test suite is insufficient for the host gate.
 - oncebitten steer rules in `.oncebitten/rules/` deny or flag these as they run: `main` in a second worktree, hand edits to docs/feature-requests.md, pushing main, service restarts, weakened tests, live config writes without a backup.
 - Run `oncebitten check --base main` before marking done; the gate blocks pushes on violations. Rules that name the operator's checkout live in its gitignored `.oncebitten/rules.local/`.
-- If the operator's land gate refuses, see [land gate triage](docs/development.md#land-gate-triage). Resolve conflicts in a fresh worktree from origin/main and push the branch, not main.
+- If the operator's land gate refuses, see [land gate triage](#land-gate-triage). Resolve conflicts in a fresh worktree from origin/main and push the branch, not main.
 - A review runs `node tools/screen-state.mjs --write /tmp/screen-base.json` on the base and `--against /tmp/screen-base.json` on the change, and reports which screens changed.
 - Run the isolated suite in a subshell `( ... )` so its HOME and harness homes never leak into later commands like builder start.
 - Gate merges on isolated HOME: `H=$(mktemp -d); PATH=… HOME=$H TMPDIR=$(mktemp -d -p /dev/shm) npm test`.
