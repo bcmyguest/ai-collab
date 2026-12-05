@@ -420,43 +420,12 @@ export async function uploadSecret({ openshell, env, sandbox, file, remoteDir, n
   }
 }
 
-/** The SHA-256 of a file in a sandbox; "" when it is missing, empty or unreadable. */
-export async function sandboxFileHash({ openshell, env, sandbox, file }: { openshell: string; env?: Env; sandbox: string; file: string }): Promise<string> {
-  const out = await runTool(openshell, execArgv({ openshell, sandbox, command: ["sh", "-c", 'test -s "$1" && sha256sum "$1"', "sh", file] }).slice(1), { env, timeoutMs: SYNC_TIMEOUT_MS });
-  const hash = out.code === 0 ? out.stdout.trim().split(/\s+/)[0] ?? "" : "";
-  return /^[0-9a-f]{64}$/.test(hash) ? hash : "";
-}
-
-/**
- * uploadSecret, then checks that the copy in the sandbox is non-empty and has the host file's SHA-256: an upload onto a
- * full disk can leave a 0-byte file and still exit 0. Tries twice, then throws naming the file, never its content.
- * Returns the host file's hash.
- */
-export async function uploadVerifiedSecret(a: { openshell: string; env?: Env; sandbox: string; file: string; remoteDir: string; name?: string; tmpPrefix?: string; what?: string }): Promise<string> {
-  const remote = `${a.remoteDir.replace(/\/+$/, "")}/${a.name ?? basename(a.file)}`;
-  let why = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const want = fileHash(a.file);
-    if (!want) throw new Error(`could not read ${a.what ?? "the login"} at ${a.file}`);
-    try {
-      await uploadSecret(a);
-    } catch (error) {
-      why = (error as Error).message.split("\n")[0];
-      continue;
-    }
-    const got = await sandboxFileHash({ openshell: a.openshell, env: a.env, sandbox: a.sandbox, file: remote });
-    if (got === want) return want;
-    why = got ? `${remote} differs from ${a.file}` : `${remote} is empty or missing`;
-  }
-  throw new Error(`could not copy ${a.what ?? "the login"} into ${a.sandbox} after 2 tries: ${why} (is the disk full?)`);
-}
-
-/** Copies the host's Claude and Codex logins into a sandbox home, each checked against the host file; a failed copy is logged, never fatal. Returns the harnesses copied. */
+/** Copies the host's Claude and Codex logins into a sandbox home; a failed copy is logged, never fatal. Returns the harnesses copied. */
 export async function uploadLogins({ openshell, env, sandbox, home, remoteHome, log = () => {} }: { openshell: string; env?: Env; sandbox: string; home?: string; remoteHome: string; log?: (line: string) => void }): Promise<string[]> {
   const copied: string[] = [];
   for (const login of harnessLogins(env, home, remoteHome)) {
     try {
-      await uploadVerifiedSecret({ openshell, env, sandbox, file: login.file, remoteDir: login.remoteDir, what: `the ${login.harness} login` });
+      await uploadSecret({ openshell, env, sandbox, file: login.file, remoteDir: login.remoteDir });
       copied.push(login.harness);
     } catch (error) {
       log(`could not copy the ${login.harness} login into ${sandbox}: ${(error as Error).message.split("\n")[0]}`);
@@ -501,7 +470,8 @@ export async function stageAndUpload(a: UploadArgs): Promise<{ authHash: string 
   else await uploadAll({ ...common, local: layout.tree, remote: layout.dir, ...style });
   let authHash = "";
   if (layout.auth) {
-    authHash = await uploadVerifiedSecret({ ...common, file: layout.auth, remoteDir: layout.authDir, tmpPrefix: a.secretTmp, what: "the agent login" });
+    await uploadSecret({ ...common, file: layout.auth, remoteDir: layout.authDir, tmpPrefix: a.secretTmp });
+    authHash = fileHash(layout.auth);
   } else log(a.authMissing);
   if (a.logins) await uploadLogins({ ...common, home: a.logins.home, remoteHome: a.logins.remoteHome, log });
   if (staged.ntfyToken) await uploadSecret({ ...common, file: staged.ntfyToken, remoteDir: dirname(NTFY_TOKEN_IN), name: basename(NTFY_TOKEN_IN), tmpPrefix: a.secretTmp });

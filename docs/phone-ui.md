@@ -203,7 +203,7 @@ The prompt is one argv element, 1-4000 characters, and may not start with `-`. N
 
 The server validates the place against that list; a failed `git worktree add` starts nothing.
 
-**What each harness needs in the runner's sandbox.** The runner starts a new git worktree, uploads a clone of it, and on close fast-forwards the worktree to the commits made inside (loose edits become one `chore(openshell)` commit). A branch that moved on the host keeps the download under the state directory (`$TEMMO_STATE_DIR/sandbox-back/`) and logs its path; the sandbox copy goes when the sandbox's last claim drops, so that download can be the only copy.
+**What each harness needs in the runner's sandbox.** The runner starts a new git worktree, uploads a clone of it, and on close fast-forwards the worktree to the commits made inside (loose edits become one `chore(openshell)` commit). A branch that moved on the host keeps the download in a temp directory and logs its path.
 
 | Harness | Runs there | Needs |
 |---|---|---|

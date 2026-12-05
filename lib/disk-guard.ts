@@ -1,5 +1,4 @@
-// Disk-full guard: checks free space on a schedule and before heavy runs. Below the threshold the scheduled check prunes
-// docker's build cache and old unused images (in-use images stay); then, still low, it alerts once with ranked delete options.
+// Disk-full guard: checks free space on a schedule and before heavy runs; below the threshold it alerts once with ranked delete options and deletes nothing.
 import { execFile } from "node:child_process";
 import { readdirSync, statfsSync, statSync } from "node:fs";
 import path from "node:path";
@@ -15,10 +14,6 @@ const GB = 1e9;
 // A test dir touched within this window may belong to a running test run, so it is not offered.
 const LIVE_TEST_DIR_MS = 3_600_000;
 const TOOL_TIMEOUT_MS = 60_000;
-// An image prune over tens of GB can take minutes.
-const PRUNE_TIMEOUT_MS = 600_000;
-/** What the scheduled guard runs when the disk is low: docker never removes an image a container uses. */
-export const DOCKER_PRUNES: string[][] = [["builder", "prune", "-f"], ["image", "prune", "-af", "--filter", "until=24h"]];
 const ALERT_PRIORITY = 4;
 const USAGE = "usage: temmo disk [--before <label>] [--json]";
 
@@ -27,14 +22,10 @@ type Env = NodeJS.ProcessEnv;
 export type DiskOption = { kind: string; label: string; bytes: number; command: string };
 export type DiskUse = { path: string; freeBytes: number; totalBytes: number };
 type GuardState = { alertedAt: number; freeBytes: number; path: string };
-/** What an automatic prune reclaimed: docker's own totals per command, and free space before and after. */
-export type PruneReport = { reclaimedBytes: number; steps: Array<{ command: string; bytes: number; error?: string }>; freeBefore: number; freeAfter: number };
 export type GuardResult =
   | { status: "off" | "ok"; use?: DiskUse; minFreeBytes?: number }
-  | { status: "quiet"; use: DiskUse; minFreeBytes: number; alertedAt: number; pruned?: PruneReport }
-  | { status: "pruned"; use: DiskUse; minFreeBytes: number; pruned: PruneReport; message: string; detail?: string }
-  | { status: "alerted" | "unsent"; use: DiskUse; minFreeBytes: number; options: DiskOption[]; message: string; detail?: string; pruned?: PruneReport };
-type Prune = (env: Env) => Promise<Omit<PruneReport, "freeBefore" | "freeAfter">>;
+  | { status: "quiet"; use: DiskUse; minFreeBytes: number; alertedAt: number }
+  | { status: "alerted" | "unsent"; use: DiskUse; minFreeBytes: number; options: DiskOption[]; message: string; detail?: string };
 type Scan = (env: Env) => Promise<DiskOption[]>;
 type Send = (cfg: Cfg, topic: string, message: string, opts: { title: string; priority?: number }) => Promise<string | true>;
 
@@ -109,31 +100,6 @@ export function parseDockerSize(text: string): number {
   return Number(m[1]) * unit;
 }
 
-/** Bytes from a prune's summary: "Total reclaimed space: 41GB" (image prune) or "Total:\t54.2GB" (builder prune). */
-export function reclaimedBytes(text: string): number {
-  const m = /Total(?: reclaimed space)?:\s*([\d.]+\s*[kKMGT]?B)/.exec(text);
-  return m ? parseDockerSize(m[1].replace(/\s+/g, "")) : 0;
-}
-
-/** Runs each DOCKER_PRUNES command and totals what docker says it reclaimed; a failed command is reported, not thrown. */
-export async function dockerPrune(env: Env): Promise<Omit<PruneReport, "freeBefore" | "freeAfter">> {
-  const steps: PruneReport["steps"] = [];
-  for (const args of DOCKER_PRUNES) {
-    const command = `docker ${args.join(" ")}`;
-    const out = await new Promise<{ ok: boolean; stdout: string; stderr: string }>((resolve) => {
-      execFile("docker", args, { env, timeout: PRUNE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout), stderr: String(stderr || error?.message || "") }));
-    });
-    steps.push(out.ok ? { command, bytes: reclaimedBytes(out.stdout) } : { command, bytes: 0, error: out.stderr.trim().split("\n")[0] || "failed" });
-  }
-  return { reclaimedBytes: steps.reduce((sum, s) => sum + s.bytes, 0), steps };
-}
-
-/** The prune lines of a report: what each command reclaimed and the free space it left. */
-export function pruneText(p: PruneReport): string {
-  const steps = p.steps.map((s) => `  ${s.command}: ${s.error ? `failed: ${s.error}` : gbText(s.bytes)}`);
-  return [`Pruned docker (in-use images kept): reclaimed ${gbText(p.reclaimedBytes)}, free ${gbText(p.freeBefore)} -> ${gbText(p.freeAfter)}.`, ...steps].join("\n");
-}
-
 /** Reclaimable sandbox images and build cache from docker system df. */
 export async function dockerOptions(env: Env): Promise<DiskOption[]> {
   const out = await run("docker", ["system", "df", "--format", "{{json .}}"], env);
@@ -166,12 +132,11 @@ export async function scanOptions(env: Env): Promise<DiskOption[]> {
 }
 
 /** The alert text: free space, threshold, then each option with its size and the command that frees it. */
-export function alertText(use: DiskUse, minFreeBytes: number, options: DiskOption[], before = "", pruned?: PruneReport): string {
-  const head = [`Disk low: ${gbText(use.freeBytes)} free on ${use.path} (threshold ${gbText(minFreeBytes)})${before ? `, before ${before}` : ""}.`, ...(pruned ? [pruneText(pruned)] : [])].join("\n");
-  const nothing = pruned ? "nothing else was deleted" : "nothing was deleted";
-  if (!options.length) return `${head}\nNo delete option found; ${nothing}.`;
+export function alertText(use: DiskUse, minFreeBytes: number, options: DiskOption[], before = ""): string {
+  const head = `Disk low: ${gbText(use.freeBytes)} free on ${use.path} (threshold ${gbText(minFreeBytes)})${before ? `, before ${before}` : ""}.`;
+  if (!options.length) return `${head}\nNo delete option found; nothing was deleted.`;
   const lines = options.map((o, i) => `${i + 1}. ${o.label}: ${gbText(o.bytes)}\n   ${o.command}`);
-  return [head, `${nothing[0].toUpperCase()}${nothing.slice(1)}. Pick an option, largest first:`, ...lines].join("\n");
+  return [head, "Nothing was deleted. Pick an option, largest first:", ...lines].join("\n");
 }
 
 function stateFile(env: Env): string {
@@ -185,57 +150,34 @@ function covered(prior: GuardState | undefined, use: DiskUse): boolean {
 
 /**
  * Checks free space and alerts the operator once per low spell: a recovery above the threshold re-arms it, and free space halving
- * since the last alert sends one more. With prune (the scheduled check) a low disk first prunes docker and reports what that
- * reclaimed; it deletes nothing else. Returns what it decided.
+ * since the last alert sends one more. Never deletes. Returns what it decided.
  */
-export async function guardDisk({ env = process.env, before = "", project = "", now = Date.now(), use: measure = diskUse, scan = scanOptions, send = publish, cfg, prune }: {
-  env?: Env; before?: string; project?: string; now?: number; use?: (p: string) => DiskUse; scan?: Scan; send?: Send; cfg?: Cfg; prune?: Prune;
+export async function guardDisk({ env = process.env, before = "", project = "", now = Date.now(), use: measure = diskUse, scan = scanOptions, send = publish, cfg }: {
+  env?: Env; before?: string; project?: string; now?: number; use?: (p: string) => DiskUse; scan?: Scan; send?: Send; cfg?: Cfg;
 } = {}): Promise<GuardResult> {
   const settings = guardSettings(env);
   if (!settings) return { status: "off" };
-  let use = measure(settings.path);
+  const use = measure(settings.path);
   const { minFreeBytes } = settings;
   const file = stateFile(env);
-  const target = () => cfg ?? loadConfig(project ? { ...env, TEMMO_PROJECT: project } : env) as Cfg & { enabled?: boolean };
-  const sendable = (to: Cfg) => (to as { enabled?: boolean }).enabled !== false && Boolean(to.project);
   const held = await withLock(file, async (): Promise<GuardResult> => {
     const prior = readJson<GuardState>(file);
     if (use.freeBytes >= minFreeBytes) {
       if (prior) writeJson(file, {});
       return { status: "ok", use, minFreeBytes };
     }
-    let pruned: PruneReport | undefined;
-    if (prune) {
-      const freeBefore = use.freeBytes;
-      const done = await prune(env);
-      use = measure(settings.path);
-      pruned = { ...done, freeBefore, freeAfter: use.freeBytes };
-      if (use.freeBytes >= minFreeBytes) {
-        if (prior) writeJson(file, {});
-        const message = `Disk was low on ${use.path} (threshold ${gbText(minFreeBytes)}).\n${pruneText(pruned)}`;
-        const to = target();
-        if (!sendable(to)) return { status: "pruned", use, minFreeBytes, pruned, message, detail: "no project to report to" };
-        try {
-          await send(to, broadcastTopic(to.project), message, { title: `Disk pruned: ${gbText(pruned.reclaimedBytes)} reclaimed` });
-        } catch (error) {
-          return { status: "pruned", use, minFreeBytes, pruned, message, detail: (error as Error).message };
-        }
-        return { status: "pruned", use, minFreeBytes, pruned, message };
-      }
-    }
-    if (prior?.alertedAt && covered(prior, use)) return { status: "quiet", use, minFreeBytes, alertedAt: prior.alertedAt, ...(pruned ? { pruned } : {}) };
+    if (prior?.alertedAt && covered(prior, use)) return { status: "quiet", use, minFreeBytes, alertedAt: prior.alertedAt };
     const options = await scan(env);
-    const message = alertText(use, minFreeBytes, options, before, pruned);
-    const to = target();
-    const extra = pruned ? { pruned } : {};
-    if (!sendable(to)) return { status: "unsent", use, minFreeBytes, options, message, detail: "no project to alert", ...extra };
+    const message = alertText(use, minFreeBytes, options, before);
+    const target = cfg ?? loadConfig(project ? { ...env, TEMMO_PROJECT: project } : env) as Cfg & { enabled?: boolean };
+    if ((target as { enabled?: boolean }).enabled === false || !target.project) return { status: "unsent", use, minFreeBytes, options, message, detail: "no project to alert" };
     try {
-      await send(to, broadcastTopic(to.project), message, { title: `Disk low: ${gbText(use.freeBytes)} free`, priority: alertPriority(readAlertLevel(env), "question", ALERT_PRIORITY) });
+      await send(target, broadcastTopic(target.project), message, { title: `Disk low: ${gbText(use.freeBytes)} free`, priority: alertPriority(readAlertLevel(env), "question", ALERT_PRIORITY) });
     } catch (error) {
-      return { status: "unsent", use, minFreeBytes, options, message, detail: (error as Error).message, ...extra };
+      return { status: "unsent", use, minFreeBytes, options, message, detail: (error as Error).message };
     }
     writeJson(file, { alertedAt: now, freeBytes: use.freeBytes, path: use.path });
-    return { status: "alerted", use, minFreeBytes, options, message, ...extra };
+    return { status: "alerted", use, minFreeBytes, options, message };
   });
   return held.locked ? held.value : { status: "quiet", use, minFreeBytes, alertedAt: 0 };
 }
@@ -245,8 +187,8 @@ export function guardBeforeRun(before: string, { env = process.env, project = ""
   return guardDisk({ env, before, project }).then((r) => { if (r.status === "alerted" || r.status === "unsent") log(`disk guard: ${r.status} before ${before}`); }, (error: Error) => log(`disk guard: ${error.message}`));
 }
 
-/** `temmo disk [--before <label>] [--json]`: one check, as a schedules.json entry runs it; a low disk prunes docker first unless defaults.json sets diskAutoPrune false. */
-export async function diskCli(argv: string[], { env, out, err, prune = dockerPrune }: { env: Env; out: { write: (t: string) => void }; err: { write: (t: string) => void }; prune?: Prune }): Promise<number> {
+/** `temmo disk [--before <label>] [--json]`: one check, as a schedules.json entry runs it. */
+export async function diskCli(argv: string[], { env, out, err }: { env: Env; out: { write: (t: string) => void }; err: { write: (t: string) => void } }): Promise<number> {
   const at = argv.indexOf("--before");
   const before = at >= 0 ? argv[at + 1] ?? "" : "";
   const known = argv.every((arg, i) => arg === "--json" || arg === "--before" || (i > 0 && argv[i - 1] === "--before"));
@@ -254,7 +196,7 @@ export async function diskCli(argv: string[], { env, out, err, prune = dockerPru
     err.write(`temmo: ${USAGE}\n`);
     return 2;
   }
-  const result = await guardDisk({ env, before, prune: autoDefaults(env)?.diskAutoPrune === false ? undefined : prune });
+  const result = await guardDisk({ env, before });
   if (argv.includes("--json")) out.write(`${JSON.stringify(result, null, 2)}\n`);
   else if ("message" in result) out.write(`${result.message}\n`);
   const free = result.use ? `${gbText(result.use.freeBytes)} free` : "off: no defaults.json";

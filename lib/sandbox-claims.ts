@@ -1,28 +1,24 @@
 // The claim ledger and the landing the runner's OpenShell session adapters share: one sandbox per harness and project,
 // landed on the host worktree and deleted when its last claim drops. The landing half moved out of runner/adapters/cursor.mjs.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
   commitUncommitted, DEPS, destroyOwnedSandboxes, downloadTree, execArgv, OUT, runTool, SYNC_TIMEOUT_MS, TOOLS, uploadFile, uploadTree, whenSandboxReady, WORK,
 } from "./sandbox.ts";
 import type { Env, Run } from "./sandbox.ts";
-import { listProjects, stateDir } from "./config.ts";
 
 export type Log = (line: string) => void;
 export type Exec = (name: string, command: string[]) => Promise<Run>;
 /** How a landing prefixes its log lines and trails its commit of loose work. */
 export type Landing = { label: string; trailer: string };
-/** Which sessions hold each sandbox, and the /sandbox/work folder each one owns; the sandbox goes with the last claim. */
+/** Which sessions hold each sandbox; the sandbox goes with the last claim. */
 export type ClaimLedger = {
-  /** workdir is the basename of the session's folder under WORK; a later claim by the same id without one keeps it. */
-  claim(name: string, id: string, workdir?: string): void;
+  claim(name: string, id: string): void;
   holds(name: string, id: string): boolean;
   /** true when this dropped the last claim */
   drop(name: string, id: string): boolean;
-  /** The WORK folders the live claims on a sandbox own. */
-  workdirs(name: string): Set<string>;
 };
 
 const GIT_TIMEOUT_MS = 120_000;
@@ -63,28 +59,23 @@ export async function uploadClone({ openshell, env, sandbox, cwd, remote }: {
 }
 
 // Lands a sandbox clone's work on the host work tree the way builders do: loose changes become one commit, then the
-// host fast-forwards to it. A branch that moved on the host keeps the download and says where it is: under the state
-// dir, not tmp, because the sandbox (and its copy) goes when the last claim drops and a reboot clears tmp.
+// host fast-forwards to it. A branch that moved on the host keeps the download and says where it is.
 async function landClone({ openshell, env, sandbox, cwd, log, label, trailer }: {
   openshell: string; env: Env; sandbox: string; cwd: string; log: Log; label: string; trailer: string;
 }): Promise<boolean> {
-  const kept = join(stateDir(env), "sandbox-back");
-  mkdirSync(kept, { recursive: true });
-  const incoming = mkdtempSync(join(kept, `${basename(cwd)}-`));
+  const incoming = mkdtempSync(join(tmpdir(), "temmo-sandbox-back-"));
   const back = join(incoming, basename(cwd));
   let keep = false;
   try {
     await downloadTree({ openshell, env, sandbox, remote: `${WORK}/${basename(cwd)}`, local: back });
     if (!existsSync(join(back, ".git"))) throw new Error("the downloaded workspace has no git repository");
     await commitUncommitted({ git: (repo, args) => git(repo, args, env), repo: back, message: LOOSE_WORK_COMMIT, trailer });
-    // A count that fails (the host HEAD is not in the clone) is unknown, not zero: the ff-only merge below decides.
-    const counted = await git(back, ["rev-list", "--count", "HEAD", "--not", (await git(cwd, ["rev-parse", "HEAD"], env)).trim()], env).catch(() => "");
-    const ahead = counted.trim() === "" ? -1 : Number(counted.trim()) || 0;
+    const ahead = Number((await git(back, ["rev-list", "--count", "HEAD", "--not", (await git(cwd, ["rev-parse", "HEAD"], env)).trim()], env).catch(() => "0")).trim()) || 0;
     if (!ahead) return true;
     await git(cwd, ["fetch", "--quiet", back, "HEAD"], env);
     try {
       await git(cwd, ["merge", "--quiet", "--ff-only", "FETCH_HEAD"], env);
-      log(`${label}: landed ${ahead > 0 ? `${ahead} commit(s)` : "the work"} from the sandbox on ${cwd}`);
+      log(`${label}: landed ${ahead} commit(s) from the sandbox on ${cwd}`);
     } catch (error) {
       keep = true;
       log(`${label}: could not fast-forward ${cwd}; the sandbox work is kept in ${back}: ${(error as Error).message}`);
@@ -115,78 +106,22 @@ export async function syncSandboxBack({ openshell, env, sandbox, cwd, log = () =
 
 /** The claim ledger: which sessions hold each sandbox; the sandbox goes with the last claim. */
 export function createClaimLedger(): ClaimLedger {
-  const claims = new Map<string, Map<string, string>>();
+  const claims = new Map<string, Set<string>>();
   return {
-    claim(name, id, workdir) {
-      const held = claims.get(name) ?? new Map<string, string>();
-      held.set(id, workdir || held.get(id) || "");
-      claims.set(name, held);
+    claim(name, id) {
+      const set = claims.get(name) ?? new Set();
+      set.add(id);
+      claims.set(name, set);
     },
     holds: (name, id) => claims.get(name)?.has(id) === true,
     drop(name, id) {
-      const held = claims.get(name);
-      if (!held?.delete(id)) return false;
-      if (held.size) return false;
+      const set = claims.get(name);
+      if (!set?.delete(id)) return false;
+      if (set.size) return false;
       claims.delete(name);
       return true;
     },
-    workdirs: (name) => new Set([...(claims.get(name)?.values() ?? [])].filter(Boolean)),
   };
-}
-
-/** The folder name a session's worktree gets under WORK; "" for a path that names no folder. */
-export const workdirName = (cwd: string): string => {
-  const name = cwd ? basename(cwd) : "";
-  return name && !name.startsWith(".") ? name : "";
-};
-
-/** Deletes a landed session's copy and its fetch marker from the shared sandbox; never throws. */
-async function removeWork(a: { exec: Exec; sandbox: string; name: string; log: Log; label: string }): Promise<boolean> {
-  const out = await a.exec(a.sandbox, ["rm", "-rf", `${WORK}/${a.name}`, `${WORK}/.fetched/${a.name}`]).catch((error: Error) => ({ code: 1, stdout: "", stderr: error.message }));
-  if (out.code === 0) a.log(`${a.label}: removed ${WORK}/${a.name} from ${a.sandbox} after landing it`);
-  else a.log(`${a.label}: could not remove ${WORK}/${a.name} from ${a.sandbox}: ${(out.stderr || "").trim() || `exit ${out.code}`}`);
-  return out.code === 0;
-}
-
-// Lists each folder under WORK as name, clean|dirty|nogit|error, HEAD. Dot folders (.fetched, .fetch) are not sessions.
-const LIST_WORK = 'export GIT_EXEC_PATH="$2" LD_LIBRARY_PATH="$3"; for d in "$1"/*/; do d="${d%/}"; [ -d "$d" ] && [ ! -L "$d" ] || continue; n="${d##*/}";'
-  + ' if [ ! -e "$d/.git" ]; then printf "%s\tnogit\t\n" "$n"; continue; fi;'
-  + ' s=$("$4" -C "$d" status --porcelain 2>/dev/null) || { printf "%s\terror\t\n" "$n"; continue; };'
-  + ' h=$("$4" -C "$d" rev-parse --verify -q HEAD 2>/dev/null) || h=""; if [ -n "$s" ]; then c=dirty; else c=clean; fi; printf "%s\t%s\t%s\n" "$n" "$c" "$h"; done';
-
-/**
- * Deletes the folders under WORK that no live claim owns, left by sessions whose release never removed them. A folder
- * goes only when its clone is clean (no changed tracked files and no untracked ones; ignored files do not count) and its HEAD is a commit the host repo has; the rest are kept and logged.
- */
-export async function sweepWork(a: {
-  env: Env; exec: Exec; sandbox: string; owned: Set<string>; hostRepo: string; log: Log; label: string;
-}): Promise<{ removed: string[]; kept: string[] }> {
-  const removed: string[] = [];
-  const kept: string[] = [];
-  const listed = await a.exec(a.sandbox, ["sh", "-c", LIST_WORK, "sh", WORK, `${TOOLS}/git-core`, `${TOOLS}/lib`, `${TOOLS}/git-core/git`]);
-  if (listed.code !== 0) {
-    a.log(`${a.label}: could not list ${WORK} in ${a.sandbox}: ${listed.stderr.trim() || `exit ${listed.code}`}`);
-    return { removed, kept };
-  }
-  for (const line of listed.stdout.split("\n").filter(Boolean)) {
-    const [name, state, head = ""] = line.split("\t");
-    if (!workdirName(name) || a.owned.has(name)) continue;
-    const keep = (why: string) => { kept.push(name); a.log(`${a.label}: kept ${WORK}/${name} in ${a.sandbox}: ${why}`); };
-    if (state !== "clean") { keep(state === "dirty" ? "uncommitted changes" : state === "nogit" ? "not a git clone" : "git status failed"); continue; }
-    if (!/^[0-9a-f]{40,64}$/.test(head)) { keep("no HEAD commit"); continue; }
-    if (!a.hostRepo) { keep("no host repo to check its HEAD against"); continue; }
-    const known = await runTool("git", ["-C", a.hostRepo, "cat-file", "-e", `${head}^{commit}`], { env: a.env, timeoutMs: GIT_TIMEOUT_MS });
-    if (known.code !== 0) { keep(`HEAD ${head.slice(0, 8)} is not in ${a.hostRepo}`); continue; }
-    if (await removeWork({ exec: a.exec, sandbox: a.sandbox, name, log: a.log, label: a.label })) removed.push(name);
-  }
-  if (removed.length || kept.length) a.log(`${a.label}: swept ${a.sandbox}: removed ${removed.length}, kept ${kept.length} unclaimed folder(s)`);
-  return { removed, kept };
-}
-
-/** The host repo of a registered project, whose objects every one of its worktrees shares; "" when none is registered. */
-export function projectRoot(env: Env, project: string): string {
-  const found = listProjects(env).find((p: { project?: unknown; root?: unknown }) => p.project === project && typeof p.root === "string");
-  return found ? String(found.root) : "";
 }
 
 /** Whether a restored record holds a session sandbox: openshell, not ended, addressed, and not a builder's (a builder settles its own work in lib/builder/settle.ts). */
@@ -335,15 +270,11 @@ export async function syncBackWork(a: {
   }
 }
 
-/**
- * Lands the session's work, drops its claim, and deletes its copy from the sandbox once it landed and no other claim owns it;
- * with the last claim it runs stopBox and deletes the sandbox. A copy whose landing failed stays.
- */
+/** Lands the session's work, drops its claim, and with the last claim runs stopBox, forgets the staged work, and deletes the sandbox. */
 export async function releaseClaim(a: {
   openshell: string; env: Env; ledger: ClaimLedger;
   name: string; id: string; project: string; owner: string; cwd: string;
   log: Log; landing: Landing;
-  exec?: Exec;
   forgetWork?: (cwd: string) => void;
   stopBox?: () => Promise<void>;
 }): Promise<boolean> {
@@ -351,13 +282,7 @@ export async function releaseClaim(a: {
   let ok = true;
   if (a.cwd) ok = await syncSandboxBack({ openshell: a.openshell, env: a.env, sandbox: a.name, cwd: a.cwd, log: a.log, label: a.landing.label, trailer: a.landing.trailer });
   a.forgetWork?.(a.cwd);
-  const last = a.ledger.drop(a.name, a.id);
-  // The last claim deletes the whole sandbox below; before that, a landed copy no other session uses goes now.
-  const work = workdirName(a.cwd);
-  if (!last && ok && work && !a.ledger.workdirs(a.name).has(work)) {
-    await removeWork({ exec: a.exec ?? makeExec(a.openshell, a.env), sandbox: a.name, name: work, log: a.log, label: a.landing.label });
-  }
-  if (!last) return ok;
+  if (!a.ledger.drop(a.name, a.id)) return ok;
   if (a.stopBox) await a.stopBox();
   const out = await destroyOwnedSandboxes({ openshell: a.openshell, env: a.env, project: a.project, kind: "session", owner: a.owner, log: a.log });
   if (!out.ok) a.log(`${a.landing.label}: could not delete sandbox ${a.name}: ${out.detail}`);

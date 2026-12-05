@@ -83,7 +83,7 @@ export function withOpenShell(host: ReturnType<typeof createOpenCodeAdapter>, sa
     open: (options: Json, ctx: SessionContext) => (options.place === "openshell" ? sandboxed.open(options, ctx) : host.open(options, ctx)),
     resume: (record: Json, ctx: SessionContext, env?: Json) => (record.place === "openshell" ? sandboxed.resume(record, ctx, env) : host.resume(record, ctx)),
     restore: (record: Json) => sandboxed.restore(record),
-    reapplyPolicy: (projects: string[], log?: (line: string) => void) => sandboxed.reapplyPolicy(projects, log),
+    reapplyPolicy: (projects: string[]) => sandboxed.reapplyPolicy(projects),
     release: (record: Json) => sandboxed.release(record),
     async shutdown() {
       await Promise.allSettled([host.shutdown(), sandboxed.shutdown()]);

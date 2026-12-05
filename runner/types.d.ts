@@ -144,7 +144,7 @@ export interface Adapter {
   listModels(env: Record<string, string>): Promise<Model[]>;
   listCommands(cwd: string, env: Record<string, string>): Promise<SlashCommand[]>;
   // Replaces the policy on the existing sandboxes of these projects. The runner calls it once at boot, after a deploy restart.
-  reapplyPolicy?(projects: string[], log?: (line: string) => void): Promise<void>;
+  reapplyPolicy?(projects: string[]): Promise<void>;
   // Called before a runner stop closes the session handles: handles closed after it leave their sandbox in place for the next boot.
   suspend?(): void;
   // Stops shared children (one Codex app-server, one ACP process) once every session closed.

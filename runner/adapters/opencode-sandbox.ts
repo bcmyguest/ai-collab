@@ -12,11 +12,9 @@ import { NODE_IN, opencodeSandboxMcpEntry, uploadApp } from "../../lib/sandbox-a
 import { opencodeRequest } from "../../lib/opencode-api.ts";
 import type { OpencodeEndpoint } from "../../lib/opencode-api.ts";
 import {
-  ensureSandbox, execArgv, fileHash, HOME_IN, opencodeSandboxName, refreshSandboxPolicies, SANDBOX, sandboxFileHash, sandboxLabels, uploadSecret, uploadTree, uploadVerifiedSecret, WORK,
+  ensureSandbox, execArgv, HOME_IN, opencodeSandboxName, refreshSandboxPolicies, SANDBOX, sandboxLabels, uploadSecret, uploadTree, WORK,
 } from "../../lib/sandbox.ts";
-import {
-  claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, projectRoot, releaseClaim, sweepWork, syncBackWork, uploadClone, workdirName,
-} from "../../lib/sandbox-claims.ts";
+import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
 
@@ -28,8 +26,6 @@ type Inner = Json;
 type Box = {
   name: string; project: string; owner: string; endpoint: OpencodeEndpoint | null; inner: Inner;
   serve: ChildProcess | null; forward: ChildProcess | null; uploaded: Set<string>; policyDir: string; ready: Promise<void>;
-  /** SHA-256 of the login last copied in and verified; "" before the first. */
-  login: string;
 };
 
 // The port `opencode serve` listens on inside the sandbox; only the forward reaches it.
@@ -192,7 +188,11 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    await ensureLogin(box, home);
+    const auth = join(env.XDG_DATA_HOME || join(home, ".local", "share"), "opencode", "auth.json");
+    if (existsSync(auth)) {
+      await uploadSecret({ openshell, env, sandbox: box.name, file: auth, remoteDir: `${HOME_IN}/.local/share/opencode`, tmpPrefix: "temmo-opencode-secret-" })
+        .catch((error: Error) => log(`opencode: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
+    }
     await exec(box.name, ["sh", "-c", STOP_OLD]);
 
     let tail = "";
@@ -238,24 +238,12 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     box.inner = makeAdapter(() => box.endpoint);
   }
 
-  /**
-   * Copies OpenCode's login in when the host file changed since the last verified copy or the sandbox copy is empty or
-   * gone; a copy that does not match the host file fails the open.
-   */
-  async function ensureLogin(box: Box, home: string) {
-    const auth = join(env.XDG_DATA_HOME || join(home, ".local", "share"), "opencode", "auth.json");
-    if (!existsSync(auth)) return;
-    const remoteDir = `${HOME_IN}/.local/share/opencode`;
-    if (box.login && box.login === fileHash(auth) && await sandboxFileHash({ openshell, env, sandbox: box.name, file: `${remoteDir}/auth.json` }) === box.login) return;
-    box.login = await uploadVerifiedSecret({ openshell, env, sandbox: box.name, file: auth, remoteDir, tmpPrefix: "temmo-opencode-secret-", what: "the opencode login" });
-  }
-
   // The running server for a project's sandbox, started once and shared.
   async function boxFor(project: string, home: string, log: (line: string) => void): Promise<Box> {
     const name = opencodeSandboxName(project);
     const known = boxes.get(name);
     if (known) { await known.ready; return known; }
-    const box: Box = { name, project, owner: ownerOf(project), endpoint: null, inner: null, serve: null, forward: null, uploaded: new Set(), policyDir: "", ready: Promise.resolve(), login: "" };
+    const box: Box = { name, project, owner: ownerOf(project), endpoint: null, inner: null, serve: null, forward: null, uploaded: new Set(), policyDir: "", ready: Promise.resolve() };
     boxes.set(name, box);
     box.ready = startBox(box, home, log);
     try {
@@ -283,7 +271,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
 
   // Lands the session's work on its host worktree, drops its claim, and deletes the sandbox with the last claim.
   const releaseClaimFor = (name: string, id: string, project: string, cwd: string, log: (line: string) => void) => releaseClaim({
-    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing, exec,
+    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing,
     forgetWork: (work: string) => { boxes.get(name)?.uploaded.delete(work); },
     stopBox: async () => { const box = boxes.get(name); if (box) await stopBox(box); },
   });
@@ -313,12 +301,10 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       refuseTeam(options.patternRun);
       const name = opencodeSandboxName(options.project);
       const id = randomUUID();
-      ledger.claim(name, id, workdirName(options.cwd));
+      ledger.claim(name, id);
       let box: Box | undefined;
       try {
-        const home = options.env?.HOME || env.HOME || homedir();
-        box = await boxFor(options.project, home, ctx.log);
-        await ensureLogin(box, home);
+        box = await boxFor(options.project, options.env?.HOME || env.HOME || homedir(), ctx.log);
         const workdir = await stageWork(box, options.cwd, false);
         // The server runs in the sandbox, so the session is created in the sandbox's copy of the worktree.
         return wrap(await box.inner.open({ ...options, cwd: workdir }, ctx), box, id, options.cwd, ctx);
@@ -333,18 +319,13 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       // A restored record already holds its claim under its address; resuming takes that claim over.
       // A failed resume keeps the claim: the sandbox holds the session's work until release lands it.
       const id = record.address || randomUUID();
-      ledger.claim(name, id, workdirName(record.cwd || ""));
-      const home = runEnv.HOME || env.HOME || homedir();
-      const box = await boxFor(record.project, home, ctx.log);
-      await ensureLogin(box, home);
+      ledger.claim(name, id);
+      const box = await boxFor(record.project, runEnv.HOME || env.HOME || homedir(), ctx.log);
       await stageWork(box, record.cwd, true);
       return wrap(await box.inner.resume(record, ctx), box, id, record.cwd, ctx);
     },
-    /**
-     * A runner start replaces the policy on the project sandboxes that already exist, so a deploy reaches idle ones too,
-     * and sweeps the worktree copies no claim owns out of them.
-     */
-    async reapplyPolicy(projects: string[], log: (line: string) => void = () => {}) {
+    /** A runner start replaces the policy on the project sandboxes that already exist, so a deploy reaches idle ones too. */
+    async reapplyPolicy(projects: string[]) {
       const names = projects.map((project) => opencodeSandboxName(project));
       if (!names.length) return;
       const { ports } = sandboxConfig(hostOpencodeConfig(env, env.HOME || homedir()));
@@ -352,12 +333,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
       try {
         const policy = join(dir, "policy.yaml");
         writeFileSync(policy, `${JSON.stringify(opencodePolicy(ports), null, 2)}\n`, { mode: 0o600 });
-        const present = await refreshSandboxPolicies({ openshell, env, names, policy });
-        for (const name of present) {
-          const project = projects.find((p) => opencodeSandboxName(p) === name) ?? "";
-          await sweepWork({ env, exec, sandbox: name, owned: ledger.workdirs(name), hostRepo: projectRoot(env, project), log, label: LABEL })
-            .catch((error: Error) => log(`${LABEL}: could not sweep ${name}: ${error.message}`));
-        }
+        await refreshSandboxPolicies({ openshell, env, names, policy });
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -365,7 +341,7 @@ export function createSandboxedOpenCode({ env = process.env, makeAdapter, readyT
     /** A record restored after a runner restart holds its sandbox until it resumes or is released. */
     restore(record: Json) {
       if (!claimableRecord(record)) return;
-      ledger.claim(opencodeSandboxName(record.project), record.address, workdirName(record.cwd || ""));
+      ledger.claim(opencodeSandboxName(record.project), record.address);
     },
     /** Ends a restored record that never resumed: lands its work and deletes the sandbox when no other session holds it. */
     async release(record: Json) {
