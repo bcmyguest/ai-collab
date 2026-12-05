@@ -59,6 +59,7 @@ import { sessionOfCommand } from "../lib/schedule-session.ts";
 import { ALLOW_HOST_AGENT_ENV } from "../lib/agent-guard.ts";
 import { noSubagentEnv } from "../lib/subagent-guard.ts";
 import { lessonsNote } from "../lib/lessons.ts";
+import { createTurnHold } from "../lib/turn-hold.ts";
 import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
@@ -237,6 +238,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   // Worktrees placeCwd created in this process, so only a new one runs its setup.
   const freshWorktrees = new Set<string>();
   let stopped = false;
+  // The deploy drain: while it holds, no new turn starts (lib/turn-hold.ts, docs/deploy-drain.md).
+  const turnHold = createTurnHold();
   let lastPruneAt = -Infinity;
   // In-memory read positions of the pump's peeks, keyed by lane, state file and topic; see recordPeek in lib/messaging.ts.
   const pumpPeeks = new Map();
@@ -991,7 +994,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (reports && !done.resumeChild) await reportToParent(s, { outcome: "interrupted" });
         return done;
       };
-      // Outside the step, so the recorded step sequence is unchanged: input to an offline harness waits for its restart.
+      // Outside the step, so the recorded step sequence is unchanged: input to an offline harness waits for its restart,
+      // and input that arrives while a deploy drains waits for the restarted runner.
+      if (turnHold.state().holding) await turnHold.admit(s.signal);
       if (s.record.down) await restarted(s);
       const sent = await wf.step("run.send", async () => {
         try {
@@ -1150,6 +1155,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const pad = await sessionPad(s);
       let firstTurn = true;
       for (let batch = first; ; ) {
+        // A deploy draining the runner holds the batch unreserved; the restarted runner wakes the session with it.
+        if (turnHold.state().holding) await turnHold.admit(s.signal);
         // Reserved under this workflow's id before the turn: the hooks and the waiter skip these messages.
         let got;
         for (let tries = 0; ; tries += 1) {
@@ -2695,6 +2702,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
+    holdTurns: (ttlMs: number) => turnHold.hold(ttlMs), releaseTurns: () => turnHold.release(), turnHold: () => turnHold.state(),
     start, queuedStarts, cancelQueued, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, restart, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.

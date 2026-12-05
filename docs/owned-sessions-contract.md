@@ -391,6 +391,8 @@ HTTP/1.1 JSON over a unix socket: `TEMMO_RUNNER_SOCKET`, else `$XDG_RUNTIME_DIR/
 | `GET /v1/harnesses/:harness/models` | | `{models}` |
 | `GET /v1/harnesses/:harness/commands?project=` | | `{commands}` |
 | `GET /v1/sessions` | | `{sessions: [view]}` |
+| `POST /v1/turn-hold` | `{ttlMs}` (capped at 30 min) | `{holding: true, since, until}`: no new turn starts until `until` or a release; turns already running go on ([deploy drain](deploy-drain.md)) |
+| `GET /v1/turn-hold` / `DELETE /v1/turn-hold` | | `{holding, since?, until?}`; DELETE releases the hold |
 | `POST /v1/sessions` | `{project, harness, prompt, model?, place?: "folder"\|"worktree", permissionMode? (default: see Permission modes)}` | 201 `{status:"started", session, nativeId, workflowId, detail}` once `open` and `claim` are done; at most one start per 10 s |
 | `GET /v1/sessions/:harness/:label` | | `view`: `{session, harness, project, nativeId, workflowId, cwd, place, status, permissionMode, model?, run, approvals, cut?}` |
 | `POST /v1/sessions/:harness/:label/send` | `{text, steer?}` | 202 `{status: "sent"\|"queued"\|"steered"}` |

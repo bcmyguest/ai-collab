@@ -32,7 +32,7 @@ type RunScope = { run?: LandRun; cwd?: string };
 /** An open PR into main as the UI lists it. */
 export type OpenPr = { number: number; title: string; url: string; branch: string; headSha: string; additions: number; deletions: number; checks: string };
 /** What deployHost reports; line is the one-line summary the CLI prints. */
-export type DeployResult = { status: "deployed" | "skipped" | "failed" | "unchanged"; reason?: string; line?: string; built?: false; from?: string; to?: string };
+export type DeployResult = { status: "deployed" | "skipped" | "failed" | "unchanged" | "deferred"; reason?: string; line?: string; built?: false; from?: string; to?: string };
 type TaskBackend = {
   add: (fields: { title: string }, now: number) => Promise<{ id: string }>;
   submitReview: (id: string, packet: Json, now: number) => Promise<Json>;
@@ -244,7 +244,8 @@ export async function deployHost({
   if (ifMoved) {
     const fetched = await git("fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main");
     if (fetched.status !== 0) return { status: "failed", reason: "fetch origin main", line: "failed: fetch origin main" };
-    if ((deployed ?? await revParse("HEAD")) === await revParse("refs/remotes/origin/main")) return { status: "unchanged" };
+    const main = await revParse("refs/remotes/origin/main");
+    if ((deployed ?? await revParse("HEAD")) === main) return { status: "unchanged", line: `unchanged: main at ${main.slice(0, SHORT)}` };
   }
   const branch = (await git("symbolic-ref", "--short", "HEAD")).stdout.trim();
   if (branch !== "main") return skip(`the host checkout is on ${branch || "no branch"}, not on main`);
@@ -282,7 +283,7 @@ export async function startDeploy({ run = execRun, nodePath = process.execPath, 
 /** The runner schedule that runs `deploy --if-moved` every 5 minutes. */
 export function autoDeployEntry({ nodePath = process.execPath, hostCheckout = HOST_CHECKOUT }: { nodePath?: string; hostCheckout?: string } = {}) {
   return {
-    name: "auto-deploy", everyMs: AUTO_DEPLOY_EVERY_MS, cwd: hostCheckout, timeoutMs: AUTO_DEPLOY_TIMEOUT_MS,
+    name: "auto-deploy", everyMs: AUTO_DEPLOY_EVERY_MS, cwd: hostCheckout, timeoutMs: AUTO_DEPLOY_TIMEOUT_MS, reportsOutcome: true as const,
     command: [nodePath, join(hostCheckout, "scripts/temmo.mjs"), "deploy", "--if-moved"],
   };
 }
@@ -311,6 +312,17 @@ export function readLastDeploy(env: Env = process.env): Json {
 export function writeLastDeploy(env: Env, record: Json): void {
   writeJson(lastDeployPath(env), record);
 }
+
+/**
+ * The line a runner logs at boot when the last deploy asked for this restart: "auto-deploy: restarted at <sha>".
+ * restartAt is when the deploy started the restart; a boot more than RESTART_NOTE_MS later is some other restart.
+ */
+export function restartNote(record: Json, bootAt: number): string | null {
+  const at = Date.parse(record?.restartAt ?? "");
+  if (record?.status !== "deployed" || !Number.isFinite(at) || bootAt < at || bootAt - at > RESTART_NOTE_MS) return null;
+  return `${record.by === "auto-deploy" ? "auto-deploy" : "deploy"}: restarted at ${String(record.sha ?? record.deployed ?? "").slice(0, SHORT)}`;
+}
+const RESTART_NOTE_MS = 10 * 60_000;
 
 /** {deployed: ref} while a tree other than main serves the services, else {}; an unreadable record counts as main. */
 export function deployedField(env: Env = process.env): DeployedField {
