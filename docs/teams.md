@@ -172,4 +172,4 @@ flowchart LR
 | `head` | Opus | Ranks removal candidates with the search that proves no use: dead code, stale or duplicate rules (oncebitten and prose), unused functionality, redundant tests. Removes one item per branch with its imports, docs and tests that only covered it; runs typecheck, lint, `oncebitten check` and the touched tests. |
 | `reviewer` | Opus | Repeats the evidence search, re-runs the tests, declines if anything still uses the item or an assertion weakened. |
 
-Dead code and stale rules go straight to PRs. Removing user-facing functionality or a test waits for the operator's answer on the task board.
+Its goal is to remove code. Everything goes straight to PRs except removing user-facing functionality, which waits for the operator's answer on the task board.
