@@ -1557,7 +1557,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       // Projects auto-joined from a session's repo have no projects.json entry, so Close and Delete do not apply.
       autoProjects: shown.map(item => item.cfg.project).filter(name => !readProjectsFile(env).some(entry => entry?.project === name)),
       view: { harness, session, ...(scope ? { scope } : {}) },
-      ...runTerminal.snapshot(project.cfg, session),
+      // A run request shows in its session's view and in that session's thread, nowhere else (web/server/run-terminal.ts).
+      ...runTerminal.snapshot(project.cfg, [...(session ? [session] : []), ...(thread ? project.threads?.list()?.find((item: Json) => item.id === thread)?.sessions || [] : [])]),
       harnesses: harnesses(project, placed(list), last),
       // Unfinished subagent runs ride on each agent for the composer's @session/run picker.
       agents: list.map(agent => {

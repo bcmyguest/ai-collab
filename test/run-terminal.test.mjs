@@ -139,7 +139,7 @@ test("bus replies and approval answers cannot run a request", async (t) => {
 test("end to end: the agent requests, the UI shows the script and hash, a click runs it, and the agent reads the result", async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());
-  const env = { ...peerEnv(fake, { peer: "claude" }), ...ON };
+  const env = { ...peerEnv(fake, { peer: "claude", TEMMO_PEERS: "claude,alice,bob,carol" }), ...ON };
   const cfg = loadConfig(env);
   const cwd = tempDir(t, "temmo-run-");
   const client = toolClient({ env, host: "claude" });
@@ -153,7 +153,7 @@ test("end to end: the agent requests, the UI shows the script and hash, a click 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   t.after(() => { clearTimeout(timer); ctrl.abort(); ui.close(); });
-  const stream = sse(ui.events(new Request(`${base}/api/events?project=demo`, { signal: ctrl.signal })));
+  const stream = sse(ui.events(new Request(`${base}/api/events?project=demo&session=${encodeURIComponent(`claude#${SESSION}`)}`, { signal: ctrl.signal })));
   const post = (userAction) => ui.handle(new Request(`${base}/api/a2ui`, {
     method: "POST", headers: { Origin: base, "Content-Type": "application/json" }, body: JSON.stringify({ project: "demo", forwardedProps: { a2uiAction: { userAction } } }),
   }), "a2ui");
