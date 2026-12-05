@@ -41,6 +41,11 @@ export function sessionTurns(rows) {
   return new Map([...groupBy(rows, row => row.agent)].map(([agent, own]) => [agent, splitTurns(own)]));
 }
 
+/** Messages or activity rows after the chat's clear marker (epoch seconds); 0 keeps them all. */
+export function afterClear(items, cleared) {
+  return cleared > 0 ? items.filter(item => item.time > cleared) : items;
+}
+
 /** Operator answers whose question or approval card is in the list; the card shows the answer, so its bubble goes. */
 export function withoutAnswered(messages) {
   const asks = new Set();
