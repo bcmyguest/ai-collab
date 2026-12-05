@@ -1,4 +1,9 @@
-# Temmo
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Temmo" height="56">
+  </picture>
+</h1>
 
 [![npm](https://img.shields.io/npm/v/@temmo/cli)](https://www.npmjs.com/package/@temmo/cli)
 
@@ -43,6 +48,8 @@ sequenceDiagram
   A-->>You: "Fixed. PR #42 is green."
   You->>T: Merge
 ```
+
+![Where agents run: you steer from your phone, Temmo runs on your machine, and the agent team works in an OpenShell sandbox](docs/where-agents-run.svg)
 
 [Architecture](docs/architecture-diagrams.md) · [Security model](docs/security.md)
 

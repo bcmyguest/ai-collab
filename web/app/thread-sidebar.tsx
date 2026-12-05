@@ -51,7 +51,7 @@ const PR_TONE = { merged: "text-foreground", open: "text-foreground", draft: "te
 function Wordmark({ current, navigate }: { current: boolean; navigate: Navigate }) {
   return <button type="button" data-tap onClick={() => navigate({ level: "home" })} aria-current={current ? "page" : undefined} title="Home: every project"
     className="flex items-center gap-2 rounded-md px-1 text-base font-semibold tracking-tight text-foreground">
-    <Logo/><span>ai<span className="text-muted-foreground">-</span>collab</span>
+    <Logo/><span>temmo</span>
   </button>;
 }
 

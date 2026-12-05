@@ -28,13 +28,14 @@ export const LAYOUT = {
   bezel: BEZEL,
 };
 export const FPS = 8;
-const MAX_BYTES = 3 * 1024 * 1024; // above this, re-encode at 2 fps less
+const MAX_BYTES = 4 * 1024 * 1024; // above this, re-encode at 2 fps less
 const MIN_FPS = 6;
 const EASE_S = 0.8;
 const TITLE_S = 2.0;
 const END_S = 1.8;
 const FADE_S = 0.35;
 const DIFF = 12; // per-channel change below this keeps the previous pixel; lower values store anti-aliasing noise and double the file
+const GHOST = 2; // inside the box of changed pixels, a source change above this is rewritten so no faint copy of the last screen stays
 
 const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -89,7 +90,7 @@ function mix(a, b, k) {
 // GIF writer that re-encodes only changed pixels (the rest transparent) with a palette fit to them.
 function gifWriter({ width, height }) {
   const gif = GIFEncoder();
-  let shown = null, pending = null, frames = 0;
+  let shown = null, prev = null, pending = null, frames = 0;
   const flush = () => {
     if (!pending) return;
     gif.writeFrame(pending.index, width, height, { palette: pending.palette, delay: pending.delay, transparent: pending.transparent, transparentIndex: pending.transparentIndex, dispose: 1 });
@@ -102,15 +103,22 @@ function gifWriter({ width, height }) {
       const n = width * height;
       let changed = [];
       if (shown && !full) {
+        const off = (p, d, from = shown) => { const i = p * 4; return Math.abs(rgba[i] - from[i]) > d || Math.abs(rgba[i + 1] - from[i + 1]) > d || Math.abs(rgba[i + 2] - from[i + 2]) > d; };
+        let x0 = width, y0 = height, x1 = -1, y1 = -1;
         for (let p = 0; p < n; p++) {
-          const i = p * 4;
-          if (Math.abs(rgba[i] - shown[i]) > DIFF || Math.abs(rgba[i + 1] - shown[i + 1]) > DIFF || Math.abs(rgba[i + 2] - shown[i + 2]) > DIFF) changed.push(p);
+          if (!off(p, DIFF)) continue;
+          const x = p % width, y = (p - x) / width;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         }
-        if (!changed.length) { if (pending) pending.delay += delay; return; }
-      } else {
+        if (x1 < 0) { if (pending) pending.delay += delay; prev = rgba; return; }
+        // Inside the changed box, a pixel the source changed by less than DIFF is what a scroll or screen switch would leave behind.
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const p = y * width + x; if (off(p, DIFF) || off(p, GHOST, prev)) changed.push(p); }
+      }
+      if (!shown || full) {
         shown ||= Buffer.alloc(n * 4);
         changed = Array.from({ length: n }, (_, p) => p);
       }
+      prev = rgba;
       flush();
       const pixels = new Uint8Array(changed.length * 4);
       changed.forEach((p, j) => { pixels.set(rgba.subarray(p * 4, p * 4 + 4), j * 4); pixels[j * 4 + 3] = 255; });

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 380" width="880" height="380" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="Where agents run: you steer from your phone; Temmo's bus, runner and UI run on your machine; the agent team works inside an OpenShell sandbox">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9babfd"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9fd65a"/></marker>
+  </defs>
+  <rect width="880" height="380" rx="18" fill="#101117"/>
+  <text x="32" y="44" fill="#e6e8f5" font-size="20" font-weight="600">Where agents run</text>
+
+  <!-- phone -->
+  <rect x="40" y="110" width="104" height="184" rx="18" fill="#1a1c26" stroke="#3a3f5c" stroke-width="2"/>
+  <rect x="54" y="132" width="76" height="22" rx="6" fill="#2a2f52"/>
+  <rect x="54" y="162" width="62" height="22" rx="6" fill="#2a2f52"/>
+  <rect x="54" y="192" width="76" height="34" rx="6" fill="#1d2254" stroke="#9babfd" stroke-width="1.5"/>
+  <text x="92" y="214" fill="#c7cffe" font-size="11" text-anchor="middle">Approve?</text>
+  <text x="92" y="322" fill="#e6e8f5" font-size="14" text-anchor="middle" font-weight="600">You</text>
+  <text x="92" y="340" fill="#8a8fa8" font-size="12" text-anchor="middle">phone, tailnet</text>
+
+  <path d="M152 200H218" stroke="#9babfd" stroke-width="2.5" fill="none" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <!-- temmo services -->
+  <rect x="228" y="78" width="250" height="262" rx="14" fill="#161827" stroke="#3a3f5c" stroke-width="2"/>
+  <svg x="246" y="94" width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1d2254"/><g fill="none" stroke="#9babfd" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 6.5v14a4.5 4.5 0 0 0 4.5 4.5h1.5"/><path d="M7.5 12.5h11"/></g><circle cx="24.5" cy="12.5" r="2.4" fill="#9babfd"/></svg>
+  <text x="284" y="114" fill="#e6e8f5" font-size="15" font-weight="600">Temmo</text>
+  <text x="340" y="114" fill="#8a8fa8" font-size="12">on your machine</text>
+  <g font-size="13" fill="#e6e8f5">
+    <rect x="248" y="138" width="210" height="50" rx="10" fill="#1d2254"/>
+    <text x="264" y="160" font-weight="600">temmo-ui</text><text x="264" y="177" fill="#a9b0d6" font-size="11">phone app, push, approvals</text>
+    <rect x="248" y="200" width="210" height="50" rx="10" fill="#1d2254"/>
+    <text x="264" y="222" font-weight="600">temmo-bus</text><text x="264" y="239" fill="#a9b0d6" font-size="11">messages, threads (Postgres)</text>
+    <rect x="248" y="262" width="210" height="50" rx="10" fill="#1d2254"/>
+    <text x="264" y="284" font-weight="600">temmo-runner</text><text x="264" y="301" fill="#a9b0d6" font-size="11">starts agents, syncs git, opens PRs</text>
+  </g>
+
+  <path d="M486 225H546" stroke="#9babfd" stroke-width="2.5" fill="none" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <!-- openshell sandbox -->
+  <rect x="556" y="62" width="300" height="290" rx="14" fill="#141a10" stroke="#76B900" stroke-width="2" stroke-dasharray="7 5"/>
+  <svg x="574" y="76" width="34" height="34" viewBox="0 0 100 100"><path d="M50 9 L84 23 V51 C84 72 69 86 50 92 C31 86 16 72 16 51 V23 Z" fill="#76B900"/><g fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M37 41 L49 50 L37 59"/><path d="M55 59 H67"/></g></svg>
+  <text x="616" y="99" fill="#e6e8f5" font-size="15" font-weight="600">OpenShell sandbox</text>
+  <text x="574" y="128" fill="#9a9f8a" font-size="11">network and file policy, own git checkout</text>
+
+  <g font-size="12" fill="#e6e8f5" text-anchor="middle">
+    <rect x="646" y="146" width="120" height="44" rx="22" fill="#24301a" stroke="#76B900" stroke-width="1.5"/>
+    <text x="706" y="165" font-weight="600">lead</text><text x="706" y="181" fill="#b5c79a" font-size="10">Claude Code</text>
+    <rect x="572" y="268" width="112" height="44" rx="22" fill="#24301a" stroke="#76B900" stroke-width="1.5"/>
+    <text x="628" y="287" font-weight="600">builder</text><text x="628" y="303" fill="#b5c79a" font-size="10">Codex</text>
+    <rect x="728" y="268" width="112" height="44" rx="22" fill="#24301a" stroke="#76B900" stroke-width="1.5"/>
+    <text x="784" y="287" font-weight="600">reviewer</text><text x="784" y="303" fill="#b5c79a" font-size="10">OpenCode</text>
+  </g>
+  <g stroke="#9fd65a" stroke-width="2" fill="none">
+    <path d="M684 194L640 262" marker-end="url(#g)"/>
+    <path d="M728 194L772 262" marker-end="url(#g)"/>
+    <path d="M690 290H722" marker-start="url(#g)" marker-end="url(#g)"/>
+  </g>
+  <text x="706" y="336" fill="#9a9f8a" font-size="11" text-anchor="middle">the lead spawns and messages its team</text>
+</svg>
