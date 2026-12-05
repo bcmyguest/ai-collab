@@ -86,6 +86,7 @@ import { answerMessage, answerText, terminalMessages } from "../lib/operator-mes
 import { A2UI_ACTIVITY, choiceAnswers, surfaceAnswer, surfaceOf } from "../lib/a2ui.js";
 import { prAnswer, prSurfaceOf } from "../lib/a2ui-pr.js";
 import { runTerminalUi } from "./run-terminal.ts";
+import { runInTerminalEnabled, runWaitingSessions } from "../../lib/run-terminal.ts";
 import { projectThreads } from "./threads.ts";
 import { THREAD_ID } from "../../lib/threads.ts";
 
@@ -1021,7 +1022,9 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
   // Addresses of the project's sessions in list that wait on the operator (sessionState "waiting").
   function waitingIds(project: Json, list: Json) {
     const pending = pendingBySender(project, list);
-    return new Set(list.filter((agent: Json) => waitingOn(pending.get(agent.id), Date.now())).map((agent: Json) => agent.id));
+    // A run request still waiting for its click puts its session in Needs you, as an approval or a question does.
+    const asking = !hosted && runInTerminalEnabled(env) ? runWaitingSessions(project.cfg.stateDir, project.cfg.project) : new Set<string>();
+    return new Set(list.filter((agent: Json) => waitingOn(pending.get(agent.id), Date.now()) || asking.has(agent.id)).map((agent: Json) => agent.id));
   }
 
   // Sessions that still have a place to run: an offline one whose worktree was deleted is left out of cards and counts.

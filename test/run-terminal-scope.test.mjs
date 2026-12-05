@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test, after } from "node:test";
 import { loadConfig } from "../lib/config.ts";
-import { createRunRequest, decideRun, runStatus, sha256 } from "../lib/run-terminal.ts";
+import { createRunRequest, decideRun, runStatus, runWaitingSessions, sha256 } from "../lib/run-terminal.ts";
 import { runTerminalUi } from "../web/server/run-terminal.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
@@ -55,4 +55,13 @@ test("a thread view lists the run requests of its sessions, and a project view l
 
   assert.deepEqual(ids(ui.snapshot(cfgA, [addr(A), addr(B)])), [pending.id, failed.id].sort());
   assert.deepEqual(ids(ui.snapshot(cfgA, [])), []);
+});
+
+test("a pending request waits its session until it is decided or expires", async () => {
+  const { env, cfgA, cfgB, pending, failed } = setup();
+  const now = Date.now();
+  // A's request is still open; B's ran and is no longer waiting for a click.
+  assert.deepEqual([...runWaitingSessions(cfgA.stateDir, cfgA.project, now)], [addr(A)]);
+  assert.deepEqual([...runWaitingSessions(cfgA.stateDir, cfgA.project, now + 60 * 60 * 1000)], []);
+  assert.ok(pending.id && failed.id);
 });

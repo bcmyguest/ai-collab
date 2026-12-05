@@ -56,7 +56,7 @@ export function runTerminalUi({ env, hosted, broadcast, notify = () => {} }: {
       watcher.unref();
       watchers.push(watcher);
     },
-    /** {runRequests} for the snapshot: only the requests of the view's addresses (its session, and a thread's sessions); every request when none is given; {} while off. */
+    /** {runRequests} for the snapshot: only the requests of the view's addresses (its session, and a thread's sessions); every request when none is given (the UI server always passes the view's addresses); {} while off. */
     snapshot(cfg: TermCfg, addresses?: string[]): RunSnapshot {
       if (!on()) return {};
       const list = listed(cfg).filter(request => !addresses || addresses.includes(request.session));
