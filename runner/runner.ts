@@ -696,10 +696,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         } } : {}),
       });
       log(`${address}: ${opened.created ? "opened" : "updated"} ${opened.url} from ${opened.branch}`);
+      // Armed before the answer: a message sent once the requester has the answer finds the timer to cancel.
+      if (s.record.spawn) armPrClose(cfg, s, opened.url);
       await answer("done", opened);
       await sendMessage(cfg, "all", `PR ${opened.created ? "opened" : "updated"} for ${address} from ${opened.branch}: ${opened.url}`)
         .catch((error: Json) => log(`${address}: could not post the PR link: ${error.message}`));
-      if (s.record.spawn) armPrClose(cfg, s, opened.url);
     } catch (error: Json) {
       await answer("failed", { why: error?.message || String(error) });
     } finally {

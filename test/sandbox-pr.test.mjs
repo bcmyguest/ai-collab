@@ -97,15 +97,20 @@ test("a spawned child closes once its PR is open and no message reaches it, and 
 
 test("a direct message to a spawned child with an open PR keeps it open", async (t) => {
   const host = fakeHost();
-  const { cfg, runner, prompts } = await lab(t, { watch: true, landRun: host.run, prIdleCloseMs: 4000 });
+  const { cfg, runner, prompts } = await lab(t, { watch: true, landRun: host.run, prIdleCloseMs: 6000 });
   const parent = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
   const { session } = await runner.start(spawnChild(parent));
   await idle(runner, session);
   const result = await requestSessionPr({ ...cfg, peer: "claude", session: session.split("#")[1] }, "proof", { owned: true, seconds: 20 });
+  // The runner arms the close timer before it answers, so its deadline is at most this far off.
+  const closeBy = Date.now() + 6000;
   assert.equal(result.status, "done");
   await sendMessage({ ...cfg, peer: "operator", session: "" }, session, "hold on, one more change");
   await until(() => prompts.some((p) => p.includes("hold on, one more change")), "the message reached the child");
-  // Past the close deadline: only the cancelled timer could have closed it.
-  await new Promise((resolve) => setTimeout(resolve, 4500));
-  assert.notEqual(runner.get(session).status, "ended");
+  assert.ok(Date.now() < closeBy, "the message reached the child after the close deadline: the fixture was too slow");
+  // Poll through the deadline rather than sleep past it once: the child must never be ended.
+  while (Date.now() < closeBy + 500) {
+    assert.notEqual(runner.get(session).status, "ended");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 });
