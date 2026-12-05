@@ -56,10 +56,10 @@ export function runTerminalUi({ env, hosted, broadcast, notify = () => {} }: {
       watcher.unref();
       watchers.push(watcher);
     },
-    /** {runRequests} for the snapshot, only the session's own in a session view; {} while off. */
-    snapshot(cfg: TermCfg, session?: string): RunSnapshot {
+    /** {runRequests} for the snapshot: only the requests of the view's addresses (its session, and a thread's sessions); every request when none is given (the UI server always passes the view's addresses); {} while off. */
+    snapshot(cfg: TermCfg, addresses?: string[]): RunSnapshot {
       if (!on()) return {};
-      const list = listed(cfg).filter(request => !session || request.session === session);
+      const list = listed(cfg).filter(request => !addresses || addresses.includes(request.session));
       return { runRequests: list };
     },
     /** A2UI surfaces of the snapshot's run cards. */
