@@ -58,7 +58,9 @@ test("a thread view lists the run requests of its sessions, and a project view l
 });
 
 test("a pending request waits its session until it is decided or expires", async () => {
-  const { env, cfgA, cfgB, pending, failed } = setup();
+  const { cfgA, cfgB, pending, failed } = setup();
+  // B's run finishes before the state dir is removed, so it never writes into a deleted dir.
+  await until(() => runStatus(cfgB.stateDir, cfgB.project, failed.id).status === "done");
   const now = Date.now();
   // A's request is still open; B's ran and is no longer waiting for a click.
   assert.deepEqual([...runWaitingSessions(cfgA.stateDir, cfgA.project, now)], [addr(A)]);
