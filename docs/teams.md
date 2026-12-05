@@ -305,3 +305,15 @@ Start the project pattern with `temmo pattern start architect "#<task-id> <objec
 From the host session, check the [task board](tasks.md#decisions) and include the answer in the run brief. If the decision is pending, keep the run at the Architect role and relay the answer to that session when the operator responds. Builder task snapshots cannot observe host board updates.
 
 The required `brief ready` handoff sends the PM the task ID, objective, scope, constraints, tradeoffs, risks, and acceptance criteria. The PM returns the agreed scope and delivery next steps to the host operator for recording on the task board.
+
+## Anti-Memetics Division
+
+The project team `antimemetics` removes what the repo no longer needs. Start it with `temmo pattern start antimemetics "<scope, or the whole repo>"`.
+
+| Role | Model | Job |
+|---|---|---|
+| `head` | Opus | Ranks removal candidates with the search that proves no use: dead code, stale or duplicate rules (oncebitten and prose), unused functionality, redundant tests. |
+| `remover` | Sonnet | Removes one item per branch with its imports, docs and tests that only covered it; runs typecheck, lint, `oncebitten check` and the touched tests. |
+| `reviewer` | Codex | Repeats the evidence search, re-runs the tests, declines if anything still uses the item or an assertion weakened. |
+
+Dead code and stale rules go straight to PRs. Removing user-facing functionality or a test waits for the operator's answer on the task board.
