@@ -7,7 +7,7 @@ import { codexRequiredRunCodeArgs, REQUIRE_RUN_CODE_ENV } from "../code-mode.ts"
 import { CODEX_HOOK_TRUST } from "../harness.ts";
 import { runningJobs } from "../job.ts";
 import { stripControl } from "../format.ts";
-import { isRunning } from "../process.ts";
+import { isRunning, parentPid } from "../process.ts";
 import { withLock, writeState } from "../state.ts";
 
 type Proc = { pid: number; start: string };
@@ -75,12 +75,12 @@ const RESUME: Record<string, (id: string, requireRunCode: boolean) => string> = 
 
 // Every OpenCode session shares the long-lived `opencode serve` pid, so a live pid alone says nothing about one session.
 // An owned record carries the runner's pid instead, and the runner wakes the session on its next message.
-// A record that logged its end, or whose runner-owned record ended, stays offline while the pid lives on.
-// A native subagent records its parent's pid, so it is shared like an OpenCode one.
-function isOnline(session: Session, sharesParentPid: boolean, ownedEnded: boolean, now = Date.now()): boolean {
-  if (ENDED_EVENTS.has(session.event as string) || (session.event === "owned" && ownedEnded)) return false;
+// A record that logged its end stays offline while the pid lives on, as does one written before its owned record ended.
+// A native subagent records its parent's harness pid, so it is shared like an OpenCode one; a runner-owned record never is.
+function isOnline(session: Session, sharesParentPid: boolean, ownedEndedAt: number, now = Date.now()): boolean {
+  if (ENDED_EVENTS.has(session.event as string) || (ownedEndedAt && (session.event === "owned" || (session.seenAt || 0) <= ownedEndedAt))) return false;
   if (!isRunning({ pid: session.pid as number, start: session.pidStart as string })) return false;
-  const shared = sharesParentPid || (session.harness === "opencode" && session.event !== "owned");
+  const shared = session.event !== "owned" && (sharesParentPid || session.harness === "opencode");
   return !shared || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
 }
 
@@ -234,6 +234,13 @@ function jobFiles(files: string[]): Map<string, string[]> {
   return grouped;
 }
 
+// The parent's own pid, or for a runner-owned parent (its record holds the runner pid) a harness process the runner started.
+function sharesParentPid(session: Session, parent: Session | undefined): boolean {
+  if (!parent?.pid || !session.pid) return false;
+  if (parent.pid === session.pid) return true;
+  return parent.event === "owned" && parentPid(session.pid) === parent.pid;
+}
+
 export function listSessions(cfg: Pick<SessionCfg, "stateDir" | "project" | "peers">): Session[] {
   let files: string[];
   try { files = readdirSync(registry(cfg)); } catch (error) {
@@ -249,17 +256,19 @@ export function listSessions(cfg: Pick<SessionCfg, "stateDir" | "project" | "pee
       return [];
     }
   });
-  const pids = new Map(records.map(session => [session.id, session.pid]));
+  const parents = new Map(records.map(session => [session.id, session]));
+  let ownedFiles: Set<string>;
+  try { ownedFiles = new Set(readdirSync(ownedDir(cfg as SessionCfg))); } catch { ownedFiles = new Set(); }
   return records.flatMap(session => {
     const [peer, label] = session.id.split("#");
     if (sessionLabel(session.sessionId) !== label || (cfg.peers.length && !cfg.peers.includes(peer))) return [];
     const running = runningJobs(registry(cfg), session.id, jobs.get(session.id) ?? []);
-    const sharesParentPid = Boolean(session.parent && session.pid && pids.get(session.parent) === session.pid);
-    const ownedEnded = session.event === "owned" && readOwned(cfg as SessionCfg, label)?.status === "ended";
+    const owned = ownedFiles.has(`${label}.json`) ? readOwned(cfg as SessionCfg, label) : null;
+    const ownedEndedAt = owned?.status === "ended" ? Number(owned.updatedAt) || 1 : 0;
     return [{
       ...session, peer, session: label,
       ...(running ? { runningJobs: running } : {}),
-      online: isOnline(session, sharesParentPid, ownedEnded),
+      online: isOnline(session, sharesParentPid(session, parents.get(session.parent as string)), ownedEndedAt),
     }];
   });
 }
