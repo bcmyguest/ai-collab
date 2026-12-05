@@ -165,6 +165,7 @@ function view(s: Json) {
     session: r.address, harness: r.harness, project: r.project, nativeId: r.nativeId, workflowId: r.workflowId, cwd: r.cwd,
     place: r.place, status: r.status, permissionMode: r.permissionMode, ...(r.model ? { model: r.model } : {}), ...codeModeField(r.codeMode), run: r.run, lastActivityAt: s.lastActivityAt,
     ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.firstTurnContext ? { firstTurnContext: r.firstTurnContext } : {}), approvals: r.approvals.map(({ id, tool, summary }: Json) => ({ id, tool, summary })), ...(r.cut ? { cut: r.cut } : {}),
+    ...(s.prClose ? { prCloseArmed: true } : {}),
   };
 }
 
