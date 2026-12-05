@@ -12,6 +12,8 @@ import { getPattern } from "../lib/catalog/patterns.ts";
 import { activatePatternTargets, applyPatternAdvance, CALL_PREFIX, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, isCallAddress, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
 import { staleRoles, stallLimits } from "../lib/pattern-stall.ts";
 import { nudgePlan, patternNudges } from "../lib/pattern-nudge.ts";
+import { checkWakePlan, checkWakeText, describeFailures, patternCheckWakes } from "../lib/pattern-checks.ts";
+import { teamPrs } from "../lib/merge-sweep.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
 import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
@@ -1682,6 +1684,48 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return acted;
   }
 
+  /**
+   * One pass over running pattern runs: a run whose team/<id> PR has failing checks wakes its live role with the failure,
+   * at most patternCheckWakes times per PR head SHA. Returns the wakes, for the log and tests.
+   */
+  async function wakeOnFailedChecks() {
+    const max = patternCheckWakes(env);
+    const woke: Json[] = [];
+    if (max <= 0) return woke;
+    for (const cfg of configs.values()) {
+      if (!cfg.enabled) continue;
+      const runs = listRuns(cfg).filter((run: Json) => run.status === "running" && run.runner);
+      if (!runs.length) continue;
+      let root: string, prs: Json[];
+      try {
+        root = projectRoot(cfg.project, env);
+        prs = await teamPrs(landRun, root);
+      } catch (error: Json) {
+        log(`pattern check wakes for ${cfg.project}: ${error.message}`);
+        continue;
+      }
+      for (const run of runs) {
+        const pr = prs.find((item: Json) => item.headRefName === `team/${run.id}`);
+        const plan = pr ? checkWakePlan(run, pr, (address) => sessions.get(address)?.record.patternCheckWake, max) : { action: "none" as const };
+        if (plan.action !== "wake") continue;
+        const s = sessions.get(plan.address);
+        if (!s || s.record.status === "ended") continue;
+        const text = checkWakeText(run, plan.role, pr, await describeFailures(plan.failing, landRun, root), plan.state, max, MAX_BODY_CHARS);
+        try {
+          await send(plan.address, { text, dedupe: `checks:${run.id}:${plan.state.sha}:${plan.state.count}` });
+        } catch (error: Json) {
+          log(`pattern ${run.id}: could not wake ${plan.address} on failing checks: ${error.message}`);
+          continue;
+        }
+        s.record.patternCheckWake = plan.state;
+        save(s);
+        log(`pattern ${run.id}: woke ${plan.address} on failing checks of #${pr.number} (${plan.state.count})`);
+        woke.push({ project: cfg.project, run: run.id, address: plan.address, pr: pr.number, sha: plan.state.sha, count: plan.state.count });
+      }
+    }
+    return woke;
+  }
+
   // A child run whose parent run is no longer running has no one to report to: why, or null while the parent runs.
   function endedParent(project: string, run: Json): string | null {
     const id = run.parent?.run;
@@ -2187,7 +2231,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       pumpTimer.unref();
     }
     if (watch && reapMs > 0) {
-      reapTimer = setInterval(() => reapPatternRuns().catch((error: Json) => log(`pattern reaper failed: ${error.message}`)), reapMs);
+      reapTimer = setInterval(() => {
+        reapPatternRuns().catch((error: Json) => log(`pattern reaper failed: ${error.message}`));
+        wakeOnFailedChecks().catch((error: Json) => log(`pattern check wakes failed: ${error.message}`));
+      }, reapMs);
       reapTimer.unref();
     }
     const recovered = [];
@@ -2411,7 +2458,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
+    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),
