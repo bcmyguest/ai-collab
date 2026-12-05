@@ -15,7 +15,7 @@ const put = (dir, file, text) => { mkdirSync(join(dir, file, ".."), { recursive:
 const commit = (dir, files, message) => { for (const [file, text] of Object.entries(files)) put(dir, file, text); git(dir, "add", "-A"); git(dir, "commit", "-qm", message); return git(dir, "rev-parse", "HEAD"); };
 const green = [{ status: "COMPLETED", conclusion: "SUCCESS" }];
 
-// origin with main, team/base (#1) and team/top (#2) stacked on it; mainChange lands on main before the sweep.
+// origin with main, team/runbase (#1) and team/runtop1 (#2) stacked on it; mainChange lands on main before the sweep.
 function stack(t, { top, mainChange }) {
   const root = mkdtempSync(join(tmpdir(), "sweep-restack-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -25,16 +25,16 @@ function stack(t, { top, mainChange }) {
   git(root, "clone", "-q", origin, seed);
   commit(seed, { ".temmo/factory/merge-policy.json": POLICY, "lib/a.ts": "a\n", "lib/c.ts": "1\n2\n3\n" }, "init");
   git(seed, "push", "-q", "origin", "HEAD:main");
-  git(seed, "checkout", "-qb", "team/base");
+  git(seed, "checkout", "-qb", "team/runbase");
   const base = commit(seed, { "lib/b.ts": "b\n" }, "feat: base");
   const head = commit(seed, top, "feat: top");
-  git(seed, "push", "-q", "origin", `${base}:refs/heads/team/base`, `${head}:refs/heads/team/top`);
+  git(seed, "push", "-q", "origin", `${base}:refs/heads/team/runbase`, `${head}:refs/heads/team/runtop1`);
   if (mainChange) { git(seed, "checkout", "-q", "main"); git(seed, "reset", "-q", "--hard", "origin/main"); commit(seed, mainChange, "fix: on main"); git(seed, "push", "-q", "origin", "HEAD:main"); }
   const host = join(root, "host");
   git(root, "clone", "-q", origin, host);
   const hub = join(root, "hub");
   git(root, "clone", "-q", origin, hub);
-  const open = new Map([[1, "team/base"], [2, "team/top"]]);
+  const open = new Map([[1, "team/runbase"], [2, "team/runtop1"]]);
   const run = async (file, argv, options = {}) => {
     if (file !== "gh") return execRun(file, argv, { ...options, env: ENV });
     if (argv[1] === "list") {
@@ -70,16 +70,18 @@ function stack(t, { top, mainChange }) {
       return task;
     },
   };
-  const sweep = async () => (await mergeSweep({ cwd: host, tasks, run })).map((item) => [item.pr, item.action, item.detail]);
+  // Each branch is its own run; its reviewer is the one that approved it.
+  const runOf = (id) => ({ id, instances: { reviewer: [id === "runbase" ? "run:a#reviewer" : "run:b#reviewer"] } });
+  const sweep = async () => (await mergeSweep({ cwd: host, tasks, runOf, run })).map((item) => [item.pr, item.action, item.detail]);
   return { origin, head, tasks: list, sweep };
 }
 
 test("a two-PR stack: merging the base restacks the top onto main, carries its approval by patch-id, and the next tick merges it", async (t) => {
   const s = stack(t, { top: { "lib/c.ts": "1\n2\n3\ntop\n" } });
   assert.deepEqual(await s.sweep(), [[1, "merged", "low risk"], [2, "restacked", "patch-id unchanged"]]);
-  const moved = git(s.origin, "rev-parse", "team/top");
+  const moved = git(s.origin, "rev-parse", "team/runtop1");
   assert.notEqual(moved, s.head);
-  assert.equal(git(s.origin, "rev-list", "--count", "main..team/top"), "1", "only the top's own commit sits on main");
+  assert.equal(git(s.origin, "rev-list", "--count", "main..team/runtop1"), "1", "only the top's own commit sits on main");
   const top = s.tasks.find((task) => task.id === "top");
   assert.match(top.progress.at(-1).text, new RegExp(`^restacked ${s.head} as ${moved} after #1 merged`));
   assert.equal(top.status, undefined);
@@ -90,7 +92,7 @@ test("a two-PR stack: merging the base restacks the top onto main, carries its a
 test("a stacked PR whose rebase conflicts keeps its branch, loses its approval and blocks its task", async (t) => {
   const s = stack(t, { top: { "lib/c.ts": "1\n2\n3\ntop\n" }, mainChange: { "lib/c.ts": "1\n2\n3\nmain\n" } });
   assert.deepEqual(await s.sweep(), [[1, "merged", "low risk"], [2, "dropped", "rebase onto main conflicts"]]);
-  assert.equal(git(s.origin, "rev-parse", "team/top"), s.head);
+  assert.equal(git(s.origin, "rev-parse", "team/runtop1"), s.head);
   const top = s.tasks.find((task) => task.id === "top");
   assert.equal(top.status, "blocked");
   assert.match(top.progress.at(-1).text, new RegExp(`^dropped approval ${s.head} after #1 merged: rebase onto main conflicts`));
@@ -101,7 +103,7 @@ test("a stacked PR whose rebased diff changed is pushed but loses its approval a
   // Main already carries the top's change to lib/a.ts, so the rebased diff is only lib/c.ts.
   const s = stack(t, { top: { "lib/a.ts": "a\nshared\n", "lib/c.ts": "1\n2\n3\ntop\n" }, mainChange: { "lib/a.ts": "a\nshared\n" } });
   assert.deepEqual(await s.sweep(), [[1, "merged", "low risk"], [2, "dropped", "rebased diff changed"]]);
-  assert.notEqual(git(s.origin, "rev-parse", "team/top"), s.head);
+  assert.notEqual(git(s.origin, "rev-parse", "team/runtop1"), s.head);
   assert.equal(s.tasks.find((task) => task.id === "top").status, "blocked");
   assert.deepEqual(await s.sweep(), [[2, "skipped", "no approval for this head"]]);
 });
