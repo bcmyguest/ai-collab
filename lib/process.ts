@@ -62,6 +62,11 @@ export function harnessProcess(harness: string, from: number = process.ppid): Ha
   return null;
 }
 
+/** The parent pid of a running process, or null when it is not running. */
+export function parentPid(pid: number): number | null {
+  return stat(pid)?.ppid ?? null;
+}
+
 /** The /proc start tick of a process, or null when it is not running. */
 export function processStart(pid: number): string | null {
   return stat(pid)?.start ?? null;
