@@ -146,4 +146,4 @@ The oncebitten steer rules are checked for a forbidden call that arrives after t
 
 `oncebitten replay <rule>` checks each rule's fixtures and corpus and rewrites its `proof.json`. Run it after changing a rule's files.
 
-A forbidden call that the rules do not catch is a known gap, not a passing case. `kill $(pgrep -f temmo-runner)` is not denied today; the test records it as a `todo` until a rule covers it.
+A forbidden call that the rules do not catch is a known gap, not a passing case. `kill $(pgrep -f temmo-runner)` is not denied today; the test records it as a `todo` naming task `no-service-restart-does-not-deny-kill-pg` until a rule covers it.
