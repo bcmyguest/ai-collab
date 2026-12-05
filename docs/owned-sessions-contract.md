@@ -344,7 +344,7 @@ Adapters emit the supported subset of AG-UI events from `@ag-ui/core`. The runne
 | `CUSTOM` | `ai-collab.approval-requested` and `ai-collab.approval-resolved` carry approval payloads in `value`. The turn stays open while waiting. `ai-collab.notice` and `ai-collab.error` carry text. |
 | `RUN_FINISHED` / `RUN_ERROR` | A completed, cancelled, or failed turn. The runner closes outstanding approvals and publishes stop status. |
 
-Standard subagent attribution uses `subagentRunId`. The optional `metadata.aiCollab` fields supply the subagent display type (`subagentType`), tool result labels and failures (`toolCallName`, `failed`), a compaction `note`, and a cancellation `reason`. `RUN_ERROR` requires `metadata.aiCollab.runId` for turn correlation.
+Standard subagent attribution uses `subagentRunId`. The optional `metadata.temmo` fields supply the subagent display type (`subagentType`), tool result labels and failures (`toolCallName`, `failed`), a compaction `note`, and a cancellation `reason`. `RUN_ERROR` requires `metadata.temmo.runId` for turn correlation. Events recorded before the rename carry the same fields under `metadata.aiCollab`; readers take `temmo` first, then `aiCollab` (`ourMetadata` in `lib/names.ts`).
 
 ### Envelope details
 

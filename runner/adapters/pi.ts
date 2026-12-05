@@ -137,7 +137,7 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin, sandbox
     s.requests.clear();
     for (const id of s.approvals.keys()) s.ctx.emit({ type: EventType.CUSTOM, name: APPROVAL_RESOLVED, value: { interruptId: id, status: "cancelled", reason: "cancelled" } });
     s.approvals.clear();
-    endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: reason, metadata: { aiCollab: { runId } } }));
+    endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: reason, metadata: { temmo: { runId } } }));
   }
 
   function runStarted(s: Json) {
@@ -211,20 +211,20 @@ export function createPiAdapter({ env = process.env, stateDir = "", bin, sandbox
         if (!s.run) return;
         return s.ctx.emit({
           type: EventType.TOOL_CALL_RESULT, toolCallId: String(frame.toolCallId), messageId: `${frame.toolCallId}:result`, role: "tool",
-          content: textOf(frame.result?.content), metadata: { aiCollab: { toolCallName: String(frame.toolName ?? "tool"), failed: Boolean(frame.isError) } },
+          content: textOf(frame.result?.content), metadata: { temmo: { toolCallName: String(frame.toolName ?? "tool"), failed: Boolean(frame.isError) } },
         });
       case "agent_end": {
         // pi retries a transient failure, or recovers an overflow, after this agent_end: the run goes on.
         if (frame.willRetry) return;
         const last = lastAssistant(frame.messages);
         if (s.run?.cancelled || last?.stopReason === "aborted") return endRun(s, (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: s.threadId, runId, outcome: { type: "cancelled" } }));
-        if (last?.stopReason === "error") return endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: String(last.errorMessage || "pi run failed"), metadata: { aiCollab: { runId } } }));
+        if (last?.stopReason === "error") return endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: String(last.errorMessage || "pi run failed"), metadata: { temmo: { runId } } }));
         return endRun(s, (runId: string) => ({ type: EventType.RUN_FINISHED, threadId: s.threadId, runId, outcome: { type: "success" } }));
       }
       case "compaction_start":
-        return s.ctx.emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { aiCollab: { compaction: { trigger: frame.reason, phase: "started" } } } });
+        return s.ctx.emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { temmo: { compaction: { trigger: frame.reason, phase: "started" } } } });
       case "compaction_end":
-        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { phase: frame.aborted || frame.errorMessage ? "failed" : "finished" } } } });
+        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { phase: frame.aborted || frame.errorMessage ? "failed" : "finished" } } } });
       case "extension_error":
         return s.ctx.log(`pi extension error: ${frame.error ?? JSON.stringify(frame)}`);
     }

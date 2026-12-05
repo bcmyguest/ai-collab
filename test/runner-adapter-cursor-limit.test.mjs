@@ -64,14 +64,14 @@ async function failedRun(t, fail, extra = {}) {
 
 test("an ACP error keeps its code and data, and the limit classifier reads them", async (t) => {
   const { error, runId } = await failedRun(t, "acp-error");
-  assert.equal(error.metadata.aiCollab.runId, runId);
+  assert.equal(error.metadata.temmo.runId, runId);
   assert.equal(eventProblem(error), null);
   // The code and the data's fields are in the runner-visible message and in the metadata.
   assert.match(error.message, /provider error: weekly usage limit reached/);
   assert.match(error.message, /-32000/);
   assert.match(error.message, /"status":429/);
-  assert.equal(error.metadata.aiCollab.code, -32000);
-  const limit = limitFromRunError("cursor", error.message, error.metadata.aiCollab);
+  assert.equal(error.metadata.temmo.code, -32000);
+  const limit = limitFromRunError("cursor", error.message, error.metadata.temmo);
   assert.equal(limit?.harness, "cursor");
   assert.equal(limit?.window, "seven_day", "the window comes from the ACP data too");
   assert.equal(limit?.verified, false);
@@ -80,8 +80,8 @@ test("an ACP error keeps its code and data, and the limit classifier reads them"
 
 test("a structured ACP error code names a limit even with generic message text", async (t) => {
   const { error } = await failedRun(t, "structured-code");
-  assert.equal(error.metadata.aiCollab.code, "usage_limit_exceeded");
-  const limit = limitFromRunError("cursor", error.message, error.metadata.aiCollab);
+  assert.equal(error.metadata.temmo.code, "usage_limit_exceeded");
+  const limit = limitFromRunError("cursor", error.message, error.metadata.temmo);
   assert.equal(limit?.harness, "cursor");
   assert.equal(limit?.source, "UNVERIFIED ACP error code");
   assert.equal(limit?.wording, true);
@@ -92,7 +92,7 @@ test("a process that exits keeps a stderr tail, and the limit text in it is clas
   assert.match(error.message, /cursor-agent acp exited \(code 1\)/);
   assert.match(error.message, /You've reached your usage limit for the 5-hour window/);
   assert.match(error.message, /HTTP 429 Too Many Requests/);
-  const limit = limitFromRunError("cursor", error.message, error.metadata.aiCollab);
+  const limit = limitFromRunError("cursor", error.message, error.metadata.temmo);
   assert.equal(limit?.harness, "cursor");
   assert.equal(limit?.window, "five_hour");
   assert.equal(limit?.verified, false);
@@ -101,7 +101,7 @@ test("a process that exits keeps a stderr tail, and the limit text in it is clas
 test("an exit with no limit wording stays an ordinary run error", async (t) => {
   const { error } = await failedRun(t, "stderr-exit", { FAKE_CURSOR_STDERR: "cursor-agent: could not read config\n" });
   assert.match(error.message, /cursor-agent acp exited \(code 1\)/);
-  assert.equal(limitFromRunError("cursor", error.message, error.metadata.aiCollab), null);
+  assert.equal(limitFromRunError("cursor", error.message, error.metadata.temmo), null);
 });
 
 test("errorText joins the message, code, data and stderr tail", () => {

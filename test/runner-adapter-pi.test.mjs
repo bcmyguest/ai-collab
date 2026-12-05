@@ -132,7 +132,7 @@ test("supervised asks before bash; the operator's answer reaches pi; full-access
     await handle.respond(asked.value.interruptId, { behavior: "deny" });
     await until(() => events.some((e) => e.type === EventType.RUN_FINISHED), "denied run end");
     assert.equal(events.find((e) => e.name === APPROVAL_RESOLVED_NAME).value.reason, "denied");
-    assert.equal(events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.aiCollab.failed, true);
+    assert.equal(events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.temmo.failed, true);
     await assert.rejects(handle.respond(asked.value.interruptId, { behavior: "allow" }), /no open pi approval/);
 
     events.length = 0;

@@ -207,8 +207,8 @@ test("a tool call asks for approval; allow runs the tool and reports its result"
   const result = events.find((e) => e.type === EventType.TOOL_CALL_RESULT);
   assert.equal(result.toolCallId, "tu1");
   assert.equal(result.content, "a.txt");
-  assert.equal(result.metadata.aiCollab.toolCallName, "Bash");
-  assert.equal(result.metadata.aiCollab.failed, false);
+  assert.equal(result.metadata.temmo.toolCallName, "Bash");
+  assert.equal(result.metadata.temmo.failed, false);
   assert.deepEqual(sdk.queries[0].decision, { behavior: "allow", updatedInput: { command: "ls" } });
   for (const e of events) assert.equal(eventProblem(e), null, JSON.stringify(e));
   await handle.close();
@@ -279,7 +279,7 @@ test("an error result ends the run with RUN_ERROR carrying the runId", async () 
   const { runId } = await handle.send({ text: "x" });
   const error = await waitFor(() => events.find((e) => e.type === EventType.RUN_ERROR));
   assert.equal(error.message, "boom");
-  assert.equal(error.metadata.aiCollab.runId, runId);
+  assert.equal(error.metadata.temmo.runId, runId);
   assert.equal(eventProblem(error), null);
   await handle.close();
 });
@@ -292,7 +292,7 @@ test("a process that exits mid-run ends it with RUN_ERROR", async () => {
   sdk.queries[0].api.end();
   const error = await waitFor(() => events.find((e) => e.type === EventType.RUN_ERROR));
   assert.equal(error.message, "claude process exited during a run");
-  assert.equal(error.metadata.aiCollab.runId, runId);
+  assert.equal(error.metadata.temmo.runId, runId);
   await assert.rejects(handle.send({ text: "again" }), /has ended/);
 });
 
@@ -396,7 +396,7 @@ test("compact types /compact into the live query and reports the boundary's toke
   assert.equal(sent[0].message.content, "/compact");
   assert.equal(sent[0].type, "user");
   // The finished boundary reaches the timeline as the compact step, and never opens a RUN.
-  assert.ok(events.some((e) => e.type === EventType.STEP_FINISHED && e.stepName === "compact" && e.metadata.aiCollab.compaction.tokensAfter === 20000));
+  assert.ok(events.some((e) => e.type === EventType.STEP_FINISHED && e.stepName === "compact" && e.metadata.temmo.compaction.tokensAfter === 20000));
   assert.equal(events.filter((e) => e.type === EventType.RUN_STARTED).length, 0);
   await handle.close();
 });

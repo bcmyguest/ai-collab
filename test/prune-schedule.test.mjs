@@ -37,9 +37,9 @@ function fixture(t) {
   mkdirSync(path.join(home, ".config", "temmo"), { recursive: true });
   writeFileSync(path.join(home, ".config", "temmo", "projects.json"), JSON.stringify([{ project: "fixture", root: repo }]));
   const dir = path.join(home, ".local", "state", "temmo", "builders", "old1");
-  mkdirSync(path.join(dir, "stage", "ai-collab-wt-old1"), { recursive: true });
-  writeFileSync(path.join(dir, "stage", "ai-collab-wt-old1", "big.bin"), Buffer.alloc(MB, 1));
-  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "old1", phase: "finished", root: repo, worktree: path.join(home, "ai-collab-wt-old1"), unit: "builder-old1" }));
+  mkdirSync(path.join(dir, "stage", "temmo-wt-old1"), { recursive: true });
+  writeFileSync(path.join(dir, "stage", "temmo-wt-old1", "big.bin"), Buffer.alloc(MB, 1));
+  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "old1", phase: "finished", root: repo, worktree: path.join(home, "temmo-wt-old1"), unit: "builder-old1" }));
   utimesSync(path.join(dir, "state.json"), OLD, OLD);
   const schedules = path.join(home, "schedules.json");
   writeFileSync(schedules, JSON.stringify([{ name: "prune", everyMinutes: 1440, cwd: repo, command: COMMAND, timeoutSec: 600 }]));

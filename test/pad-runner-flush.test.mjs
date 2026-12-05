@@ -14,7 +14,7 @@ import { gitRepo, makeRunner, setup, until } from "./helpers/runner-ctx.mjs";
 const chunk = (toolCallId, toolCallName, input) => ({ type: EventType.TOOL_CALL_CHUNK, toolCallId, toolCallName, delta: JSON.stringify(input) });
 const result = (toolCallId, toolCallName, content, failed = false) => ({
   type: EventType.TOOL_CALL_RESULT, toolCallId, messageId: `${toolCallId}:result`, role: "tool", content,
-  metadata: { aiCollab: { toolCallName, failed } },
+  metadata: { temmo: { toolCallName, failed } },
 });
 
 // An adapter whose turns are scripted: each send emits RUN_STARTED and the queued events, then waits for finish().

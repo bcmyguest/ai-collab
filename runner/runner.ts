@@ -55,6 +55,7 @@ import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-se
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
+import { ourMetadata } from "../lib/names.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- harness protocol frames, session records and runner requests are JSON
@@ -379,7 +380,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     if ((e.type === EventType.RUN_STARTED || e.type === EventType.RUN_FINISHED) && e.threadId !== r.address) {
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
-    const limit = e.type === EventType.CUSTOM && e.name === LIMIT ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, e.metadata?.aiCollab) : null;
+    const limit = e.type === EventType.CUSTOM && e.name === LIMIT ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
     // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
     trackContextTokens(s, e);
     // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
@@ -406,7 +407,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         r.run = null;
         for (const card of [...r.approvals]) closeApproval(s, card.id, "cancelled");
         save(s);
-        if (e.type === EventType.RUN_ERROR) s.finished.set(e.metadata.aiCollab.runId, { outcome: "error", message: e.message, ...(r.builder && isBlockingLimit(limit) ? { usageLimit: true } : {}) });
+        if (e.type === EventType.RUN_ERROR) s.finished.set(ourMetadata(e.metadata).runId, { outcome: "error", message: e.message, ...(r.builder && isBlockingLimit(limit) ? { usageLimit: true } : {}) });
         else {
           const outcome = e.outcome?.type ?? "success";
           const handoff = outcome === "success" ? patternHandoff(s.lastReply?.text) : undefined;
@@ -557,7 +558,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     save(s);
     await enqueuePublish(s, () => publishEvent(s.cfg, r.harness, {
       type: EventType.RUN_FINISHED, threadId: r.address, runId: runId || "unsent",
-      outcome: { type: "cancelled" }, metadata: { aiCollab: { reason } },
+      outcome: { type: "cancelled" }, metadata: { temmo: { reason } },
     }));
     return { outcome: "cancelled", cut: true };
   }
@@ -1903,7 +1904,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       r.model = fields.to;
       save(s);
       void enqueuePublish(s, () => publishEvent(s.cfg, r.harness, {
-        type: EventType.STEP_FINISHED, stepName: "model", metadata: { aiCollab: { modelSwitch: fields } },
+        type: EventType.STEP_FINISHED, stepName: "model", metadata: { temmo: { modelSwitch: fields } },
       }));
       return { status: "Model switched", model: r.model, detail: r.model };
     })().finally(() => { s.switchingModel = null; });

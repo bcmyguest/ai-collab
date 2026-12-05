@@ -72,7 +72,7 @@ test("opencode keeps the error when the recovered assistant message failed", asy
   const { adapter, handle, runId } = await openWithDroppedRun(svc, ctx, () => [assistant("msg_bad", { text: "", finish: "error" })]);
   try {
     const err = await until(() => ofType(ctx, EventType.RUN_ERROR)[0], "RUN_ERROR for the failed turn");
-    assert.equal(err.metadata.aiCollab.runId, runId);
+    assert.equal(err.metadata.temmo.runId, runId);
     assert.equal(ofType(ctx, EventType.RUN_FINISHED).length, 0);
     await handle.close();
   } finally {

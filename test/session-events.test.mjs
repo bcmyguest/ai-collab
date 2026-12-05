@@ -36,7 +36,7 @@ test("a model row reaches the published envelope and round-trips through AG-UI",
 });
 
 test("a runner model step publishes a model row", () => {
-  assert.deepEqual(activityFor({ type: EventType.STEP_FINISHED, stepName: "model", metadata: { aiCollab: { modelSwitch: { from: "a", to: "b" } } } }),
+  assert.deepEqual(activityFor({ type: EventType.STEP_FINISHED, stepName: "model", metadata: { temmo: { modelSwitch: { from: "a", to: "b" } } } }),
     [{ type: "model", input: "Model a → b", modelSwitch: { from: "a", to: "b" } }]);
 });
 

@@ -1,6 +1,7 @@
 // Publishes runner activity as AG-UI and sends status, approvals, receipts and alerts on their existing topics.
 import { contentToText, EventType } from "@ag-ui/core";
 import { broadcastTopic } from "../lib/config.ts";
+import { ourMetadata } from "../lib/names.ts";
 import { approvalEnd } from "../lib/operator.ts";
 import { publish } from "../lib/messaging.ts";
 import { publishStatus } from "../lib/messaging.ts";
@@ -23,9 +24,9 @@ type Harness = Parameters<typeof publishActivity>[1];
 /** An approval card from a harness interrupt. */
 export type ApprovalCard = { id: string; tool: unknown; summary: unknown; questions?: unknown };
 
-const withAgent = (row: Json, e: Json): Json => (e.subagentRunId ? { ...row, agent: { id: e.subagentRunId, type: e.metadata?.aiCollab?.subagentType || "" } } : row);
+const withAgent = (row: Json, e: Json): Json => (e.subagentRunId ? { ...row, agent: { id: e.subagentRunId, type: ourMetadata(e.metadata)?.subagentType || "" } } : row);
 
-// A compact row; a step carrying metadata.aiCollab.compaction also gets the shared compaction fields.
+// A compact row; a step carrying metadata.temmo.compaction (aiCollab before the rename) also gets the shared compaction fields.
 function compactRow(type: string, meta: Json): Json {
   const fields = meta?.compaction ? compactionFields(meta.compaction) : null;
   const compaction = fields ? { compaction: fields } : {};
@@ -38,7 +39,7 @@ function compactRow(type: string, meta: Json): Json {
 
 /** Activity rows (lib/activity.ts event shape) for one RunnerEvent; [] when the event has no row on the bus. */
 export function activityFor(e: Json, { system }: { system?: boolean } = {}): Json[] {
-  const meta = e.metadata?.aiCollab;
+  const meta = ourMetadata(e.metadata);
   switch (e.type) {
     case EventType.RUN_STARTED: {
       const prompt = contentToText(e.input?.messages.findLast((message: Json) => message.role === "user")?.content);

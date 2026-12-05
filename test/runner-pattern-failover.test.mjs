@@ -21,7 +21,7 @@ function brokenAdapter(harness) {
   adapter.open = (options, context) => open(options, {
     ...context,
     emit(event) {
-      if (event.type === EventType.RUN_FINISHED) event = { type: EventType.RUN_ERROR, message: "agent: command not found", metadata: { aiCollab: { runId: event.runId } } };
+      if (event.type === EventType.RUN_FINISHED) event = { type: EventType.RUN_ERROR, message: "agent: command not found", metadata: { temmo: { runId: event.runId } } };
       context.emit(event);
     },
   });

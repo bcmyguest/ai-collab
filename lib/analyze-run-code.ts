@@ -47,7 +47,7 @@ const OPENAI = {
   "gpt-6.2-sol": [[2, 0.1, 10], [4, 0.2, 15]], "gpt-5.6-sol": [[4, 0.4, 20], [8, 0.8, 30]], "gpt-5.6-terra": [[2, 0.2, 12], [4, 0.4, 18]],
   "gpt-5.6-luna": [[0.2, 0.02, 1.2], [0.4, 0.04, 1.8]], "gpt-5.3-codex": [[1.75, 0.175, 14], [1.75, 0.175, 14]],
 };
-const BUILDER_CWD = /\/ai-collab-wt-|\/\.local\/state\/(?:temmo|ai-collab)\/builders\/|^\/sandbox(?:\/|$)/;
+const BUILDER_CWD = /\/(?:temmo|ai-collab)-wt-|\/\.local\/state\/(?:temmo|ai-collab)\/builders\/|^\/sandbox(?:\/|$)/;
 const ADDRESS = /^(claude|codex|cursor|opencode)#[0-9a-f]{16}$/;
 const VALUE_FLAGS = ["since", "until", "cutover", "partial", "out", "jsonl", "tz", "otlp-export", "phoenix-project", "schedules"];
 const OPTIONS: ParseArgsOptionsConfig = {
@@ -301,7 +301,7 @@ export function renderReport(rows: Row[], { cut, tz, since, until, scheduleRuns 
     "- Turn = one model response. Claude: one per message.id + requestId, keeping the largest output count; tool_use blocks are the union over the split lines. Codex: one per response_id of token_usage_record, with tool calls attached to the next record. OpenCode: one per assistant message.",
     "- Read paths: MCP read tools of the temmo server (task_list, list_agents, list_sessions, channel_history, team_status, pattern_list, pattern_status); CLI reads (`temmo task list|show`, `agents`, `sessions`, `history`, `peers`, `team status`, `pattern list`, `status`); run_code; run_read_code; bypass reads (read tools, cat, grep, jq and similar on ~/.local/share/temmo/tasks or ~/.local/state/temmo, builder state excluded).",
     "- A refusal is a result containing `through run_code` (MCP isError, CLI exit 3). A run_code failure is `ok:false`, a staging error, or an error that is not a refusal. Calls from an agent that runs a CLI read inside a Codex `exec` script are matched by text.",
-    "- Roles: subagent = sidechain or child session; pm = a session a schedule named `pm` resumes (`--resume <id>` in schedules.json); builder = cwd in an ai-collab-wt-* worktree, a builder state directory or /sandbox; everything else is interactive. The builder rule also matches an interactive session that works in such a worktree.",
+    "- Roles: subagent = sidechain or child session; pm = a session a schedule named `pm` resumes (`--resume <id>` in schedules.json); builder = cwd in a temmo-wt-* or ai-collab-wt-* worktree, a builder state directory or /sandbox; everything else is interactive. The builder rule also matches an interactive session that works in such a worktree.",
     "- Agent address = harness#sha256(native session id)[0:16]. Subagents carry their parent's address.",
     "- Prices: list prices from docs/research/api-cost-estimate-2026-11-22.md for Claude and Codex models; other models show tokens only. Pay-as-you-go list price, not what the subscription costs.",
     "- Cursor stores tool calls but no token usage and no per-message time, so its turns date from the session's creation and a session that spans a cutover counts wholly before it. A long-lived resumed PM session therefore lands in the period it started.",

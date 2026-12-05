@@ -10,7 +10,7 @@ function run(a, name, delta, { content = "", failed = false } = {}) {
   trackEvent(a, { type: EventType.TOOL_CALL_CHUNK, toolCallId: "c1", toolCallName: name, delta });
   trackEvent(a, {
     type: EventType.TOOL_CALL_RESULT, toolCallId: "c1", messageId: "c1:result", role: "tool", content,
-    metadata: { aiCollab: { toolCallName: name, failed } },
+    metadata: { temmo: { toolCallName: name, failed } },
   });
 }
 

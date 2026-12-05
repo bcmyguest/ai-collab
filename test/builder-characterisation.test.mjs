@@ -43,12 +43,12 @@ test("builderPaths resolves unit, sandbox, worktree and state paths from env", (
   assert.deepEqual(paths, {
     unit: "builder-smoke-task",
     sandbox: builderSandbox("smoke-task"),
-    worktree: path.join(dir, "state", "worktrees", "ai-collab-wt-smoke-task"),
+    worktree: path.join(dir, "state", "worktrees", "temmo-wt-smoke-task"),
     dir: state, state: path.join(state, "state.json"), brief: path.join(state, "brief.md"),
     policy: path.join(state, "policy.yaml"), stage: path.join(state, "stage"), back: path.join(state, "back"), out: path.join(state, "out"),
   });
   const moved = builderPaths("smoke-task", { ...env, TEMMO_BUILDER_WORKTREES: "/wt" });
-  assert.equal(moved.worktree, "/wt/ai-collab-wt-smoke-task");
+  assert.equal(moved.worktree, "/wt/temmo-wt-smoke-task");
 });
 
 test("builderId sanitizes and builderSandbox stays within openshell's 19-char name limit", () => {

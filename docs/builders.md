@@ -46,7 +46,7 @@ temmo builder stop <id>
 
 | Command | Effect |
 |---|---|
-| `start` | Checks the task exists, creates `~/.local/state/temmo/worktrees/ai-collab-wt-<id>` on branch `builder/<id>` (or `--branch`) from `main`, links the repo's `node_modules` into it, writes the brief plus the sandbox notes, and starts the builder. Prints `session or unit, task, sandbox, worktree, branch`. |
+| `start` | Checks the task exists, creates `~/.local/state/temmo/worktrees/temmo-wt-<id>` (a builder started before the rename keeps `ai-collab-wt-<id>`) on branch `builder/<id>` (or `--branch`) from `main`, links the repo's `node_modules` into it, writes the brief plus the sandbox notes, and starts the builder. Prints `session or unit, task, sandbox, worktree, branch`. |
 | `list` | Builders started by `start` that are still running: `session or unit, task, sandbox, phase, state`. `--all` adds finished ones. |
 | `stop` | Closes an owned session through the runner or stops the standalone unit and deletes its sandbox. Refuses an id that `start` did not create, so hand-started `builder-*` units are never touched. The worktree and branch stay. |
 
@@ -85,7 +85,7 @@ Inside the sandbox:
 
 | Path | Content |
 |---|---|
-| `/sandbox/work/ai-collab-wt-<id>` | the clone; the agent's working directory |
+| `/sandbox/work/temmo-wt-<id>` | the clone; the agent's working directory |
 | `/sandbox/tools/bin` | `git`, `oncebitten`, `npm`, `npx`, the harness launcher, and two shims: `temmo` and `ob-capture` |
 | `/sandbox/tools/git-core`, `/sandbox/tools/node`, `/sandbox/tools/lib` | the host's git helpers, node binary with npm, and node's non-glibc libraries (on `LD_LIBRARY_PATH`) |
 | `/sandbox/deps/node_modules` | the repo's `node_modules`, linked into the clone |
@@ -161,7 +161,7 @@ The packet rides in the same store write that moves the task to `review`, so a c
 
 ## oncebitten
 
-The host's capture hooks (`~/.cursor/hooks.json`, `~/.codex/hooks.json` calling `oncebitten capture --host <h>`) do not exist in the sandbox. The unit reads the host hooks file, takes the events whose command runs `oncebitten capture` (Cursor's defaults: `beforeSubmitPrompt`, `postToolUse`, `postToolUseFailure`; Codex: `UserPromptSubmit`), and writes the same events into the sandbox home with the command `ob-capture <harness>`. That shim saves each payload under `/sandbox/out/oncebitten`. After the run the host pipes every payload into `oncebitten capture --host <harness>`, with `/sandbox/work/ai-collab-wt-<id>` rewritten to the host worktree, so captures land in the host's `~/.local/share/oncebitten/events.db`. Chosen over running `oncebitten capture` inside: the events database stays on the host and is never uploaded.
+The host's capture hooks (`~/.cursor/hooks.json`, `~/.codex/hooks.json` calling `oncebitten capture --host <h>`) do not exist in the sandbox. The unit reads the host hooks file, takes the events whose command runs `oncebitten capture` (Cursor's defaults: `beforeSubmitPrompt`, `postToolUse`, `postToolUseFailure`; Codex: `UserPromptSubmit`), and writes the same events into the sandbox home with the command `ob-capture <harness>`. That shim saves each payload under `/sandbox/out/oncebitten`. After the run the host pipes every payload into `oncebitten capture --host <harness>`, with `/sandbox/work/temmo-wt-<id>` rewritten to the host worktree, so captures land in the host's `~/.local/share/oncebitten/events.db`. Chosen over running `oncebitten capture` inside: the events database stays on the host and is never uploaded.
 
 Every brief ends with the sandbox notes, which tell the agent to run `oncebitten check --base main` and fix what fires before it marks the task done. The `oncebitten` binary is uploaded for that. The host runs the same check on the landed branch as a backstop. `steer` hooks are not carried into the sandbox.
 
@@ -249,14 +249,14 @@ UNVERIFIED:
 `temmo prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]` is a dry run unless `--apply` is given. The cutoff must be at least 24h; the merged cutoff at least 30m. Each `--repo` adds another repo's linked worktrees under the same rules; builder dirs belong to the registered project only. It removes:
 
 - Builder dirs in a settled phase (`finished`, `failed`, `stopped`) whose `state.json` is older than the cutoff, with the unit inactive, no live pid, and the task not open (any status except `done`; a missing task counts as closed). It deletes `back/` (clone), `stage/` (staged tree and `tools/`), `download-*` and `*.log` files over 1 MiB. It keeps `state.json`, `brief.md`, `policy.yaml`, the `workflow-*.db` journal, `out/` (temmo call records and oncebitten payloads) and smaller logs.
-- Before a clone is deleted, its uncommitted work is committed, and every branch, tag, the stash and HEAD are copied to `refs/ai-collab/archive/<builder-id>/{heads/*,tags/*,stash,HEAD}` in the project repo, then HEAD is verified. A clone with ignored files outside `node_modules` is kept. A clone whose archive has diverged is kept. A builder with unlanded commits and no clone is kept.
+- Before a clone is deleted, its uncommitted work is committed, and every branch, tag, the stash and HEAD are copied to `refs/temmo/archive/<builder-id>/{heads/*,tags/*,stash,HEAD}` in the project repo, then HEAD is verified. An archive written before the rename under `refs/ai-collab/archive/` still counts: prune reads the new namespace first, then the old one. A clone with ignored files outside `node_modules` is kept. A clone whose archive has diverged is kept. A builder with unlanded commits and no clone is kept.
 - Linked worktrees of the project repo, except the main worktree, protected checkouts, and any worktree that contains another worktree. A worktree goes only when all hold:
   - `git status --porcelain --untracked-files=all --ignored=matching` reports nothing, except one top-level `node_modules` symlink. Ignored paths keep it unless they are rebuildable output: `node_modules`, `.next*` or `dist` at any depth, `web/next-env.d.ts` (Next.js generates it), or a top-level `target/` when the worktree has a `Cargo.toml`. `git worktree remove` (without `--force`) deletes ignored content with the worktree.
-  - Commits its HEAD reflog holds that no ref reaches (HEAD itself excepted) are first archived: each independent tip goes to `refs/ai-collab/archive/wt-<name>-reflog/<sha>` and is verified.
+  - Commits its HEAD reflog holds that no ref reaches (HEAD itself excepted) are first archived: each independent tip goes to `refs/temmo/archive/wt-<name>-reflog/<sha>` and is verified.
   - It is not locked, and no live process has its cwd inside it.
   - No open builder task has it as `state.worktree`.
   - Every activity signal is older than the cutoff, or than the merged cutoff when the worktree is merged. Prune fetches `origin` first and reads its default branch (`origin/HEAD`, else `origin/main`). A worktree is merged when its HEAD is an ancestor of that branch, when `git cherry` marks every commit `-` (patch-equivalent, as after a rebase merge), or when `gh pr list --state merged` lists a PR whose head is that branch at that HEAD (squash merges; skipped when `gh` fails). Without an `origin` or after a failed fetch every worktree uses the full cutoff. The signals: HEAD commit, directory and file mtimes (the scan skips `node_modules` and `.next`, and keeps the worktree past 50,000 entries), index, HEAD reflog, and any session seen inside. A session record that is live (process running or a job running) and inside the worktree keeps it at once; an unreadable registry record keeps every worktree.
-- A detached HEAD goes to `refs/ai-collab/archive/wt-<name>` before removal. Removal locks the worktree, re-checks every rule, then runs `git worktree remove` without `--force`. A refused removal unlinks only the `node_modules` symlink, retries, and restores the link if the retry fails. Missing worktrees are pruned after kept ones are locked. Branches are never deleted.
+- A detached HEAD goes to `refs/temmo/archive/wt-<name>` before removal. Removal locks the worktree, re-checks every rule, then runs `git worktree remove` without `--force`. A refused removal unlinks only the `node_modules` symlink, retries, and restores the link if the retry fails. Missing worktrees are pruned after kept ones are locked. Branches are never deleted.
 
 To run prune hourly, so merged worktrees go within about an hour, add one entry to `~/.config/temmo/schedules.json` (the operator adds it; nothing enables it by default):
 

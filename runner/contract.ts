@@ -1,6 +1,7 @@
 // Constants and validators of the owned-session contract (docs/owned-sessions-contract.md, runner/types.d.ts).
 import { EventType } from "@ag-ui/core";
 import { EventSchema } from "@ag-ui/core/schemas";
+import { ourMetadata } from "../lib/names.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- events and permission settings are adapter JSON checked field by field
 type Json = any;
@@ -93,7 +94,7 @@ export function eventProblem(e: Json): string | null | undefined {
   if (!e || typeof e !== "object" || !EVENT_TYPES.includes(e.type)) return "unknown event type";
   if (!EventSchema.safeParse(e).success) return "invalid AG-UI event";
   if (e.subagentRunId !== undefined && !isText(e.subagentRunId)) return "bad subagent run ID";
-  const meta = e.metadata?.aiCollab;
+  const meta = ourMetadata(e.metadata);
   switch (e.type) {
     case EventType.RUN_STARTED:
       return isText(e.threadId) && isText(e.runId) ? null : "threadId and runId required";

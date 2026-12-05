@@ -131,7 +131,7 @@ function onExit(server: Json) {
   server.pending.clear();
   for (const session of server.sessions.values()) {
     settleCompact(session, new Error("codex app-server exited during compaction"));
-    if (session.turnId) session.ctx.emit({ type: EventType.RUN_ERROR, message: "codex app-server exited during the run", metadata: { aiCollab: { runId: session.turnId } } });
+    if (session.turnId) session.ctx.emit({ type: EventType.RUN_ERROR, message: "codex app-server exited during the run", metadata: { temmo: { runId: session.turnId } } });
     for (const interruptId of session.approvals.keys()) session.ctx.emit({ type: EventType.CUSTOM, name: APPROVAL_RESOLVED, value: { interruptId, status: "cancelled", reason: "cancelled" } });
     session.approvals.clear();
     session.codeCalls.clear();
@@ -229,7 +229,7 @@ function turnCompleted(session: Json, turn: Json) {
   session.codeCalls.clear();
   if (turn.status === "failed") {
     // codexErrorInfo is UNVERIFIED: the field name is not in the repo's schema snapshot; lib/limits.ts reads it for plan limits.
-    session.ctx.emit({ type: EventType.RUN_ERROR, message: turn.error?.message || "turn failed", metadata: { aiCollab: { runId: turn.id, codexErrorInfo: turn.error?.codexErrorInfo } } });
+    session.ctx.emit({ type: EventType.RUN_ERROR, message: turn.error?.message || "turn failed", metadata: { temmo: { runId: turn.id, codexErrorInfo: turn.error?.codexErrorInfo } } });
     return;
   }
   const type = turn.status === "interrupted" ? "cancelled" : "success";
@@ -248,8 +248,8 @@ function itemCompleted(session: Json, item: Json) {
     case "mcpToolCall":
       return toolCall(session, item.id, item.tool, item.arguments, "", FAILED_STATUS.includes(item.status));
     case "contextCompaction":
-      emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { aiCollab: { compaction: { phase: "started" } } } });
-      return emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { phase: "finished" } } } });
+      emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { temmo: { compaction: { phase: "started" } } } });
+      return emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { phase: "finished" } } } });
   }
 }
 
@@ -264,7 +264,7 @@ function codeItem(session: Json, item: Json) {
     session.codeCalls.set(id, true);
     const content = Array.isArray(item.output) ? item.output.map((block: Json) => text(block.text)).join("") : text(item.output);
     session.ctx.emit({ type: EventType.TOOL_CALL_RESULT, toolCallId: id, messageId: `${id}:result`, role: "tool", content,
-      metadata: { aiCollab: { toolCallName: "exec" } } });
+      metadata: { temmo: { toolCallName: "exec" } } });
   }
 }
 
@@ -273,7 +273,7 @@ function toolCall(session: Json, id: Json, name: Json, input: Json, output: Json
   emit({ type: EventType.TOOL_CALL_CHUNK, toolCallId: id, toolCallName: name, delta: JSON.stringify(input ?? {}) });
   emit({
     type: EventType.TOOL_CALL_RESULT, toolCallId: id, messageId: `${id}:result`, role: "tool", content: output,
-    metadata: { aiCollab: { toolCallName: name, failed } },
+    metadata: { temmo: { toolCallName: name, failed } },
   });
 }
 

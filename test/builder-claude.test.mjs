@@ -88,7 +88,7 @@ test("a Claude builder runs lean in its own sandbox and lands its commit", async
   assert.equal(agent.settings.hooks.PostToolUse[0].hooks[0].command, "/sandbox/tools/bin/ob-capture claude");
   assert.deepEqual(agent.mcp, { mcpServers: {} });
   // Commit on the host branch, task waiting for review, capture replayed as claude.
-  const wt = path.join(l.home, "ai-collab-wt-smoke-task");
+  const wt = path.join(l.home, "temmo-wt-smoke-task");
   assert.match(execFileSync("git", ["-C", wt, "log", "--format=%s", "-1"], { encoding: "utf8" }), /^docs: claude line\n$/);
   assert.equal(task(l).status, "review");
   assert.equal(task(l).review.commit, execFileSync("git", ["-C", wt, "rev-parse", "HEAD"], { encoding: "utf8" }).trim());

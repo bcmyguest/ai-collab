@@ -114,7 +114,7 @@ test("a dry run leaves the worktree admin index untouched", (t) => {
 test("a failed builder with a dirty clone is archived, not lost", async (t) => {
   const s = scene(t);
   const dir = path.join(stateDir(s.env), "builders", "b1");
-  const clone = path.join(dir, "back", "ai-collab-wt-b1");
+  const clone = path.join(dir, "back", "temmo-wt-b1");
   mkdirSync(clone, { recursive: true });
   git(clone, ["init", "-q", "-b", "work"]);
   writeFileSync(path.join(clone, "a.txt"), "a\n");
@@ -125,11 +125,11 @@ test("a failed builder with a dirty clone is archived, not lost", async (t) => {
   git(clone, ["commit", "-q", "-m", "work"], { GIT_AUTHOR_DATE: OLD_ISO, GIT_COMMITTER_DATE: OLD_ISO });
   const workSha = git(clone, ["rev-parse", "HEAD"]);
   writeFileSync(path.join(clone, "uncommitted.txt"), "x\n");
-  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "b1", phase: "failed", commits: 0, root: s.repo, worktree: path.join(s.home, "ai-collab-wt-b1") }));
+  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "b1", phase: "failed", commits: 0, root: s.repo, worktree: path.join(s.home, "temmo-wt-b1") }));
   setOld(path.join(dir, "state.json"));
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW });
   assert.deepEqual(summary.builders.map((b) => b.id), ["b1"]);
-  const archived = git(s.repo, ["rev-parse", "refs/ai-collab/archive/b1/HEAD"]);
+  const archived = git(s.repo, ["rev-parse", "refs/temmo/archive/b1/HEAD"]);
   assert.equal(git(s.repo, ["cat-file", "-p", `${archived}:uncommitted.txt`]), "x");
   assert.equal(git(s.repo, ["rev-list", "--count", `${workSha}..${archived}`]), "1");
   assert.ok(!existsSync(clone));
@@ -140,7 +140,7 @@ test("a builder whose task is still open keeps its clone", async (t) => {
   const dir = path.join(stateDir(s.env), "builders", "open1");
   mkdirSync(path.join(dir, "stage"), { recursive: true });
   writeFileSync(path.join(dir, "stage", "big.bin"), Buffer.alloc(MB, 1));
-  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "open1", phase: "finished", task: "t1", root: s.repo, worktree: path.join(s.home, "ai-collab-wt-open1") }));
+  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id: "open1", phase: "finished", task: "t1", root: s.repo, worktree: path.join(s.home, "temmo-wt-open1") }));
   setOld(path.join(dir, "state.json"));
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: false, now: NOW, taskOpen: () => true });
   assert.equal(outcomes(summary)["builder:open1"], "task open");
@@ -191,7 +191,7 @@ test("a commit held only by the worktree HEAD reflog is archived before its work
   ageWorktree(s.repo, p);
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW, cwds: [] });
   assert.equal(outcomes(summary)["worktree:rl"], "remove");
-  assert.equal(git(s.repo, ["rev-parse", `refs/ai-collab/archive/wt-rl-reflog/${lost}`]), lost);
+  assert.equal(git(s.repo, ["rev-parse", `refs/temmo/archive/wt-rl-reflog/${lost}`]), lost);
 });
 
 test("a prunable detached worktree has its HEAD archived before pruning", async (t) => {
@@ -204,7 +204,7 @@ test("a prunable detached worktree has its HEAD archived before pruning", async 
   ageWorktree(s.repo, p);
   renameSync(p, `${p}.moved`);
   await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW });
-  assert.equal(git(s.repo, ["rev-parse", "refs/ai-collab/archive/wt-gone"]), sha);
+  assert.equal(git(s.repo, ["rev-parse", "refs/temmo/archive/wt-gone"]), sha);
 });
 
 test("a worktree whose cwd appears between scan and removal is kept", async (t) => {
@@ -248,13 +248,13 @@ test("a session seen inside a worktree within the cutoff keeps it", async (t) =>
 
 function builderClone(s, id) {
   const dir = path.join(stateDir(s.env), "builders", id);
-  const clone = path.join(dir, "back", `ai-collab-wt-${id}`);
+  const clone = path.join(dir, "back", `temmo-wt-${id}`);
   mkdirSync(clone, { recursive: true });
   git(clone, ["init", "-q", "-b", "work"]);
   writeFileSync(path.join(clone, "a.txt"), "a\n");
   git(clone, ["add", "a.txt"]);
   git(clone, ["commit", "-q", "-m", "a"], { GIT_AUTHOR_DATE: OLD_ISO, GIT_COMMITTER_DATE: OLD_ISO });
-  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id, phase: "failed", commits: 0, root: s.repo, worktree: path.join(s.home, `ai-collab-wt-${id}`) }));
+  writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id, phase: "failed", commits: 0, root: s.repo, worktree: path.join(s.home, `temmo-wt-${id}`) }));
   setOld(path.join(dir, "state.json"));
   return { dir, clone };
 }
@@ -275,8 +275,8 @@ test("a builder archive keeps its tags and stash", async (t) => {
   const stashSha = git(clone, ["rev-parse", "refs/stash"]);
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW });
   assert.deepEqual(summary.builders.map((b) => b.id), ["tg"]);
-  assert.equal(git(s.repo, ["rev-parse", "refs/ai-collab/archive/tg/tags/t1"]), tagSha);
-  assert.equal(git(s.repo, ["rev-parse", "refs/ai-collab/archive/tg/stash"]), stashSha);
+  assert.equal(git(s.repo, ["rev-parse", "refs/temmo/archive/tg/tags/t1"]), tagSha);
+  assert.equal(git(s.repo, ["rev-parse", "refs/temmo/archive/tg/stash"]), stashSha);
 });
 
 test("a builder clone with an ignored file outside node_modules is kept", async (t) => {
@@ -323,7 +323,7 @@ test("a failed archive leaves the worktree unlocked", async (t) => {
   const s = scene(t);
   const p = addWorktree(s, "blk", (q) => ["--detach", q, "main"]);
   ageWorktree(s.repo, p);
-  git(s.repo, ["update-ref", "refs/ai-collab/archive/wt-blk/x", "main"]);
+  git(s.repo, ["update-ref", "refs/temmo/archive/wt-blk/x", "main"]);
   const summary = await pruneRepo({ env: s.env, root: s.repo, olderThanMs: WEEK, apply: true, now: NOW });
   assert.match(outcomes(summary)["worktree:blk"], /^remove failed/);
   assert.ok(existsSync(p));

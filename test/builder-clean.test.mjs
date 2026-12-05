@@ -64,7 +64,7 @@ test("cleanBuilders removes the selected state dir and its worktree without touc
 
   const stamp = (id, phase, mtime, withWorktree) => {
     const dir = path.join(stateDir(env), "builders", id);
-    const worktree = path.join(home, `ai-collab-wt-${id}`);
+    const worktree = path.join(home, `temmo-wt-${id}`);
     mkdirSync(dir, { recursive: true });
     if (withWorktree) git("worktree", "add", "-q", "-b", `builder/${id}`, worktree, "main");
     writeFileSync(path.join(dir, "state.json"), `${JSON.stringify({ id, phase, root: repo, worktree })}\n`);
@@ -74,26 +74,26 @@ test("cleanBuilders removes the selected state dir and its worktree without touc
   stamp("old-fin", "finished", 1_000, true);
   stamp("new-fin", "finished", 5_000, true);
   stamp("live-run", "running", 100, true);
-  symlinkSync(repo, path.join(home, "ai-collab-wt-linked"));
+  symlinkSync(repo, path.join(home, "temmo-wt-linked"));
   const linked = path.join(stateDir(env), "builders", "linked");
   mkdirSync(linked, { recursive: true });
   writeFileSync(path.join(linked, "state.json"), `${JSON.stringify({
-    id: "linked", phase: "finished", root: repo, worktree: path.join(home, "ai-collab-wt-linked"),
+    id: "linked", phase: "finished", root: repo, worktree: path.join(home, "temmo-wt-linked"),
   })}\n`);
   utimesSync(path.join(linked, "state.json"), new Date(2_000), new Date(2_000));
 
   const removed = await cleanBuilders(env, { cap: 2 });
   assert.deepEqual(removed, ["old-fin", "linked"]);
   assert.equal(existsSync(path.join(stateDir(env), "builders", "old-fin")), false);
-  assert.equal(existsSync(path.join(home, "ai-collab-wt-old-fin")), false);
+  assert.equal(existsSync(path.join(home, "temmo-wt-old-fin")), false);
   assert.equal(existsSync(path.join(stateDir(env), "builders", "new-fin")), true);
-  assert.equal(existsSync(path.join(home, "ai-collab-wt-new-fin")), true);
+  assert.equal(existsSync(path.join(home, "temmo-wt-new-fin")), true);
   assert.equal(existsSync(path.join(stateDir(env), "builders", "live-run")), true);
-  assert.equal(existsSync(path.join(home, "ai-collab-wt-live-run")), true);
-  assert.equal(existsSync(path.join(home, "ai-collab-wt-linked")), true);
+  assert.equal(existsSync(path.join(home, "temmo-wt-live-run")), true);
+  assert.equal(existsSync(path.join(home, "temmo-wt-linked")), true);
   assert.equal(readFileSync(path.join(repo, "notes.md"), "utf8"), "# notes\n");
-  assert.match(git("worktree", "list"), /ai-collab-wt-new-fin/);
-  assert.doesNotMatch(git("worktree", "list"), /ai-collab-wt-old-fin/);
+  assert.match(git("worktree", "list"), /temmo-wt-new-fin/);
+  assert.doesNotMatch(git("worktree", "list"), /temmo-wt-old-fin/);
   rmSync(home, { recursive: true, force: true });
 });
 

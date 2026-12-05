@@ -7,6 +7,7 @@ import { builderPaths, FINAL_PHASES, LIVE_STATES } from "./builder/state.ts";
 import { unitState } from "./builder/supervisor.ts";
 import { PROTECTED_CHECKOUTS } from "./builder-clean.ts";
 import { stateDir } from "./config.ts";
+import { ARCHIVE_NS, LEGACY_ARCHIVE_NS } from "./names.ts";
 import { sessionRecords } from "./sessions/registry.ts";
 import { commitIdentity } from "./sandbox.ts";
 import { projectRoot } from "./sessions/launch.ts";
@@ -15,7 +16,7 @@ import { openTasks, TaskNotFoundError } from "./tasks.ts";
 
 export { parseWorktreeList };
 
-export const ARCHIVE_NS = "refs/ai-collab/archive";
+export { ARCHIVE_NS };
 export const LOG_CAP_BYTES = 1024 * 1024;
 const MIN_CUTOFF_MS = 24 * 3_600_000;
 const MIN_MERGED_CUTOFF_MS = 30 * 60_000;
@@ -239,6 +240,11 @@ function runGit(cwd: string, args: string[], env: Env): Promise<string> {
   });
 }
 
+/** An archive ref's sha under refs/temmo/archive, else under the old refs/ai-collab/archive; null when neither exists. */
+async function archivedSha(root: string, rel: string, env: Env): Promise<string | null> {
+  return (await revParse(root, `${ARCHIVE_NS}/${rel}`, env)) ?? (await revParse(root, `${LEGACY_ARCHIVE_NS}/${rel}`, env));
+}
+
 async function revParse(cwd: string, ref: string, env: Env): Promise<string | null> {
   try {
     return (await runGit(cwd, ["rev-parse", "--verify", "--quiet", ref], env)).trim() || null;
@@ -335,10 +341,10 @@ async function gatherBuilder(id: string, ctx: Ctx): Promise<BuilderFacts> {
   }
   if (f.backExists && f.root) {
     f.backSha = await revParse(f.backRepo, "HEAD", env);
-    f.archiveHead = await revParse(f.root, `${ARCHIVE_NS}/${id}/HEAD`, env);
+    f.archiveHead = await archivedSha(f.root, `${id}/HEAD`, env);
     f.archiveDiverged = Boolean(f.archiveHead && f.backSha && !(await isAncestor(f.root, f.archiveHead, f.backSha, env)));
   } else if (f.root) {
-    f.archiveHead = await revParse(f.root, `${ARCHIVE_NS}/${id}/HEAD`, env);
+    f.archiveHead = await archivedSha(f.root, `${id}/HEAD`, env);
   }
   return f;
 }
@@ -471,7 +477,7 @@ async function gatherWorktree(wt: WorktreeRecord, index: number, worktrees: Work
   } catch (error) {
     f.error = oneLine((error as GitError).stderr || (error as Error).message);
   }
-  if (wt.detached) f.archiveSha = await revParse(root, f.archiveRef, env);
+  if (wt.detached) f.archiveSha = await archivedSha(root, `wt-${path.basename(wt.path)}`, env);
   return f;
 }
 

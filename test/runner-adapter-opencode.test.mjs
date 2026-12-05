@@ -281,8 +281,8 @@ test("opencode maps tool calls and their results to TOOL_CALL events", async () 
     const [chunk] = ofType(ctx, EventType.TOOL_CALL_CHUNK);
     assert.deepEqual([chunk.toolCallId, chunk.toolCallName, JSON.parse(chunk.delta)], ["call_1", "bash", { command: "ls" }]);
     const [ok, failed] = ofType(ctx, EventType.TOOL_CALL_RESULT);
-    assert.deepEqual([ok.toolCallId, ok.messageId, ok.content, ok.metadata.aiCollab], ["call_1", "call_1:result", "a.txt", { toolCallName: "bash", failed: false }]);
-    assert.deepEqual([failed.content, failed.metadata.aiCollab.failed], ["denied", true]);
+    assert.deepEqual([ok.toolCallId, ok.messageId, ok.content, ok.metadata.temmo], ["call_1", "call_1:result", "a.txt", { toolCallName: "bash", failed: false }]);
+    assert.deepEqual([failed.content, failed.metadata.temmo.failed], ["denied", true]);
     for (const e of ctx.events) assert.equal(eventProblem(e), null, e.type);
     svc.emit({ type: "session.execution.succeeded", data: { sessionID: SID } });
     await until(() => ofType(ctx, EventType.RUN_FINISHED).length, "RUN_FINISHED");
@@ -306,7 +306,7 @@ test("opencode execution failure ends the run with RUN_ERROR carrying its run id
     await until(() => ofType(ctx, EventType.RUN_ERROR).length, "RUN_ERROR");
     const error = ofType(ctx, EventType.RUN_ERROR)[0];
     assert.equal(error.message, "provider quota");
-    assert.equal(error.metadata.aiCollab.runId, runId);
+    assert.equal(error.metadata.temmo.runId, runId);
     assert.equal(eventProblem(error), null);
     await handle.close();
   } finally {

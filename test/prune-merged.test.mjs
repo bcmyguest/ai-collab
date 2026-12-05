@@ -115,9 +115,9 @@ test("isAllowedIgnored allows web/next-env.d.ts at that exact path only", () => 
 
 test("worktreeDecision archives reflog tips and uses the merged cutoff only for merged worktrees", () => {
   const base = { main: false, protected: false, locked: false, prunable: false, detached: false, head: "h", path: "/w", dirty: 0, error: "",
-    lastActivityMs: 100, inUse: false, archiveRef: "refs/ai-collab/archive/wt-w", archiveSha: null, reflogOnly: [] };
+    lastActivityMs: 100, inUse: false, archiveRef: "refs/temmo/archive/wt-w", archiveSha: null, reflogOnly: [] };
   assert.deepEqual(worktreeDecision({ ...base, reflogOnly: ["a", "b"] }, 200).reflog,
-    [{ ref: "refs/ai-collab/archive/wt-w-reflog/a", sha: "a" }, { ref: "refs/ai-collab/archive/wt-w-reflog/b", sha: "b" }]);
+    [{ ref: "refs/temmo/archive/wt-w-reflog/a", sha: "a" }, { ref: "refs/temmo/archive/wt-w-reflog/b", sha: "b" }]);
   assert.equal(worktreeDecision(base, 50, 200).reason, "newer than cutoff");
   assert.equal(worktreeDecision({ ...base, merged: true }, 50, 200).reason, "merged");
   assert.equal(worktreeDecision({ ...base, merged: true }, 50, 80).reason, "merged, newer than merged cutoff");
@@ -140,7 +140,7 @@ test("amended commits held only by the HEAD reflog are archived, then the worktr
   const summary = await pruneRepo(soon(s, { now: Date.now() + 2 * DAY, apply: true }));
   assert.equal(outcomes(summary).am, "remove", JSON.stringify(summary.skipped));
   assert.ok(!existsSync(p));
-  for (const sha of [first, second]) assert.equal(git(s.repo, ["rev-parse", `refs/ai-collab/archive/wt-am-reflog/${sha}`]), sha);
+  for (const sha of [first, second]) assert.equal(git(s.repo, ["rev-parse", `refs/temmo/archive/wt-am-reflog/${sha}`]), sha);
   assert.ok(git(s.repo, ["rev-parse", "--verify", "am"]));
 });
 

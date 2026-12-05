@@ -1,4 +1,6 @@
 // AG-UI 1.0 wire discriminators used by the dependency-free hook and MCP codec.
+import { META_KEY, ourMetadata } from "./wire-names.ts";
+
 const EventType = Object.freeze({
   CUSTOM: "CUSTOM",
   RUN_STARTED: "RUN_STARTED",
@@ -96,8 +98,8 @@ export function parseEvent(raw: unknown): Json {
 function activityEvent(fields: Json, timestamp: number | undefined, id: string | undefined, run: Json): Json {
   const { type, callId, input, output, tool, agent } = fields;
   const subagent = typeof agent?.id === "string" && agent.id ? { subagentRunId: agent.id } : {};
-  const metadata = (...keys: string[]) => ({ aiCollab: Object.fromEntries(Object.entries(fields).filter(([key]) => !keys.includes(key))) });
-  const runId = run?.runId ?? run?.metadata?.aiCollab?.runId;
+  const metadata = (...keys: string[]) => ({ [META_KEY]: Object.fromEntries(Object.entries(fields).filter(([key]) => !keys.includes(key))) });
+  const runId = run?.runId ?? ourMetadata(run?.metadata)?.runId;
   if (runId && fields.session) {
     const threadId = `${fields.from}#${fields.session}`;
     if (run.type === EventType.RUN_STARTED && type === "prompt" && typeof input === "string") {
@@ -117,7 +119,7 @@ function activityEvent(fields: Json, timestamp: number | undefined, id: string |
     if (run.type === EventType.RUN_ERROR && type === "error" && typeof output === "string") {
       const meta = metadata("type", "output");
       return buildEvent(EventType.RUN_ERROR, {
-        timestamp, message: output, metadata: { aiCollab: { ...meta.aiCollab, runId } },
+        timestamp, message: output, metadata: { [META_KEY]: { ...meta[META_KEY], runId } },
       });
     }
   }
@@ -195,7 +197,7 @@ function activityFields(event: Json): Json {
         : null;
     case EventType.TOOL_CALL_RESULT:
       return typeof event.content === "string"
-        ? { type: event.metadata?.aiCollab?.type === "error" ? "error" : "tool_result",
+        ? { type: ourMetadata(event.metadata)?.type === "error" ? "error" : "tool_result",
             callId: event.toolCallId, output: event.content }
         : null;
     case EventType.STEP_STARTED:
@@ -220,7 +222,7 @@ export function projectEvent(event: Json): Json {
     const kind = event.name.slice(CUSTOM_PREFIX.length);
     return ENVELOPE_KINDS.has(kind) ? { ...event.value, v: 1, kind } : null;
   }
-  const context = event.metadata?.aiCollab;
+  const context = ourMetadata(event.metadata);
   if (!object(context) || typeof context.from !== "string") return null;
   const { runId, ...metadata } = context;
   const fields = activityFields(event);

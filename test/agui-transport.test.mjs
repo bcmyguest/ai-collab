@@ -23,10 +23,10 @@ test("runner publishes correlated AG-UI lifecycle events while readers retain th
     input: { ...run, tools: [], context: [], messages: [{ id: "prompt-1", role: "user", content: "go" }] },
   });
   await publishEvent(cfg, "codex", {
-    ...run, type: EventType.RUN_FINISHED, outcome: { type: "cancelled" }, metadata: { aiCollab: { reason: "requested" } },
+    ...run, type: EventType.RUN_FINISHED, outcome: { type: "cancelled" }, metadata: { temmo: { reason: "requested" } },
   });
   await publishEvent(cfg, "codex", {
-    type: EventType.RUN_ERROR, message: "failed", metadata: { aiCollab: { runId: "run-2" } },
+    type: EventType.RUN_ERROR, message: "failed", metadata: { temmo: { runId: "run-2" } },
   });
   const messages = fake.state.publishes.filter(entry => entry.topic === activityTopic("demo")).map(entry => entry.message);
   const [started, finished, failed, stopped] = messages.map(parseEvent);
@@ -34,7 +34,7 @@ test("runner publishes correlated AG-UI lifecycle events while readers retain th
     [EventType.RUN_STARTED, EventType.RUN_FINISHED, EventType.RUN_ERROR, EventType.CUSTOM]);
   assert.deepEqual([started.threadId, started.runId, started.input.messages[0].content], [THREAD, "run-1", "go"]);
   assert.deepEqual([finished.threadId, finished.runId, finished.outcome.type], [THREAD, "run-1", "cancelled"]);
-  assert.deepEqual([failed.metadata.aiCollab.runId, failed.message], ["run-2", "failed"]);
+  assert.deepEqual([failed.metadata.temmo.runId, failed.message], ["run-2", "failed"]);
   assert.deepEqual(messages.map(message => {
     const { type, input, output } = parseEnvelope(message);
     return [type, input ?? output];

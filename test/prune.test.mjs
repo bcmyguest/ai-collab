@@ -123,7 +123,7 @@ function makeWorktrees(home, repo) {
 function makeBuilder(env, repo, id, opts = {}) {
   const { phase = "finished", commits = 0, landed = false, back = false, pid = 0, mtime = OLD, unit = "" } = opts;
   const dir = path.join(stateDir(env), "builders", id);
-  const worktree = path.join(env.HOME, `ai-collab-wt-${id}`);
+  const worktree = path.join(env.HOME, `temmo-wt-${id}`);
   const name = path.basename(worktree);
   mkdirSync(path.join(dir, "stage", name, "node_modules"), { recursive: true });
   mkdirSync(path.join(dir, "stage", "tools", "bin"), { recursive: true });
@@ -253,7 +253,7 @@ test("parseWorktreeList reads porcelain records and flags", () => {
 
 test("worktreeDecision keeps main, protected, locked, dirty, in-use and recent worktrees", () => {
   const base = { main: false, protected: false, locked: false, prunable: false, detached: false, head: "h", path: "/w",
-    dirty: 0, error: "", lastActivityMs: OLD, inUse: false, archiveRef: "refs/ai-collab/archive/wt-w", archiveSha: null };
+    dirty: 0, error: "", lastActivityMs: OLD, inUse: false, archiveRef: "refs/temmo/archive/wt-w", archiveSha: null };
   assert.equal(worktreeDecision({ ...base, main: true }, CUTOFF).reason, "main worktree");
   assert.equal(worktreeDecision({ ...base, protected: true }, CUTOFF).reason, "protected checkout");
   assert.equal(worktreeDecision({ ...base, locked: true }, CUTOFF).reason, "locked");
@@ -272,10 +272,10 @@ test("isProtectedCheckout matches the checkout itself, not worktrees under it", 
 
 test("worktreeDecision removes clean branch worktrees and archives detached HEADs first", () => {
   const base = { main: false, protected: false, locked: false, prunable: false, detached: false, head: "h", path: "/w",
-    dirty: 0, error: "", lastActivityMs: OLD, inUse: false, archiveRef: "refs/ai-collab/archive/wt-w", archiveSha: null };
+    dirty: 0, error: "", lastActivityMs: OLD, inUse: false, archiveRef: "refs/temmo/archive/wt-w", archiveSha: null };
   assert.deepEqual(worktreeDecision(base, CUTOFF), { action: "remove", reason: "clean", archive: null });
   assert.deepEqual(worktreeDecision({ ...base, detached: true }, CUTOFF),
-    { action: "remove", reason: "detached", archive: { ref: "refs/ai-collab/archive/wt-w", sha: "h" } });
+    { action: "remove", reason: "detached", archive: { ref: "refs/temmo/archive/wt-w", sha: "h" } });
   assert.equal(worktreeDecision({ ...base, detached: true, archiveSha: "h" }, CUTOFF).archive, null);
   assert.equal(worktreeDecision({ ...base, detached: true, archiveSha: "other" }, CUTOFF).action, "keep");
   assert.equal(worktreeDecision({ ...base, prunable: true }, CUTOFF).action, "prune");
@@ -283,7 +283,7 @@ test("worktreeDecision removes clean branch worktrees and archives detached HEAD
 
 test("builderDecision removes settled builders past the cutoff and keeps everything else", () => {
   const base = { id: "x", error: "", phase: "finished", commits: 0, landed: false, root: "/r", mtimeMs: OLD, unitActive: "inactive",
-    pidAlive: false, bytes: 100, backSha: null, archiveRef: "refs/ai-collab/archive/x", archiveSha: null };
+    pidAlive: false, bytes: 100, backSha: null, archiveRef: "refs/temmo/archive/x", archiveSha: null };
   assert.deepEqual(builderDecision(base, CUTOFF), { action: "remove", reason: "finished", archive: null });
   assert.equal(builderDecision({ ...base, phase: "running" }, CUTOFF).reason, "unsettled: running");
   assert.equal(builderDecision({ ...base, unitActive: "active" }, CUTOFF).reason, "unit active");
@@ -391,8 +391,8 @@ test("prune apply removes only the decided copies and keeps every commit reachab
   assert.ok(summary.reclaimedBytes >= 2 * MB * summary.builders.length);
   assert.deepEqual(summary.builders.map((b) => b.id).sort(), ["fail-old", "fin-clean", "landed", "stop-old", "unlanded"]);
 
-  assert.equal(git(f.repo, ["rev-parse", "refs/ai-collab/archive/unlanded/HEAD"]), unlandedHead);
-  assert.equal(git(f.repo, ["rev-parse", "refs/ai-collab/archive/wt-detached"]), f.detachedSha);
+  assert.equal(git(f.repo, ["rev-parse", "refs/temmo/archive/unlanded/HEAD"]), unlandedHead);
+  assert.equal(git(f.repo, ["rev-parse", "refs/temmo/archive/wt-detached"]), f.detachedSha);
   assert.ok(git(f.repo, ["rev-list", "--all"]).split("\n").includes(unlandedHead));
   assert.ok(git(f.repo, ["rev-list", "--all"]).split("\n").includes(f.detachedSha));
   const reachableAfter = new Set(git(f.repo, ["rev-list", "--all"]).split("\n"));

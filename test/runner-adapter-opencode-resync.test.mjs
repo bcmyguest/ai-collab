@@ -46,7 +46,7 @@ test("opencode ends the open run with RUN_ERROR when the stream dropped and the 
     svc.dropStreams();
     svc.status[SID] = "idle"; // the turn finished while the stream was down
     await until(() => ofType(ctx, EventType.RUN_ERROR).length, "RUN_ERROR after resync");
-    assert.equal(ofType(ctx, EventType.RUN_ERROR)[0].metadata.aiCollab.runId, runId);
+    assert.equal(ofType(ctx, EventType.RUN_ERROR)[0].metadata.temmo.runId, runId);
     await handle.send({ text: "again" }); // the handle is free for the next run
     assert.equal(svc.count("POST", `/api/session/${SID}/prompt`), 2);
     await handle.close();

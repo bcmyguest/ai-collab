@@ -102,7 +102,7 @@ test("opencode 2.2 tool events key calls by id and take the name from input.star
     const [chunk] = ofType(ctx, EventType.TOOL_CALL_CHUNK);
     assert.deepEqual([chunk.toolCallId, chunk.toolCallName, JSON.parse(chunk.delta)], ["call_a", "shell", { command: "ls" }]);
     const [result] = ofType(ctx, EventType.TOOL_CALL_RESULT);
-    assert.deepEqual([result.toolCallId, result.messageId, result.metadata.aiCollab], ["call_a", "call_a:result", { toolCallName: "shell", failed: false }]);
+    assert.deepEqual([result.toolCallId, result.messageId, result.metadata.temmo], ["call_a", "call_a:result", { toolCallName: "shell", failed: false }]);
     for (const e of ctx.events) assert.equal(eventProblem(e), null, e.type);
     await handle.close();
   } finally {

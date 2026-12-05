@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { stateDir } from "./config.ts";
+import { worktreePath } from "./names.ts";
 
 export const BUILDER_DIR_CAP = 50;
 export const BUILDER_LIVE_CAP = 2;
@@ -52,7 +53,7 @@ export function buildersToRemove(rows: Row[], cap = BUILDER_DIR_CAP) {
 }
 
 function builderWorktree(id: string, env: Env) {
-  return path.join(env.TEMMO_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`);
+  return worktreePath(env.TEMMO_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), id);
 }
 
 function buildersRoot(env: Env) {

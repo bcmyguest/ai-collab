@@ -119,7 +119,7 @@ test("an approve-allow decision reaches the agent as allow_once", async () => {
   const decision = readLines(t.env.FAKE_CURSOR_LOG).find((e) => e.kind === "decision");
   assert.equal(decision.response.outcome.optionId, "allow-once");
   const result = ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT);
-  assert.equal(result.metadata.aiCollab.failed, false);
+  assert.equal(result.metadata.temmo.failed, false);
   for (const e of ctx.events) assert.equal(eventProblem(e), null, `${e.type}: ${eventProblem(e)}`);
   await handle.close();
 });
@@ -137,7 +137,7 @@ test("an approval the operator denies reaches the agent as reject_once", async (
   await until(() => finished(ctx), "RUN_FINISHED");
   const decision = readLines(t.env.FAKE_CURSOR_LOG).find((e) => e.kind === "decision");
   assert.equal(decision.response.outcome.optionId, "reject-once");
-  assert.equal(ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.aiCollab.failed, true);
+  assert.equal(ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.temmo.failed, true);
   await handle.close();
 });
 

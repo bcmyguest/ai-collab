@@ -86,7 +86,7 @@ function scriptedAdapter({ harness = "codex" } = {}) {
 
 const EDIT = [
   { type: EventType.TOOL_CALL_CHUNK, toolCallId: "c1", toolCallName: "Edit", delta: JSON.stringify({ file_path: "lib/pad.ts", old_string: "a", new_string: "b" }) },
-  { type: EventType.TOOL_CALL_RESULT, toolCallId: "c1", messageId: "c1:result", role: "tool", content: "updated", metadata: { aiCollab: { toolCallName: "Edit", failed: false } } },
+  { type: EventType.TOOL_CALL_RESULT, toolCallId: "c1", messageId: "c1:result", role: "tool", content: "updated", metadata: { temmo: { toolCallName: "Edit", failed: false } } },
 ];
 
 // One fake-ntfy home with a git project, a runner over the fake git, and a started session; returns what tests poll.

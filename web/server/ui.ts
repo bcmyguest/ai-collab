@@ -60,6 +60,7 @@ import { priorityOf } from "../../lib/task-order.ts";
 import { mentions, mentionedNames, mentionedTeams, startOnlyMentions, messageDestinations } from "../lib/message-routing.js";
 import { taskTags } from "../lib/task-tags.js";
 import { shippedTasks } from "./shipped.ts";
+import { ourMetadata } from "../../lib/names.ts";
 import { taskBoard } from "./task-board.ts";
 import { advanceRun, listRuns, rolesByAddress, startRun } from "../../lib/pattern-runs.ts";
 import { formatTeamOrchestrator } from "../../lib/format.ts";
@@ -218,7 +219,7 @@ function activityFrame(source: Json) {
   const { item: row, original } = cached;
   const { id, time, agent, subagent, attachment, ...fields } = row;
   const [from, session] = agent.split("#");
-  const runId = original?.runId ?? original?.metadata?.aiCollab?.runId;
+  const runId = original?.runId ?? ourMetadata(original?.metadata)?.runId;
   const run = typeof runId === "string" && {
     type: original.type, runId, parentRunId: original.parentRunId, outcome: original.outcome, input: original.input,
   };
