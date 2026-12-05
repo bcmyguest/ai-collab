@@ -23,6 +23,7 @@ import { BODY, IDENTITY, MESSAGE_ID, URGENT, WAIT, type JsonSchema, type Surface
 import { postToChannel } from "./channel-post.ts";
 import { TASK_LIST_SCHEMA, TASK_UPDATE_SCHEMA, listTasks, updateTask } from "./task-view.ts";
 import { busTaskCall } from "../task-route.ts";
+import { PATTERN_LIST_SCHEMA, PATTERN_STATUS_SCHEMA, busPatternCall } from "../pattern-route.ts";
 import { passJs, type Args, type SurfaceConfig } from "./types.ts";
 import { RUN_TERMINAL_OPS } from "./run-terminal-ops.ts";
 import { closeAgent, spawnAgent } from "../spawn.ts";
@@ -561,10 +562,11 @@ export const OPS: Op[] = [
   {
     name: "pattern_list",
     description: "List patterns for this project (built-in, global, project, and teams as one-role-per-member patterns) with their roles and handoffs.",
-    inputSchema: { type: "object", required: ["session"], additionalProperties: false, properties: { session: IDENTITY } },
+    inputSchema: PATTERN_LIST_SCHEMA,
     surfaces: ["mcp", "code"],
     needsSession: true,
-    handler: (_args, { cfg, env }) => ({ patterns: Object.values(listPatterns(cfg, env)) }),
+    // A sandbox has its own HOME and state dir; the host's catalog and runs are reached through the bus.
+    handler: (args, { cfg, env }) => (onHost(env) ? { patterns: Object.values(listPatterns(cfg, env)) } : busPatternCall(cfg, "list", args)),
   },
   {
     name: "pattern_start",
@@ -583,13 +585,10 @@ export const OPS: Op[] = [
   {
     name: "pattern_status",
     description: "Show a pattern run: its status, active role, session per role and handoff log.",
-    inputSchema: {
-      type: "object", required: ["run", "session"], additionalProperties: false,
-      properties: { run: { type: "string", pattern: "^[a-z0-9]{6,32}$" }, session: IDENTITY },
-    },
+    inputSchema: PATTERN_STATUS_SCHEMA,
     surfaces: ["mcp", "code"],
     needsSession: true,
-    handler: (args, { cfg }) => runStatus(cfg, passJs(args.run)),
+    handler: (args, { cfg, env }) => (onHost(env) ? runStatus(cfg, passJs(args.run)) : busPatternCall(cfg, "status", args)),
   },
   {
     name: "pattern_advance",
