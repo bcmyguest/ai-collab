@@ -5,14 +5,14 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { MANAGED_ENV, SHELL_START_DENIED } from "./agent-guard.ts";
+import { MANAGED_ENV, SERVICE_CONTROL_DENIED, SHELL_START_DENIED, agentSessionEnv, serviceControlWords } from "./agent-guard.ts";
 import { loadConfig, stateDir } from "./config.ts";
 import { isRunning } from "./process.ts";
 import { harnessOfBinary, type Harness } from "./harness.ts";
 import { readOwned } from "./sessions/registry.ts";
 import { hookReadCall } from "./store-read.ts";
 
-export { MANAGED_ENV, SHELL_START_DENIED };
+export { MANAGED_ENV, SERVICE_CONTROL_DENIED, SHELL_START_DENIED };
 // Claude Code built-in subagent tool; "Task" is its legacy alias (SDK 0.3.330 BUILTIN_TOOL_NAMES).
 export const CLAUDE_SUBAGENT_TOOLS = ["Agent", "Task"] as const;
 // Claude CLI settings that deny the subagent tool; `--settings` takes one value, `--disallowedTools` is variadic.
@@ -175,14 +175,23 @@ function segmentHarness(segment: string): string {
   return words.length > 1 && words.slice(1).every((w) => INFO_ARGS.has(w)) ? "" : harness;
 }
 
-/** Whether a hook call runs a shell command that starts a harness: Claude or OpenCode Bash, Cursor beforeShellExecution. */
-export function shellHarnessStart(host: string, key: string, msg: HookMsg): boolean {
+// The shell command a hook call runs (Claude, Codex or OpenCode Bash, Cursor beforeShellExecution), or "".
+function hookShellCommand(host: string, key: string, msg: HookMsg): string {
   const shell = (host === "cursor" && key === "beforeshellexecution")
     || ((host === "claude" || host === "codex" || host === "opencode") && key === "pretooluse" && String(msg.tool_name ?? "").toLowerCase() === "bash");
-  if (!shell) return false;
+  if (!shell) return "";
   const call = hookReadCall(key, msg) as { input?: { command?: unknown } } | null;
-  const command = typeof call?.input?.command === "string" ? call.input.command : "";
-  return shellSegments(command).some((segment) => segmentHarness(segment) !== "");
+  return typeof call?.input?.command === "string" ? call.input.command : "";
+}
+
+/** Whether a hook call runs a shell command that starts a harness: Claude or OpenCode Bash, Cursor beforeShellExecution. */
+export function shellHarnessStart(host: string, key: string, msg: HookMsg): boolean {
+  return shellSegments(hookShellCommand(host, key, msg)).some((segment) => segmentHarness(segment) !== "");
+}
+
+/** Whether a hook call's shell command restarts, stops or kills a temmo service, or runs `temmo deploy`. */
+export function shellServiceControl(host: string, key: string, msg: HookMsg): boolean {
+  return shellSegments(hookShellCommand(host, key, msg)).some((segment) => serviceControlWords(segment.split(/\s+/)));
 }
 
 /** The deny output for that host, in the shape storeReadDenial uses (lib/store-read.ts). */
@@ -199,8 +208,9 @@ export function managedOwned(env: Env, { cwd, host, session }: { cwd: string; ho
   return record?.managed === true && record.status !== "ended";
 }
 
-/** The hook denial for a managed session's subagent or shell harness start, or null for anything else. */
+/** The hook denial for a managed session's subagent or shell harness start, or an agent session's service restart; null for anything else. */
 export function managedDenial(host: string, key: string, msg: HookMsg, env: Env, where: { cwd: string; host: string; session: string }): ReturnType<typeof subagentDenial> | null {
+  if (shellServiceControl(host, key, msg) && (agentSessionEnv(env) || managedOwned(env, where))) return subagentDenial(host, SERVICE_CONTROL_DENIED);
   const reason = nativeSubagentCall(host, key, msg) ? SUBAGENT_DENIED : shellHarnessStart(host, key, msg) ? SHELL_START_DENIED : "";
   if (!reason) return null;
   return managedEnv(env) || managedOwned(env, where) ? subagentDenial(host, reason) : null;

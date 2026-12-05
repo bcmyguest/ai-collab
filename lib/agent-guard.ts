@@ -70,6 +70,37 @@ export function assertHostAgent(argv: unknown, options?: HostAgentOptions): void
   if (refusal) throw Object.assign(new Error(refusal), { code: "EHOSTAGENT" });
 }
 
+export const SERVICE_CONTROL_DENIED = "Agent sessions temmo runs may not restart, stop or kill temmo-bus, temmo-ui or temmo-runner, or run `temmo deploy`: "
+  + "it ends every running agent's turn. Push your branch and ask your parent or the operator to land it; auto-deploy restarts the services once no turn is in flight.";
+// systemctl verbs that stop, restart or disable a unit.
+const STOP_VERBS = new Set(["restart", "stop", "kill", "try-restart", "reload-or-restart", "try-reload-or-restart", "force-reload", "condrestart", "disable", "mask", "isolate"]);
+// The bus, UI and runner units under the new or old name, or a glob starting with either name.
+const SERVICE_UNIT = /^(?:temmo|ai-collab)(?:-(?:bus|ui|runner)(?:\.service)?|[-\w]*[*?[].*)$/;
+const TEMMO_CLI = /^(?:temmo|ai-collab|temmo\.m?js)$/;
+
+/** Whether a session's env marks it as an agent the runner or a builder started rather than the operator's own shell. */
+export function agentSessionEnv(env: NodeJS.ProcessEnv): boolean {
+  return env[MANAGED_ENV] === "1" || Boolean(env.TEMMO_OWNED) || Boolean(env.TEMMO_BUILDER);
+}
+
+/** Whether one shell simple command restarts, stops or kills a temmo service, or runs `temmo deploy` (help aside). */
+export function serviceControlWords(words: string[]): boolean {
+  const plain = words.map((w) => w.replace(/^["'(]+|["');]+$/g, "")).filter(Boolean);
+  const ctl = plain.findIndex((w) => basename(w) === "systemctl");
+  if (ctl >= 0) {
+    const rest = plain.slice(ctl + 1);
+    if (rest.some((w) => STOP_VERBS.has(w)) && rest.some((w) => SERVICE_UNIT.test(w))) return true;
+  }
+  if (plain.some((w) => w === "pkill" || w === "killall") && plain.some((w) => /temmo|ai-collab/.test(w))) return true;
+  const cli = plain.findIndex((w) => TEMMO_CLI.test(basename(w)));
+  return cli >= 0 && plain[cli + 1] === "deploy" && !plain.slice(cli + 2).some((w) => w === "--help" || w === "-h" || w === "help");
+}
+
+/** Why this process may not run `temmo deploy` (SERVICE_CONTROL_DENIED in an agent session), or "" for the operator. */
+export function serviceControlRefusal(env: NodeJS.ProcessEnv = process.env): string {
+  return agentSessionEnv(env) ? SERVICE_CONTROL_DENIED : "";
+}
+
 /** Why a managed session may not run this harness argv (SHELL_START_DENIED), or "" for a non-harness argv or an operator session. */
 export function managedShellStartRefusal(argv: unknown, env: NodeJS.ProcessEnv = process.env): string {
   return agentHarness(argv) && env[MANAGED_ENV] === "1" ? SHELL_START_DENIED : "";
