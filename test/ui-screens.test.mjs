@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findChromium, outputPath, parseRoutes, routesForFile, routesForFiles } from "../scripts/ui-screens.mjs";
+import { findChromium, outputPath, parseRoutes, routesForFile, routesForFiles } from "../tools/ui-screens.mjs";
 
 const EVERY = ["home", "inbox", "chat", "tasks", "patterns", "session", "compactions"];
 

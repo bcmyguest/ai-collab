@@ -9,7 +9,7 @@
 
 ## UI screenshots
 
-- Run `node scripts/ui-screens.mjs` when the PR changes files under `web/app`, `web/lib` or `web/components`. It maps the changed files to the routes they render, builds `origin/main` and this checkout (`npm ci` only where a checkout has no `node_modules`), and writes `before` and `after` PNGs at 390x844 and 1280x800 to `/tmp/ui-screens/<YYYY-MM-DD>/<route>/`. Name routes to capture others: `node scripts/ui-screens.mjs tasks home`.
+- Run `node tools/ui-screens.mjs` when the PR changes files under `web/app`, `web/lib` or `web/components`. It maps the changed files to the routes they render, builds `origin/main` and this checkout (`npm ci` only where a checkout has no `node_modules`), and writes `before` and `after` PNGs at 390x844 and 1280x800 to `/tmp/ui-screens/<YYYY-MM-DD>/<route>/`. Name routes to capture others: `node tools/ui-screens.mjs tasks home`.
 - It needs Chromium: set `CHROME_PATH`, or run `npx playwright install chromium`. Without one it prints a skip message and exits 0. Report that as not captured; it is not a pass.
 - Attach the before and after PNGs for each changed route to the review comment with the route, viewport and date in the caption. `gh` cannot upload images, so drag them into the PR comment in the browser.
 - Animations are off and the fixture is fixed, so a difference between before and after is a change in the page.

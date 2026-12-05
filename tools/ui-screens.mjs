@@ -1,16 +1,16 @@
 // Captures the operator UI on origin/main and on this checkout for the routes a change touches, so a reviewer can
 // compare before and after at phone and desktop widths. Skips with a message when no Chromium is installed.
-//   node scripts/ui-screens.mjs                 routes from the web/app, web/lib and web/components files changed since origin/main
-//   node scripts/ui-screens.mjs tasks home      named routes (the SCREENS names in tools/screen-state.mjs)
-//   node scripts/ui-screens.mjs --base <ref>    compare against another ref (default origin/main)
-//   node scripts/ui-screens.mjs --out <dir>     output root (default /tmp/ui-screens)
+//   node tools/ui-screens.mjs                   routes from the web/app, web/lib and web/components files changed since origin/main
+//   node tools/ui-screens.mjs tasks home        named routes (the SCREENS names in tools/screen-state.mjs)
+//   node tools/ui-screens.mjs --base <ref>      compare against another ref (default origin/main)
+//   node tools/ui-screens.mjs --out <dir>       output root (default /tmp/ui-screens)
 // Writes <out>/<YYYY-MM-DD>/<route>/{before,after}-<width>x<height>.png. See .harness/stages/review.md.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { SCREENS } from "../tools/screen-state.mjs";
+import { SCREENS } from "./screen-state.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -107,7 +107,7 @@ function build(tree) {
 /** Runs in the checkout being captured: serves its build with the fixture, then screenshots each route at each viewport. */
 async function capture({ routes, side, out, date }) {
   const { chromium } = await import("playwright-core");
-  const { phoneFixture } = await import("../tools/smoke-ui.mjs");
+  const { phoneFixture } = await import("./smoke-ui.mjs");
   const fixture = await phoneFixture({ homeSessions: true, kanban: true });
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   try {
@@ -156,11 +156,10 @@ async function main(argv) {
   execFileSync("git", ["worktree", "add", "--detach", base, opts.base], { cwd: ROOT, stdio: "inherit" });
   try {
     // origin/main predates this script, so the capture runs from a copy of it placed in that checkout.
-    mkdirSync(join(base, "scripts"), { recursive: true });
-    copyFileSync(SELF, join(base, "scripts", "ui-screens.mjs"));
+    copyFileSync(SELF, join(base, "tools", "ui-screens.mjs"));
     for (const [side, tree] of [["before", base], ["after", ROOT]]) {
       build(tree);
-      run(process.execPath, [join(tree, "scripts", "ui-screens.mjs"), "--capture", "--side", side, "--out", opts.out, "--date", opts.date, ...routes],
+      run(process.execPath, [join(tree, "tools", "ui-screens.mjs"), "--capture", "--side", side, "--out", opts.out, "--date", opts.date, ...routes],
         tree, { CHROME_PATH: chrome, TEMMO_NEXT_DIST: BUILD_DIR });
     }
   } finally {
