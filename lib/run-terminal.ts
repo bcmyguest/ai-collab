@@ -205,11 +205,6 @@ export function listRunRequests(stateDir: string, project: string, now: number =
   return out.sort((a, b) => b.createdAt - a.createdAt).slice(0, LIST_MAX);
 }
 
-/** The sessions with a run request still waiting for a click (pending and not yet expired): their threads show Needs you. */
-export function runWaitingSessions(stateDir: string, project: string, now: number = Date.now()): Set<string> {
-  return new Set(listRunRequests(stateDir, project, now).filter(request => request.status === "pending" && request.expiresAt > now).map(request => request.session));
-}
-
 /**
  * The operator's decision from the UI server. Run executes the stored bytes only when their recomputed sha256 equals
  * the hash the browser computed from what it showed, and, given the pinned fields the UI first showed, only when the
