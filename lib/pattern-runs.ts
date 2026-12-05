@@ -234,7 +234,9 @@ async function launchRole(cfg: Cfg, run: Run, role: Role, env: Env, start: Start
   // oxlint-disable-next-line typescript/no-explicit-any -- the runner's start takes a call; startSession refuses it above
   if (role.pattern) return (start as any)(cfg, { call: role.pattern, task: callTask(run, role, arrival, index), role: role.id, index, env, patternRun: run.id });
   const prompt = checkBrief(roleBrief(run, role, arrival, index, takeover));
-  return start(cfg, { harness: role.harness, prompt, system: true, env, managed: true, patternRole: role.id, claudePermission: run.definition?.permission ?? "auto", ...(run.openshell ? { place: "openshell", patternRun: run.id } : { place: sessionStartPlace(cfg, role.harness, env) }), ...(role.model ? { model: role.model } : {}), ...(typeof role.codeMode === "boolean" ? { codeMode: role.codeMode } : {}) });
+  // The runner takes the run id beside the options: every member of a run is stamped, host or sandboxed.
+  const options: Json = { harness: role.harness, prompt, system: true, env, managed: true, patternRole: role.id, claudePermission: run.definition?.permission ?? "auto", place: run.openshell ? "openshell" : sessionStartPlace(cfg, role.harness, env), patternRun: run.id, ...(role.model ? { model: role.model } : {}), ...(typeof role.codeMode === "boolean" ? { codeMode: role.codeMode } : {}) };
+  return start(cfg, options);
 }
 
 async function launchOnce(cfg: Cfg, run: Run, role: Role, env: Env, start: Start, arrival: Arrival | undefined, index: number, takeover?: string): Promise<Json> {

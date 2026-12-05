@@ -158,7 +158,7 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
     if (compactWatch.size) for (const watch of [...compactWatch]) watch(msg);
     const attribution = msg.parent_tool_use_id ? { subagentRunId: msg.parent_tool_use_id } : {};
     if (msg.type === "assistant" && msg.message?.usage && !String(msg.message.model ?? "").startsWith("<")) {
-      ctx.emit({ type: EventType.CUSTOM, name: TURN_USAGE, value: { key: msg.message.id ?? msg.uuid, role: msg.parent_tool_use_id ? "subagent" : "main", model: msg.message.model ?? null, tok: tokensFromClaude(msg.message.usage) } });
+      ctx.emit({ type: EventType.CUSTOM, name: TURN_USAGE, value: { key: msg.message.id ?? msg.uuid, role: compactWatch.size ? "compaction" : msg.parent_tool_use_id ? "subagent" : "main", model: msg.message.model ?? null, tok: tokensFromClaude(msg.message.usage) } });
     }
     if (msg.type === "assistant") {
       msg.message.content.forEach((block: Json, index: Json) => {

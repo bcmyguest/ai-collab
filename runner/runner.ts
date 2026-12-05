@@ -396,7 +396,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const limit = e.type === EventType.CUSTOM && isEvent(e.name, LIMIT) ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
     // Token use is accumulated for the turn in progress and never published.
     if (e.type === EventType.CUSTOM && isEvent(e.name, TURN_USAGE)) {
-      if (r.run) addSample(s.turnUsage ??= new Map(), e.value);
+      if (r.run || s.compacting) addSample(s.turnUsage ??= new Map(), e.value);
       return;
     }
     // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
@@ -1901,7 +1901,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const handle = await liveHandle(s);
     if (s.switchingModel) fail(409, "Wait for the model switch to finish");
     if (!handle.compact) return { status: "unsupported", detail: `${s.record.harness} has no outside compaction trigger` };
-    const counts = await handle.compact();
+    // Compaction usage is recorded on its own, since a compaction runs outside any turn.
+    let counts;
+    s.compacting = true;
+    try { counts = await handle.compact(); } finally { s.compacting = false; recordTurnUsage(s); }
     const span = Number.isFinite(counts?.before) && Number.isFinite(counts?.after) ? `${counts.before} → ${counts.after} tokens.` : "";
     return { status: "succeeded", detail: `Compacted the session in place. ${span}`.trim(), ...(counts?.before !== undefined ? { before: counts.before } : {}), ...(counts?.after !== undefined ? { after: counts.after } : {}) };
   }
