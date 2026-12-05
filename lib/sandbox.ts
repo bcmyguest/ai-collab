@@ -55,10 +55,10 @@ const NOT_READY_POLL_MS = 2_000;
 // Before the rename the shared one was ai-collab-code; a live one keeps that name (docs/rename.md).
 const CAP_EXEMPT = /^(temmo-code$|ai-collab-code$|aic-ro-)/;
 // New sandboxes get temmo.<key> labels; one created before the rename keeps ai-collab.<key>, read through labelValue.
-const MANAGED_LABEL = `${LABEL_PREFIX}managed`;
-const PROJECT_LABEL = `${LABEL_PREFIX}project`;
-const KIND_LABEL = `${LABEL_PREFIX}kind`;
-const OWNER_LABEL = `${LABEL_PREFIX}owner`;
+export const MANAGED_LABEL = `${LABEL_PREFIX}managed`;
+export const PROJECT_LABEL = `${LABEL_PREFIX}project`;
+export const KIND_LABEL = `${LABEL_PREFIX}kind`;
+export const OWNER_LABEL = `${LABEL_PREFIX}owner`;
 const VERSION_LABEL = `${LABEL_PREFIX}version`;
 // The names temmo generated before labels: sandboxName, teamSandboxName, builderSandbox (b-<8>-<6hex>), runSandboxName (s-<8>-<6hex>).
 const LEGACY_NAME = /^(ai-collab-[a-z0-9-]{1,10}|team-[0-9a-f]{14}|b-[A-Za-z0-9-]{0,8}-[0-9a-f]{6}|s-[A-Za-z0-9-]{0,8}-[0-9a-f]{6})$/;
