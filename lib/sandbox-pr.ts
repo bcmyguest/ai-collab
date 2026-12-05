@@ -86,6 +86,35 @@ export function pushableBranch(branch: string): boolean {
   return BRANCH.test(branch) && !PROTECTED_BRANCHES.has(branch) && !branch.includes("..");
 }
 
+/** Refuses a branch whose newest PR merged, or whose commits are all in origin/main by patch-id: a push would open a duplicate PR. */
+export async function refuseLanded(branch: string, { run, cwd }: { run: LandRun; cwd: string }): Promise<void> {
+  const prs = await run("gh", ["pr", "list", "--head", branch, "--base", "main", "--state", "all", "--json", "url,state", "--limit", "1"], { cwd, encoding: "utf8" }).catch(() => null);
+  let newest: { url?: string; state?: string } | undefined;
+  try { newest = prs?.status === 0 ? JSON.parse(prs.stdout)[0] : undefined; } catch { newest = undefined; }
+  if (newest?.state === "MERGED") throw new LandRefused(`refusing to push ${branch}: its PR ${newest.url} is already merged; start a new branch from origin/main for new work`);
+  await run("git", ["fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main"], { cwd, encoding: "utf8" }).catch(() => null);
+  const cherry = await run("git", ["cherry", "refs/remotes/origin/main", `refs/heads/${branch}`], { cwd, encoding: "utf8" }).catch(() => null);
+  if (cherry?.status !== 0) return;
+  const lines = cherry.stdout.split("\n").filter(Boolean);
+  if (lines.every((line) => line.startsWith("-"))) throw new LandRefused(`refusing to push ${branch}: ${lines.length ? "its commits are already in origin/main" : "it has no commits ahead of origin/main"}; nothing new to open a PR for`);
+}
+
+export type PrState = "merged" | "closed" | "open" | "unknown";
+
+/** The PR's state from gh; unknown when gh cannot say. */
+export async function prState(url: string, { run = execRun, cwd }: { run?: LandRun; cwd?: string } = {}): Promise<PrState> {
+  const view = await run("gh", ["pr", "view", url, "--json", "state"], { ...(cwd ? { cwd } : {}), encoding: "utf8" }).catch(() => null);
+  try {
+    const state = view?.status === 0 ? String(JSON.parse(view.stdout).state) : "";
+    return state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : state === "OPEN" ? "open" : "unknown";
+  } catch { return "unknown"; }
+}
+
+/** How a notice words the PR's state. */
+export function prStatePhrase(state: PrState): string {
+  return { merged: "was merged", closed: "was closed without merging", open: "is open", unknown: "is open (gh could not confirm)" }[state];
+}
+
 /**
  * Host side: copies the sandbox commits to the worktree (syncBack), then pushes the worktree's branch and opens its PR
  * into main, or updates the open one's body. The note is the PR body; an empty note lets gh fill it from the commits.
@@ -97,6 +126,7 @@ export async function pushSessionPr({ cwd, note = "", syncBack, run = execRun }:
   const branch = head.status === 0 ? head.stdout.trim() : "";
   if (!pushableBranch(branch)) throw new LandRefused(`refusing to push ${branch || "a worktree with no branch"}: ${PROTECTED_BRANCHES.has(branch) ? "the operator lands it" : "not a branch name request_pr pushes"}`);
   if (syncBack) await syncBack();
+  await refuseLanded(branch, { run, cwd });
   const body = String(note).trim().slice(0, PR_NOTE_MAX);
   const opened = await requestLand(branch, { run, cwd, ...(body ? { description: body } : {}) });
   if (!opened.created && body) {
