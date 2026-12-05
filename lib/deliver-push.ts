@@ -4,10 +4,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { receiptsTopic } from "./config.ts";
-import { claudeTarget, deliverToClaude, type ClaudePush } from "./claude-socket.ts";
+import { claudeConfigDir, claudeTarget, deliverToClaude, type ClaudePush } from "./claude-socket.ts";
 import { nativeSessionId, harnessEnv } from "./sessions/control.ts";
 import { parseEnvelope, type Cfg, type TransportEvent } from "./messaging.ts";
-import { sessionIdleState, type IdleState } from "./idle.ts";
+import { claudeIdleState, sessionIdleState, type IdleState } from "./idle.ts";
 import { pollCached } from "./messaging.ts";
 import { opencodeRequest } from "./opencode-api.ts";
 import { readReceipts } from "./receipts.ts";
@@ -71,6 +71,17 @@ export async function readySession(session: Json, active: Set<string> | null, { 
   }
   if (session.harness === "opencode") return active !== null;
   return await idle(session, { env }) === "idle";
+}
+
+/**
+ * Whether an online Claude session no delivery path reaches now: idle at its prompt, its messaging gate closed or socket
+ * missing, and no Stop hook holding it. Its hooks read the message only at its next turn (cfg: the project config).
+ */
+export function idleUnreachable(session: Json, { env = process.env, cfg }: { env?: NodeJS.ProcessEnv; cfg: Cfg }): boolean {
+  if (session?.harness !== "claude" || session.online !== true || !Number.isInteger(session.pid)) return false;
+  if (holdRunning(session, { ...cfg, peer: session.peer, session: session.session })) return false;
+  if (claudeTarget(session, { env }) !== null) return false;
+  return claudeIdleState(session, claudeConfigDir(env)) === "idle";
 }
 
 // Whether a session still works on an earlier push: an OpenCode session with a running turn queues a new copy behind it.

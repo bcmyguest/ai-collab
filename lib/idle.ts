@@ -29,8 +29,14 @@ export interface IdleOptions {
 }
 
 function claudeStatus(session: IdleSession, home: string): IdleState {
+  return claudeIdleState(session, join(home, ".claude"));
+}
+
+/** A Claude session's status from <dir>/sessions/<pid>.json (dir: Claude's config dir); background jobs count as busy. */
+export function claudeIdleState(session: IdleSession, dir: string): IdleState {
+  if ((session.runningJobs as number) > 0) return "busy";
   try {
-    const s = JSON.parse(readFileSync(join(home, ".claude", "sessions", `${session.pid}.json`), "utf8"));
+    const s = JSON.parse(readFileSync(join(dir, "sessions", `${session.pid}.json`), "utf8"));
     if (s.sessionId !== session.sessionId || typeof s.status !== "string") return "unknown";
     return s.status === "idle" ? "idle" : "busy";
   } catch {

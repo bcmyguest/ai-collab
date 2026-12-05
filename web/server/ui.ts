@@ -74,6 +74,7 @@ import { sendToThread } from "../../lib/thread-channels.ts";
 import { readerCopy } from "../../lib/thread-listening.ts";
 import { createPush, notice, type Notice } from "./push.ts";
 import { createDispatcher } from "./dispatch.ts";
+import { idleUnreachable } from "../../lib/deliver-push.ts";
 import { runnerClient, runnerUp } from "../../runner/client.ts";
 import { runnerSocket } from "../../runner/control.ts";
 import { CLAUDE_CLI_MODES, runnerModeOfClaude } from "../../runner/contract.ts";
@@ -470,6 +471,8 @@ function withModeControl(cfg: Json, address: Json, approval: Json): Json {
   if (!owned || owned.status === "ended" || typeof owned.permissionMode !== "string") return approval;
   return { ...approval, modeControl: { address, current: owned.permissionMode, place: typeof owned.place === "string" ? owned.place : "folder" } };
 }
+
+const IDLE_UNREAD = "Unread: the session is idle and takes no live push; it reads this at its next terminal turn";
 
 // True when the runner holds this session (starting, running or idle-waiting); the runner delivers its messages itself.
 function runnerHeld(cfg: Json, target: Json) {
@@ -1109,6 +1112,16 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const shared = topic.filter((item: Json) => !(item.kind === "Reply" && answered.has(item.question)));
     const states = new Map();
     const local = new Set(agentList.filter((agent: Json) => agent.registered).map((agent: Json) => agent.id));
+    let registry: Map<string, Json> | undefined;
+    const idle = new Map<string, boolean>();
+    // A queued message to an idle host Claude session that no push reaches waits for its next terminal turn.
+    const stuck = (to: string): boolean => {
+      if (!idle.has(to)) {
+        registry ??= new Map(listSessions(project.cfg).map((s: Json) => [s.id, s]));
+        idle.set(to, !runnerHeld(project.cfg, to) && idleUnreachable(registry.get(to), { env, cfg: project.cfg }));
+      }
+      return idle.get(to) as boolean;
+    };
     const withQueue = (items: Json) => items.map((item: Json) => {
       if (!queueEntry(item)) return item;
       if (!states.has(item.to)) {
@@ -1120,7 +1133,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (!current) return { ...item, ...state.queue[item.id], queueStatus: "Canceled" };
       const claimed = state.seen.includes(item.id);
       const read = reads.get(item.id)?.has(item.to);
-      if (!archived && local.has(item.to) && !claimed && !read) return { ...current, queued: true };
+      if (!archived && local.has(item.to) && !claimed && !read) return { ...current, queued: true, ...(stuck(item.to) ? { idleUnread: true } : {}) };
       return claimed && !read ? { ...current, queueStatus: "Claimed for delivery" } : current;
     });
     let list;
@@ -2289,8 +2302,9 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         if (change.urgent) {
           markUrgent(operator, target);
           const wake = wakeAgent(project, target, registered);
-          outcome = wake.status === "online" || wake.status === "queued"
-            ? { status: "Queued for the agent’s next poll" }
+          const idleHost = wake.status === "online" && !runnerHeld(cfg, target) && idleUnreachable(registered, { env, cfg });
+          outcome = idleHost ? { status: IDLE_UNREAD }
+            : wake.status === "online" || wake.status === "queued" ? { status: "Queued for the agent’s next poll" }
             : wake;
         }
         broadcast();
