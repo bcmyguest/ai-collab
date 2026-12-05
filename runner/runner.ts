@@ -2254,7 +2254,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const failed: Array<{ harness: string; why: string }> = [];
     for (const adapter of adapters.values()) {
       try {
-        await adapter.reapplyPolicy?.(projectNames);
+        await adapter.reapplyPolicy?.(projectNames, log);
         refreshed.push(adapter.harness);
       } catch (error: Json) {
         failed.push({ harness: adapter.harness, why: error.message });

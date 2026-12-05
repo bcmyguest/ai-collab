@@ -11,9 +11,11 @@ import { basename, dirname, join } from "node:path";
 import { builderPolicy, CLAUDE_DIR, CODEX_DIR } from "../../lib/builder/policy.ts";
 import { sharedLibs, toolSources } from "../../lib/builder/stage.ts";
 import {
-  ensureSandbox, execArgv, executables, harnessLogins, harnessSandboxName, HOME_IN, refreshSandboxPolicies, sandboxLabels, uploadSecret, uploadTree, whenSandboxReady, WORK,
+  ensureSandbox, execArgv, executables, fileHash, harnessLogins, harnessSandboxName, HOME_IN, refreshSandboxPolicies, sandboxFileHash, sandboxLabels, uploadTree, uploadVerifiedSecret, whenSandboxReady, WORK,
 } from "../../lib/sandbox.ts";
-import { claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, releaseClaim, syncBackWork, uploadClone } from "../../lib/sandbox-claims.ts";
+import {
+  claimableRecord, createClaimLedger, ensureSandboxBinary, fetchIntoSandbox, linkDeps, makeExec, projectRoot, releaseClaim, sweepWork, syncBackWork, uploadClone, workdirName,
+} from "../../lib/sandbox-claims.ts";
 import { findExecutable } from "../../lib/sessions/scope.ts";
 import { MANAGED_ENV } from "../../lib/subagent-guard.ts";
 import { TOOL_ENV, uploadToolchain } from "../../lib/sandbox-tools.ts";
@@ -26,7 +28,7 @@ type Json = any;
 type Log = (line: string) => void;
 /** What a sandbox gets of a host CLI: a file or a tree, where it goes, the launcher path inside, the binaries the policy names, and the argv prefix when bin is no executable. */
 export type Install = { local: string; file: boolean; dir: string; bin: string; binaries: string[]; launch?: string[] };
-type Box = { name: string; project: string; owner: string; bin: string; launch: string[]; uploaded: Set<string>; ready: Promise<void> };
+type Box = { name: string; project: string; owner: string; bin: string; launch: string[]; uploaded: Set<string>; ready: Promise<void>; login: string };
 type Spawn = (file: string, args: string[], options: NodeSpawnOptions) => ChildProcess;
 
 export const CLAUDE_IN = `${CLAUDE_DIR}/claude`;
@@ -157,19 +159,27 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     // The app and bus config, so the session's temmo MCP servers start under the staged node and reach the host bus.
     await uploadApp({ openshell, env, sandbox: box.name, project: box.project, harness });
     await stage?.(box.name, home, log);
-    for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
-      await uploadSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `temmo-${harness}-secret-` })
-        .catch((error: Error) => log(`${label}: could not copy the login into ${box.name}: ${error.message.split("\n")[0]}`));
-    }
     box.bin = inst.bin;
     box.launch = inst.launch ?? [inst.bin];
+  }
+
+  /**
+   * Copies the harness login in when the host file changed since the last verified copy (a /login on the host) or the
+   * sandbox copy is empty or gone; a copy that does not match the host file fails the open.
+   */
+  async function ensureLogin(box: Box, home: string) {
+    for (const login of harnessLogins(env, home).filter((l) => l.harness === harness)) {
+      const remote = `${login.remoteDir}/${basename(login.file)}`;
+      if (box.login && box.login === fileHash(login.file) && await sandboxFileHash({ openshell, env, sandbox: box.name, file: remote }) === box.login) continue;
+      box.login = await uploadVerifiedSecret({ openshell, env, sandbox: box.name, file: login.file, remoteDir: login.remoteDir, tmpPrefix: `temmo-${harness}-secret-`, what: `the ${harness} login` });
+    }
   }
 
   async function boxFor(project: string, home: string, log: Log): Promise<Box> {
     const name = harnessSandboxName(harness, project);
     const known = boxes.get(name);
     if (known) { await known.ready; return known; }
-    const box: Box = { name, project, owner: ownerOf(project), bin: "", launch: [], uploaded: new Set(), ready: Promise.resolve() };
+    const box: Box = { name, project, owner: ownerOf(project), bin: "", launch: [], uploaded: new Set(), ready: Promise.resolve(), login: "" };
     boxes.set(name, box);
     box.ready = startBox(box, home, log);
     try {
@@ -197,10 +207,18 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
 
   // Lands the session's work on its host worktree, drops its claim, and deletes the sandbox with the last claim.
   const releaseClaimFor = (name: string, id: string, project: string, cwd: string, log: Log) => releaseClaim({
-    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing,
+    openshell, env, ledger, name, id, project, owner: ownerOf(project), cwd, log, landing, exec,
     forgetWork: (work: string) => { boxes.get(name)?.uploaded.delete(work); },
     stopBox: async () => { boxes.delete(name); },
   });
+
+  async function sweepSandboxes(projects: string[], log: Log) {
+    for (const project of projects) {
+      const name = harnessSandboxName(harness, project);
+      await sweepWork({ env, exec, sandbox: name, owned: ledger.workdirs(name), hostRepo: projectRoot(env, project), log, label })
+        .catch((error: Error) => log(`${label}: could not sweep ${name}: ${error.message}`));
+    }
+  }
 
   return {
     openshell,
@@ -210,10 +228,11 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
      */
     async open({ project, cwd, home = env.HOME || homedir(), log, id = randomUUID(), resume = false }: { project: string; cwd: string; home?: string; log: Log; id?: string; resume?: boolean }) {
       const name = harnessSandboxName(harness, project);
-      ledger.claim(name, id);
+      ledger.claim(name, id, workdirName(cwd));
       let box: Box | undefined;
       try {
         box = await boxFor(project, home, log);
+        await ensureLogin(box, home);
         const workdir = await stageWork(box, cwd, resume);
         const launch = box.launch;
         let closed = false;
@@ -235,8 +254,11 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
         throw error;
       }
     },
-    /** A runner start replaces the policy on this harness's sandboxes that already exist, so a deploy reaches idle ones too. */
-    async reapplyPolicy(projects: string[]) {
+    /**
+     * A runner start replaces the policy on this harness's sandboxes that already exist, so a deploy reaches idle ones too,
+     * and sweeps the worktree copies no claim owns out of them.
+     */
+    async reapplyPolicy(projects: string[], log: Log = () => {}) {
       const names = projects.map((project) => harnessSandboxName(harness, project));
       if (!names.length) return;
       const inst = install(env);
@@ -245,7 +267,8 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
         const policy = join(dir, "policy.yaml");
         const body = policyFor ? policyFor(inst, env.HOME || homedir()) : builderPolicy({ harness, binaries: inst.binaries, ntfyBinaries: [NODE_IN], packages: true });
         writeFileSync(policy, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
-        await refreshSandboxPolicies({ openshell, env, names, policy });
+        const present = await refreshSandboxPolicies({ openshell, env, names, policy });
+        await sweepSandboxes(projects.filter((project) => present.includes(harnessSandboxName(harness, project))), log);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -253,7 +276,7 @@ export function createCliSandbox({ env = process.env, harness, label, trailer, i
     /** A record restored after a runner restart holds its sandbox until it resumes or is released. */
     restore(record: Json) {
       if (!claimableRecord(record)) return;
-      ledger.claim(harnessSandboxName(harness, record.project), record.address);
+      ledger.claim(harnessSandboxName(harness, record.project), record.address, workdirName(record.cwd || ""));
     },
     /** Ends a restored record that never resumed: lands its work and deletes the sandbox when no other session holds it. */
     release(record: Json) {
