@@ -14,6 +14,10 @@ npm run build
 
 - **When** a test or a CI-wait script must wait for background work, **then** replace the fixed sleep with a settle loop that polls a completion invariant (the state the work leaves behind) until a deadline, and fails with the last observed state when the deadline passes. This applies in tests and in CI-wait scripts alike.
 
+### OpenShell sandbox testing
+
+- **When** code runs shell commands inside the OpenShell sandbox and its tests use only the test fake, **then** run the command path against a real OpenShell sandbox before merge. The fake does not reproduce the sandbox environment: git inside the sandbox needs `GIT_EXEC_PATH` and `LD_LIBRARY_PATH` set, so code that passes against the fake can fail on the real sandbox (a git bundle landing hit "git can't run pack-objects" until both were set).
+
 ## Publish build
 
 `npm run build:package` (`tools/build-package.mjs`) writes `dist/`, a complete package with the same paths. It copies the `files` entries, then `tsc -p tsconfig.build.json` replaces each `.ts` module's importers with `.js` and emits the `.mjs` code. Node refuses to strip types under `node_modules`, so the published tarball holds no `.ts` file. The release workflow publishes `./dist`, and `npm pack ./dist` builds the same tarball locally.
