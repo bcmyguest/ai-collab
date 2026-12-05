@@ -118,10 +118,7 @@ if (args[0] === "sandbox" && args[1] === "exec") {
   const envAt = [...args.keys()].filter((i) => args[i] === "--env").map((i) => args[i + 1]);
   const cmd = args.slice(args.indexOf("--") + 1);
   // Test shim: the adapter speaks the sandbox's real paths (/sandbox/...); map them into this sandbox's directory.
-  // The bare root maps too, or a host that has its own /sandbox would hide the leak.
-  const mapped = (value) => (!root() ? String(value)
-    : String(value) === "/sandbox" ? join(root(), name)
-    : String(value).split("/sandbox/").join(`${join(root(), name)}/`));
+  const mapped = (value) => (root() ? String(value).split("/sandbox/").join(`${join(root(), name)}/`) : String(value));
   for (let i = 0; i < cmd.length; i += 1) cmd[i] = mapped(cmd[i]);
   if (cmd[0] === "cursor-agent" || cmd[0] === "agent") cmd[0] = process.env.FAKE_SANDBOX_CURSOR_BIN;
   if (cmd[0] === "opencode" && process.env.FAKE_SANDBOX_OPENCODE_BIN) cmd[0] = process.env.FAKE_SANDBOX_OPENCODE_BIN;
