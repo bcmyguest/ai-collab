@@ -15,7 +15,7 @@ Give the operator one place to run, watch and steer a team of coding agents from
 ## Rules
 
 - Run the host gate with the installed Node and npm binaries. The smaller sandbox test suite is insufficient for the host gate.
-- oncebitten enforces the mechanical rules in `.oncebitten/rules/`: its steer rules deny or flag the tool call as it runs (no `main` in a second worktree, no merge or stash in /home/b/ai-collab, no hand edits to docs/feature-requests.md, no push to main, no service restarts, no weakened tests, live config backups). Run `oncebitten check --base main` before marking done; the gate blocks pushes on violations.
+- oncebitten enforces the mechanical rules in `.oncebitten/rules/`: its steer rules deny or flag the tool call as it runs (no `main` in a second worktree, no hand edits to docs/feature-requests.md, no push to main, no service restarts, no weakened tests, live config backups). Run `oncebitten check --base main` before marking done; the gate blocks pushes on violations. The operator's own rules (no merge or stash in the main checkout) live outside the repo, in their user rule layer.
 - If the operator's land gate refuses, see [land gate triage](docs/development.md#land-gate-triage). Resolve conflicts in a fresh worktree from origin/main and push the branch, not main.
 - A review runs `node tools/screen-state.mjs --write /tmp/screen-base.json` on the base and `--against /tmp/screen-base.json` on the change, and reports which screens changed.
 - Run the isolated suite in a subshell `( ... )` so its HOME and harness homes never leak into later commands like builder start.

@@ -1,1 +1,0 @@
-{"event":"tool","tool":"Bash","command":"git -C ~/ai-collab log --merges -5"}

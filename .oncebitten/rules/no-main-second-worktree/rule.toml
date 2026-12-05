@@ -6,7 +6,7 @@ engine = "steer"
 
 [steer]
 action = "deny"
-message = "Do not check out main in another worktree, with or without --force: the main checkout at ~/ai-collab owns it. Start the worktree on a new branch or detached from origin/main: git worktree add -b <branch> <path> origin/main, or git worktree add --detach <path> origin/main."
+message = "Do not check out main in another worktree, with or without --force: the repo's main checkout owns it, and git refuses a branch checked out twice unless forced. Start the worktree on a new branch or detached from origin/main: git worktree add -b <branch> <path> origin/main, or git worktree add --detach <path> origin/main."
 
 [steer.trigger]
 tool = "{bash,shell,run_shell_command}"

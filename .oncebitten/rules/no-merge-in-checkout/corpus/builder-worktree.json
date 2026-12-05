@@ -1,1 +1,0 @@
-{"event":"tool","tool":"Bash","command":"git -C /home/b/ai-collab-wt-x rebase origin/main"}
