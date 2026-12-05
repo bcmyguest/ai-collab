@@ -5,7 +5,9 @@
   </picture>
 </h1>
 
-[![npm](https://img.shields.io/npm/v/@temmo/cli)](https://www.npmjs.com/package/@temmo/cli)
+**Safely steer your coding agents from your phone. Agents run sandboxed in NVIDIA OpenShell on your machine.**
+
+[![npm](https://img.shields.io/npm/v/@temmo/cli)](https://www.npmjs.com/package/@temmo/cli) [![License](https://img.shields.io/github/license/bcmyguest/temmo)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/bcmyguest/temmo)](https://github.com/bcmyguest/temmo)
 
 Your coding agents keep working while you're away from the keyboard. Temmo runs Claude Code, Codex, Cursor, OpenCode and [pi](docs/pi.md) on your own machine, and you steer them from your phone.
 
@@ -19,7 +21,7 @@ Your coding agents keep working while you're away from the keyboard. Temmo runs 
 
 ## Quick start
 
-You need Node 24+, Docker, and at least one agent CLI on `PATH`.
+Linux host; macOS not yet. You need Node 24+, Docker, and at least one agent CLI on `PATH`.
 
 ```sh
 npx @temmo/cli postgres up
