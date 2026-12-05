@@ -40,7 +40,7 @@ import { modelShape } from "../lib/harness.ts";
 import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { needsDecision, openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
-import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
+import { listOwned, nextPermission, ownedFile, readOwned, sessionRecords, writeOwned } from "../lib/sessions/registry.ts";
 import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
 import { padFreshness } from "../lib/pad-fresh.ts";
 import { createPadActivity, takeLines, trackEvent } from "../lib/pad-activity.ts";
@@ -55,6 +55,7 @@ import { lessonsNote } from "../lib/lessons.ts";
 import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
+import { liveBuilders, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
 import { isEvent, ourMetadata } from "../lib/names.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
@@ -65,7 +66,7 @@ type Json = any;
 type RunnerOptions = {
   projects: Json[]; adapters: Map<string, Json>; durable: Json; env?: NodeJS.ProcessEnv; git?: typeof runGit; now?: () => number;
   startGapMs?: number; approvalMs?: number; stallMs?: number; restartTokens?: number; watch?: boolean; log?: (message: string) => void; scheduleErrors?: Json[];
-  scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; delivery?: Json; startTimeoutMs?: number;
+  scheduleEntries?: Json[]; pumpMs?: number; reapMs?: number; sweepMs?: number; delivery?: Json; startTimeoutMs?: number;
   // Receives each SpawnCap.tla action a spawn takes, with liveChildren after it; test/spawn-cap-trace.test.mjs checks the log with TLC.
   spawnTrace?: (event: { action: string; s: string; count: number; aborted?: boolean }) => void;
   // git and gh on the host for request_pr's push and PR (lib/sandbox-pr.ts); tests inject a fake gh.
@@ -202,8 +203,10 @@ export function isStreamIdleTimeout(error: Json): boolean {
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
 // The stall reaper's pass interval: a gone role fails over within about this long after its offline limit.
 const REAP_MS = 60_000;
+// How often the runner removes OpenShell sandboxes no live builder or session owns (lib/sandbox-sweep.ts).
+const SWEEP_MS = 60 * 60_000;
 
-export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
+export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, sweepMs = SWEEP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
   // Tests hand createRunner a raw sqlite log; the runner itself passes an openWorkflows engine. One async surface either way.
   const durable = rawDurable.isAsync === true ? rawDurable : adaptSqlite(rawDurable);
   const configs = new Map<string, Json>(projects.map((cfg: Json) => [cfg.project, cfg]));
@@ -219,6 +222,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   let lastStartAt = 0;
   let pumpTimer: Json = null;
   let reapTimer: Json = null;
+  let sweepTimer: Json = null;
   // Worktrees placeCwd created in this process, so only a new one runs its setup.
   const freshWorktrees = new Set<string>();
   let stopped = false;
@@ -2177,6 +2181,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (const id of sessionIds) claims.drop(id);
     // A deploy restarts this process. Sandboxes kept from the previous run get the policy this build writes, idle or not.
     await reapplyPolicies();
+    if (watch) await sweepSandboxes().catch((error: Json) => log(`sandbox sweep failed: ${error.message}`));
     for (const cfg of configs.values()) {
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
@@ -2190,6 +2195,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       reapTimer = setInterval(() => reapPatternRuns().catch((error: Json) => log(`pattern reaper failed: ${error.message}`)), reapMs);
       reapTimer.unref();
     }
+    if (watch && sweepMs > 0) {
+      sweepTimer = setInterval(() => sweepSandboxes().catch((error: Json) => log(`sandbox sweep failed: ${error.message}`)), sweepMs);
+      sweepTimer.unref();
+    }
     const recovered = [];
     for (const id of ids) if (await isSession(id)) recovered.push(id);
     return recovered;
@@ -2200,6 +2209,22 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
    * sandbox proposal, docs/sandbox-proposals.md) reaches idle sandboxes without a runner restart. boot runs it
    * after a deploy; the control route POST /v1/sandbox/reapply-policies runs it on an approval.
    */
+  /**
+   * Removes the temmo sandboxes no live builder or project session owns. A project is live while it has a session
+   * that has not ended, so a sandbox of a running session is never removed.
+   */
+  async function sweepSandboxes() {
+    const live = {
+      builder: liveBuilders(env),
+      project: (project: string) => {
+        const cfg = configs.get(project);
+        if (!cfg) return false;
+        return listOwned(cfg).some((record) => (record as Json).status !== "ended") || sessionRecords(cfg).some((record) => "live" in record && record.live);
+      },
+    };
+    return sweepOrphanSandboxes({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, live, log });
+  }
+
   async function reapplyPolicies() {
     const projectNames = [...configs.values()].map((cfg: Json) => cfg.project);
     const refreshed: string[] = [];
@@ -2386,6 +2411,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     pumpTimer = null;
     clearInterval(reapTimer);
     reapTimer = null;
+    clearInterval(sweepTimer);
+    sweepTimer = null;
     watchers.abort();
     for (const s of sessions.values()) clearTimeout(s.prClose);
     await durable.close();
