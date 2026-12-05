@@ -38,6 +38,10 @@ The checks use a 390-pixel viewport and the in-process bus fixture. They cover m
 
 `runner/` holds the `temmo-runner` service: the adapter contract, the claude, codex, cursor, opencode, pi ([pi](pi.md)) and fake adapters, durable workflows through `lib/workflows.ts` (SQLite `runner.db` by default, DBOS on Postgres with `"workflowEngine": "dbos"`), message delivery (`runner/delivery.ts`), schedules and the control socket. Adapters code against [the owned-sessions contract](owned-sessions-contract.md). Run it with `npm run runner`; `deploy/temmo-runner.service` is the user-unit template.
 
+### Runner tests
+
+When a runner test asserts on something published at the end of a session turn (`landTurn`'s notice, a report to the parent): wait for that specific event in `fake.state.publishes`, not for the session to go `idle`. Idle can come back before the turn has started or before its end-of-turn work runs, so the assertion sees nothing: a `landTurn` test found no notice until it waited on the published event.
+
 ### Schedules
 
 The runner runs the commands in `~/.config/temmo/schedules.json` on a timer: a JSON array of `{name, everyMinutes, cwd, command, timeoutSec, wakeOnTasks, workspace}`. `wakeOnTasks` names a project: when one of its tasks moves to `done` or `blocked`, the runner starts the schedule at once (checked every 15 s, retried while a tick still runs), so the PM hands off the next task without waiting for the timer. Each tick is a durable workflow whose id starts at most once while `runner.db` is intact; a start after downtime runs only the latest due tick. An invalid entry is reported in `configError` and skipped. Keys, the skip and cut rules, and the control routes are in [Scheduled workflows](owned-sessions-contract.md#scheduled-workflows). `GET /v1/schedules` and `POST /v1/schedules/:name/run` on the control socket show and trigger them.
