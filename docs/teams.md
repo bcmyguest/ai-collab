@@ -268,7 +268,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 ## Surfaces
 
 - CLI: `temmo pattern list|show|create|delete|start|runs|status|advance|cancel`. `pattern start` and `pattern cancel` are for the operator's shell.
-- MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only).
+- MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only). In an OpenShell sandbox both reads go to the host through the bus (`POST /patterns/list`, `POST /patterns/status`, `lib/pattern-route.ts`), with the same caller checks as [the task routes](tasks.md#sandboxed-sessions); the sandbox's own state dir holds no runs.
 - Chat: `@<pattern> <task>` starts a run; the text after the tag is the task.
 - Web, Patterns page (the project's **Teams** view in the rail or the phone's bottom bar):
   - The list has a "New team" button. It opens the editor on the shipped template, renamed to the team name you type.
