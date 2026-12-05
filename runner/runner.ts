@@ -11,6 +11,7 @@ import { DOT_EVENT_MAX } from "../lib/catalog/dot.ts";
 import { getPattern } from "../lib/catalog/patterns.ts";
 import { activatePatternTargets, applyPatternAdvance, CALL_PREFIX, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, isCallAddress, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
 import { staleRoles, stallLimits } from "../lib/pattern-stall.ts";
+import { nudgePlan, patternNudges } from "../lib/pattern-nudge.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
 import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
@@ -968,11 +969,16 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         const stopped = patternRun && done && !done.cut ? (done.outcome === "error" ? `turn failed: ${done.message ?? "error"}` : s.patternLimit) : undefined;
         delete s.patternLimit;
         if (stopped && await failoverMember(s, stopped)) done.replaced = true;
+        if (patternRun && done && !done.cut && !done.replaced) await nudgeMember(s, done, turn);
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
       if (finished?.replaced) break;
       if (finished?.resumeChild) {
         next = { text: await resumePrompt(s), messageIds: [], system: true };
+        continue;
+      }
+      if (finished?.nudge) {
+        next = { text: finished.nudge, messageIds: [], system: true };
         continue;
       }
       if (finished?.restart) {
@@ -1590,6 +1596,32 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     } catch (error: Json) {
       log(`pattern ${patternRun}: failover of ${address} failed: ${error.message}`);
       return false;
+    }
+  }
+
+  /**
+   * After a pattern role's turn (inside run.wait, so a replay answers from the record): a handoff clears the nudge count;
+   * a successful turn with none, unless it answered a message, sets done.nudge to the next nudge text, or, with the
+   * nudges spent, fails the role over (the run fails when its chain is spent).
+   */
+  async function nudgeMember(s: Json, done: Json, turn: Json) {
+    if (done.handoff) {
+      if (s.record.patternNudge) { delete s.record.patternNudge; save(s); }
+      return;
+    }
+    if (done.outcome !== "success" || done.restart || turn.messageIds?.length) return;
+    let run;
+    try { run = runStatus(patternConfig(s.record.project), s.record.patternRun); } catch { return; }
+    const plan = nudgePlan(run, s.record.address, s.record.patternNudge, patternNudges(env));
+    if (plan.action === "nudge") {
+      s.record.patternNudge = plan.state;
+      save(s);
+      done.nudge = plan.text;
+      log(`pattern ${run.id}: nudged ${s.record.address} (${plan.state.count})`);
+    } else if (plan.action === "exhausted") {
+      delete s.record.patternNudge;
+      save(s);
+      if (await failoverMember(s, plan.reason)) done.replaced = true;
     }
   }
 
