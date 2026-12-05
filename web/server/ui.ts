@@ -1053,6 +1053,17 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return [...decisions.values()];
   }
 
+  // Task questions waiting on the operator, as Decision inbox items; the task board links to them.
+  function projectTaskQuestions(project: Json, runs: Json, list: Json) {
+    if (!project.tasks) return [];
+    const { tasks } = taskBoard(project.tasks, list, runs, listOwned(project.cfg));
+    return tasks.filter(task => task.question && !task.question.answer && task.status !== "done").map(task => ({
+      kind: "TaskQuestion", key: "task:" + task.id, project: project.cfg.project, from: String(task.question.by || ""),
+      time: (task.question.at || task.updated || 0) / 1000, body: task.question.text, taskRow: task,
+      task: { id: task.id, title: task.title, priority: priorityOf(task) },
+    }));
+  }
+
   // Agents' milestone posts on the project chat (send_to_all progress=true; older posts are to=all fyi notes), each with its
   // thread, newest first: posts share whole-second stamps, so arrival order breaks ties.
   function progressPosts(project: Json) {
@@ -1648,6 +1659,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           .sort((a: Json, b: Json) => b.time - a.time).slice(0, MAX_PROGRESS) } : {}) } : {}),
       // Every scope carries every shown project's decisions, so the bell counts them anywhere.
       decisions: shown.flatMap(item => item.failed ? [] : projectDecisions(item, item === project ? runs : listRuns(item.cfg),
+        item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agentsOf(item))),
+      taskDecisions: shown.flatMap(item => item.failed ? [] : projectTaskQuestions(item, item === project ? runs : listRuns(item.cfg),
         item === project ? list : cards ? cards.filter((card: Json) => card.project === item.cfg.project) : agentsOf(item))),
       ...((scope === "home" ? shown.some(canLand) : canLand(project)) ? { landing } : {}),
       ...(hosted ? { hosted: true } : {}),
