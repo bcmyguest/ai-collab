@@ -272,6 +272,16 @@ To run prune hourly, so merged worktrees go within about an hour, add one entry 
 
 `cwd` is the registered project root, which selects the project. The runner gives the command `~/.local/bin` and its own node directory on PATH, so `temmo` resolves to the checkout that `~/.local/bin/temmo` links to. That link points at `/home/b/ai-collab`, so the entry runs the code on the main branch until feat/prune merges. Each run ends with one stderr line, for example `prune applied: reclaimed 21.52 GB; builders 13 (clone 13, staged 1); worktrees 0; archives 13; skipped 240 (...)`, which the schedule record keeps as its output tail.
 
+### Disk-full guard
+
+`temmo disk` checks free space on the filesystem holding HOME (`defaults.json` `diskGuardPath` names another) against `diskMinFreeGB` (default 50; [Configuration](configuration.md)). Below it, the project channel gets one alert listing what could be deleted, largest first, each with its size and the command that frees it: leftover `/tmp/aic-*` npm test dirs (none touched in the last hour), stale worktrees and builder copies (a `temmo prune` dry run), per-worktree cargo `target/` dirs ([why](../.temmo/memory/disk-full-cargo-worktrees.md)), and unused docker images and build cache. The guard deletes nothing; the operator picks an option and runs its command. It alerts once per low spell: it sends again only when free space halves since the last alert, or after free space recovers above the threshold and drops again. State is in `<state dir>/disk-guard.json`. Without `defaults.json` (CI, tests) it does nothing.
+
+The full `npm test` setup and every OpenShell `sandbox create` start a check in the background. To check on a schedule as well, add an entry to `schedules.json`:
+
+```json
+{ "name": "disk", "everyMinutes": 30, "cwd": "/home/b/ai-collab", "command": ["temmo", "disk"], "timeoutSec": 600 }
+```
+
 Builders hold no harness transcript on the host. Claude, Codex and OpenCode write their output to the unit's journal, Cursor streams to OTLP, and the sandbox session directories are destroyed at cleanup.
 
 ## Calling tools from sandbox programs

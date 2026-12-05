@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { autoDefaults } from "./config.ts";
+import { guardBeforeRun } from "./disk-guard.ts";
 import { LABEL_PREFIX, labelValue } from "./names.ts";
 
 export type Env = NodeJS.ProcessEnv;
@@ -247,6 +248,7 @@ export async function ensureSandbox({ openshell, env, name: wanted, legacyName, 
     if (policy) await setSandboxPolicy({ openshell, env, name, policy });
     return name;
   }
+  void guardBeforeRun("sandbox create", { env, project: labels[PROJECT_LABEL] });
   await must(openshell, [
     "sandbox", "create", "--name", name, "--no-tty", "--detach",
     ...(policy ? ["--policy", policy] : []),
