@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"git worktree add -b feat/x /home/b/ai-collab-wt-x origin/main"}

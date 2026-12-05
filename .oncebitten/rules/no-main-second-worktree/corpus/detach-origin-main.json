@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"git worktree add --detach /tmp/wt origin/main"}

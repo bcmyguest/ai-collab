@@ -1,0 +1,13 @@
+id = "no-main-second-worktree"
+description = "Agents never check out main in a second worktree: moving main from elsewhere leaves the main checkout at ~/ai-collab stale."
+mode = "steer"
+status = "active"
+engine = "steer"
+
+[steer]
+action = "deny"
+message = "Do not check out main in another worktree, with or without --force: the repo's main checkout owns it, and git refuses a branch checked out twice unless forced. Start the worktree on a new branch or detached from origin/main: git worktree add -b <branch> <path> origin/main, or git worktree add --detach <path> origin/main."
+
+[steer.trigger]
+tool = "{bash,shell,run_shell_command}"
+command = '(^|[;&|(\n\x60]|(^|\s)(-c|eval)\s+[\x22\x27])\s*(env\s+(\S+=\S+\s+)*)?git\s+((-C|-c)\s+\S+\s+)*worktree\s+add(\s+([^-\s;&|]|-[^-bBd\s;&|]|--[^d\s;&|])[^\s;&|]*)*\s+(refs/heads/)?main(\s|$|[;&|)\x22\x27\x60])'

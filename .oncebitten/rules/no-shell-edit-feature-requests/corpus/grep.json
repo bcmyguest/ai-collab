@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"grep -n P1 docs/feature-requests.md"}

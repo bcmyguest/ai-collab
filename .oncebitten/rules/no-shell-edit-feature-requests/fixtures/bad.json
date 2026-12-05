@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"sed -i 's/P2 open/P2 done/' docs/feature-requests.md"}
