@@ -21,7 +21,7 @@ import { makeRunner, setup, until } from "./helpers/runner-ctx.mjs";
 const BUDGET_MS = 20_000;
 const defaultsFile = (ctx) => join(ctx.home, ".config", "temmo", "defaults.json");
 // An idle limit of 0.36 s stands in for hours.
-const tinyIdle = (ctx) => writeFileSync(defaultsFile(ctx), JSON.stringify({ fallbacks: [], patternIdleHours: 0.0001 }));
+const tinyIdle = (ctx) => writeFileSync(defaultsFile(ctx), JSON.stringify({ fallbacks: [], patternNudges: 0, patternIdleHours: 0.0001 }));
 
 // Polls an async check until it returns a truthy value.
 async function eventually(check, what, ms = BUDGET_MS) {
@@ -46,7 +46,7 @@ async function withRunner({ prompt = "Plan", env: extra = {} } = {}, fn) {
     git("init");
     git("-c", "user.name=Tests", "-c", "user.email=tests@example.test", "commit", "--allow-empty", "-m", "initial");
     mkdirSync(join(ctx.home, ".config", "temmo"), { recursive: true });
-    writeFileSync(defaultsFile(ctx), JSON.stringify({ fallbacks: [] }));
+    writeFileSync(defaultsFile(ctx), JSON.stringify({ fallbacks: [], patternNudges: 0 }));
     await saveTeamText(ctx.cfg, "duo", `digraph duo {
       pm [agent=claude, prompt="${prompt}"];
       pm -> done [on="planned"];

@@ -23,8 +23,8 @@ export function stallLimits(env: NodeJS.ProcessEnv = process.env): StallLimits {
 
 const addressOf = (run: Json, role: string, index: number): string => run.instances?.[role]?.[index] || (index === 0 ? run.sessions?.[role] ?? "" : "");
 
-/** When this instance last received work: its latest incoming handoff, else the run start. */
-function enteredAt(run: Json, role: string, index: number): number {
+/** When this instance last received work: its latest incoming handoff or failover, else the run start. */
+export function enteredAt(run: Json, role: string, index: number): number {
   const into = (run.handoffs ?? []).filter((item: Json) => item.to === role && String(item.instance ?? "").split(",").includes(String(index)));
   return Math.max(run.startedAt ?? 0, ...into.map((item: Json) => item.at ?? 0), ...(run.failovers ?? []).filter((item: Json) => item.role === role && item.index === index).map((item: Json) => item.at ?? 0));
 }
