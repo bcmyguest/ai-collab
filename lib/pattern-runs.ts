@@ -523,6 +523,11 @@ export async function startRun(cfg: Cfg, name: string, task: string, env: Env = 
   return launchPatternRun(cfg, run, env, start);
 }
 
+/** The operator's cancel, through the runner: settles the run, cancels its workflow and child runs, closes its sessions. */
+export async function cancelRun(cfg: Cfg, id: string, reason: string, env: Env = process.env): Promise<Json> {
+  return runnerPattern(env, "/v1/pattern-runs/cancel", { project: cfg.project, id, reason });
+}
+
 async function runnerPattern(env: Env, path: string, input: Json): Promise<Json> {
   const { status, body }: Json = await runnerRequest("POST", path, input, { socket: runnerSocket(env), timeoutMs: 0 });
   if (status >= 400 || !body) throw new Error(body?.error ?? "Pattern runner request failed");

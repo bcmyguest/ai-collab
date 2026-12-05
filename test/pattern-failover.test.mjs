@@ -111,8 +111,11 @@ test("a live role whose session is gone fails over after the offline limit, and 
   assert.equal(at(11 * 60_000), "failover");
   assert.equal(at(7 * HOUR), "fail");
   assert.equal(staleRoles(stuckRun, new Map(), { now: stuckRun.startedAt + 11 * 60_000, ...limits })[0].state, "dead");
+  // A turn still producing harness events is not stale; one silent past the idle limit is stuck and settles the run.
   const running = new Map([["cursor#221ddaed0641e00f", { status: "running", run: { id: "r1" }, updatedAt: 0 }]]);
-  assert.deepEqual(staleRoles(stuckRun, running, { now: stuckRun.startedAt + 7 * HOUR, ...limits }), []);
+  const now = stuckRun.startedAt + 7 * HOUR;
+  assert.deepEqual(staleRoles(stuckRun, running, { now, activity: () => now - 60_000, ...limits }), []);
+  assert.deepEqual(staleRoles(stuckRun, running, { now, ...limits }).map((item) => [item.state, item.action]), [["stuck", "fail"]]);
 });
 
 test("the scheduled tick names a stuck earlier run instead of skipping silently, and starts when none is unsettled", async (t) => {
