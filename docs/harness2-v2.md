@@ -84,7 +84,11 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
    the declared checks are the `manual` hooks in `.pre-commit-config.yaml`; CI: `.github/workflows/recorded-verify.yml`,
    a passing no-op until the repo variable `HARNESS_VERIFY_REQUIRED` is `true`. Open: land and `request_pr` do not write the
    record yet (sandboxes have no gh); turn the variable on in the PR that wires them.
-3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
+3. **CI watcher.** (Built 2026-12-05) A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
+   Core: `harness-core/ci.mjs`, `harness ci <pr>`. A failed check is a flake when a sibling run of the same workflow on
+   the head commit passed; its run's `attempt` records the one rerun, so the script keeps no state. Exits 0 all passed,
+   10 a real failure (with the `--log-failed` excerpt), 20 still waiting (`--once` or `--timeout`), 2 a gh error.
+   Open: the temmo layer does not call it yet; a lane that runs it delivers exit 10 to the author.
 4. **Risk and review.** A script computes the floor from `.harness/risk.yaml`; a reviewer on another model
    raises it if warranted and posts `harness/review`; low and medium auto-merge.
 5. **Shared lessons.** One library with harness tags; the per-harness libraries migrate into it.
