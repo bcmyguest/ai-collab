@@ -32,6 +32,7 @@ export function QueueRow({ message, disabled, change }) {
       <div className="min-w-0 flex-1">
         {message.body && <p className="truncate" title={message.body}>{message.body}</p>}
         {message.attachment && <ChatImage attachment={message.attachment} compact/>}
+        {message.idleUnread && <p data-idle-unread className="text-xs text-muted-foreground">Unread, session idle: it reads this at its next terminal turn.</p>}
       </div>
       <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setDraft(message.body)}>Edit</Button>
       <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => change(message, "cancel")}>Cancel</Button>
