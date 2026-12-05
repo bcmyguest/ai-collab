@@ -100,7 +100,7 @@ async function gh(run: LandRun, cwd: string, argv: string[]): Promise<string> {
 }
 
 // One check: a CheckRun has a status; a StatusContext has a state. Only SUCCESS counts as green.
-function checkOutcome(check: Json): string {
+export function checkOutcome(check: Json): string {
   if ("status" in check) {
     if (check.status !== "COMPLETED") return "pending";
     return check.conclusion === "SUCCESS" ? "success" : "failure";

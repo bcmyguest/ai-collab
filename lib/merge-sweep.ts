@@ -88,6 +88,12 @@ export async function basePolicy(run: LandRun, cwd: string): Promise<Policy> {
   throw new Error(`no merge policy at origin/main:${POLICY_PATH}`);
 }
 
+/** Open team/* PRs into main with their head and check rollup; the merge sweep and the runner's check wakes read this. */
+export async function teamPrs(run: LandRun, cwd: string): Promise<Json[]> {
+  const prs: Json[] = JSON.parse(await gh(run, cwd, ["pr", "list", "--state", "open", "--base", "main", "--limit", "50", "--json", "number,headRefName,headRefOid,isDraft,statusCheckRollup"]));
+  return prs.filter((pr) => String(pr.headRefName).startsWith("team/") && SHA.test(pr.headRefOid));
+}
+
 /**
  * One pass over open team/* PRs into main, re-evaluated from scratch each tick, so a push is re-checked. A PR merges when
  * a task records "approved <its head sha>", every check on that head passed, no finding at or above blockSeverity is open,
@@ -98,10 +104,8 @@ export async function mergeSweep({ cwd, tasks, run = execRun, by = "merge-sweep"
   const policy = await basePolicy(run, cwd);
   if (policy.mode === "disabled") return [];
   const live = policy.mode === "live";
-  const prs: Json[] = JSON.parse(await gh(run, cwd, ["pr", "list", "--state", "open", "--base", "main", "--limit", "50", "--json", "number,headRefName,headRefOid,isDraft,statusCheckRollup"]));
   const out: SweepAction[] = [];
-  for (const pr of prs) {
-    if (!String(pr.headRefName).startsWith("team/") || !SHA.test(pr.headRefOid)) continue;
+  for (const pr of await teamPrs(run, cwd)) {
     const task = approvedTask(tasks.list(), pr.headRefOid);
     if (!task) {
       if (!pr.isDraft && live) await gh(run, cwd, ["pr", "ready", String(pr.number), "--undo"]);
