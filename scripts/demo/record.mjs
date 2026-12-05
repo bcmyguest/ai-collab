@@ -28,7 +28,6 @@ const CWD = "/work/calc-demo";
 const DWELL_MS = 600;
 const FAST = 3;
 const PING_MS = 4500;
-const RUN_MODELS = { claude: ["claude-haiku-5-5"], codex: ["gpt-5"], cursor: ["deepseek-v41-flash-1017-high"] };
 
 const { values: args } = parseArgs({ options: { out: { type: "string", default: join(ROOT, "docs/demo.gif") }, keep: { type: "boolean", default: false } } });
 
@@ -50,8 +49,6 @@ const { startFakeNtfy } = await import(join(ROOT, "test/helpers/fake-ntfy.mjs"))
 const { loadConfig, sessionLabel } = await import(join(ROOT, "lib/config.ts"));
 const { claimInbox, replyToOperator, sendMessage } = await import(join(ROOT, "lib/messaging.ts"));
 const { createUi, installUi } = await import(join(ROOT, "web/server/ui.ts"));
-const { advanceRun, runStatus, startRun } = await import(join(ROOT, "lib/pattern-runs.ts"));
-const { taskStoreFile } = await import(join(ROOT, "lib/tasks.ts"));
 const { scenario } = await import("./scenario.mjs");
 const { encode, summary, LAYOUT, VIEWPORT } = await import("./encode.mjs");
 
@@ -122,17 +119,6 @@ function agent(env, host, sessionId) {
       return replyToOperator(cfg, message.id, body, opts);
     },
     close: () => proc.kill(),
-  };
-}
-
-// Pattern runs on the demo store: role starts are stubbed to addresses, and each clock read moves 60 s past the start gate.
-function patternRuns(cfg, env) {
-  let n = 0, t = Date.now() - 3_600_000;
-  const now = () => (t += 60_000);
-  const start = async (_cfg, options) => ({ status: "started", session: `${options.harness}#${(++n).toString(16).padStart(16, "0")}`, detail: "demo" });
-  return {
-    start: (name, task) => startRun(cfg, name, task, env, { start, models: RUN_MODELS, now }),
-    advance: (run, event, note) => { const live = runStatus(cfg, run.id); return advanceRun(cfg, run.id, event, { note, caller: live.sessions[live.active], env, start, now }); },
   };
 }
 
@@ -208,7 +194,7 @@ async function renderCards(browser, dir, captions) {
     <div style="font-size:22px;color:#c7d2fe;line-height:1.35">${sub}</div>
     <div style="margin-top:18px;font-size:15px;color:#94a3b8">${foot}</div></div>`;
   const title = await shot(card("Temmo", "your agents,<br>from your phone", "Claude Code · Codex · Cursor · OpenCode · pi"), "title.png");
-  const end = await shot(card("Temmo", "chat · activity · patterns<br>tasks · decisions", "self-hosted over a local message bus"), "end.png");
+  const end = await shot(card("Temmo", "ask · watch · answer<br>approve · get pinged", "self-hosted over a local message bus"), "end.png");
   await page.close();
   return { title, end };
 }
@@ -244,13 +230,11 @@ try {
   pings.show = (payload) => page.evaluate(banner, { payload, ms: PING_MS }).catch(() => {});
   const rec = await recorder(page, frameDir);
   rec.t0 = Date.now();
-  const writeTasks = (doc) => { const file = taskStoreFile(PROJECT, env); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(doc)); };
-  const runs = patternRuns(operator, env);
-  const { skipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings, runs, writeTasks });
+  const { skipped, clipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings });
   await rec.stop();
   const cards = await renderCards(browser, frameDir, rec.captions);
-  writeFileSync(join(frameDir, "timeline.json"), JSON.stringify({ t0: rec.t0, t1: Date.now(), frames: rec.frames, cameras: rec.cameras, captions: rec.captions, speeds: rec.speeds, ...cards, skipped }));
-  console.log(`recorded ${rec.frames.length} frames in ${((rec.frames.at(-1).t - rec.t0) / 1000).toFixed(1)} s${skipped.length ? "; skipped: " + skipped.join(", ") : ""}`);
+  writeFileSync(join(frameDir, "timeline.json"), JSON.stringify({ t0: rec.t0, t1: Date.now(), frames: rec.frames, cameras: rec.cameras, captions: rec.captions, speeds: rec.speeds, ...cards, skipped, clipped }));
+  console.log(`recorded ${rec.frames.length} frames in ${((rec.frames.at(-1).t - rec.t0) / 1000).toFixed(1)} s${skipped.length ? "; skipped: " + skipped.join(", ") : ""}${clipped.length ? "; not whole on screen: " + clipped.join(", ") : ""}`);
   mkdirSync(dirname(args.out), { recursive: true });
   const result = await encode(frameDir, args.out);
   console.log(summary(result));
