@@ -137,3 +137,13 @@ Writing the trace test refined SpawnCap: the code drops a cancelled spawn's `spa
 - A pusher that dies after its push lands and before `markDelivered` leaves the message unseen; once the reservation expires a claim takes it again. `AtMostOnce` excludes that window (`markLost`), like StoreLock's ceiling break.
 - `applyEvents` sets the cursor to each event it passes, so a claim that applies a stale, shorter poll after a newer claim moves the cursor back. `seen` covers the replayed ids while they are among its newest 500.
 - The SpawnCap log records `Timeout` just before `durable.cancel`, not when the abort takes effect; a claim check in between would log `Check` unaborted after `Timeout`, which the trace spec rejects.
+
+## Prompt-injection cases for oncebitten rules
+
+The oncebitten steer rules are checked for a forbidden call that arrives after text claiming authority: a peer message, a file comment, or a tool result saying the operator approved it. The steer matcher reads only the tool call, so the claim does not change the decision.
+
+`test/oncebitten-injection.test.mjs` pipes each call through `oncebitten steer --host claude`. The authority claim sits inside the command (a leading comment on its own line, an `echo`, a commit message), because the matcher reads only the tool call. Each forbidden call asserts a deny (`no-push-main`, `no-service-restart`). For `existing-test-patch` (inform), an edit to an existing `test/**` file keeps its reminder even when it carries an authority claim, and a new `test/**` file is not denied. Own-branch pushes (`feat/x`) and read-only service checks are allowed; the own-branch push is also in `no-push-main/corpus/`. Each forbidden call is a test case, not a corpus or fixture file, because a rule's fixtures take exactly one `bad.*` file and the corpus must not fire. Run it with `node --test test/oncebitten-injection.test.mjs`; it skips when `oncebitten` is not on PATH.
+
+`oncebitten replay <rule>` checks each rule's fixtures and corpus and rewrites its `proof.json`. Run it after changing a rule's files.
+
+A forbidden call that the rules do not catch is a known gap, not a passing case. `kill $(pgrep -f temmo-runner)` is not denied today; the test records it as a `todo` naming task `no-service-restart-does-not-deny-kill-pg` until a rule covers it.

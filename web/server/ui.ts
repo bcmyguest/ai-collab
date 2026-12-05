@@ -80,7 +80,7 @@ import { runnerSocket } from "../../runner/control.ts";
 import { CLAUDE_CLI_MODES, runnerModeOfClaude } from "../../runner/contract.ts";
 import { readScheduleRuns, readSchedules } from "./schedules.ts";
 import { rankLessons, readProjectLessons } from "../../lib/lessons.ts";
-import { concurrencyView } from "../../lib/concurrency.ts";
+import { ConcurrencyWriteError, concurrencyView, writeConcurrency } from "../../lib/concurrency.ts";
 import { quotedReply, splitQuotedReply, usableReplyId } from "../lib/reply-quote.js";
 import { answerMessage, answerText, terminalMessages } from "../lib/operator-messages.js";
 import { A2UI_ACTIVITY, choiceAnswers, surfaceAnswer, surfaceOf } from "../lib/a2ui.js";
@@ -2629,12 +2629,21 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     }
   }
 
-  // Read-only concurrency limits from defaults.json (lib/concurrency.ts). Sign-in applies as to the event stream.
-  function concurrency(request: Request) {
+  // GET: the concurrency limits from defaults.json (lib/concurrency.ts). PUT {concurrency}: replaces only that key, with
+  // the checks of the other operator writes (sign-in, not hosted, same origin, JSON), a backup and an atomic write.
+  async function concurrency(request: Request) {
     try {
       caller(request);
-      return json(200, concurrencyView(env));
+      if (request.method === "GET") return json(200, concurrencyView(env));
+      if (request.method !== "PUT") reject(405, "Method not allowed");
+      if (hosted) reject(403, "Editing defaults.json is unavailable in hosted mode");
+      assertSameOrigin(request, allowedOrigin);
+      if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") reject(415, "JSON required");
+      const { concurrency: value } = await payload(request);
+      const written = writeConcurrency(value, env);
+      return json(200, { ...concurrencyView(env), backup: written.backup });
     } catch (err: Json) {
+      if (err instanceof ConcurrencyWriteError) return json(err.status, { error: err.message, problems: err.problems });
       return json(err.status || 400, { error: err.message });
     }
   }

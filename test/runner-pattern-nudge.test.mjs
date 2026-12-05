@@ -7,6 +7,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EventType } from "@ag-ui/core";
 import { loadConfig } from "../lib/config.ts";
+import { addTask, answerTask, askTask, readStore, taskStoreFile, writeStore } from "../lib/tasks.ts";
+import { dirname } from "node:path";
 import { nudgePlan, patternNudges } from "../lib/pattern-nudge.ts";
 import { runStatus, startRun } from "../lib/pattern-runs.ts";
 import { saveTeamText } from "../lib/catalog/patterns.ts";
@@ -159,4 +161,37 @@ test("patternNudges 0 turns nudging off; the count starts over on a new entry an
   assert.equal(nudgePlan(run, "claude#b", null, 2).action, "none", "a session holding no live role");
   assert.equal(nudgePlan({ ...run, status: "suspended" }, "claude#a", null, 2).action, "none");
   assert.equal(patternNudges({ HOME: "/nonexistent", XDG_CONFIG_HOME: "/nonexistent" }), 2);
+});
+
+test("a turn that ends with an open task question gets no nudge and no failover, and the answer's turn hands off", async () => {
+  let ctxRef = null;
+  let label = "";
+  // The brief turn puts a question on the task store (task_update ask) before it ends; the store is what the runner reads.
+  const onEvent = (event) => {
+    if (event.type === EventType.RUN_STARTED && !label) label = event.threadId.split("#")[1];
+    if (event.type === EventType.TEXT_MESSAGE_CHUNK && event.delta.includes("Groom the backlog")) {
+      const file = taskStoreFile(ctxRef.cfg.project, ctxRef.env);
+      mkdirSync(dirname(file), { recursive: true });
+      const doc = { v: 1, tasks: [] };
+      addTask(doc, { id: "groom", title: "Groom the backlog" }, 1);
+      askTask(doc, "groom", { text: "Ship it?", options: ["Yes", "No"], by: `claude#${label}` }, 2);
+      writeStore(file, doc);
+    }
+  };
+  const claude = handingAdapter("claude", "answer: go ahead", { onEvent });
+  await withRunner({ dot: DUO, adapters: [claude] }, async ({ ctx, runner }) => {
+    ctxRef = ctx;
+    const started = await startRun(ctx.cfg, "duo", "Groom the backlog", ctx.env);
+    await eventually(() => runner.get(started.session).status === "idle" && sends(claude).length === 1, "the brief turn to end");
+    // The operator answers the task question, then the answer's turn runs.
+    const file = taskStoreFile(ctx.cfg.project, ctx.env);
+    const doc = readStore(file);
+    answerTask(doc, "groom", { text: "Yes", by: "operator" });
+    writeStore(file, doc);
+    await runner.send(started.session, { text: "answer: go ahead", messageIds: ["9000002"] });
+    const run = await eventually(() => { const r = runStatus(ctx.cfg, started.id); return r.status !== "running" ? r : null; }, "the run to settle");
+    assert.equal(run.status, "done", run.error);
+    assert.equal(run.failovers, undefined);
+    assert.deepEqual(sends(claude).map((call) => call.text.includes("without a handoff")), [false, false], "no nudge between the question and the answer");
+  });
 });
