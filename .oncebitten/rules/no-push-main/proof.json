@@ -1,9 +1,9 @@
 {
   "rule": "no-push-main",
-  "dir_sha256": "09a81038293b33b718b3c97d649dd3e4050e8e424a4e54740dca2b308151668a",
+  "dir_sha256": "7c4dc77b0a4f7715d6d1f81485b631714d3dc215ba276efd01efa29747cc0a49",
   "checker_version": "0.5.0",
   "checker_sha256": "f19d1cf8c686d66085f6645a0e2e0b3578f65db91ea1e470b46755d3419c74fb",
   "backend": "matcher",
-  "timestamp": 1796484844,
+  "timestamp": 1796484958,
   "result": "proven"
 }
