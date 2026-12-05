@@ -46,6 +46,26 @@ test("a runner log line carrying a seeded token is written masked", () => {
   assert.deepEqual(lines, [`claude: posted with ${REDACTED}`, "claude: nothing to hide"]);
 });
 
+test("a file-path variable named like a secret is not a seed", () => {
+  const seeds = secretSeeds({
+    TEMMO_PG_PASSWORD_FILE: "/run/secrets/temmo-pg-password-file",
+    TEMMO_TOKEN_PATH: "/home/someone/.config/temmo/bus-token-path",
+    TEMMO_KEY_DIR: "/home/someone/.config/temmo/keys-directory",
+  }, [], []);
+  assert.deepEqual(seeds, []);
+});
+
+test("the bus token from the config is masked in a sent body", { timeout: 10000 }, async (t) => {
+  const fake = await startFakeNtfy();
+  t.after(() => fake.close());
+  const env = peerEnv(fake, { peer: "alice", TEMMO_PEERS: "alice,bob", TEMMO_TOKEN: TOKEN });
+  const bob = loadConfig(env);
+  await sendMessage(bob, "alice", `token is ${TOKEN} do not share`);
+  const posted = fake.state.publishes.map((p) => p.message);
+  assert.ok(posted.some((m) => m.includes(REDACTED)), "the body should carry the placeholder");
+  assert.ok(posted.every((m) => !m.includes(TOKEN)), "the bus token must not reach the bus");
+});
+
 test("a bus message body carrying a seeded env secret is posted masked", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();
   t.after(() => fake.close());

@@ -11,6 +11,8 @@ export const REDACTED = "[redacted]";
 export const MIN_SECRET_LENGTH = 8;
 
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/;
+// A variable naming a file, path or directory holds a location, not the secret: its value is not a seed.
+const LOCATION_NAME = /_(FILE|PATH|DIR)$/;
 
 function readTrimmed(file: string): string {
   try { return readFileSync(file, "utf8").trim(); } catch { return ""; }
@@ -19,7 +21,7 @@ function readTrimmed(file: string): string {
 /** The seeds for one env: secret-named env values, the token files' contents and any extra values, deduplicated and long enough to mask. */
 export function secretSeeds(env: NodeJS.ProcessEnv, tokenFiles: ReadonlyArray<string | undefined>, values: ReadonlyArray<unknown> = []): string[] {
   const raw: unknown[] = [];
-  for (const [name, value] of Object.entries(env)) if (SECRET_NAME.test(name)) raw.push(value);
+  for (const [name, value] of Object.entries(env)) if (SECRET_NAME.test(name) && !LOCATION_NAME.test(name)) raw.push(value);
   for (const file of tokenFiles) if (file) raw.push(readTrimmed(file));
   raw.push(...values);
   const seeds = new Set<string>();
