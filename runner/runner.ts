@@ -11,11 +11,12 @@ import { DOT_EVENT_MAX } from "../lib/catalog/dot.ts";
 import { getPattern } from "../lib/catalog/patterns.ts";
 import { activatePatternTargets, applyPatternAdvance, CALL_PREFIX, cutPatternEnter, cutPatternEntry, cutPatternLeave, cutPatternRun, failoverRole, isCallAddress, launchPatternRun, listRuns, NOTE_MAX, preparePatternRun, RUN_ID, runStatus, sessionsOfRun, settleRun } from "../lib/pattern-runs.ts";
 import { staleRoles, stallLimits } from "../lib/pattern-stall.ts";
+import { nudgePlan, patternNudges } from "../lib/pattern-nudge.ts";
 import { patternWorkflowId, runIdOfPatternWorkflow, runPatternWorkflow, seedPatternRun } from "../lib/pattern-workflow.ts";
 import { statePath } from "../lib/state.ts";
 import { MAX_BODY_CHARS, SESSION_LABEL, broadcastTopic, inboxTopic, isValidName, padRestartTokens, parentAddress, receiptsTopic, sessionLabel, stallLimitMs, startPlaceSetting } from "../lib/config.ts";
 import { RESERVE_MS, ATTACHMENT_BUDGET_MS, claimInbox, markDelivered, mentionsAgent, parseEnvelope, publish, releaseOwned, reserveOwned, reservedMessage, sendMessage } from "../lib/messaging.ts";
-import { parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
+import { openQuestions, parsePhoneReply, parseQuestionText } from "../lib/questions.ts";
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { fetchOriginEnd } from "../lib/fetch-origin.ts";
 import { execRun, type LandRun } from "../lib/land.ts";
@@ -37,7 +38,7 @@ import { PROMPT_MAX_CHARS, childEnv, checkPrompt, claudePermissionFor, projectRo
 import { findExecutable } from "../lib/sessions/scope.ts";
 import { modelShape } from "../lib/harness.ts";
 import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
-import { openTasks } from "../lib/tasks.ts";
+import { needsDecision, openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
 import { listOwned, nextPermission, ownedFile, readOwned, writeOwned } from "../lib/sessions/registry.ts";
 import { extractConstraints, padText, readPad, recordRunnerConstraints, recordRunnerSections } from "../lib/pad.ts";
@@ -968,11 +969,16 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         const stopped = patternRun && done && !done.cut ? (done.outcome === "error" ? `turn failed: ${done.message ?? "error"}` : s.patternLimit) : undefined;
         delete s.patternLimit;
         if (stopped && await failoverMember(s, stopped)) done.replaced = true;
+        if (patternRun && done && !done.cut && !done.replaced) await nudgeMember(s, done, turn);
         return done;
       }, { onCut: async () => reportCut(await interrupted()) });
       if (finished?.replaced) break;
       if (finished?.resumeChild) {
         next = { text: await resumePrompt(s), messageIds: [], system: true };
+        continue;
+      }
+      if (finished?.nudge) {
+        next = { text: finished.nudge, messageIds: [], system: true };
         continue;
       }
       if (finished?.restart) {
@@ -1589,6 +1595,44 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return true;
     } catch (error: Json) {
       log(`pattern ${patternRun}: failover of ${address} failed: ${error.message}`);
+      return false;
+    }
+  }
+
+  /**
+   * After a pattern role's turn (inside run.wait, so a replay answers from the record): a handoff clears the nudge count;
+   * a successful turn with none, unless it answered a message, sets done.nudge to the next nudge text, or, with the
+   * nudges spent, fails the role over (the run fails when its chain is spent).
+   */
+  async function nudgeMember(s: Json, done: Json, turn: Json) {
+    if (done.handoff) {
+      if (s.record.patternNudge) { delete s.record.patternNudge; save(s); }
+      return;
+    }
+    if (done.outcome !== "success" || done.restart || turn.messageIds?.length) return;
+    // A role waiting on the operator is neither nudged nor counted; the answer's turn counts as usual.
+    if (waitsOnOperator(s)) return;
+    let run;
+    try { run = runStatus(patternConfig(s.record.project), s.record.patternRun); } catch { return; }
+    const plan = nudgePlan(run, s.record.address, s.record.patternNudge, patternNudges(env));
+    if (plan.action === "nudge") {
+      s.record.patternNudge = plan.state;
+      save(s);
+      done.nudge = plan.text;
+      log(`pattern ${run.id}: nudged ${s.record.address} (${plan.state.count})`);
+    } else if (plan.action === "exhausted") {
+      delete s.record.patternNudge;
+      save(s);
+      if (await failoverMember(s, plan.reason)) done.replaced = true;
+    }
+  }
+
+  // An unanswered ask_question, an open approval card, or a task question this session put to the operator.
+  function waitsOnOperator(s: Json): boolean {
+    if (s.record.approvals?.length || openQuestions(s.cfg).length) return true;
+    try {
+      return openTasks(s.record.project, env).list().some((task: Json) => needsDecision(task) && task.question?.by === s.record.address);
+    } catch {
       return false;
     }
   }
