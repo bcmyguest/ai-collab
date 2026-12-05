@@ -68,6 +68,23 @@ To read a brief from a file, use `temmo builder start --task <id> --brief <file>
 
 `harness` and `model` use the CLI defaults when omitted. The tool uses the PM's configured project and returns the task, sandbox, worktree, branch, and either the runner session or the systemd unit. It applies the same project pause and sandbox capacity checks as `temmo builder start`. The tool is available through direct host MCP calls. The code-mode allowlists exclude builder launches, and sandboxed builders and scheduled ticks have no direct `builder_start` tool.
 
+### PM and factory operations
+
+`MISSION.md` holds the product vision only. The scheduled PM tick and the [factory](teams.md#factory-config-per-repo) work under these rules; point a PM schedule's prompt in `schedules.json` at this section.
+
+- Run the host gate with the installed Node and npm binaries. The smaller sandbox test suite is insufficient for the host gate.
+- oncebitten steer rules in `.oncebitten/rules/` deny or flag these as they run: `main` in a second worktree, hand edits to docs/feature-requests.md, pushing main, service restarts, weakened tests, live config writes without a backup.
+- Run `oncebitten check --base main` before marking done; the gate blocks pushes on violations. Rules that name the operator's checkout live in its gitignored `.oncebitten/rules.local/`.
+- If the operator's land gate refuses, see [land gate triage](#land-gate-triage). Resolve conflicts in a fresh worktree from origin/main and push the branch, not main.
+- A review runs `node tools/screen-state.mjs --write /tmp/screen-base.json` on the base and `--against /tmp/screen-base.json` on the change, and reports which screens changed.
+- Run the isolated suite in a subshell `( ... )` so its HOME and harness homes never leak into later commands like builder start.
+- Gate merges on isolated HOME: `H=$(mktemp -d); PATH=… HOME=$H TMPDIR=$(mktemp -d -p /dev/shm) npm test`.
+- Talk to the operator with send_to_all; never route through the coordinator. A decision about a task goes on the task: `task_update ask` (with options), not ask_question. Each tick, read answered questions in task_list, act on them, then clear_question.
+- After every web/UI deploy, run `node deploy/verify-ui.mjs` for the headless smoke and decision inbox check, or use `npm run build -- --deploy-and-verify` to build, restart the UI service, and verify. On failure, revert and redeploy. Builder briefs for web/ changes must say so.
+- Isolated suite gate: use mise-installed node/npm binaries (not mise shims) when TMP HOME breaks mise trust.
+- Read the builder failure before retrying. Keep a usage-limit verdict and reset time on the existing task. Retry with another operator-approved model or after reset, and continue landing eligible changes.
+- Every tick ends with a send_to_all status line: merged, started, running count, and what is waiting on the operator.
+
 ## UI capability map
 
 `lib/ui-capabilities.ts` lists each runner capability and every phone control that drives it. A capability is an optional `SessionHandle` method or a `Capabilities` field in `runner/types.d.ts`. `test/ui-capabilities.test.mjs` runs in `npm test`, so CI fails when the UI and the runner disagree. For each adapter in `runner/adapters`, the test opens a handle against the fakes the adapter tests use, then checks:
