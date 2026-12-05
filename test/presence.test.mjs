@@ -68,6 +68,8 @@ test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that se
   const guard = new Promise((_, reject) => setTimeout(() => reject(new Error("still waiting")), 5000).unref());
   assert.deepEqual(await Promise.race([decided, guard]), { action: "stop" });
   assert.ok(Date.now() - started < 3000, `released after ${Date.now() - started} ms`);
+  // The append lands at 500 ms: an earlier return is an early stop, not a release.
+  assert.ok(Date.now() - started >= 450, `returned before the prompt was queued: ${Date.now() - started} ms`);
   assert.deepEqual(modes(fake), [], "AFK stays on");
 });
 
@@ -91,6 +93,8 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
   const guard = new Promise((_, reject) => setTimeout(() => reject(new Error("still waiting")), 5000).unref());
   assert.deepEqual(await Promise.race([decided, guard]), { action: "stop" });
   assert.ok(Date.now() - started < 3000, `released after ${Date.now() - started} ms`);
+  // The operator's prompt is appended at 600 ms: an earlier return is an early stop.
+  assert.ok(Date.now() - started >= 550, `returned before the prompt was queued: ${Date.now() - started} ms`);
   assert.deepEqual(modes(fake), [], "a queued prompt (terminal or Remote Control) leaves AFK on");
 });
 
