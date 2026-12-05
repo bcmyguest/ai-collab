@@ -52,7 +52,7 @@ import { clearFields, modelFields, sessionHistory } from "../../lib/session-even
 import { compactionFields } from "../../lib/compaction.ts";
 import { checkTeamText, copyPattern, listPatterns, removableNames, removePattern, savePattern, saveTeamText, teamTemplates, teamTextOf } from "../../lib/catalog/patterns.ts";
 import { authorModel, authorTeam, saveAuthoredTeam } from "../../lib/catalog/author.ts";
-import { listOwned, readOwned, setNextPermission } from "../../lib/sessions/registry.ts";
+import { downReason, listOwned, readOwned, setNextPermission } from "../../lib/sessions/registry.ts";
 import { requestTeamPermission } from "../../lib/team-permission.ts";
 import { builderAssignment, recoverBuilder, stoppedBuilder } from "../../lib/builder.ts";
 import { REVIEW_ACTIONS, STATUSES, TaskNotFoundError, openTasks } from "../../lib/tasks.ts";
@@ -832,6 +832,9 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     if (hosted) return { status: "unsupported", detail: "The agent will receive this on its next poll." };
     const { wakes, cfg, statuses } = project;
     if (!session) return { status: "unsupported", detail: "This agent must register its local session before it can be woken." };
+    // A runner-held harness that exited or went silent: the message waits behind a restart the operator is offered.
+    const down = runnerHeld(cfg, target) ? downReason(ownedRecord(cfg, target)) : "";
+    if (down) return { status: "offline", detail: `${down}; restart it to deliver the message`, restart: true };
     // A running session needs no wake; receipts show when it reads the message.
     if (session.online || runnerHeld(cfg, target) || statusOnline(statuses.get(target))) return { status: "online" };
     if (wakes.get(target)?.status !== "waking") {
@@ -879,7 +882,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     // Hooks refresh seenAt on every event; minute resolution keeps snapshot pushes to one per agent per minute.
     let root = "";
     try { root = projectRoot(cfg.project, env); } catch { /* no registered root */ }
-    for (const { id, peer, session, online, seenAt, parent, cwd, name, identityName, activity, sandbox, model, runningJobs } of listSessions(cfg)) {
+    for (const { id, peer, session, online, offlineReason, seenAt, parent, cwd, name, identityName, activity, sandbox, model, runningJobs } of listSessions(cfg)) {
       const where = sessionPlace({ cwd, sandbox }, root);
       const started = typeof parent === "string" && PARENT.test(parent) ? parent : found.get(id)?.parent;
       found.set(id, {
@@ -893,6 +896,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
         ...(cleanName(identityName) && typeof activity === "string" && activity.trim() ? { activity: cleanText(activity, ACTIVITY_NAME_MAX) } : {}),
         ...(where ? { where: cleanText(where, ACTIVITY_NAME_MAX) } : {}),
         ...(typeof model === "string" && model ? { model: cleanText(model, ACTIVITY_NAME_MAX) } : {}),
+        ...(offlineReason ? { offlineReason: cleanText(offlineReason, ACTIVITY_NAME_MAX) } : {}),
       });
     }
     const prompts = firstPrompts(project);
@@ -2442,6 +2446,13 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       if (action === "compact" || action === "wake") {
         recipient(cfg, target, true);
         const session = listSessions(cfg).find(item => item.id === target);
+        // Wake on a runner-held harness marked offline is its restart.
+        if (action === "wake" && runnerHeld(cfg, target) && downReason(ownedRecord(cfg, target))) {
+          const r = await runner({ socket: runnerSocket(env) }).restart(target).catch(() => reject(503, "The session runner is unavailable"));
+          if (r.status !== 200) reject(r.status ?? 502, r.body?.error || "The runner refused the restart");
+          broadcast();
+          return json(200, { status: "Restarting", detail: "Queued messages go to the restarted session" });
+        }
         if (action === "wake") return json(200, wakeAgent(project, target, session));
         // The runner owns the harness trigger for a session it started; a terminal session falls back to controls.
         return json(200, (await runnerCompact(target, runner, env)) ?? await control("compact", session, { cfg }));

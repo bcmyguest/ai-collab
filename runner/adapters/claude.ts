@@ -201,6 +201,7 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
         if (run) finishRun({ error: "claude process exited during a run" });
         cancelPending("cancelled");
         for (const watch of [...compactWatch]) watch({ type: "system", subtype: "status", compact_result: "failed", compact_error: "the claude process exited" });
+        ctx.exited?.("the claude process exited");
       }
     }
   })();
