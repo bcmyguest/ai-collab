@@ -18,8 +18,6 @@ export const PACKAGE_NAME = "@temmo/cli";
 export const LEGACY_NAME = "ai-collab";
 export const ENV_PREFIX = "TEMMO_";
 export const LEGACY_ENV_PREFIX = "AI_COLLAB_";
-/** The CLI and the npm bin; `ai-collab` stays as a second bin running the same entry point. */
-export const BINS = [NAME, LEGACY_NAME];
 /** systemd user services by role: bus, ui, runner. */
 export const SERVICE_ROLES = ["bus", "ui", "runner"] as const;
 export type ServiceRole = typeof SERVICE_ROLES[number];
