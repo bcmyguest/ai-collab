@@ -46,6 +46,8 @@ export interface SessionContext {
   log(message: string): void;
   // Aborted when the runner stops or the session closes.
   signal: AbortSignal;
+  // The harness process ended without a close from the runner; the session shows offline with the reason.
+  exited?(reason: string): void;
 }
 
 export interface OpenOptions {

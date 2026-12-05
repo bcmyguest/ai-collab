@@ -36,6 +36,7 @@ export type Session = Identity & {
   session?: string;
   runningJobs?: unknown;
   online?: boolean;
+  offlineReason?: string;
 };
 type OwnedStatus = "starting" | "idle" | "running" | "ended";
 type OwnedRecord = { v: 1; label: string; status: OwnedStatus; updatedAt: number; [field: string]: unknown };
@@ -82,6 +83,12 @@ function isOnline(session: Session, sharesParentPid: boolean, ownedEndedAt: numb
   if (!isRunning({ pid: session.pid as number, start: session.pidStart as string })) return false;
   const shared = session.event !== "owned" && (sharesParentPid || session.harness === "opencode");
   return !shared || now - (session.seenAt || 0) < SHARED_PROCESS_IDLE_MS;
+}
+
+/** The reason the runner marked an owned record's harness offline, or "". */
+export function downReason(owned: Record<string, unknown> | null | undefined): string {
+  const reason = (owned?.down as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === "string" ? stripControl(reason).slice(0, ACTIVITY_MAX) : "";
 }
 
 function registry(cfg: Pick<SessionCfg, "stateDir" | "project">): string {
@@ -265,10 +272,13 @@ export function listSessions(cfg: Pick<SessionCfg, "stateDir" | "project" | "pee
     const running = runningJobs(registry(cfg), session.id, jobs.get(session.id) ?? []);
     const owned = ownedFiles.has(`${label}.json`) ? readOwned(cfg as SessionCfg, label) : null;
     const ownedEndedAt = owned?.status === "ended" ? Number(owned.updatedAt) || 1 : 0;
+    // A runner-owned harness that exited or went silent stays offline with the runner's reason until it restarts.
+    const down = owned && owned.status !== "ended" ? downReason(owned) : "";
     return [{
       ...session, peer, session: label,
       ...(running ? { runningJobs: running } : {}),
-      online: isOnline(session, sharesParentPid(session, parents.get(session.parent as string)), ownedEndedAt),
+      online: !down && isOnline(session, sharesParentPid(session, parents.get(session.parent as string)), ownedEndedAt),
+      ...(down ? { offlineReason: down } : {}),
     }];
   });
 }

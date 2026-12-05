@@ -27,6 +27,7 @@ export const runnerClient = (options: ClientOptions = {}) => ({
   get: (address: string) => runnerRequest("GET", sessionPath(address), undefined, options),
   send: (address: string, text: string, { steer = false }: { steer?: boolean } = {}) => runnerRequest("POST", `${sessionPath(address)}/send`, { text, steer }, options),
   interrupt: (address: string) => runnerRequest("POST", `${sessionPath(address)}/interrupt`, {}, options),
+  restart: (address: string) => runnerRequest("POST", `${sessionPath(address)}/restart`, {}, options),
   compact: (address: string) => runnerRequest("POST", `${sessionPath(address)}/compact`, {}, options),
   setModel: (address: string, model: string) => runnerRequest("POST", `${sessionPath(address)}/model`, { model }, options),
   setMode: (address: string, mode: string) => runnerRequest("POST", `${sessionPath(address)}/mode`, { mode }, options),
