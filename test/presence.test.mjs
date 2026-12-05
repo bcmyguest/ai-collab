@@ -58,12 +58,14 @@ test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that se
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
+  await requestWait(cfg);
   setTimeout(() => appendFileSync(history, line("thread-1", nowS(), "back at the terminal")), 500);
   const queued = watchQueue("codex", { session_id: "thread-1" }, { env });
   const started = Date.now();
   const decided = decideStop(cfg, { host: "codex", input: { stop_hook_active: false, session_id: "thread-1" }, queued });
   const guard = new Promise((_, reject) => setTimeout(() => reject(new Error("still waiting")), 5000).unref());
   assert.deepEqual(await Promise.race([decided, guard]), { action: "stop" });
+  assert.ok(Date.now() - started >= 490, `released after ${Date.now() - started} ms, before the prompt was written`);
   assert.ok(Date.now() - started < 3000, `released after ${Date.now() - started} ms`);
   assert.deepEqual(modes(fake), [], "AFK stays on");
 });
@@ -85,6 +87,7 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
   const decided = decideStop(cfg, { host: "claude", input: { stop_hook_active: false, transcript_path: file } });
   const guard = new Promise((_, reject) => setTimeout(() => reject(new Error("still waiting")), 5000).unref());
   assert.deepEqual(await Promise.race([decided, guard]), { action: "stop" });
+  assert.ok(Date.now() - started >= 590, `released after ${Date.now() - started} ms, before the prompt was written`);
   assert.ok(Date.now() - started < 3000, `released after ${Date.now() - started} ms`);
   assert.deepEqual(modes(fake), [], "a queued prompt (terminal or Remote Control) leaves AFK on");
 });
