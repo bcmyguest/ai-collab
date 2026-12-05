@@ -148,12 +148,12 @@ async function removeWork(a: { exec: Exec; sandbox: string; name: string; log: L
 // Lists each folder under WORK as name, clean|dirty|nogit|error, HEAD. Dot folders (.fetched, .fetch) are not sessions.
 const LIST_WORK = 'export GIT_EXEC_PATH="$2" LD_LIBRARY_PATH="$3"; for d in "$1"/*/; do d="${d%/}"; [ -d "$d" ] && [ ! -L "$d" ] || continue; n="${d##*/}";'
   + ' if [ ! -e "$d/.git" ]; then printf "%s\tnogit\t\n" "$n"; continue; fi;'
-  + ' s=$("$4" -C "$d" status --porcelain --untracked-files=no 2>/dev/null) || { printf "%s\terror\t\n" "$n"; continue; };'
+  + ' s=$("$4" -C "$d" status --porcelain 2>/dev/null) || { printf "%s\terror\t\n" "$n"; continue; };'
   + ' h=$("$4" -C "$d" rev-parse --verify -q HEAD 2>/dev/null) || h=""; if [ -n "$s" ]; then c=dirty; else c=clean; fi; printf "%s\t%s\t%s\n" "$n" "$c" "$h"; done';
 
 /**
  * Deletes the folders under WORK that no live claim owns, left by sessions whose release never removed them. A folder
- * goes only when its clone is clean (tracked files) and its HEAD is a commit the host repo has; the rest are kept and logged.
+ * goes only when its clone is clean (no changed tracked files and no untracked ones; ignored files do not count) and its HEAD is a commit the host repo has; the rest are kept and logged.
  */
 export async function sweepWork(a: {
   env: Env; exec: Exec; sandbox: string; owned: Set<string>; hostRepo: string; log: Log; label: string;

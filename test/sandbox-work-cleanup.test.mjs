@@ -116,7 +116,6 @@ test("a runner start sweeps unclaimed copies that are clean and known to the hos
     return l.box("work", name);
   };
   clone("orphan-clean");
-  writeFileSync(path.join(clone("orphan-untracked-only"), "scratch.log"), "untracked\n");
   writeFileSync(path.join(clone("orphan-dirty"), "host.txt"), "edited\n");
   const ahead = clone("orphan-ahead");
   writeFileSync(path.join(ahead, "new.txt"), "n\n");
@@ -129,12 +128,37 @@ test("a runner start sweeps unclaimed copies that are clean and known to the hos
   sandbox.restore({ place: "openshell", status: "idle", address: "claude#live", project: "demo", cwd: path.join(l.home, "live") });
   const logs = [];
   await sandbox.reapplyPolicy(["demo"], (line) => logs.push(line));
-  const left = ["orphan-clean", "orphan-untracked-only", "orphan-dirty", "orphan-ahead", "live", "plain-folder"].filter((name) => existsSync(l.box("work", name)));
+  const left = ["orphan-clean", "orphan-dirty", "orphan-ahead", "live", "plain-folder"].filter((name) => existsSync(l.box("work", name)));
   assert.deepEqual(left, ["orphan-dirty", "orphan-ahead", "live", "plain-folder"]);
   assert.equal(existsSync(l.box("work", ".fetched", "orphan-clean")), false);
   assert.ok(logs.some((line) => /kept \/sandbox\/work\/orphan-dirty .*uncommitted/.test(line)));
   assert.ok(logs.some((line) => /kept \/sandbox\/work\/orphan-ahead .*is not in/.test(line)));
-  assert.ok(logs.some((line) => /swept .*removed 2, kept 3/.test(line)), logs.join("\n"));
+  assert.ok(logs.some((line) => /swept .*removed 1, kept 3/.test(line)), logs.join("\n"));
+});
+
+test("the sweep keeps a copy holding only an untracked new file and deletes one holding only ignored files", async (t) => {
+  const l = lab(t);
+  await ensureSandbox({ openshell: OPENSHELL, env: l.env, name: NAME });
+  mkdirSync(l.box("tools", "git-core"), { recursive: true });
+  execFileSync("ln", ["-s", findExecutable("git", process.env.PATH), l.box("tools", "git-core", "git")]);
+  const clone = (name) => {
+    execFileSync("git", ["clone", "--quiet", "--no-hardlinks", l.root, l.box("work", name)], { stdio: "ignore" });
+    return l.box("work", name);
+  };
+  // A crashed session's new file, never added: git status --porcelain lists it as ??.
+  writeFileSync(path.join(clone("orphan-untracked-only"), "notes.md"), "unsaved work\n");
+  // Ignored build output is rebuildable and does not keep a copy.
+  const ignored = clone("orphan-ignored-only");
+  mkdirSync(path.join(ignored, ".git", "info"), { recursive: true });
+  writeFileSync(path.join(ignored, ".git", "info", "exclude"), "build/\n");
+  mkdirSync(path.join(ignored, "build"));
+  writeFileSync(path.join(ignored, "build", "out.bin"), "x\n");
+  const sandbox = createClaudeSandbox({ env: l.env });
+  const logs = [];
+  await sandbox.reapplyPolicy(["demo"], (line) => logs.push(line));
+  assert.ok(existsSync(l.box("work", "orphan-untracked-only", "notes.md")), "the untracked file is kept");
+  assert.equal(existsSync(l.box("work", "orphan-ignored-only")), false, "ignored files alone do not keep a copy");
+  assert.ok(logs.some((line) => /kept \/sandbox\/work\/orphan-untracked-only .*uncommitted/.test(line)), logs.join("\n"));
 });
 
 test("an empty login copy is retried once, then fails the open without the secret", async (t) => {
