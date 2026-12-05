@@ -75,6 +75,8 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
+  // The Stop hook only holds for an AFK wait the agent requested (ask_question or wait_for_operator).
+  await requestWait(cfg);
   const file = path.join(tempDir(fileEnd, "temmo-transcript-"), "t.jsonl");
   writeFileSync(file, "");
   const started = Date.now();
