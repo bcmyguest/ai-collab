@@ -22,13 +22,14 @@ import { cleanName, listSessions } from "./sessions/registry.ts";
 import { childEnv } from "./sessions/launch.ts";
 import { logSurfaceEdit, readSurfaceLog, recentSurfaceEdits, type SurfaceLogEntry } from "./harness-surface.ts";
 import { updateJson } from "./store.ts";
+import { classifyEnding, type FailureClass } from "./failure-taxonomy.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- transcript JSONL entries and model replies are untyped JSON
 type Json = any;
 type ExecResult = { code: number | null; stdout: string; stderr: string };
 export type ExecFn = (file: string, argv: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => Promise<ExecResult>;
 type ReflectModel = { harness: Harness; model: string };
-export type ReflectOutcome = { status: "stored" | "reinforced" | "no-lessons" | "no-transcript" | "failed"; added: number; reinforced?: number; detail?: string };
+export type ReflectOutcome = { status: "stored" | "reinforced" | "no-lessons" | "no-transcript" | "failed"; added: number; reinforced?: number; detail?: string; failure?: FailureClass };
 type Log = (line: string) => void;
 
 /** Total digest size handed to the model. */
@@ -473,7 +474,7 @@ export async function activityDigest(bus: Cfg, address: string, { maxChars = DIG
  * The reflector's brief: one session digest in, a JSON array of evidence-backed lessons out. With a library, the
  * brief lists its entries and asks for {reinforces, evidence} where the session shows a listed contrast again.
  */
-export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [], surface = [] }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[]; surface?: SurfaceLogEntry[] }): string {
+export function buildReflectPrompt({ project, harness, digest, outcome = "", library = [], surface = [], failure = "" }: { project: string; harness: string; digest: string; outcome?: string; library?: Lesson[]; surface?: SurfaceLogEntry[]; failure?: string }): string {
   const lines = [
     `You are reading the record of one finished agent session: project "${project}", harness "${harness}". Write entries for a library that future ${harness} sessions on this project read at start. Write at most ${LESSONS_PER_SESSION}; zero or one is usual.`,
     "",
@@ -518,6 +519,7 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "", lib
   if (surface.length) shapes.push('{"surface": 1, "verdict": "helped", "evidence": "..."}');
   lines.push("Answer with one JSON array and nothing else:", `[${shapes.join(", ")}]`);
   if (outcome) lines.push("", `What the session was working on: ${outcome}`);
+  if (failure) lines.push("", `How the session ended (classified from the digest, advisory): ${failure}`);
   lines.push("", "Session digest (chronological, trimmed):", digest);
   const text = lines.join("\n");
   return text.length <= DIGEST_MAX_CHARS + 4_000 ? text : text.slice(0, DIGEST_MAX_CHARS + 4_000);
@@ -623,7 +625,8 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   const dir = lessonsDir(sd, project, harness);
   const library = rankLessons(readLessons(dir).filter((l) => l.cue)).slice(0, LIBRARY_IN_BRIEF);
   const surface = root ? recentSurfaceEdits(root) : [];
-  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library, surface });
+  const failure = classifyEnding(digest, outcome);
+  const prompt = buildReflectPrompt({ project, harness, digest, outcome, library, surface, failure });
   const chosen = reflectModel(env);
   let answer = await askReflect(prompt, { harness: chosen.harness, model: chosen.model, env, run });
   let via = "";
@@ -631,13 +634,13 @@ export async function reflectSession({ project, harness, nativeId = "", cwd = ""
   if (answer.status === "failed" && fallback) {
     via = `${formatHarnessModel(chosen)} failed (${answer.detail}); answered by ${formatHarnessModel(fallback)}`;
     const retry = await askReflect(prompt, { harness: fallback.harness, model: fallback.model, env, run });
-    if (retry.status === "failed") return { status: "failed", added: 0, detail: `${answer.detail}; ${formatHarnessModel(fallback)}: ${retry.detail}` };
+    if (retry.status === "failed") return { status: "failed", added: 0, failure, detail: `${answer.detail}; ${formatHarnessModel(fallback)}: ${retry.detail}` };
     answer = retry;
   }
-  if (answer.status !== "answered") return { status: "failed", added: 0, detail: answer.detail };
+  if (answer.status !== "answered") return { status: "failed", added: 0, failure, detail: answer.detail };
   const result = storeReply(answer.reply, { dir, harness, library, now });
   if (root && surface.length) recordSurfaceVerdicts(root, answer.reply, surface, now);
-  return via ? { ...result, detail: result.detail ? `${via}; ${result.detail}` : via } : result;
+  return via ? { ...result, failure, detail: result.detail ? `${via}; ${result.detail}` : via } : { ...result, failure };
 }
 
 // The evaluation log: verdicts the model judged against recent surface edits join the surface log,
@@ -665,15 +668,15 @@ function storeReply(reply: string, { dir, harness, library, now }: { dir: string
 
 // ---------- the sweep ----------
 
-type ReflectMarker = Record<string, { at: number; tries: number; done: boolean }>;
+type ReflectMarker = Record<string, { at: number; tries: number; done: boolean; failure?: string }>;
 
 // The project's reflection markers: address -> the session end last reflected, how often it was tried, and whether it finished.
-function markReflected(file: string, address: string, at: number, ok: boolean): void {
+function markReflected(file: string, address: string, at: number, ok: boolean, failure?: FailureClass): void {
   updateJson<ReflectMarker>(file, (current) => {
     const markers = current && typeof current === "object" ? current : {};
     const previous = markers[address];
     const sameEnd = previous && previous.at === at;
-    return { ...markers, [address]: { at, tries: sameEnd ? previous.tries + 1 : 1, done: ok } };
+    return { ...markers, [address]: { at, tries: sameEnd ? previous.tries + 1 : 1, done: ok, ...(failure ? { failure } : {}) } };
   });
 }
 
@@ -721,7 +724,7 @@ export async function reflectSweep({ env = process.env, log = () => {}, now = Da
       bus: buses.get(item.project) ?? null, address: item.session.id, root: item.root,
     });
     // A busy marker file only means this session may be reflected again next sweep; the lessons stay stored.
-    try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed"); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
+    try { markReflected(item.markerFile, item.session.id, at, result.status !== "failed", result.failure); } catch (error: Json) { log(`reflect: marker write failed: ${(error as Error).message}`); }
     reflected += 1;
     stored += result.added;
     if (result.status === "failed") failed += 1;
