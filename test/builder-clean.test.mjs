@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { builderLiveRefusal, buildersToRemove, cleanBuilders, worktreeIsProtected } from "../lib/builder-clean.ts";
-import { stateDir } from "../lib/config.ts";
+import { hostCheckout, stateDir } from "../lib/config.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 test("buildersToRemove keeps running and staging and drops oldest finished, then failed, then stopped", () => {
@@ -34,9 +34,11 @@ test("buildersToRemove keeps running and staging and drops oldest finished, then
 
 test("worktreeIsProtected refuses the main checkout and the serving checkout", () => {
   assert.equal(worktreeIsProtected("/home/b/ai-collab", "/home/b/ai-collab"), true);
-  assert.equal(worktreeIsProtected("/home/b/ai-collab/lib", "/tmp/elsewhere"), true);
-  assert.equal(worktreeIsProtected("/home/b/ai-collab-serving", "/tmp/elsewhere"), true);
-  assert.equal(worktreeIsProtected("/home/b/ai-collab-serving/web", "/tmp/elsewhere"), true);
+  // The host checkout comes from hostCheckout (TEMMO_HOST_CHECKOUT, defaults.json, else ~/ai-collab), not a fixed path.
+  const host = hostCheckout();
+  assert.equal(worktreeIsProtected(`${host}/lib`, "/tmp/elsewhere"), true);
+  assert.equal(worktreeIsProtected(`${host}-serving`, "/tmp/elsewhere"), true);
+  assert.equal(worktreeIsProtected(`${host}-serving/web`, "/tmp/elsewhere"), true);
   assert.equal(worktreeIsProtected("/home/b/ai-collab-wt-finished-one", "/home/b/ai-collab"), false);
 });
 

@@ -10,6 +10,7 @@ import {
   ownedBuilder, parseRecordedCall, replayable, stoppedBuilder,
 } from "../lib/builder.ts";
 import { FINAL_PHASES, builderExited, readState, updateState, writeState } from "../lib/builder/state.ts";
+import { hostCheckout } from "../lib/config.ts";
 import { BUILDER_DIR_CAP, builderLiveRefusal, buildersToRemove, cleanBuilders, worktreeIsProtected } from "../lib/builder-clean.ts";
 import { PROMPT_MAX_CHARS } from "../lib/sessions/launch.ts";
 import { tempDir } from "./helpers/tmp.mjs";
@@ -169,8 +170,10 @@ test("buildersToRemove orders finished, failed, stopped by mtime then id, and ke
 
 test("worktreeIsProtected covers paths inside the repo root and the standing checkouts", () => {
   assert.equal(worktreeIsProtected("/home/b/ai-collab", "/home/b/ai-collab"), true, "the repo root itself");
-  assert.equal(worktreeIsProtected("/home/b/ai-collab/lib", ""), true, "inside the repo root");
-  assert.equal(worktreeIsProtected("/home/b/ai-collab-serving/wt", ""), true, "serving checkout");
+  // The standing checkouts come from hostCheckout (TEMMO_HOST_CHECKOUT, defaults.json, else ~/ai-collab).
+  const host = hostCheckout();
+  assert.equal(worktreeIsProtected(`${host}/lib`, ""), true, "inside the host checkout");
+  assert.equal(worktreeIsProtected(`${host}-serving/wt`, ""), true, "serving checkout");
   assert.equal(worktreeIsProtected("/home/b/ai-collab-wt-x", "/home/b/ai-collab"), false, "a sibling is not inside");
   assert.equal(worktreeIsProtected("/tmp/unrelated/wt", "/home/b/ai-collab"), false);
 });

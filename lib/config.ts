@@ -89,6 +89,15 @@ export function autoDefaults(env: NodeJS.ProcessEnv = process.env): Json {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
 
+/**
+ * The host's temmo checkout, which deploy, landing and prune's protection use: TEMMO_HOST_CHECKOUT, else defaults.json
+ * "hostCheckout", else ~/ai-collab, where the first host keeps it (docs/rename.md). Set either one to move the checkout.
+ */
+export function hostCheckout(env: NodeJS.ProcessEnv = process.env): string {
+  const set = env.TEMMO_HOST_CHECKOUT || autoDefaults(env)?.hostCheckout;
+  return typeof set === "string" && path.isAbsolute(set) ? path.resolve(set) : path.join(env.HOME || homedir(), "ai-collab");
+}
+
 /** Whether the host deploys origin/main on a timer: TEMMO_AUTO_DEPLOY when set, else defaults.json autoDeploy; off by default. */
 export function autoDeployEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.TEMMO_AUTO_DEPLOY !== undefined && env.TEMMO_AUTO_DEPLOY !== "") return /^(1|true|on|yes)$/i.test(env.TEMMO_AUTO_DEPLOY.trim());

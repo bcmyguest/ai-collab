@@ -52,6 +52,10 @@ The bus topics, the AG-UI event names, the sandbox labels and the `run_code` san
 - Sandbox labels. New sandboxes get `temmo.managed/project/kind/owner/version`. A label lookup reads the `temmo.` key, then the `ai-collab.` key. OpenShell sets labels only at create, so cleanup and the cap still find a live sandbox by its old labels.
 - The `run_code` sandbox. The shared sandbox is `temmo-code`, with its runtime under `/sandbox/.temmo-code`. Before it creates the sandbox, `ensureSandbox` looks for the old name `ai-collab-code` and reuses that sandbox while no `temmo-code` exists. The runtime is uploaded once more, to the new folder. The sandbox holds no work, so deleting `ai-collab-code` by hand moves a machine to the new name.
 
+## The host checkout
+
+The operator's checkout keeps its folder name `~/ai-collab`, and the rename does not move it. Nothing depends on that name any more. Deploy, landing and prune's protected checkouts read it from `hostCheckout` (`lib/config.ts`): `TEMMO_HOST_CHECKOUT`, else `"hostCheckout"` in `defaults.json`, else `~/ai-collab`. The serving checkout prune protects is `<checkout>-serving`. To move the checkout, set one of them and update the paths in the runner and UI units.
+
 ## Names that stay ai-collab
 
 These names are stored data, or other processes rely on them:
@@ -64,4 +68,4 @@ These names are stored data, or other processes rely on them:
   - Renaming the compose project renames the container. `temmo postgres up` would then start a second container on the same port and data directory while the old one still holds them.
   - `DBOS_APP_VERSION`: DBOS recovers only the PENDING runs recorded under the current version. The version guard refuses to boot while runs under another version are pending, which crash-looped the live runner on 2026-12-04 (#176). Moving the name means rewriting `application_version` in `dbos.workflow_status` and `app_version` in `ai_collab.skipped` with the runner stopped. Both are DBOS internals pinned to SDK 5.7.0.
   - The operator asked for this migration to be tested on a scratch Postgres in Docker before any live run. The sandbox that made this change has no Docker and no Postgres, so the migration could not be written and tested here. It stays a follow-up for a host with Docker. The `bus` schema is already product-neutral.
-- The operator's checkout path `~/ai-collab`.
+

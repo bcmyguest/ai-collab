@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { stateDir } from "../lib/config.ts";
+import { hostCheckout, stateDir } from "../lib/config.ts";
 import {
   builderDecision, isProtectedCheckout, parseAge, parsePruneArgs, parseWorktreeList, pruneRepo, readLiveCwds, treeBytes, worktreeDecision,
 } from "../lib/prune.ts";
@@ -265,7 +265,8 @@ test("worktreeDecision keeps main, protected, locked, dirty, in-use and recent w
 
 test("isProtectedCheckout matches the checkout itself, not worktrees under it", () => {
   assert.equal(isProtectedCheckout("/home/b/ai-collab", "/home/b/ai-collab"), true);
-  assert.equal(isProtectedCheckout("/home/b/ai-collab-serving", "/tmp/elsewhere"), true);
+  // The serving checkout sits beside the host checkout, wherever hostCheckout puts it.
+  assert.equal(isProtectedCheckout(`${hostCheckout()}-serving`, "/tmp/elsewhere"), true);
   assert.equal(isProtectedCheckout("/home/b/ai-collab/.claude/worktrees/agent-x", "/home/b/ai-collab"), false);
   assert.equal(isProtectedCheckout("/home/b/ai-collab-wt-x", "/home/b/ai-collab"), false);
 });

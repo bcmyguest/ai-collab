@@ -4,7 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { stateDir } from "./config.ts";
+import { hostCheckout, stateDir } from "./config.ts";
 import { SERVICE_ROLES, serviceName } from "./names.ts";
 import { findExecutable } from "./sessions/scope.ts";
 import { writeJson } from "./store.ts";
@@ -43,7 +43,7 @@ type DeployOptions = {
   build?: string[]; returning?: boolean; check?: () => Promise<string | null>;
 };
 
-export const HOST_CHECKOUT = "/home/b/ai-collab";
+export const HOST_CHECKOUT = hostCheckout();
 // The UI deploy step: publishes the build and verifies the served build (deploy/build-ui.mjs).
 export const UI_DEPLOY_ARGS = ["run", "build", "--", "--deploy-and-verify"];
 
