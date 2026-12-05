@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { elapsed, shortName, threadGroups, threadSession, unthreaded, workingTime } from "../web/lib/thread-groups.ts";
+import { elapsed, needsYou, shortName, threadGroups, threadSession, unthreaded, workingTime } from "../web/lib/thread-groups.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -54,4 +54,18 @@ test("short names prefer the identity, keep five words and cap at forty characte
 
 test("elapsed time is compact", () => {
   assert.deepEqual([45_000, 12 * 60_000, 3 * 3_600_000, 2 * 86_400_000].map(elapsed), ["45s", "12m", "3h", "2d"]);
+});
+
+test("a session marked offline with a reason (harness exited or stalled) puts its thread in Needs you", () => {
+  const groups = threadGroups([
+    { id: "th_down", status: "settled", sessions: ["codex#cccccccccccc"] },
+    { id: "th_off", status: "settled", sessions: ["codex#dddddddddddd"] },
+  ], [
+    { id: "codex#cccccccccccc", peer: "codex", online: false, offlineReason: "the codex app-server exited" },
+    { id: "codex#dddddddddddd", peer: "codex", online: false },
+  ], NOW);
+  assert.deepEqual(groups.waiting.map(row => row.id), ["th_down"]);
+  assert.deepEqual(groups.settled.map(row => row.id), ["th_off"]);
+  assert.equal(needsYou({ id: "codex#eeeeeeeeeeee", online: false, offlineReason: "no harness activity for 30 minutes" }, [], NOW), true);
+  assert.equal(needsYou({ id: "codex#ffffffffffff", online: true, offlineReason: "stale" }, [], NOW), false);
 });
