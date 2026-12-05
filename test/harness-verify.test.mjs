@@ -55,6 +55,15 @@ test("runVerify refuses a dirty tree: the sha would not name what ran", () => {
   assert.ok(!calls.includes(VERIFY_ARGV.join(" ")), "checks must not run");
 });
 
+test("runVerify counts untracked files as uncommitted: they can change what the checks saw", () => {
+  const { exec, calls } = fakeExec({ dirty: "?? lib/new.ts\n" });
+  const r = runVerify({ cwd: "/repo", exec });
+  const statusCall = calls.find((c) => c.startsWith("git status"));
+  assert.ok(statusCall && !statusCall.includes("untracked-files=no"), String(statusCall));
+  assert.match(r.error, /uncommitted/);
+  assert.ok(!calls.includes(VERIFY_ARGV.join(" ")), "checks must not run");
+});
+
 test("runVerify refuses when HEAD moves during the run", () => {
   const { exec } = fakeExec({ heads: [SHA, OTHER] });
   const r = runVerify({ cwd: "/repo", exec });

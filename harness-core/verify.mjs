@@ -39,7 +39,7 @@ export function runVerify({ cwd = process.cwd(), env = process.env, exec = defau
   };
   const sha = head();
   if (!sha) return { error: "harness verify: not a git repository with a commit" };
-  const status = exec("git", ["status", "--porcelain", "--untracked-files=no"], { cwd, env });
+  const status = exec("git", ["status", "--porcelain"], { cwd, env });
   if (status.status !== 0) return { error: "harness verify: git status failed" };
   if (status.stdout.trim()) return { error: "harness verify: uncommitted changes; commit them so the recorded sha names what ran" };
   const { cmd, args, label } = verifyCommand(env);
