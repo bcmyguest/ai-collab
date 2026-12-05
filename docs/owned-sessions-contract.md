@@ -280,7 +280,6 @@ Each adapter is `runner/adapters/<harness>.mjs` with a default export `(options:
 Rules for every adapter:
 
 - Emit only the events below, through `ctx.emit`. The runner validates each with `eventProblem` and drops malformed ones.
-- When the harness process ends without a `handle.close()`, emit `RUN_ERROR` for an open run, then call `ctx.exited(reason)`: the session shows offline with the reason, and input waits until the operator restarts it (`POST .../restart`). A running turn silent past `TEMMO_STALL_MS` is marked offline the same way. The claude, codex and fake adapters call it.
 - Spawn children with `options.env`, `shell: false`, and argv from a fixed template; the prompt is never an argv element that a CLI could read as a flag (`checkPrompt` already rejects a leading `-`).
 - Export `TEMMO_PARENT=<harness>#<label>` (`label` = `sessionLabel(nativeId)`) into the shell environment the agent runs commands in, as `lib/family.ts` does for hook-driven sessions, so an agent it starts registers as the owned session's child.
 - Map `options.permission` (from the permission table) onto the harness; never widen it.

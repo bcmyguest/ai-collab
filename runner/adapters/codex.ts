@@ -137,7 +137,6 @@ function onExit(server: Json) {
     session.codeCalls.clear();
     session.turnId = null;
     session.server = null;
-    session.ctx.exited?.("the codex app-server exited");
   }
   server.sessions.clear();
 }

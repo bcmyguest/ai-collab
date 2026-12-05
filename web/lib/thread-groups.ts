@@ -29,15 +29,10 @@ export const INACTIVE_MS = 24 * 3_600_000;
 const NAME_WORDS = 5;
 const NAME_CHARS = 40;
 
-/**
- * True when a session waits on the operator: an open question or approval card (usage limits included), an AFK hold, an
- * unanswered task question it asked or owns, or a runner-held harness marked offline with a reason (exited or stalled),
- * which only the operator's restart brings back.
- */
+/** True when a session waits on the operator: an open question or approval card (usage limits included), an AFK hold, or an unanswered task question it asked or owns. */
 export function needsYou(agent: Agent, tasks: OperatorTask[], now: number): boolean {
   const state = sessionState(agent, now);
   if (state === "waiting" || state === "afk") return true;
-  if (!agent.online && typeof agent.offlineReason === "string" && agent.offlineReason) return true;
   if ((agent.pending as { expiresAt?: number }[] | undefined)?.some(item => !(item.expiresAt && item.expiresAt < now))) return true;
   return tasks.some(task => task.question && !task.question.answer && (task.question.by === agent.id || task.owner === agent.id));
 }

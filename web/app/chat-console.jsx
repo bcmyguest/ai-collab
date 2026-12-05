@@ -596,10 +596,6 @@ export function Console({ account }) {
             {subagentRun && <span className="block truncate text-xs font-normal text-muted-foreground">{subagentLabel(subagentRun, now)}</span>}
           </h2>
         </div>}
-        {agent?.offlineReason && !agent.online && <div role="status" className="mx-auto mt-2 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">Offline · {agent.offlineReason}. Messages wait until it restarts.</span>
-          <Button size="sm" variant="outline" disabled={working} onClick={() => action("wake", { target: selected.session }, "Restart requested")}><RotateCw/>Restart</Button>
-        </div>}
         {agent?.wake?.status && <div className="mx-auto mt-2 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-muted/50 px-3 py-2 text-sm">
           Wake · {agent.wake.status}{agent.wake.detail && " · " + agent.wake.detail}
           {agent.wake.status === "failed" && !agent.online && <Button size="sm" variant="outline" disabled={working} onClick={() => action("wake", { target: selected.session }, "Wake requested")}>Retry wake</Button>}

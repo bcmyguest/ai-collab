@@ -99,7 +99,6 @@ function SessionCard({ node, now, open, openAddress, act, answer, skip, setMode,
             {node.harness && <span title="Agent type">· {HARNESS_LABELS[node.harness] || node.harness}</span>}
             {node.team && <span title="Team and role">· {node.team} · {node.role}</span>}
             {node.where && <span title="Where it runs">· {node.where}</span>}
-            {!node.online && node.offlineReason && <span data-offline-reason title="Why it is offline">· offline: {node.offlineReason}</span>}
             {showProject && <span>· {node.project}</span>}
             {activity && <span>· active {activity}</span>}
             {meter.text && <span data-context={meter.level} title="Context used"

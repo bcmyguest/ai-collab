@@ -34,7 +34,6 @@ export interface ControlRunner {
   send(target: string, msg: { text: unknown; steer: boolean }): Awaitable<Json>;
   closeChild(target: string, parent: unknown): Awaitable<Json>;
   interrupt(target: string): Awaitable<Json>;
-  restart(target: string): Awaitable<Json>;
   compact(target: string): Awaitable<Json>;
   setModel(target: string, model: unknown): Awaitable<Json>;
   setMode(target: string, mode: unknown): Awaitable<Json>;
@@ -128,7 +127,6 @@ export async function route(runner: ControlRunner, method: string | undefined, u
   if (action === "send") return [202, await runner.send(target, { text: input.text, steer: input.steer === true })];
   if (action === "close-child") return [200, await runner.closeChild(target, input.parent)];
   if (action === "interrupt") return [202, await runner.interrupt(target)];
-  if (action === "restart") return [200, await runner.restart(target)];
   // Real in-place compaction through the harness's own trigger (Claude /compact, Codex thread/compact/start, OpenCode
   // session.compact); 409 when the session is mid-turn, "unsupported" when the harness has no outside trigger.
   if (action === "compact") return [200, await runner.compact(target)];

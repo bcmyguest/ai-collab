@@ -386,8 +386,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const problem = eventProblem(e);
     if (problem) return log(`${s.record.harness}: dropped event (${problem})`);
     const r = s.record;
-    // An event proves a harness marked offline is producing again.
-    if (r.down) { delete r.down; save(s); }
     if ((e.type === EventType.RUN_STARTED || e.type === EventType.RUN_FINISHED) && e.threadId !== r.address) {
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
@@ -476,7 +474,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       signal,
       log: (message: Json) => log(`${harness}: ${message}`),
       emit: (e: Json) => (holder.s ? onEvent(holder.s, e) : log(`${harness}: event before claim dropped`)),
-      exited: (reason: string) => { if (holder.s) harnessDown(holder.s, reason, true); },
     };
   }
 
@@ -493,8 +490,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   function runtime(wf: Json, record: Json, holder: Json) {
     if (managedFor(record)) record.managed = true;
     else delete record.managed;
-    // A fresh execution holds no handle, so an offline mark from before it no longer describes a harness.
-    delete record.down;
     let wakeAll = () => {};
     const s: Json = {
       record, workflowId: wf.id, cfg: sessionCfg(record.project, record.harness, record.label), live: holder.live || null, pending: new Map(), timers: new Map(),
@@ -580,25 +575,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return { outcome: "cancelled", cut: true };
   }
 
-  // A harness that exited, or went silent past stallMs, shows offline with the reason; its input waits for restart().
-  function harnessDown(s: Json, reason: string, gone: boolean) {
-    if (stopped || s.released || s.closing || s.record.status === "ended") return;
-    if (gone) s.live = null;
-    s.record.down = { reason, at: now() };
-    save(s);
-    log(`${s.record.address}: offline: ${reason}`);
-  }
-
-  // Resolves when restart() clears the offline mark; rejects when the session's workflow is cancelled.
-  function restarted(s: Json): Promise<void> {
-    return new Promise((resolve, reject) => {
-      s.onRestart = resolve;
-      s.signal.addEventListener("abort", () => reject(s.signal.reason), { once: true });
-    });
-  }
-
   async function endSession(s: Json, reason: Json) {
-    delete s.record.down;
     for (const card of [...s.record.approvals]) closeApproval(s, card.id, "cancelled");
     if (s.live) await s.live.close().catch(() => {});
     else await Promise.resolve(adapters.get(s.record.harness)?.release?.(s.record)).catch((error: Json) => log(`${s.record.harness}: could not release ${s.record.address}: ${error.message}`));
@@ -952,8 +929,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (reports && !done.resumeChild) await reportToParent(s, { outcome: "interrupted" });
         return done;
       };
-      // Outside the step, so the recorded step sequence is unchanged: input to an offline harness waits for its restart.
-      if (s.record.down) await restarted(s);
       const sent = await wf.step("run.send", async () => {
         try {
           const handle = await liveHandle(s, staged);
@@ -1293,7 +1268,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       s.stallNotifiedAt = s.lastActivityAt;
       const minutes = Math.max(1, Math.floor(idle / 60_000));
       const stalled = `${s.record.address} has had no activity for ${minutes} minute${minutes === 1 ? "" : "s"}; its turn may be stalled.`;
-      harnessDown(s, `no harness activity for ${minutes} minute${minutes === 1 ? "" : "s"}`, false);
       const sent = s.record.parent
         ? sendMessage(s.cfg, s.record.parent, `${REPORT_PREFIX} ${stalled}`)
         : publish(s.cfg, broadcastTopic(s.cfg.project), `${stalled} Stop it with: temmo interrupt ${s.record.address}`, { title: "temmo: stalled turn" });
@@ -2017,7 +1991,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // A wake reads only its own bus messages and closes after its run: input queued for it would be lost.
     if (s.woken) fail(409, "The session is answering a woken direct message and closes after it; send a direct message");
     if (s.closing) fail(409, "The owned session is closing");
-    if (steer && !s.record.down && s.record.status === "running" && adapterOf(s.record.harness).capabilities.steer) {
+    if (steer && s.record.status === "running" && adapterOf(s.record.harness).capabilities.steer) {
       const handle = await liveHandle(s);
       if (handle.steer) {
         await handle.steer({ text, messageIds });
@@ -2027,30 +2001,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     }
     const fresh = await durable.send(s.workflowId, "input", { text, messageIds, ...(wake ? { wake } : {}), ...(fyi ? { fyi: true } : {}) }, { dedupe });
     if (!fresh) return { status: "duplicate" };
-    // Queued behind the restart, never silently: the caller offers it.
-    if (s.record.down) return { status: "offline", detail: s.record.down.reason, restart: true };
     return { status: s.record.status === "running" || fyi ? "queued" : "sent" };
-  }
-
-  /** Restarts a harness marked offline: closes its handle, cuts a silent run, and lets queued input resume a fresh handle. */
-  async function restart(address: string) {
-    const s = find(address);
-    if (s.record.status === "ended") fail(409, "The owned session has ended");
-    if (!s.record.down) return { status: "online" };
-    const live = s.live;
-    s.live = null;
-    delete s.record.down;
-    save(s);
-    await live?.close().catch((error: Json) => log(`${s.record.harness}: could not close ${address}: ${error.message}`));
-    const runId = s.record.run?.id;
-    if (runId) {
-      await cutRun(s, runId, "restarted by the operator");
-      s.finished.set(runId, { outcome: "cancelled", cut: true });
-    }
-    s.wake();
-    s.onRestart?.();
-    s.onRestart = undefined;
-    return { status: "restarted" };
   }
 
   async function interrupt(address: string) {
@@ -2512,7 +2463,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, restart, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
+    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),

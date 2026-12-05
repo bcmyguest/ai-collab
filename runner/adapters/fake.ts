@@ -1,5 +1,4 @@
-// Scripted in-process adapter for tests: "approve: <cmd>" asks for approval, "hang" runs until interrupted, else it echoes;
-// handle.crash() stands in for the harness process exiting.
+// Scripted in-process adapter for tests: "approve: <cmd>" asks for approval, "hang" runs until interrupted, else it echoes.
 import { randomUUID } from "node:crypto";
 import { EventType } from "@ag-ui/core";
 import { sessionLabel } from "../../lib/config.ts";
@@ -93,12 +92,6 @@ export function createFakeAdapter({ harness = "codex", capabilities = {}, openEr
         },
       } : {}),
       resumeData: () => ({ fake: true }),
-      crash(reason = "the fake harness process exited") {
-        calls.push({ op: "crash", nativeId });
-        if (running) ctx.emit({ type: EventType.RUN_ERROR, message: reason, metadata: { temmo: { runId: running.runId } } });
-        running = null;
-        ctx.exited?.(reason);
-      },
       async close() {
         calls.push({ op: "close", nativeId });
         running?.release({ interrupted: true });
