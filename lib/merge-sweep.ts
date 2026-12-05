@@ -1,8 +1,6 @@
 // The factory's merge sweep, run on the host with gh. Agents never merge. The policy file comes from the base branch, so
 // a PR cannot loosen its own gate; shadow mode writes nothing and logs what it would do. docs/teams.md#merge-policy
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { posix } from "node:path";
 import { checkState, execRun, type LandRun } from "./land.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- gh JSON and task records
@@ -24,7 +22,7 @@ type Rule = { glob: string; reason: string };
 export type Policy = { mode: (typeof MODES)[number]; blockSeverity: (typeof SEVERITIES)[number]; maxFiles: number; maxLines: number; only: string[]; never: Rule[] };
 /** One changed file as the PR files API reports it; a rename carries its old path too. */
 export type Change = { filename: string; previous_filename?: string; status: string; additions: number; deletions: number };
-export type SweepAction = { pr: number; task?: string; action: "merged" | "restacked" | "dropped" | "would merge" | "asked" | "would ask" | "held" | "blocked" | "waiting" | "withdrawn" | "would withdraw" | "skipped"; detail: string };
+export type SweepAction = { pr: number; task?: string; action: "merged" | "would merge" | "asked" | "would ask" | "held" | "blocked" | "waiting" | "withdrawn" | "would withdraw" | "skipped"; detail: string };
 
 /** Parses the policy text; throws on anything malformed, so a bad policy merges nothing. */
 export function parsePolicy(text: string): Policy {
@@ -74,72 +72,6 @@ export function approvedTask(tasks: Json[], headSha: string): Json | undefined {
   return tasks.find((task) => (task.progress ?? []).some((entry: Json) => String(entry.text ?? "").split(/\s+/).join(" ").includes(`approved ${headSha}`)));
 }
 
-/**
- * The task approving this head: its own approval, or one the sweep carried over a restack with an unchanged patch-id.
- * A head whose approval the sweep dropped (restack conflicted or changed the diff) has none.
- */
-export function headApproval(tasks: Json[], headSha: string, by: string, seen = new Set<string>()): Json | undefined {
-  if (seen.has(headSha)) return undefined;
-  seen.add(headSha);
-  const entries = tasks.flatMap((task) => (task.progress ?? []).filter((entry: Json) => String(entry.by ?? "") === by).map((entry: Json) => String(entry.text ?? "")));
-  if (entries.some((text) => text.startsWith(`dropped approval ${headSha}`))) return undefined;
-  const direct = approvedTask(tasks, headSha);
-  if (direct) return direct;
-  const carried = entries.map((text) => /^restacked ([0-9a-f]{40}) as ([0-9a-f]{40})\b/.exec(text)).find((match) => match?.[2] === headSha);
-  return carried ? headApproval(tasks, carried[1], by, seen) : undefined;
-}
-
-async function git(run: LandRun, cwd: string, argv: string[]) {
-  return run("git", argv, { cwd, encoding: "utf8" });
-}
-
-// The stable patch-id of the diff from base to head; SHAs are checked hex, so the shell line is fixed.
-async function patchId(run: LandRun, cwd: string, base: string, head: string): Promise<string> {
-  const result = await run("sh", ["-c", 'git diff "$1" "$2" | git patch-id --stable', "sh", base, head], { cwd, encoding: "utf8" });
-  return result.status === 0 ? String(result.stdout).trim().split(/\s+/)[0] ?? "" : "";
-}
-
-/**
- * After #merged landed by rebase, moves each open team/* PR stacked on its old head onto origin/main. An unchanged
- * patch-id carries the approval to the new head; a conflict or a changed diff drops it and blocks the task, which wakes
- * the factory PM (runner/task-wake.ts).
- */
-async function restackDependents({ run, cwd, tasks, by, merged, prs }: { run: LandRun; cwd: string; tasks: Tasks; by: string; merged: Json; prs: Json[] }): Promise<SweepAction[]> {
-  await git(run, cwd, ["fetch", "--quiet", "origin", "main"]);
-  const out: SweepAction[] = [];
-  for (const pr of prs) {
-    if (pr.number === merged.number || !String(pr.headRefName).startsWith("team/") || !SHA.test(pr.headRefOid)) continue;
-    await git(run, cwd, ["fetch", "--quiet", "origin", pr.headRefName]);
-    if ((await git(run, cwd, ["merge-base", "--is-ancestor", merged.headRefOid, pr.headRefOid])).status !== 0) continue;
-    const task = headApproval(tasks.list(), pr.headRefOid, by);
-    const before = await patchId(run, cwd, merged.headRefOid, pr.headRefOid);
-    const dir = mkdtempSync(join(tmpdir(), "temmo-restack-"));
-    let head = "";
-    let why = "rebase onto main conflicts";
-    try {
-      await git(run, cwd, ["worktree", "add", "--quiet", "--detach", dir, pr.headRefOid]);
-      if ((await git(run, dir, ["rebase", "--quiet", "--onto", "origin/main", merged.headRefOid])).status === 0) {
-        const rebased = String((await git(run, dir, ["rev-parse", "HEAD"])).stdout).trim();
-        // The lease refuses a branch someone pushed since the PR list was read; that head was never approved here.
-        const pushed = await git(run, dir, ["push", "--quiet", `--force-with-lease=refs/heads/${pr.headRefName}:${pr.headRefOid}`, "origin", `HEAD:refs/heads/${pr.headRefName}`]);
-        if (pushed.status === 0 && SHA.test(rebased)) head = rebased;
-        else why = "push of the rebased branch refused";
-      } else await git(run, dir, ["rebase", "--abort"]);
-    } finally {
-      await git(run, cwd, ["worktree", "remove", "--force", dir]);
-      rmSync(dir, { recursive: true, force: true });
-    }
-    const kept = head !== "" && before !== "" && before === await patchId(run, cwd, "origin/main", head);
-    if (head) why = kept ? "patch-id unchanged" : "rebased diff changed";
-    if (task) {
-      const text = kept ? `restacked ${pr.headRefOid} as ${head} after #${merged.number} merged: ${why}` : `dropped approval ${pr.headRefOid} after #${merged.number} merged: ${why}`;
-      await tasks.update(task.id, kept ? { progress: { by, text } } : { status: "blocked", progress: { by, text } });
-    }
-    out.push({ pr: pr.number, ...(task ? { task: task.id } : {}), action: kept ? "restacked" : "dropped", detail: why });
-  }
-  return out;
-}
-
 async function gh(run: LandRun, cwd: string, argv: string[]): Promise<string> {
   const result = await run("gh", argv, { cwd, encoding: "utf8" });
   if (result.status !== 0) throw new Error(`gh ${argv.slice(0, 2).join(" ")} failed: ${String(result.stderr ?? "").trim().split("\n").at(-1) || `exit ${result.status}`}`);
@@ -166,19 +98,15 @@ export async function teamPrs(run: LandRun, cwd: string): Promise<Json[]> {
  * One pass over open team/* PRs into main, re-evaluated from scratch each tick, so a push is re-checked. A PR merges when
  * a task records "approved <its head sha>", every check on that head passed, no finding at or above blockSeverity is open,
  * and nothing needs the operator, or the operator answered Merge to the question naming that head. A ready PR whose head
- * lost its approval goes back to draft. `gh pr merge --rebase --match-head-commit` refuses a head that moved. After a
- * merge, PRs stacked on the merged head are rebased onto main (restackDependents).
+ * lost its approval goes back to draft. `gh pr merge --rebase --match-head-commit` refuses a head that moved.
  */
 export async function mergeSweep({ cwd, tasks, run = execRun, by = "merge-sweep" }: { cwd: string; tasks: Tasks; run?: LandRun; by?: string }): Promise<SweepAction[]> {
   const policy = await basePolicy(run, cwd);
   if (policy.mode === "disabled") return [];
   const live = policy.mode === "live";
   const out: SweepAction[] = [];
-  const moved = new Set<number>();
-  const prs = await teamPrs(run, cwd);
-  for (const pr of prs) {
-    if (moved.has(pr.number)) continue;
-    const task = headApproval(tasks.list(), pr.headRefOid, by);
+  for (const pr of await teamPrs(run, cwd)) {
+    const task = approvedTask(tasks.list(), pr.headRefOid);
     if (!task) {
       if (!pr.isDraft && live) await gh(run, cwd, ["pr", "ready", String(pr.number), "--undo"]);
       out.push({ pr: pr.number, action: pr.isDraft ? "skipped" : live ? "withdrawn" : "would withdraw", detail: "no approval for this head" });
@@ -208,8 +136,6 @@ export async function mergeSweep({ cwd, tasks, run = execRun, by = "merge-sweep"
     await gh(run, cwd, ["pr", "merge", String(pr.number), "--rebase", "--match-head-commit", pr.headRefOid]);
     await tasks.update(task.id, { status: "done", progress: { by, text: `merged #${pr.number} at ${pr.headRefOid}` } });
     out.push({ pr: pr.number, task: task.id, action: "merged", detail });
-    // A restacked PR's head moved; the next tick evaluates it at its new head.
-    for (const item of await restackDependents({ run, cwd, tasks, by, merged: pr, prs })) { moved.add(item.pr); out.push(item); }
   }
   return out;
 }

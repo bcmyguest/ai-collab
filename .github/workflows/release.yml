@@ -2,7 +2,6 @@ name: Release
 
 # Publishes a tag: tests, build, GitHub Release with git-cliff notes, and npm publish through
 # npm trusted publishing (OIDC from this workflow file; no token secret).
-# Then a smoke installs the published version; when it fails, rollback opens a revert PR (docs/teams.md#release-per-merge).
 # prepare-release.yml dispatches this on the tag; a manual tag push also works.
 on:
   push:
@@ -113,56 +112,3 @@ jobs:
           if npm view "@temmo/cli@$v" version >/dev/null 2>&1; then echo "@temmo/cli@$v is already on npm"; exit 0; fi
           # Verbose logs show whether the OIDC exchange ran (npm logs "oidc" lines) when a publish is refused.
           npm publish ./dist --access public --loglevel verbose
-
-  # Installs the version just published, as a user would, and runs the CLI; a failure starts rollback.
-  smoke:
-    name: Post-release smoke
-    needs: [gate, npm]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-      - env:
-          TAG: ${{ needs.gate.outputs.tag }}
-        run: |
-          set -euo pipefail
-          v=${TAG#v}
-          export HOME=$(mktemp -d)
-          # The registry can lag the publish by a minute.
-          for i in 1 2 3 4 5 6; do
-            npm install -g "@temmo/cli@$v" && break
-            [ "$i" = 6 ] && { echo "::error::@temmo/cli@$v did not install"; exit 1; }
-            sleep 20
-          done
-          got=$(jq -r .version "$(npm root -g)/@temmo/cli/package.json")
-          [ "$got" = "$v" ] || { echo "::error::installed @temmo/cli $got, expected $v"; exit 1; }
-          out=$(temmo help)
-          grep -q '^usage: temmo' <<<"$out" || { echo "::error::temmo help printed no usage"; echo "$out"; exit 1; }
-
-  # A failed smoke opens a PR reverting the release's commits onto main; merging it cuts a patch release.
-  # CI never pushes main: tools/release-revert.mjs pushes only revert-<tag>.
-  rollback:
-    name: Revert PR for a failed smoke
-    needs: [gate, smoke]
-    if: ${{ failure() && needs.smoke.result == 'failure' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.gate.outputs.tag }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          node tools/release-revert.mjs "$TAG"

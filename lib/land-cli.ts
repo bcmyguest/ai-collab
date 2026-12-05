@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { broadcastTopic, stateDir } from "./config.ts";
-import { serviceControlRefusal } from "./agent-guard.ts";
 import { checkoutBranch, deployLink, dbosVersion, dirty, inFlight, installUnits, pointLink, readLink, resolveSource, unitsInstalled } from "./deploy-tree.ts";
 import { AUTO_DEPLOY_TIMEOUT_MS, HOST_CHECKOUT, deployHost, execRun, finishBranch, mergeNode, npmCommand, readLastDeploy, requestLand, restartServices, writeLastDeploy } from "./land.ts";
 import { operatorConfigs } from "./mode.ts";
@@ -164,11 +163,6 @@ export async function deploy(args: string[], {
   if (flags?.help) {
     out.write(DEPLOY_USAGE);
     return 0;
-  }
-  const refused = serviceControlRefusal(env);
-  if (refused) {
-    err.write(`temmo: deploy: ${refused}\n`);
-    return 1;
   }
   if (!flags) {
     if (message) err.write(`temmo: deploy: ${message}\n`);

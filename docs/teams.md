@@ -202,7 +202,6 @@ Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A s
 3. Every check on that head must pass (`gh pr checks`).
 4. The operator taps Merge or Hold on a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, when the PR changes a `never` path, a test that exists on `main`, a path outside a non-empty `only` list, more than `maxFiles` files or more than `maxLines` lines. A rename is checked on both paths. The answer binds to that head.
 5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
-6. Each open `team/*` PR stacked on the merged head is rebased onto `origin/main` and force-pushed with a lease. When the rebased diff has the same `git patch-id --stable`, the sweep records `restacked <old> as <new>` and the approval carries to the new head. When the rebase conflicts or the diff changed, it records `dropped approval <old>` and blocks the task, which wakes the PM to reopen or rebuild it.
 
 The policy is a repo file, `.ai-collab/factory/merge-policy.json`, read from `origin/main`, never from the PR, so a PR cannot loosen its own gate; a PR that edits it needs a tap.
 
@@ -223,15 +222,6 @@ To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.con
 ### Release per merge
 
 `.github/workflows/prepare-release.yml` runs on every push to `main`. git-cliff computes the next version from the Conventional Commits since the last tag (`cliff.toml`); when nothing is releasable (docs, `chore`, the release commit itself) the push run skips, and a manual run still fails loudly. It bumps the manifests, commits `chore(release): vX.Y.Z`, tags, pushes and dispatches `release.yml`. The release commit uses `GITHUB_TOKEN`, which starts no new workflow run.
-
-When `release.yml` has published, its `smoke` job installs `@temmo/cli@X.Y.Z` from npm into a fresh `HOME`, as a user would, checks the installed version and runs `temmo help`. If the smoke fails, the `rollback` job runs `tools/release-revert.mjs vX.Y.Z`. A failed publish skips the smoke and the rollback.
-
-- It reverts every commit the release shipped since the previous tag, newest first, onto `origin/main`. The `chore(release)` version bump stays, so versions only go up. The result is one `revert: vX.Y.Z (post-release smoke failed)` commit.
-- It pushes only the `revert-vX.Y.Z` branch and opens a PR into `main` that lists the reverted commits. CI never pushes `main`. A rerun while that PR is open does nothing. If a revert conflicts with `main`, the job fails and asks for a revert by hand.
-- Merging the PR is a releasable push. git-cliff counts the `revert:` commit as a patch, so `prepare-release.yml` cuts vX.Y.(Z+1). Drop any revert from the branch that is not the cause before merging.
-- A PR opened with `GITHUB_TOKEN` starts no workflow runs. Close and reopen it, or push to it, to run `tests.yml`. The repo setting "Allow GitHub Actions to create and approve pull requests" must be on.
-
-`node tools/release-revert.mjs vX.Y.Z --dry-run` prints the revert path (the commits, the push and the `gh pr create`) and changes nothing. `node --test test/release-revert.test.mjs` runs that path against a scratch origin with a fake `gh`.
 
 ## Verify a pattern without launching agents
 
