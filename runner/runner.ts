@@ -55,7 +55,7 @@ import { lessonsNote } from "../lib/lessons.ts";
 import { setupNote, setupWorktree, type WorktreeSetup } from "../lib/worktree-setup.ts";
 import { REPORT_PREFIX, SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH, ownedSelfNote, spawnBriefNote, spawnReport, spawnSelfNote } from "../lib/spawn.ts";
 import { harnessSandboxName, sandboxCapRefusal, teamSandboxName } from "../lib/sandbox.ts";
-import { liveBuilders, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
+import { liveBuilders, sessionsLive, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
 import { DELIVERY, deliveryWorkflow } from "./delivery.ts";
 import { isEvent, ourMetadata } from "../lib/names.ts";
 import { publishApproval, publishApprovalEnd, publishEnded, publishEvent, publishReceipts } from "./publish.ts";
@@ -2214,7 +2214,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       project: (project: string) => {
         const cfg = configs.get(project);
         if (!cfg) return false;
-        return listOwned(cfg).some((record) => (record as Json).status !== "ended") || sessionRecords(cfg).some((record) => "live" in record && record.live);
+        return listOwned(cfg).some((record) => (record as Json).status !== "ended") || sessionsLive(sessionRecords(cfg));
       },
     };
     return sweepOrphanSandboxes({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, live, log });

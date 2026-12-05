@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { liveBuilders, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
+import { liveBuilders, sessionsLive, sweepOrphanSandboxes } from "../lib/sandbox-sweep.ts";
+import { builderSandbox } from "../lib/builder/state.ts";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -78,4 +79,44 @@ test("liveBuilders: a builder is live while its state has not exited, and not on
   assert.equal(isLive("done"), false);
   assert.equal(isLive("bare"), false);
   assert.equal(isLive("never-made"), false);
+});
+
+// An unlabelled builder sandbox from before labels: its name is b-<8>-<6hex> of its builder id.
+test("an unlabelled builder sandbox is deleted when no running builder owns its name", async () => {
+  const l = lab([
+    record(builderSandbox("gone-1"), {}),
+    record(builderSandbox("live-1"), {}),
+    record("b-durable-8087d3", {}),
+  ]);
+  mkdirSync(path.join(l.env.TEMMO_STATE_DIR, "builders", "live-1"), { recursive: true });
+  const out = await sweepOrphanSandboxes({ openshell: OPENSHELL, env: l.env, live });
+  assert.ok(out.destroyed.includes(builderSandbox("gone-1")));
+  assert.ok(!out.destroyed.includes(builderSandbox("live-1")));
+  assert.ok(out.destroyed.includes("b-durable-8087d3"));
+});
+
+test("an unlabelled sandbox of a running builder is kept", async () => {
+  const l = lab([record(builderSandbox("live-1"), {})]);
+  mkdirSync(path.join(l.env.TEMMO_STATE_DIR, "builders", "live-1"), { recursive: true });
+  const out = await sweepOrphanSandboxes({ openshell: OPENSHELL, env: l.env, live });
+  assert.deepEqual(out.destroyed, []);
+  assert.deepEqual(names(l), [builderSandbox("live-1")]);
+});
+
+test("a sandbox labelled with the legacy ai-collab prefix is swept like a temmo one", async () => {
+  const legacy = (project, kind, owner) => ({ "ai-collab.managed": "true", "ai-collab.project": project, "ai-collab.kind": kind, "ai-collab.owner": owner });
+  const l = lab([
+    record("aic-old-builder", legacy("demo", "builder", "gone-2")),
+    record("aic-live-builder", legacy("demo", "builder", "live-1")),
+    record("aic-old-session", legacy("old", "session", "claude-old")),
+  ]);
+  const out = await sweepOrphanSandboxes({ openshell: OPENSHELL, env: l.env, live });
+  assert.deepEqual(out.destroyed, ["aic-old-builder", "aic-old-session"]);
+  assert.deepEqual(names(l), ["aic-live-builder"]);
+});
+
+test("an unreadable session record counts as live for its project", () => {
+  assert.equal(sessionsLive([{ file: "x.json", unreadable: true }]), true);
+  assert.equal(sessionsLive([{ id: "a", live: false }]), false);
+  assert.equal(sessionsLive([{ id: "a", live: false }, { file: "y.json", unreadable: true }]), true);
 });
