@@ -36,6 +36,8 @@ import { mergeIntoParent, parentBranch } from "../lib/thread-branch.ts";
 import { PROMPT_MAX_CHARS, childEnv, checkPrompt, claudePermissionFor, projectRoot, worktreeNames } from "../lib/sessions/launch.ts";
 import { findExecutable } from "../lib/sessions/scope.ts";
 import { modelShape } from "../lib/harness.ts";
+import { addSample, appendTurnUsage, turnRecords, type UsageSample } from "../lib/turn-usage.ts";
+import { TURN_USAGE } from "./contract.ts";
 import { parseCodeMode, resolveCodeMode } from "../lib/code-mode.ts";
 import { openTasks } from "../lib/tasks.ts";
 import { describeFinish, finishMemberBranch, landFinishRequest } from "../lib/land-member.ts";
@@ -298,6 +300,17 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     });
   }
 
+  // Writes the turn's token use, one record per role, stamped with its pattern run and node (null outside a run).
+  function recordTurnUsage(s: Json) {
+    const r = s.record;
+    const acc: Map<string, UsageSample> = s.turnUsage ?? new Map();
+    s.turnUsage = undefined;
+    try {
+      const records = turnRecords(acc, { harness: r.harness, model: r.model ?? null, ts: now(), run: r.patternRun ?? null, node: r.patternRole ?? null, pr: null });
+      appendTurnUsage(join(s.cfg.stateDir, s.cfg.project, "turn-usage.jsonl"), records);
+    } catch (error: Json) { log(`${r.harness}: turn usage write failed: ${error.message}`); }
+  }
+
   // The latest context token count an adapter reported on STATE_DELTA (Codex); the threshold restart reads it at turn end (piece 5).
   function trackContextTokens(s: Json, e: Json) {
     if (e.type !== EventType.STATE_DELTA || !Array.isArray(e.delta)) return;
@@ -381,6 +394,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       return log(`${r.harness}: dropped event (wrong threadId)`);
     }
     const limit = e.type === EventType.CUSTOM && isEvent(e.name, LIMIT) ? e.value : e.type === EventType.RUN_ERROR ? limitFromRunError(r.harness, e.message, ourMetadata(e.metadata)) : null;
+    // Token use is accumulated for the turn in progress and never published.
+    if (e.type === EventType.CUSTOM && isEvent(e.name, TURN_USAGE)) {
+      if (r.run) addSample(s.turnUsage ??= new Map(), e.value);
+      return;
+    }
     // The latest context token count rides here from adapters that report it (Codex); piece 5 reads it at turn end.
     trackContextTokens(s, e);
     // Tool calls feed the pad's changes and verification lines; a pad-off session never buffers them (piece 3).
@@ -389,6 +407,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       case EventType.RUN_STARTED:
         r.status = "running";
         r.run = { id: e.runId, startedAt: now() };
+        s.turnUsage = undefined;
         s.lastReply = undefined;
         delete r.cut;
         save(s);
@@ -405,6 +424,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         flushPadActivity(s);
         r.status = "idle";
         r.run = null;
+        recordTurnUsage(s);
         for (const card of [...r.approvals]) closeApproval(s, card.id, "cancelled");
         save(s);
         if (e.type === EventType.RUN_ERROR) s.finished.set(ourMetadata(e.metadata).runId, { outcome: "error", message: e.message, ...(r.builder && isBlockingLimit(limit) ? { usageLimit: true } : {}) });

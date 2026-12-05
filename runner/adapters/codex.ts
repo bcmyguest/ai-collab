@@ -11,7 +11,8 @@ import { codexThreadConfig } from "../../lib/code-mode.ts";
 import { CODEX_NO_SUBAGENT_ARGS } from "../../lib/subagent-guard.ts";
 import { codexSandboxEnv, createCodexSandbox, withSelfNote } from "./cli-sandbox.ts";
 import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
-import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, NOTICE, PERMISSION_MODES, permissionSettings } from "../contract.ts";
+import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, NOTICE, PERMISSION_MODES, TURN_USAGE, permissionSettings } from "../contract.ts";
+import { tokensFromCodex } from "../../lib/turn-usage.ts";
 
 import type { Decision, SessionContext, UserInput } from "../types.d.ts";
 
@@ -278,6 +279,10 @@ function toolCall(session: Json, id: Json, name: Json, input: Json, output: Json
 }
 
 function tokenUsage(session: Json, usage: Json) {
+  if (usage?.last) {
+    session.usageSeq = (session.usageSeq ?? 0) + 1;
+    session.ctx.emit({ type: EventType.CUSTOM, name: TURN_USAGE, value: { key: `response:${session.usageSeq}`, role: "main", model: session.model ?? null, tok: tokensFromCodex(usage.last) } });
+  }
   const tokens = usage?.last?.totalTokens;
   if (!Number.isSafeInteger(tokens)) return;
   const window = Number.isSafeInteger(usage.modelContextWindow) ? usage.modelContextWindow : undefined;

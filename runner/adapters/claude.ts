@@ -9,7 +9,8 @@ import { findExecutable } from "../../lib/sessions/scope.ts";
 import { classifyLimit } from "../../lib/limits.ts";
 import { claudeCodeModeSettings } from "../../lib/code-mode.ts";
 import { CLAUDE_SUBAGENT_TOOLS } from "../../lib/subagent-guard.ts";
-import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, LIMIT, PERMISSION_MODES, permissionSettings } from "../contract.ts";
+import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, LIMIT, PERMISSION_MODES, TURN_USAGE, permissionSettings } from "../contract.ts";
+import { tokensFromClaude } from "../../lib/turn-usage.ts";
 import { busMcpServer, codeMcpServer } from "../../lib/sandbox-app.ts";
 import { CLAUDE_LEAN_SETTINGS, CLAUDE_SESSION_TOOL_DENY } from "../../lib/builder/policy.ts";
 import { CLAUDE_IN, claudeSpawner, createClaudeSandbox, withSelfNote } from "./cli-sandbox.ts";
@@ -156,6 +157,9 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
     // A compaction in flight sees the boundary and status messages before anything else claims them.
     if (compactWatch.size) for (const watch of [...compactWatch]) watch(msg);
     const attribution = msg.parent_tool_use_id ? { subagentRunId: msg.parent_tool_use_id } : {};
+    if (msg.type === "assistant" && msg.message?.usage && !String(msg.message.model ?? "").startsWith("<")) {
+      ctx.emit({ type: EventType.CUSTOM, name: TURN_USAGE, value: { key: msg.message.id ?? msg.uuid, role: msg.parent_tool_use_id ? "subagent" : "main", model: msg.message.model ?? null, tok: tokensFromClaude(msg.message.usage) } });
+    }
     if (msg.type === "assistant") {
       msg.message.content.forEach((block: Json, index: Json) => {
         if (block.type === "text" && block.text) {
