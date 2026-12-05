@@ -125,11 +125,12 @@ function gate() {
   process.exit(code);
 }
 
-/** The level of the newest harness/review status at sha, or null. The description starts "risk <level>:". */
+/** The level of the newest harness/review status at sha that is success or pending, or null. Its description starts "risk <level>:". */
 function reviewedLevel(sha) {
   const r = ghRaw(["api", `repos/${repoName()}/commits/${sha}/statuses`]);
   if (r.status !== 0) fail(`harness gate: gh api statuses failed: ${(r.stderr || r.stdout).trim()}`, 2);
-  const latest = JSON.parse(r.stdout).find((s) => s.context === "harness/review");
+  // A status that failed or errored is not a review; only success (approved) or pending (high) counts.
+  const latest = JSON.parse(r.stdout).find((s) => s.context === "harness/review" && ["success", "pending"].includes(s.state));
   const m = latest?.description?.match(/^risk (low|medium|high):/);
   return m ? m[1] : null;
 }

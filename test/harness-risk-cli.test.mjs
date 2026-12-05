@@ -92,14 +92,21 @@ test("harness gate merges low or medium with CI green and a matching verify, and
   assert.match(JSON.parse(none.stdout).reason, /no harness\/review/);
 });
 
+test("harness gate ignores a harness/review status that failed or errored", () => {
+  const dir = fakeGh({ "view.json": view(["docs/a.md"]), "checks.json": green, "statuses.json": [{ context: "harness/review", state: "failure", description: "risk low: reviewed" }] });
+  const r = harness(dir, ["gate", "7", "--json"]);
+  assert.equal(r.status, 20);
+  assert.match(JSON.parse(r.stdout).reason, /no harness\/review/);
+});
+
 test("harness gate waits when the recorded verify does not match the head", () => {
   const stale = formatRecord({ sha: "f".repeat(40), exitCode: 0, output: "ok", command: "prek run" });
-  const dir = fakeGh({ "view.json": view(["docs/a.md"], stale), "checks.json": green, "statuses.json": [{ context: "harness/review", description: "risk medium: reviewed" }] });
+  const dir = fakeGh({ "view.json": view(["docs/a.md"], stale), "checks.json": green, "statuses.json": [{ context: "harness/review", state: "success", description: "risk medium: reviewed" }] });
   const r = harness(dir, ["gate", "7", "--json"]);
   assert.equal(r.status, 20);
   assert.match(JSON.parse(r.stdout).reason, /verify/);
 
-  const below = fakeGh({ "view.json": view(["docs/a.md"], stale), "checks.json": green, "statuses.json": [{ context: "harness/review", description: "risk low: reviewed" }] });
+  const below = fakeGh({ "view.json": view(["docs/a.md"], stale), "checks.json": green, "statuses.json": [{ context: "harness/review", state: "success", description: "risk low: reviewed" }] });
   const lowReview = harness(below, ["gate", "7", "--json"]);
   assert.equal(lowReview.status, 20);
   assert.match(JSON.parse(lowReview.stdout).reason, /below the floor/);

@@ -35,6 +35,37 @@ checks:
   unverified: medium
 `);
 
+test("gatherFacts reads the full file list through gh api when the PR lists more files than gh returns", () => {
+  const body = formatRecord({ sha: SHA, exitCode: 0, output: "ok", command: "prek run" });
+  const gh = (args) => {
+    if (args[0] === "api") return { status: 0, stdout: "docs/a.md\n.github/workflows/x.yml\n", stderr: "" };
+    if (args[1] === "view") return { status: 0, stdout: JSON.stringify({ body, headRefOid: SHA, additions: 1, deletions: 0, changedFiles: 2, files: [{ path: "docs/a.md" }] }), stderr: "" };
+    return { status: 0, stdout: "[]", stderr: "" };
+  };
+  const facts = gatherFacts({ pr: "9", gh });
+  assert.deepEqual(facts.files, ["docs/a.md", ".github/workflows/x.yml"]);
+  assert.equal(facts.truncated, false);
+});
+
+test("gatherFacts marks the listing truncated when the full list cannot be read, and floor fails closed", () => {
+  const body = formatRecord({ sha: SHA, exitCode: 0, output: "ok", command: "prek run" });
+  const gh = (args) => {
+    if (args[0] === "api") return { status: 1, stdout: "", stderr: "rate limited" };
+    if (args[1] === "view") return { status: 0, stdout: JSON.stringify({ body, headRefOid: SHA, additions: 1, deletions: 0, changedFiles: 150, files: [{ path: "docs/a.md" }] }), stderr: "" };
+    return { status: 0, stdout: "[]", stderr: "" };
+  };
+  const facts = gatherFacts({ pr: "9", gh });
+  assert.equal(facts.truncated, true);
+  const f = floor(facts, RULES);
+  assert.equal(f.level, "high");
+  assert.ok(f.rules.some((r) => r.rule === "files:truncated"));
+});
+
+test("floor fails closed when the facts say the file listing is truncated", () => {
+  const f = floor({ files: ["docs/a.md"], diffLines: 1, checksFailed: false, verifyOk: true, truncated: true }, RULES);
+  assert.equal(f.level, "high");
+});
+
 test("the repo's .harness/risk.yaml loads and names every level it uses", () => {
   const rules = loadRules(readFileSync(path.join(ROOT, ".harness/risk.yaml"), "utf8"));
   assert.ok(rules.paths.high.length > 0, "high paths");

@@ -109,8 +109,10 @@ export function globToRegExp(glob) {
  * floor({files, diffLines, checksFailed, verifyOk}, rules) -> {level, rules: [{rule, level, detail}]}
  * The level is the highest one any fired rule sets; no rule fired is low. Each fired rule says why.
  */
-export function floor({ files = [], diffLines = 0, checksFailed = false, verifyOk = true }, rules) {
+export function floor({ files = [], diffLines = 0, checksFailed = false, verifyOk = true, truncated = false }, rules) {
   const fired = [];
+  // A listing that is not the whole PR can hide a high path, so it fails closed.
+  if (truncated) fired.push({ rule: "files:truncated", level: "high", detail: "the PR's file list is incomplete; the floor fails closed" });
   for (const [level, globs] of Object.entries(rules.paths)) {
     for (const file of files) {
       const glob = globs.find((g) => globToRegExp(g).test(file));
@@ -182,7 +184,7 @@ function defaultGh(args) {
  * Reads the PR's files and line counts, its checks and its recorded verify through gh.
  */
 export function gatherFacts({ pr, gh = defaultGh }) {
-  const view = gh(["pr", "view", String(pr), "--json", "body,headRefOid,files,additions,deletions"]);
+  const view = gh(["pr", "view", String(pr), "--json", "body,headRefOid,files,additions,deletions,changedFiles"]);
   if (view.status !== 0) throw new Error(`gh pr view ${pr} failed: ${(view.stderr || view.stdout).trim()}`);
   const v = JSON.parse(view.stdout);
   // gh pr checks exits 1 on a failed check and 8 on a pending one; the JSON is still on stdout.
@@ -194,9 +196,20 @@ export function gatherFacts({ pr, gh = defaultGh }) {
     if (!/no checks reported/i.test(`${ch.stderr}${ch.stdout}`)) throw new Error(`gh pr checks ${pr} failed: ${(ch.stderr || ch.stdout).trim()}`);
   }
   const verify = checkRecord(v.body || "", v.headRefOid || "");
+  // gh pr view lists at most 100 files; read the rest through the paginated files endpoint.
+  const listed = (v.files || []).map((f) => f.path);
+  const total = Number(v.changedFiles ?? listed.length);
+  let files = listed;
+  let truncated = false;
+  if (total > listed.length) {
+    const api = gh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr}/files`, "--jq", ".[].filename"]);
+    if (api.status === 0) files = api.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (api.status !== 0 || files.length < total) truncated = true;
+  }
   return {
     sha: v.headRefOid || "",
-    files: (v.files || []).map((f) => f.path),
+    files,
+    truncated,
     diffLines: (v.additions || 0) + (v.deletions || 0),
     checks,
     ciState: ciStateOf(checks),
