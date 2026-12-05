@@ -4,6 +4,7 @@ dist/
 web/.next/
 web/.next-demo/
 web/.next-builds/
+web/.next-screens/
 .claude/worktrees/
 .cursor/cli.json
 .claude/settings.local.json
