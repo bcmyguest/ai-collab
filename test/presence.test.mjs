@@ -58,7 +58,10 @@ test("a Codex AFK Stop wait ends when history.jsonl records a prompt for that se
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
-  setTimeout(() => appendFileSync(history, line("thread-1", nowS(), "back at the terminal")), 500);
+  // A Stop waits in AFK only after the agent asked to wait (ask_question or wait_for_operator).
+  await requestWait(cfg);
+  const later = setTimeout(() => appendFileSync(history, line("thread-1", nowS(), "back at the terminal")), 500);
+  t.after(() => clearTimeout(later));
   const queued = watchQueue("codex", { session_id: "thread-1" }, { env });
   const started = Date.now();
   const decided = decideStop(cfg, { host: "codex", input: { stop_hook_active: false, session_id: "thread-1" }, queued });
@@ -75,11 +78,15 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
   const cfg = loadConfig(env);
   setMode(fake, "on");
   await claimInbox(cfg);
+  await requestWait(cfg);
   const file = path.join(tempDir(fileEnd, "temmo-transcript-"), "t.jsonl");
   writeFileSync(file, "");
   const started = Date.now();
-  setTimeout(() => appendFileSync(file, enqueue("<task-notification>done</task-notification>")), 200);
-  setTimeout(() => appendFileSync(file, enqueue("Really? I would have thought…")), 600);
+  const appends = [
+    setTimeout(() => appendFileSync(file, enqueue("<task-notification>done</task-notification>")), 200),
+    setTimeout(() => appendFileSync(file, enqueue("Really? I would have thought…")), 600),
+  ];
+  t.after(() => appends.forEach(clearTimeout));
   const decided = decideStop(cfg, { host: "claude", input: { stop_hook_active: false, transcript_path: file } });
   const guard = new Promise((_, reject) => setTimeout(() => reject(new Error("still waiting")), 5000).unref());
   assert.deepEqual(await Promise.race([decided, guard]), { action: "stop" });
