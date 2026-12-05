@@ -10,10 +10,6 @@ npm run build
 
 [Verification](verification.md) covers the model-based tests and `npm run tlc`.
 
-### Waiting for async work
-
-- **When** a test or a CI-wait script must wait for background work, **then** replace the fixed sleep with a settle loop that polls a completion invariant (the state the work leaves behind) until a deadline, and fails with the last observed state when the deadline passes. This applies in tests and in CI-wait scripts alike.
-
 ## Publish build
 
 `npm run build:package` (`tools/build-package.mjs`) writes `dist/`, a complete package with the same paths. It copies the `files` entries, then `tsc -p tsconfig.build.json` replaces each `.ts` module's importers with `.js` and emits the `.mjs` code. Node refuses to strip types under `node_modules`, so the published tarball holds no `.ts` file. The release workflow publishes `./dist`, and `npm pack ./dist` builds the same tarball locally.

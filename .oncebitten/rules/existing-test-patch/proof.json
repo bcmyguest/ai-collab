@@ -2,8 +2,8 @@
   "rule": "existing-test-patch",
   "dir_sha256": "3a9a18a7bc004812dc49ba71dac185d0b55b5946c5a73ace377f3e76c2be0a24",
   "checker_version": "0.5.0",
-  "checker_sha256": "f19d1cf8c686d66085f6645a0e2e0b3578f65db91ea1e470b46755d3419c74fb",
+  "checker_sha256": "9b858c3e3f520409a27327851f6db4b034017640b88bd2ed1a57e71044be4bc2",
   "backend": "matcher",
-  "timestamp": 1796484958,
+  "timestamp": 1795841122,
   "result": "proven"
 }

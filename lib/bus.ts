@@ -63,8 +63,6 @@ export type BusHooks = {
   onRequest?(req: IncomingMessage): Awaitable<void>;
   fault?(req: IncomingMessage): Refusal | null | undefined;
   onPoll?(rec: { topic: string; since: string; poll: string }): Refusal | null | undefined | void;
-  /** Awaited before a text publish is stored: a test can hold one post to order it against other traffic. */
-  beforePublish?(rec: { topic: string; message: string }): Awaitable<void>;
   onPublish?(rec: { id: string; topic: string; message: string; title: string; auth: string; attachment?: { name: string; size: number } }): void;
   onSubscribe?(rec: { topics: string[]; since: string }): void;
   onFileRead?(id: string): void;
@@ -255,7 +253,6 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
         return res.end("missing topic or message");
       }
       // An ai-collab- topic is stored under its temmo- name, so readers of either name see it (docs/rename.md).
-      await hooks.beforePublish?.({ topic: body.topic, message: body.message });
       const ev = await store.publish({ topic: canonicalTopic(body.topic), message: body.message, title: body.title || "", ...(typeof body.thread_id === "string" ? { threadId: body.thread_id } : {}), verified: operator });
       hooks.onPublish?.({ id: ev.id, topic: body.topic, message: body.message, title: body.title || "", auth: req.headers.authorization || "" });
       res.writeHead(200, { "content-type": "application/json" });

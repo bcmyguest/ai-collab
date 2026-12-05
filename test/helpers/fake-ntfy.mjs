@@ -4,7 +4,7 @@
  * No network beyond 127.0.0.1, no API keys, no agents.
  *
  * state keeps the counters tests drive and assert: publishes, polls, subscribes, requests, fileReads,
- * files (seedable Map), the fault knobs failNext, limitNext, delayMs, and holdPublish (a per-post hold).
+ * files (seedable Map), and the fault knobs failNext, limitNext, delayMs.
  */
 import { createBusServer, openMemoryStore } from "../../lib/bus.ts";
 
@@ -14,7 +14,7 @@ export async function startFakeNtfy({ token = "", operatorToken = "" } = {}) {
   const store = openMemoryStore();
   const state = {
     publishes: [], polls: [], subscribes: [], fileReads: [], requests: 0,
-    failNext: 0, limitNext: 0, delayMs: 0, holdPublish: null, files: store.files,
+    failNext: 0, limitNext: 0, delayMs: 0, files: store.files,
   };
   const hooks = {
     async onRequest() {
@@ -25,11 +25,6 @@ export async function startFakeNtfy({ token = "", operatorToken = "" } = {}) {
       if (state.failNext <= 0) return undefined;
       state.failNext -= 1;
       return { status: 500, body: "injected failure" };
-    },
-    // holdPublish(rec) returns the ms to hold a text post before it is stored (0 for none).
-    async beforePublish(rec) {
-      const ms = state.holdPublish?.(rec) ?? 0;
-      if (ms) await new Promise((r) => setTimeout(r, ms));
     },
     onPublish: (rec) => state.publishes.push(rec),
     onPoll(rec) {
