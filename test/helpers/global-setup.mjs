@@ -3,11 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { ensureDatabase, pgReachable, pgUrl } from "../../lib/postgres.ts";
 import { openWorkflows } from "../../lib/workflows.ts";
+import { guardBeforeRun } from "../../lib/disk-guard.ts";
 
 // Every test dir lands in one per-run dir, so leftovers are detected and removed at teardown.
 let runDir;
 
 export async function globalSetup() {
+  // A full run fills disk; the guard alerts in the background and never holds the run.
+  void guardBeforeRun("npm test", { log: (line) => console.error(line) });
   // A short prefix keeps Unix socket paths under the run dir within the 107-byte limit.
   runDir = mkdtempSync(path.join(os.tmpdir(), "aic-"));
   process.env.TMPDIR = runDir;

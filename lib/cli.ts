@@ -29,6 +29,7 @@ import { analyze } from "./analyze-run-code.ts";
 import { builder } from "./builder/cli.ts";
 import { spawn } from "./spawn-cli.ts";
 import { prune } from "./prune.ts";
+import { diskCli } from "./disk-guard.ts";
 import { reflectCli } from "./reflect.ts";
 import { probeCli } from "./probe.ts";
 import { sandboxHostsCli } from "./sandbox-hosts-cli.ts";
@@ -137,6 +138,8 @@ export const USAGE = `usage: temmo <command>
   prune [--apply] [--older-than 7d] [--merged-older-than 1h] [--repo <path>]... [--json]
                               dry run by default: remove builder copies and worktrees older than the cutoff, at least 24h;
                               worktrees merged into origin go after the merged cutoff, at least 30m; --repo adds a repo (docs/builders.md)
+  disk [--before <label>] [--json]
+                              check free disk against defaults.json diskMinFreeGB; when low, alert once with ranked delete options; deletes nothing
   reflect [run [--limit N] | show [harness]]
                               reflect ended sessions into the harness lesson library (docs/harness-improvement.md);
                               run does one sweep now (the runner does it on a schedule), show prints what is stored
@@ -512,6 +515,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "spawn") return spawn(rest, { env, cfg: configOf(env), out, err, readStdin: io.readStdin || readStdinDefault });
   if (cmd === "builder") return builder(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "prune") return prune(rest, { env, cfg: configOf(env), out, err });
+  if (cmd === "disk") return diskCli(rest, { env, out, err });
   if (cmd === "reflect") return reflectCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "probe") return probeCli({ cfg: configOf(env), words: rest, out, err, env });
   if (cmd === "sandbox-hosts") return sandboxHostsCli(rest, { env, out, err });
