@@ -35,6 +35,21 @@ function RunRow({ run, open }) {
   </li>;
 }
 
+// A running run as one column of the side-by-side grid: which role holds it, its task, and since when.
+function RunningRun({ run, open }) {
+  return <li className="min-w-0">
+    <button type="button" onClick={() => open(run)} className="flex h-full w-full min-w-0 flex-col gap-1 rounded-lg border px-2 py-1.5 text-left text-xs hover:bg-sidebar-accent focus-visible:outline-2">
+      <span className="flex justify-between gap-2 font-mono">
+        <span className="truncate font-medium">@{run.pattern}</span>
+        <span className="shrink-0 text-muted-foreground">{run.id}</span>
+      </span>
+      <span>active {run.active} · {run.handoffs?.length ?? 0} handoffs</span>
+      <span className="line-clamp-2 break-words text-muted-foreground">{run.task}</span>
+      <span className="text-muted-foreground">since {clock.format(new Date(run.startedAt ?? 0))}</span>
+    </button>
+  </li>;
+}
+
 function TeamRoster({ pattern, members, editing, go, act, busy, disabled, notice }) {
   const [text, setText] = useState(members.join("\n"));
   const roster = text.split(/\r?\n/).map(member => member.trim()).filter(Boolean);
@@ -192,7 +207,8 @@ export function PatternsPage({ data, project, selected, navigate, call, disabled
   }
 
   const projectCount = patterns.filter(item => !item.legacy).length;
-  const running = runs.filter(run => run.status === "running").length;
+  const live = runs.filter(run => run.status === "running");
+  const running = live.length;
   const calls = teamCallGraph(patterns);
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -220,6 +236,10 @@ export function PatternsPage({ data, project, selected, navigate, call, disabled
     {calls.edges.length > 0 && <section className="flex flex-col gap-2">
       <h2 className="text-xs font-medium text-muted-foreground">How teams call each other</h2>
       <div className="rounded-xl bg-card shadow-surface p-2"><RoleGraph graph={calls} label="Map of which teams call which" openTeam={name => go({ pattern: name })}/></div>
+    </section>}
+    {running > 1 && <section className="flex flex-col gap-2">
+      <h2 className="text-xs font-medium text-muted-foreground">Running now</h2>
+      <ul aria-label="Runs running side by side" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">{live.map(run => <RunningRun key={run.id} run={run} open={item => go({ run: item.id })}/>)}</ul>
     </section>}
     {runs.length > 0 && <section className="flex flex-col gap-2">
       <h2 className="text-xs font-medium text-muted-foreground">Recent runs</h2>

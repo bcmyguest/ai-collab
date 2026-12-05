@@ -24,6 +24,8 @@ export const runnerClient = (options: ClientOptions = {}) => ({
   runSchedule: (name: string, caller = "client") => runnerRequest("POST", `/v1/schedules/${encodeURIComponent(name)}/run?caller=${encodeURIComponent(caller)}`, {}, options),
   continueBuilder: (input: unknown) => runnerRequest("POST", "/v1/builder-continuations", input, options),
   start: (input: unknown) => runnerRequest("POST", "/v1/sessions", input, options),
+  queuedStarts: () => runnerRequest("GET", "/v1/start-queue", undefined, options),
+  cancelQueued: (id: string) => runnerRequest("DELETE", `/v1/start-queue/${encodeURIComponent(id)}`, undefined, options),
   get: (address: string) => runnerRequest("GET", sessionPath(address), undefined, options),
   send: (address: string, text: string, { steer = false }: { steer?: boolean } = {}) => runnerRequest("POST", `${sessionPath(address)}/send`, { text, steer }, options),
   interrupt: (address: string) => runnerRequest("POST", `${sessionPath(address)}/interrupt`, {}, options),
