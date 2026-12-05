@@ -76,7 +76,7 @@ $ # same minute, restart the isolated runner (runner2)
 restarted pid 1146557 at 2026-11-28T02:23:56.122Z
 $ grep -E "Initializing DBOS|Recovering|DBOS launched|pilot-crash" runner2.out runner2.err
 runner2.out:Initializing DBOS (v5.7.0)
-runner2.out:Recovering 1 workflows for executor local from application version temmo-1
+runner2.out:Recovering 1 workflows for executor local from application version ai-collab-1
 runner2.out:DBOS launched!
 runner2.err:temmo-runner: pilot-crash: failed in 0 ms
 ```
@@ -158,7 +158,7 @@ on it (`02:28`). Forward again:
 $ sed -i 's/"workflowEngine": "sqlite"/"workflowEngine": "dbos"/' config/temmo/defaults.json
 $ # restart (runner4); boot log:
 runner4.out:Initializing DBOS (v5.7.0)
-runner4.out:Recovering 1 workflows for executor local from application version temmo-1
+runner4.out:Recovering 1 workflows for executor local from application version ai-collab-1
 runner4.out:DBOS launched!
 runner4.err:temmo-runner: pilot-crash: failed in 0 ms
 $ grep "pilot-crash: ok" runner4.err

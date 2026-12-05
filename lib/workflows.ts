@@ -17,7 +17,7 @@ import { openDurable } from "./durable.ts";
 import { PG_CONNECT_TIMEOUT_MS } from "./postgres.ts";
 
 /** The DBOS applicationVersion: bump it whenever a workflow's recorded op sequence changes (test/dbos-step-sequences.test.mjs). */
-export const DBOS_APP_VERSION = "temmo-1";
+export const DBOS_APP_VERSION = "ai-collab-1";
 
 type Json = Record<string, unknown>;
 /** A workflow's result, kv value, or message: the JSON the engines checkpoint verbatim. */
