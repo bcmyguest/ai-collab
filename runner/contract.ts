@@ -20,6 +20,8 @@ export const NOTICE = `${EVENT_PREFIX}notice`;
 export const ERROR = `${EVENT_PREFIX}error`;
 // A harness limit: value is a lib/limits.ts classification. The runner alerts once per session and window.
 export const LIMIT = `${EVENT_PREFIX}limit`;
+// One harness usage report: value is {key, role, model, tok} (lib/turn-usage.ts). The runner accumulates it per turn, never publishes it.
+export const TURN_USAGE = `${EVENT_PREFIX}turn-usage`;
 export const RESOLVE_REASONS = ["allowed", "denied", "answered", "cancelled"];
 export const STATE_PATHS = ["/contextTokens", "/contextWindow", "/model", "/permissionMode"];
 
@@ -131,6 +133,12 @@ function customProblem({ name, value }: Json): string | null {
   if (isEvent(name, APPROVAL_RESOLVED)) {
     return isText(value?.interruptId) && ["resolved", "cancelled"].includes(value.status) && RESOLVE_REASONS.includes(value.reason)
       ? null : "invalid approval resolution";
+  }
+  if (isEvent(name, TURN_USAGE)) {
+    const t = value?.tok;
+    return isText(value?.key) && ["main", "subagent", "compaction", "title"].includes(value.role) &&
+      ["input", "cw5", "cw1", "cacheRead", "output"].every((k) => Number.isSafeInteger(t?.[k]) && t[k] >= 0)
+      ? null : "invalid turn usage";
   }
   return "unknown custom event";
 }

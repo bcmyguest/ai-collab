@@ -11,7 +11,8 @@ import { codexThreadConfig } from "../../lib/code-mode.ts";
 import { CODEX_NO_SUBAGENT_ARGS } from "../../lib/subagent-guard.ts";
 import { codexSandboxEnv, createCodexSandbox, withSelfNote } from "./cli-sandbox.ts";
 import type { CliBox, CliSandbox } from "./cli-sandbox.ts";
-import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, NOTICE, PERMISSION_MODES, permissionSettings } from "../contract.ts";
+import { APPROVAL_REQUESTED, APPROVAL_RESOLVED, ERROR, NOTICE, PERMISSION_MODES, TURN_USAGE, permissionSettings } from "../contract.ts";
+import { tokensFromCodex } from "../../lib/turn-usage.ts";
 
 import type { Decision, SessionContext, UserInput } from "../types.d.ts";
 
@@ -279,6 +280,10 @@ function toolCall(session: Json, id: Json, name: Json, input: Json, output: Json
 }
 
 function tokenUsage(session: Json, usage: Json) {
+  if (usage?.last) {
+    session.usageSeq = (session.usageSeq ?? 0) + 1;
+    session.ctx.emit({ type: EventType.CUSTOM, name: TURN_USAGE, value: { key: `response:${session.usageSeq}`, role: session.compactWait ? "compaction" : "main", model: session.model || session.threadModel || null, tok: tokensFromCodex(usage.last) } });
+  }
   const tokens = usage?.last?.totalTokens;
   if (!Number.isSafeInteger(tokens)) return;
   const window = Number.isSafeInteger(usage.modelContextWindow) ? usage.modelContextWindow : undefined;
@@ -416,17 +421,23 @@ function liveServer(session: Json) {
   return session.server;
 }
 
+/** The model the harness runs the thread on (its default when none was asked for), so its turns can be priced; kept beside session.model so turns and resumes still ask for what they asked before. */
+function adoptModel(session: Json, model: Json) {
+  if (typeof model === "string" && model) session.threadModel = model;
+}
+
 /** Binds the session to the shared child, resuming the thread there after a restart or child exit. */
 async function attach(session: Json) {
   const server = await currentServer(session.pool, session.env);
   if (session.server === server) return;
   server.sessions.set(session.nativeId, session);
   try {
-    const { thread } = await server.request("thread/resume", {
+    const { thread, model } = await server.request("thread/resume", {
       threadId: session.nativeId, excludeTurns: true, cwd: session.cwd, ...(session.model ? { model: session.model } : {}), ...threadPolicy(session.settings),
       ...threadConfig(session.codeMode),
     });
     session.rolloutPath = thread?.path || null;
+    adoptModel(session, model);
   } catch (error: Json) {
     server.sessions.delete(session.nativeId);
     throw error;
@@ -442,11 +453,12 @@ function newSession({ pool, ctx, env, cwd, place, mode, model, settings, codeMod
 async function openThread(pool: Json, options: Json, ctx: SessionContext) {
   const server = await currentServer(pool, options.env);
   const session = newSession({ pool, ctx, env: options.env, cwd: options.cwd, place: options.place, mode: options.permissionMode, model: options.model, settings: options.permission, codeMode: options.codeMode });
-  const { thread } = await server.request("thread/start", {
+  const { thread, model } = await server.request("thread/start", {
     cwd: options.cwd, ephemeral: false, ...threadPolicy(options.permission), ...(options.model ? { model: options.model } : {}),
     ...threadConfig(options.codeMode), experimentalRawEvents: true,
   });
   session.nativeId = thread.id;
+  adoptModel(session, model);
   session.address = `codex#${sessionLabel(thread.id)}`;
   session.server = server;
   server.sessions.set(thread.id, session);
@@ -565,11 +577,12 @@ export default function codexAdapter({ env = process.env, command = DEFAULT_COMM
       session.address = record.address;
       try {
         const server = await currentServer(sessionPool, restartEnv);
-        const { thread } = await server.request("thread/start", {
+        const { thread, model } = await server.request("thread/start", {
           cwd: session.cwd, ephemeral: false, ...threadPolicy(session.settings), ...(session.model ? { model: session.model } : {}),
           ...threadConfig(session.codeMode), experimentalRawEvents: true,
         });
         session.nativeId = thread.id;
+        adoptModel(session, model);
         session.server = server;
         server.sessions.set(thread.id, session);
         return makeHandle(session);
