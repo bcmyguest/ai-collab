@@ -4,6 +4,8 @@ Temmo connects Claude Code, Codex, Cursor, OpenCode 2 and pi sessions to a phone
 
 Verify: `prek run --all-files` is the closest single local gate; CI (`.github/workflows/tests.yml`) also runs `npm run tlc`, lint, typecheck, the full `npm test` and `npm run build` (see [docs/development.md](docs/development.md)).
 
+Test waits: poll a completion invariant until a deadline instead of a fixed sleep, see [Waiting for async work](docs/development.md#waiting-for-async-work).
+
 This file is a map. Open the page that owns the task:
 
 - Setup and testing: [docs/development.md](docs/development.md)

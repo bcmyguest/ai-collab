@@ -16,6 +16,10 @@ npm run build
 
 Tests use an in-process bus (`test/helpers/fake-ntfy.mjs`: the production `lib/bus.ts` server on the memory store, the file keeps its old name) and need no network or API access. The empty `HOME` keeps them away from your agent configs, as CI does.
 
+### Waiting for async work
+
+- **When** a test or a CI-wait script must wait for background work, **then** replace the fixed sleep with a settle loop that polls a completion invariant (the state the work leaves behind) until a deadline, and fails with the last observed state when the deadline passes. This applies in tests and in CI-wait scripts alike.
+
 ### UI SDK smoke test
 
 ```sh
