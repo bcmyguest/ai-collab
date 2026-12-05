@@ -1,9 +1,9 @@
 {
   "rule": "no-service-restart",
-  "dir_sha256": "88c97e5c14630c26c8476b27db021ccf6f73a93e24e68367d24eb5df182f61fc",
+  "dir_sha256": "436b3c94ed8b814f25252138961efd332c349ef95c5d27b42eeda625dd7ae14b",
   "checker_version": "0.5.0",
   "checker_sha256": "f19d1cf8c686d66085f6645a0e2e0b3578f65db91ea1e470b46755d3419c74fb",
   "backend": "matcher",
-  "timestamp": 1796491901,
+  "timestamp": 1796484958,
   "result": "proven"
 }

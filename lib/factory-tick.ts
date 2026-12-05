@@ -7,7 +7,6 @@ import { autoDefaults } from "./config.ts";
 import { concurrencyLimits } from "./concurrency.ts";
 import { repoDir } from "./names.ts";
 import { mergeSweep } from "./merge-sweep.ts";
-import { sendMessage } from "./messaging.ts";
 import { runStatus } from "./pattern-runs.ts";
 import { patternTick } from "./pattern-tick.ts";
 import { openTasks } from "./tasks.ts";
@@ -46,9 +45,7 @@ export async function factoryTick({ cfg, root, runner, env = process.env, run, t
   if (autoDefaults(env)?.factory !== true) return ['skipped: factory is off; set "factory": true in defaults.json to run it'];
   const mission = missionPath(root);
   if (!existsSync(join(root, mission))) return [`skipped: no mission file ${mission}; write the product vision there or set "mission" in ${factoryConfig(root)}`];
-  // Under the operator's address the sweep's notice reads as a system message, never as the operator's words.
-  const notify = async (address: string, text: string) => { await sendMessage(cfg, address, text, cfg.peer === "operator" ? { system: true } : {}); };
-  const lines = (await mergeSweep({ cwd: root, tasks, runOf: (id) => readRun(cfg, id), notify, ...(run ? { run } : {}) }))
+  const lines = (await mergeSweep({ cwd: root, tasks, runOf: (id) => readRun(cfg, id), ...(run ? { run } : {}) }))
     .filter((item) => item.action !== "skipped")
     .map((item) => `sweep: #${item.pr} ${item.action}${item.task ? ` (${item.task})` : ""}: ${item.detail}`);
   lines.push(await patternTick({ cfg, pattern: "factory", task: `${FACTORY_TASK} Mission file: ${mission}.`, runner, env, limit: concurrencyLimits(env).factoryRuns }));

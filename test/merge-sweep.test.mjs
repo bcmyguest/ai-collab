@@ -4,9 +4,7 @@ import { test } from "node:test";
 import { mergeSweep, parsePolicy, needsOperator, openFindings } from "../lib/merge-sweep.ts";
 
 const POLICY = readFileSync(new URL("../.temmo/factory/merge-policy.json", import.meta.url), "utf8");
-// The shipped mode is live; each test pins the mode it checks.
-const live = POLICY.replace(/"mode": "\w+"/, '"mode": "live"');
-const shadow = POLICY.replace(/"mode": "\w+"/, '"mode": "shadow"');
+const live = POLICY.replace('"mode": "shadow"', '"mode": "live"');
 const sha = (c) => c.repeat(40);
 const green = [{ status: "COMPLETED", conclusion: "SUCCESS" }];
 const added = (filename, lines = 10) => ({ filename, status: "added", additions: lines, deletions: 0 });
@@ -42,12 +40,12 @@ test("an approved low-risk PR on a green head merges by rebase on that head, and
   assert.equal(f.updates[0][1].status, "done");
 });
 
-test("shadow mode logs would merge, would ask and would withdraw and writes nothing; disabled does nothing", async () => {
-  const f = fakes({ policy: shadow, prs: [pr(7, "a"), pr(8, "b"), pr(9, "c", { isDraft: false })], files: { 7: [modified("lib/foo.ts")], 8: [modified(".github/workflows/ci.yml")] }, tasks: [approved("foo", "a"), approved("bar", "b")] });
+test("shadow mode, the shipped default, logs would merge, would ask and would withdraw and writes nothing; disabled does nothing", async () => {
+  const f = fakes({ policy: POLICY, prs: [pr(7, "a"), pr(8, "b"), pr(9, "c", { isDraft: false })], files: { 7: [modified("lib/foo.ts")], 8: [modified(".github/workflows/ci.yml")] }, tasks: [approved("foo", "a"), approved("bar", "b")] });
   assert.deepEqual(await actions(f), ["would merge", "would ask", "would withdraw"]);
   assert.equal(f.updates.length, 0);
   assert.equal(f.calls.some((call) => call[0] === "gh" && ["merge", "ready"].includes(call[2])), false);
-  const off = fakes({ policy: POLICY.replace(/"mode": "\w+"/, '"mode": "disabled"'), prs: [pr(7, "a")], tasks: [approved("foo", "a")] });
+  const off = fakes({ policy: POLICY.replace('"mode": "shadow"', '"mode": "disabled"'), prs: [pr(7, "a")], tasks: [approved("foo", "a")] });
   assert.deepEqual(await actions(off), []);
   assert.equal(off.calls.some((call) => call[0] === "gh"), false);
 });

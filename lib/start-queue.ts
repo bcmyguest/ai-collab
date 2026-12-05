@@ -126,6 +126,8 @@ export function createStartQueue({ limits, inUse, onAdmit = () => {} }: {
     },
   };
 }
+export type StartQueue = ReturnType<typeof createStartQueue>;
+
 /**
  * The queued start's workflow: wait for a slot, then start. The wait step re-runs after a restart, so the start waits
  * again in its old place; a start step cut by a restart is not repeated, since the session workflow it began recovers
