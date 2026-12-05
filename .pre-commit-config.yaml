@@ -45,6 +45,32 @@ repos:
         pass_filenames: false
         always_run: true
 
+  # Manual stage: the declared checks `harness verify` runs and records with HEAD sha (harness-core/README.md).
+  # Run: prek run --hook-stage manual --all-files
+  - repo: local
+    hooks:
+      - id: verify-lint
+        name: lint
+        entry: npm run -s lint
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        always_run: true
+      - id: verify-typecheck
+        name: typecheck
+        entry: npm run -s typecheck
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        always_run: true
+      - id: verify-test
+        name: npm test
+        entry: npm test
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        always_run: true
+
   # Blocks a push that adds a violation of an active oncebitten rule; uses the oncebitten on PATH.
   - repo: https://github.com/bcmyguest/oncebitten
     rev: 5dd2feee15402866b6106b1eb5a841c2b9cc0079 # frozen: v0.5.0
