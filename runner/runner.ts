@@ -2205,11 +2205,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   }
 
   /**
-   * Replaces the policy on each harness's project sandboxes that exist now, so a config change (an approved
-   * sandbox proposal, docs/sandbox-proposals.md) reaches idle sandboxes without a runner restart. boot runs it
-   * after a deploy; the control route POST /v1/sandbox/reapply-policies runs it on an approval.
-   */
-  /**
    * Removes the temmo sandboxes no live builder or project session owns. A project is live while it has a session
    * that has not ended, so a sandbox of a running session is never removed.
    */
@@ -2225,6 +2220,11 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     return sweepOrphanSandboxes({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, live, log });
   }
 
+  /**
+   * Replaces the policy on each harness's project sandboxes that exist now, so a config change (an approved
+   * sandbox proposal, docs/sandbox-proposals.md) reaches idle sandboxes without a runner restart. boot runs it
+   * after a deploy; the control route POST /v1/sandbox/reapply-policies runs it on an approval.
+   */
   async function reapplyPolicies() {
     const projectNames = [...configs.values()].map((cfg: Json) => cfg.project);
     const refreshed: string[] = [];
