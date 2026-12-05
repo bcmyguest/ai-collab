@@ -1,6 +1,6 @@
 {
   "name": "temmo",
-  "version": "0.29.1",
+  "version": "0.30.0",
   "description": "Best-effort messages and start/stop status between coding-agent peers over a private local message bus (Postgres-backed, loopback only). Inbound messages are surfaced as untrusted, provenance-labelled context.",
   "keywords": [
     "message-bus",
