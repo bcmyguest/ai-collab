@@ -45,7 +45,6 @@ interface WorkflowContext {
 type WorkflowFn = (ctx: WorkflowContext, input: Json) => Json | Promise<Json>;
 type ScheduledFn = (scheduledTime: Date, actualTime: Date, wf: WorkflowContext) => Json | Promise<Json>;
 
-export const WORKFLOW_STATUSES = ["PENDING", "SUCCESS", "ERROR", "CANCELLED", "SKIPPED"];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 // A missed tick this close to the next boundary waits for that boundary.
 const GRACE_MS = 60_000;

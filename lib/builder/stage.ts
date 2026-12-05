@@ -136,8 +136,6 @@ export function findOncebitten(env: Env) {
   return findExecutable("oncebitten", env.PATH) || findExecutable("oncebitten", cargoBin);
 }
 
-/** The host sources the sandbox needs, as toolSources resolves them. */
-export type ToolSources = ReturnType<typeof toolSources>;
 /** What stage() returns, plus the auth hash upload() records on it. */
 export type BuilderStaged = Awaited<ReturnType<typeof stage>> & { authHash?: string };
 /** The per-run host context builders thread through staging and upload. */

@@ -86,12 +86,3 @@ export function changeSummary(numstat: unknown): ChangeSummary {
   }
   return { files, insertions, deletions, more };
 }
-
-/** A packet's age in the largest whole unit, for the card line: "12s", "3m", "2h", "1d". */
-export function reviewAge(at: unknown, now: number = Date.now()): string {
-  const seconds = Math.max(0, Math.floor((now - (Number.isFinite(at) ? at as number : now)) / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86_400)}d`;
-}

@@ -1,5 +1,5 @@
 // Portions © 2026 T3 Tools Inc., MIT License, from pingdotgg/t3code@452d8f0 packages/provider-acp/src/server/sessionConfig.ts
-// ACP session config options (session/new, load and resume responses) as option descriptors, plus the model option.
+// ACP session config options (session/new, load and resume responses): the model option and its choices.
 
 /** One select choice of an ACP SessionConfigOption. */
 export interface AcpSelectOption { value: string; name: string; description?: string | null }
@@ -11,20 +11,11 @@ export type AcpConfigOption =
   | { id: string; name: string; description?: string | null; category?: string | null; type: "boolean"; currentValue: boolean };
 /** The unstable ACP model state (`models` in a session response). */
 export interface AcpModelState { currentModelId?: string; availableModels?: Array<{ modelId: string; name?: string; description?: string | null }> }
-/** A session mode, as `modes.availableModes` lists it. */
-export interface AcpSessionModeState { currentModeId: string; availableModes: Array<{ id: string; name: string; description?: string | null }> }
-
-export interface OptionChoice { id: string; label: string; description?: string }
-export type OptionDescriptor =
-  | { id: string; label: string; description?: string; type: "boolean"; currentValue: boolean; role?: "mode" }
-  | { id: string; label: string; description?: string; type: "select"; options: OptionChoice[]; currentValue?: string; role?: "mode" | "reasoning" };
-
-export const ACP_SESSION_MODE_OPTION_ID = "_t3/session-mode";
+interface OptionChoice { id: string; label: string; description?: string }
 
 /** Encodes a valid empty ACP choice as a non-empty ID; map back before applying. */
 export const ACP_EMPTY_OPTION_VALUE = "_t3/empty";
 
-const MAX_OPTION_DESCRIPTORS = 16;
 const MAX_OPTION_CHOICES = 64;
 const MAX_TEXT_LENGTH = 256;
 const MAX_DESCRIPTION_LENGTH = 1_024;
@@ -37,10 +28,6 @@ const boundedOpaqueValue = (value: string, maximumLength: number): string | unde
 
 const choiceId = (value: string): string | undefined =>
   value === "" ? ACP_EMPTY_OPTION_VALUE : boundedOpaqueValue(value, MAX_TEXT_LENGTH);
-
-/** Mistral Vibe 3.1 sends its reasoning level under `thinking`, a category ACP reserves but never defined. */
-export const isAcpThoughtLevelOption = (option: AcpConfigOption): boolean =>
-  option.category === "thought_level" || (option.category === "thinking" && option.type === "select");
 
 export function flattenSelectChoices(options: Array<AcpSelectOption | AcpSelectGroup>): AcpSelectOption[] {
   return options.flatMap((candidate) => ("value" in candidate ? [candidate] : candidate.options));
@@ -58,65 +45,6 @@ function selectChoices(candidates: Array<{ value: string; name: string; descript
     if (choices.length === MAX_OPTION_CHOICES) break;
   }
   return choices;
-}
-
-/** The non-model config options and the session mode as bounded descriptors; model and collaboration_mode are left to the model control. */
-export function acpOptionDescriptors(input: { configOptions: AcpConfigOption[] | null | undefined; modeState: AcpSessionModeState | undefined }): OptionDescriptor[] {
-  const descriptors: OptionDescriptor[] = [];
-  const seen = new Set<string>();
-  const mirroredModeChoiceSets: Array<ReadonlySet<string>> = [];
-  let hasModeCategory = false;
-
-  for (const option of input.configOptions ?? []) {
-    if (option.category === "model" || option.category === "collaboration_mode") continue;
-    const id = boundedOpaqueValue(option.id, MAX_TEXT_LENGTH);
-    if (id === undefined || seen.has(id)) continue;
-    seen.add(id);
-    const description = boundedText(option.description, MAX_DESCRIPTION_LENGTH);
-    const base = { id, label: boundedText(option.name, MAX_TEXT_LENGTH) || id, ...(description ? { description } : {}) };
-    if (option.type === "boolean") {
-      if (option.category === "mode") hasModeCategory = true;
-      descriptors.push({ ...base, type: "boolean", currentValue: option.currentValue, ...(option.category === "mode" ? { role: "mode" as const } : {}) });
-      if (descriptors.length === MAX_OPTION_DESCRIPTORS) return descriptors;
-      continue;
-    }
-    const choices = selectChoices(flattenSelectChoices(option.options));
-    if (choices.length === 0) {
-      seen.delete(id);
-      continue;
-    }
-    if (option.category === "mode") hasModeCategory = true;
-    const isThoughtLevel = isAcpThoughtLevelOption(option);
-    if (isThoughtLevel) mirroredModeChoiceSets.push(new Set(choices.map((choice) => choice.id)));
-    const currentValue = choiceId(option.currentValue);
-    descriptors.push({
-      ...base,
-      type: "select",
-      options: choices,
-      ...(currentValue && choices.some((choice) => choice.id === currentValue) ? { currentValue } : {}),
-      ...(isThoughtLevel ? { role: "reasoning" as const } : option.category === "mode" ? { role: "mode" as const } : {}),
-    });
-    if (descriptors.length === MAX_OPTION_DESCRIPTORS) return descriptors;
-  }
-
-  const modeState = input.modeState;
-  if (modeState !== undefined && !hasModeCategory) {
-    const choices = selectChoices(modeState.availableModes.map((mode) => ({ value: mode.id, name: mode.name, description: mode.description })));
-    const currentValue = choiceId(modeState.currentModeId);
-    // Some agents duplicate modes in config options; show each control once.
-    const duplicatesKnownModeDescriptor = mirroredModeChoiceSets.some(
-      (choiceIds) => choiceIds.size === choices.length && choices.every((choice) => choiceIds.has(choice.id)),
-    );
-    if (choices.length > 1 && !duplicatesKnownModeDescriptor && !seen.has(ACP_SESSION_MODE_OPTION_ID)) {
-      descriptors.push({
-        id: ACP_SESSION_MODE_OPTION_ID, label: "Mode", description: "Session mode advertised by the ACP agent.", type: "select", options: choices,
-        ...(currentValue && choices.some((choice) => choice.id === currentValue) ? { currentValue } : {}),
-        role: "mode",
-      });
-    }
-  }
-
-  return descriptors.slice(0, MAX_OPTION_DESCRIPTORS);
 }
 
 /** The select option that picks the model: category `model`, else the id `model` (Cursor's ACP_MODEL_CONFIG_ID). */

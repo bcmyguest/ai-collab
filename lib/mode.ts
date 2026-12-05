@@ -15,8 +15,6 @@ import { encodeEnvelope, parseWireEnvelope } from "./agui.ts";
 // oxlint-disable-next-line typescript/no-explicit-any -- state and envelope JSON; validMode checks each field
 type Json = any;
 
-export type ModeName = "on" | "off" | "quiet";
-
 /** A mode and the time the operator set it (ms; 0 for the default). */
 export interface Mode {
   mode: string;

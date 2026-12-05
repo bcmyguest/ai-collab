@@ -14,8 +14,6 @@ import { CODEX_CODE_MODE_KEY, codexCodeModeArgs, codexRequiredRunCodeArgs, REQUI
 
 export { CODEX_CODE_MODE_KEY, codexCodeModeArgs, codexRequiredRunCodeArgs, REQUIRE_RUN_CODE_ENV };
 export const CODE_MODE_DEFAULT = true;
-// Harnesses with a native code mode; Cursor and OpenCode have none (they get the run_code MCP tool only).
-export const CODE_MODE_HARNESSES = ["claude", "codex"];
 export const CLAUDE_CODE_MODE_ENV = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
 /** A code-mode value as a boolean: true/false, "on"/"off", "true"/"false", "1"/"0"; undefined for anything else. */
