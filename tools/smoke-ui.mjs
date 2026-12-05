@@ -345,12 +345,9 @@ async function checkInactive(page, fixture) {
 }
 
 async function checkOperatorWorkflow(page) {
-  // Home shows the link only while a decision is open; with none, the inbox opens by its route.
-  const link = page.locator("[data-decisions-link]");
-  if (await link.count()) await link.click();
-  else await page.goto(new URL("/#level=inbox", page.url()).href);
+  await page.locator("[data-decisions-link]").click();
   const inbox = page.getByRole("region", { name: "Decision inbox" });
-  await inbox.getByRole("heading", { name: /^Waiting on you · \d+$/ }).or(inbox.getByText("No unresolved decisions.")).first().waitFor();
+  await inbox.getByRole("heading", { name: /^Waiting on you · \d+$/ }).waitFor();
   await page.setViewportSize({ width: 1280, height: 900 });
   const project = await page.getByRole("navigation", { name: "Threads" }).getByRole("button").first().textContent();
   await checkProjectNav(page, { project });
