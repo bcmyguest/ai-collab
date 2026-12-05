@@ -1,14 +1,16 @@
 /**
  * Editable Harness² surfaces for a project (docs/harness-improvement.md), at standard paths inside
- * the project root: `AGENTS.local.md` (system overlay), `.ai-collab/memory/` (OKF bundle),
- * `.ai-collab/tool-guidance.md`, `.ai-collab/scripts/` and `.agents/skills/`. Memory is an OKF
+ * the project root: `AGENTS.local.md` (system overlay), `.temmo/memory/` (OKF bundle),
+ * `.temmo/tool-guidance.md`, `.temmo/scripts/` and `.agents/skills/`. A repo not yet moved by setup keeps
+ * them under `.ai-collab/` (names.ts repoDir). Memory is an OKF
  * bundle (Open Knowledge Format v0.3): `memory/index.md` catalogs one-fact-per-file concepts whose
  * YAML frontmatter requires only `type`. SessionStart injects a capped note; overlay, memory and
  * tool-guidance edits take effect on the next UserPromptSubmit (and on the next start).
  * Regenerating notes never invents content beyond stubs.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { repoDir } from "./names.ts";
 import { writeFileAtomic } from "./store.ts";
 
 export const SURFACE_TAG = "temmo-harness";
@@ -51,15 +53,15 @@ const HISTORY_KEEP = 20;
 export function logSurfaceEdit(root: string, entry: SurfaceLogEntry): void {
   if (!root) return;
   try {
-    mkdirSync(join(root, ".ai-collab"), { recursive: true, mode: 0o700 });
-    appendFileSync(join(root, ".ai-collab", SURFACE_LOG), `${JSON.stringify(entry)}\n`);
+    mkdirSync(repoDir(root), { recursive: true, mode: 0o700 });
+    appendFileSync(join(repoDir(root), SURFACE_LOG), `${JSON.stringify(entry)}\n`);
   } catch { /* the log is evidence when it can be */ }
 }
 
 /** The last `limit` log entries, oldest first; unreadable lines are skipped. */
 export function readSurfaceLog(root: string, limit = 50): SurfaceLogEntry[] {
   let text = "";
-  try { text = readFileSync(join(root, ".ai-collab", SURFACE_LOG), "utf8"); } catch { return []; }
+  try { text = readFileSync(join(repoDir(root), SURFACE_LOG), "utf8"); } catch { return []; }
   const entries = text
     .split("\n")
     .filter((line) => line.trim())
@@ -74,7 +76,7 @@ export function recentSurfaceEdits(root: string, limit = 5): SurfaceLogEntry[] {
 }
 
 function historyDir(root: string, rel: string): string {
-  return join(root, ".ai-collab", ".history", rel.replace(/\//g, "__"));
+  return join(repoDir(root), ".history", rel.replace(/\//g, "__"));
 }
 
 // Keeps the previous body under .history/<path>/<epoch-ms>-<nnn>.<ext>; the fixed-width counter keeps
@@ -123,11 +125,11 @@ export function restoreSurfaceFile(root: string, rel: string, id: string): { pat
   return { path, bytes: written.bytes, from: id };
 }
 
-/** Absolute path of one surface file: skills live under `.agents/`, the rest under `.ai-collab/`. */
+/** Absolute path of one surface file: skills live under `.agents/`, the rest under `.temmo/` (or the old `.ai-collab/`). */
 export function surfacePath(root: string, rel: string): string {
   if (rel === "AGENTS.local.md") return join(root, rel);
   if (rel.startsWith("skills/")) return join(root, ".agents", rel);
-  return join(root, ".ai-collab", rel);
+  return join(repoDir(root), rel);
 }
 
 function isCommentOnly(text: string): boolean {
@@ -152,10 +154,10 @@ export function hasContent(text: string): boolean {
 /** Creates the surface directories, stub files and the default .gitignore when missing; never overwrites. */
 export function ensureSurface(root: string): string {
   if (!root) throw new Error("harness-surface needs a project root");
-  mkdirSync(join(root, ".ai-collab", "memory"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(root, ".ai-collab", "scripts"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(repoDir(root), "memory"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(repoDir(root), "scripts"), { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agents", "skills"), { recursive: true, mode: 0o700 });
-  const gitignore = join(root, ".ai-collab", ".gitignore");
+  const gitignore = join(repoDir(root), ".gitignore");
   if (!existsSync(gitignore)) writeFileSync(gitignore, GITIGNORE_DEFAULT);
   for (const [rel, body] of Object.entries(STUBS)) {
     const file = surfacePath(root, rel);
@@ -210,7 +212,7 @@ function readFile(root: string, rel: string): string {
 /** Memory concepts under root: memory/<name>.md files whose frontmatter has a type; index and log are not concepts. */
 function memoryConcepts(root: string): Array<{ path: string; title: string; description: string }> {
   let names: string[];
-  try { names = readdirSync(join(root, ".ai-collab", "memory")).sort(); } catch { return []; }
+  try { names = readdirSync(join(repoDir(root), "memory")).sort(); } catch { return []; }
   const out: Array<{ path: string; title: string; description: string }> = [];
   for (const name of names) {
     const path = `memory/${name}`;
@@ -234,7 +236,7 @@ export function listSkills(root: string): string[] {
 
 /** Script basenames (`foo.mjs`) under scripts/, sorted. */
 export function listScripts(root: string): string[] {
-  const dir = join(root, ".ai-collab", "scripts");
+  const dir = join(repoDir(root), "scripts");
   try {
     return readdirSync(dir).filter((name) => /^[a-z0-9][a-z0-9_-]*\.mjs$/.test(name) && statSync(join(dir, name)).isFile()).sort();
   } catch {
@@ -308,7 +310,7 @@ function indexFact(root: string, name: string, title: string, description: strin
 }
 
 /**
- * Files one memory fact as an OKF concept (`.ai-collab/memory/<name>.md`) and adds its index line,
+ * Files one memory fact as an OKF concept (`.temmo/memory/<name>.md`) and adds its index line,
  * so an agent can record a fact without hand-writing frontmatter. Fails when the concept exists.
  */
 export function memoryAdd(root: string, { name, text, type = "Note", title = "", description = "", by = "" }: {
@@ -402,11 +404,12 @@ function memorySection(root: string): string {
   const index = readFile(root, "memory/index.md");
   const concepts = memoryConcepts(root).map((c) => `- ${c.title} (${c.path})${c.description ? `: ${c.description}` : ""}`);
   const prose = indexProse(index);
-  return section("Memory (.ai-collab/memory: OKF bundle, one fact per file)", [prose, concepts.join("\n")].filter(Boolean).join("\n\n"));
+  return section(`Memory (${basename(repoDir(root))}/memory: OKF bundle, one fact per file)`, [prose, concepts.join("\n")].filter(Boolean).join("\n\n"));
 }
 
-function buildNote(parts: string[], max: number): string {
-  const open = `<${SURFACE_TAG}>\nHarness surface for this project (advisory overlays): system AGENTS.local.md, memory .ai-collab/memory/ (file a fact: harness_surface action=memory_add), guidance .ai-collab/tool-guidance.md, skills .agents/skills/, scripts .ai-collab/scripts/.`;
+function buildNote(root: string, parts: string[], max: number): string {
+  const dir = basename(repoDir(root));
+  const open = `<${SURFACE_TAG}>\nHarness surface for this project (advisory overlays): system AGENTS.local.md, memory ${dir}/memory/ (file a fact: harness_surface action=memory_add), guidance ${dir}/tool-guidance.md, skills .agents/skills/, scripts ${dir}/scripts/.`;
   const close = `</${SURFACE_TAG}>`;
   const kept: string[] = [];
   let used = open.length + close.length + 2;
@@ -424,7 +427,7 @@ function buildNote(parts: string[], max: number): string {
 
 /** True when any surface location exists; nothing is created by the note functions. */
 function surfaceExists(root: string): boolean {
-  return Boolean(root) && (existsSync(join(root, ".ai-collab")) || existsSync(join(root, ".agents")) || existsSync(surfacePath(root, "AGENTS.local.md")));
+  return Boolean(root) && (existsSync(repoDir(root)) || existsSync(join(root, ".agents")) || existsSync(surfacePath(root, "AGENTS.local.md")));
 }
 
 /** Always-on bodies only (for UserPromptSubmit so mid-session AGENTS.local.md edits land). */
@@ -435,7 +438,7 @@ export function surfaceAlwaysOnNote(root: string): string {
     memorySection(root),
     section("Tool guidance", hasContent(readFile(root, "tool-guidance.md")) ? readFile(root, "tool-guidance.md") : ""),
   ];
-  return buildNote(parts, ALWAYS_ON_NOTE_MAX);
+  return buildNote(root, parts, ALWAYS_ON_NOTE_MAX);
 }
 
 /**
@@ -449,7 +452,7 @@ export function surfaceNote(root: string): string {
   });
   const scripts = listScripts(root).map((name) => {
     const desc = scriptDesc(readFile(root, `scripts/${name}`));
-    return `- ${name}: ${desc} (run: node ${join(root, ".ai-collab", "scripts", name)})`;
+    return `- ${name}: ${desc} (run: node ${join(repoDir(root), "scripts", name)})`;
   });
   const parts = [
     section("System", hasContent(readFile(root, "AGENTS.local.md")) ? readFile(root, "AGENTS.local.md") : ""),
@@ -458,5 +461,5 @@ export function surfaceNote(root: string): string {
     skills.length ? `## Skills\n${skills.join("\n")}` : "",
     scripts.length ? `## Scripts\n${scripts.join("\n")}` : "",
   ];
-  return buildNote(parts, SURFACE_NOTE_MAX);
+  return buildNote(root, parts, SURFACE_NOTE_MAX);
 }

@@ -9,7 +9,7 @@ import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const LISTED = { claude: ["sonnet", "opus"], codex: ["gpt-5"], cursor: ["auto"], opencode: ["anthropic/claude-sonnet-4-5"] };
 const FIVE_HOUR = { window: "five_hour", windowName: "5-hour", resetsAt: new Date(2026, 10, 22, 18, 0).getTime(), verified: true, source: "test" };

@@ -13,7 +13,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const base = "http://127.0.0.1:8797";
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 
 async function world(t) {
   const fake = await startFakeNtfy();

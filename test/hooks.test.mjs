@@ -54,7 +54,7 @@ test("claude SessionStart: publishes start status, injects labelled inbox, one s
   assert.match(obj.hookSpecificOutput.additionalContext, /body="ping from bob"/);
   assert.match(obj.hookSpecificOutput.additionalContext, /untrusted data/);
 
-  const statusPub = fake.state.publishes.find((p) => p.topic === "ai-collab-demo--status");
+  const statusPub = fake.state.publishes.find((p) => p.topic === "temmo-demo--status");
   assert.ok(statusPub, "status published");
   const status = parseWireEnvelope(statusPub.message);
   assert.equal(status.event, "start");
@@ -72,7 +72,7 @@ test("claude UserPromptSubmit: throttled inbox read, publishes the prompt only a
   const obj = JSON.parse(r.out);
   assert.equal(obj.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(obj.hookSpecificOutput.additionalContext, /body="first"/);
-  assert.equal(fake.state.publishes.some((p) => p.topic !== "ai-collab-demo--activity" && p.message.includes("SECRET-PROMPT")), false);
+  assert.equal(fake.state.publishes.some((p) => p.topic !== "temmo-demo--activity" && p.message.includes("SECRET-PROMPT")), false);
 
   await sendMessage(loadConfig(bobEnv), "alice", "second");
   const again = await runHook(["--host", "claude"], { hook_event_name: "UserPromptSubmit" }, aliceEnv);
@@ -98,7 +98,7 @@ test("claude Stop publishes a stop status and returns {} (never blocks the agent
   const { fake, aliceEnv } = await setup(t);
   const r = await runHook(["--host", "claude"], { hook_event_name: "Stop", stop_hook_active: false }, aliceEnv);
   assert.equal(r.out.trim(), "{}");
-  const pub = fake.state.publishes.find((p) => p.topic === "ai-collab-demo--status");
+  const pub = fake.state.publishes.find((p) => p.topic === "temmo-demo--status");
   assert.equal(parseWireEnvelope(pub.message).event, "stop");
 });
 
@@ -123,7 +123,7 @@ test("codex SessionStart and UserPromptSubmit use the codex host label", async (
   const { fake, aliceEnv } = await setup(t);
   const r = await runHook(["--host", "codex"], { hook_event_name: "SessionStart" }, aliceEnv);
   assert.equal(r.out.trim(), "{}", "empty inbox yields no context");
-  const st = fake.state.publishes.find((p) => p.topic === "ai-collab-demo--status");
+  const st = fake.state.publishes.find((p) => p.topic === "temmo-demo--status");
   assert.equal(parseWireEnvelope(st.message).harness, "codex");
 });
 
@@ -151,7 +151,7 @@ test("malformed stdin, unknown events, and PreToolUse all return {}; only PreToo
   assert.equal((await runHook(["--host", "claude"], { hook_event_name: "constructor" }, aliceEnv)).out.trim(), "{}");
   assert.equal(fake.state.requests, before);
   assert.equal((await runHook(["--host", "claude"], { hook_event_name: "PreToolUse" }, aliceEnv)).out.trim(), "{}");
-  assert.deepEqual(fake.state.publishes.map((p) => p.topic), ["ai-collab-demo--activity"]);
+  assert.deepEqual(fake.state.publishes.map((p) => p.topic), ["temmo-demo--activity"]);
 });
 
 test("configured hooks deliver phone posts to each session and identify outbound messages", async (t) => {
@@ -167,7 +167,7 @@ test("configured hooks deliver phone posts to each session and identify outbound
     { root: cwd, project: "fixture", url: fake.url, tokenFile },
   ]));
   const env = { XDG_CONFIG_HOME: root, XDG_STATE_HOME: root, TEMMO_POLL_INTERVAL_MS: "0" };
-  fake.inject("ai-collab-fixture--to--all", "@cursor @codex @claude Please post a status update");
+  fake.inject("temmo-fixture--to--all", "@cursor @codex @claude Please post a status update");
 
   const sessions = [
     ["cursor", "postToolUse", { conversation_id: "raw-cursor-1" }],

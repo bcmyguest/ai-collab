@@ -62,7 +62,7 @@ test("a wake send refused as retryable is resumed and retried, then delivers the
     await new Promise((r) => setTimeout(r, 50));
     const { session, label } = await closedSession(runner);
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "wake up please"));
     const wakeId = `${WAKE}:${session}:${ev.id}`;
     await until(() => durable.status(wakeId)?.status === "SUCCESS", "wake", 10_000);
 
@@ -92,7 +92,7 @@ test("a wake send refused as retryable every time stops at WAKE_SEND_ATTEMPTS an
     await new Promise((r) => setTimeout(r, 50));
     const { session, label } = await closedSession(runner);
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "wake up please"));
     const wakeId = `${WAKE}:${session}:${ev.id}`;
     await until(() => durable.status(wakeId)?.status === "SUCCESS", "wake", 10_000);
 
@@ -118,7 +118,7 @@ test("a wake send that may have started the turn is never retried", async () => 
     await new Promise((r) => setTimeout(r, 50));
     const { session, label } = await closedSession(runner);
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(label, "wake up please"));
     await until(() => durable.status(`${WAKE}:${session}:${ev.id}`)?.status === "SUCCESS", "wake");
 
     assert.equal(attempts(adapter), 1, "one attempt, no retry");

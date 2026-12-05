@@ -2,7 +2,9 @@
 // deploy (which reloads every tab) never renders a stored level as "all" before the first state frame arrives.
 export const ALERT_LEVELS = [["all", "All"], ["questions-and-direct", "Questions and direct replies"], ["questions", "Questions only"], ["none", "None"]];
 export const ALERT_LEVEL_DEFAULT = "all";
-const REMEMBERED_KEY = "ai-collab.alertLevel";
+const REMEMBERED_KEY = "temmo.alertLevel";
+// The key this browser kept the level under before the rename; read when the new key is empty.
+const LEGACY_REMEMBERED_KEY = "ai-collab.alertLevel";
 const LEVEL_IDS = ALERT_LEVELS.map(([id]) => id);
 
 export function isAlertLevel(value) {
@@ -18,7 +20,7 @@ export function shownAlertLevel(server, remembered) {
 /** The browser's last chosen level, or undefined; a storage that throws (private mode, quota) reads as none. */
 export function readRememberedAlertLevel(storage) {
   try {
-    return storage?.getItem(REMEMBERED_KEY) ?? undefined;
+    return storage?.getItem(REMEMBERED_KEY) ?? storage?.getItem(LEGACY_REMEMBERED_KEY) ?? undefined;
   } catch {
     return undefined;
   }

@@ -54,13 +54,13 @@ test("runner on the dbos engine: session start, live message, close, wake delive
     await until(() => runner.get(session).status === "idle", "idle");
     assert.equal((await durable.status(runner.get(session).workflowId)).status, "PENDING", "the live session workflow is PENDING on dbos");
 
-    fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "hello live"));
+    fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "hello live"));
     await until(() => adapter.calls.some((c) => c.op === "send" && /hello live/.test(c.text || "")), "live delivery");
 
     await runner.close(session);
     await until(() => runner.get(session).status === "ended", "ended");
 
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "wake up please"));
+    const ev = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "wake up please"));
     const wakeId = `${WAKE}:${session}:${ev.id}`;
     await until(async () => (await durable.status(wakeId))?.status === "SUCCESS", "wake", 20_000);
     assert.equal((await durable.status(wakeId)).output.ended, "closed again after a message");

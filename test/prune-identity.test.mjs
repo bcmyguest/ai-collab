@@ -42,7 +42,7 @@ test("prune archives a dirty builder clone on a host with no git identity", asyn
   git(repo, ["add", "notes.md"], setup);
   git(repo, ["commit", "-q", "-m", "init"], setup);
   const dir = path.join(stateDir(env), "builders", "b1");
-  const clone = path.join(dir, "back", "ai-collab-wt-b1");
+  const clone = path.join(dir, "back", "temmo-wt-b1");
   mkdirSync(clone, { recursive: true });
   git(clone, ["init", "-q", "-b", "work"], setup);
   writeFileSync(path.join(clone, "a.txt"), "a\n");
@@ -51,13 +51,13 @@ test("prune archives a dirty builder clone on a host with no git identity", asyn
   const workSha = git(clone, ["rev-parse", "HEAD"], setup);
   writeFileSync(path.join(clone, "uncommitted.txt"), "x\n");
   const state = path.join(dir, "state.json");
-  writeFileSync(state, JSON.stringify({ id: "b1", phase: "failed", commits: 0, root: repo, worktree: path.join(home, "ai-collab-wt-b1") }));
+  writeFileSync(state, JSON.stringify({ id: "b1", phase: "failed", commits: 0, root: repo, worktree: path.join(home, "temmo-wt-b1") }));
   utimesSync(state, OLD, OLD);
 
   const summary = await pruneRepo({ env, root: repo, olderThanMs: WEEK, apply: true, now: NOW });
 
   assert.deepEqual(summary.builders.map((b) => b.id), ["b1"], JSON.stringify(summary.skipped));
-  const archived = git(repo, ["rev-parse", "refs/ai-collab/archive/b1/HEAD"], setup);
+  const archived = git(repo, ["rev-parse", "refs/temmo/archive/b1/HEAD"], setup);
   assert.equal(git(repo, ["cat-file", "-p", `${archived}:uncommitted.txt`], setup), "x");
   assert.equal(git(repo, ["rev-list", "--count", `${workSha}..${archived}`], setup), "1");
   assert.equal(git(repo, ["log", "-1", "--format=%cn <%ce>", archived], setup), "temmo <temmo@localhost>");

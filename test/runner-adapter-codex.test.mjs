@@ -241,7 +241,7 @@ test("a failed turn becomes RUN_ERROR carrying the run id", async () => {
     const handle = await adapter.open(modeOptions(env), ctx);
     const { runId } = await handle.send({ text: "fail" });
     const error = await until(() => events.find((e) => e.type === EventType.RUN_ERROR));
-    assert.equal(error.metadata.aiCollab.runId, runId);
+    assert.equal(error.metadata.temmo.runId, runId);
     assert.equal(error.message, "fake turn failure");
     expectValid(events);
   } finally {
@@ -285,7 +285,7 @@ test("a child exit mid-run ends the run as an error, and the next input resumes 
     const handle = await adapter.open(modeOptions(env), ctx);
     const { runId } = await handle.send({ text: "crash" });
     const error = await until(() => events.find((e) => e.type === EventType.RUN_ERROR));
-    assert.equal(error.metadata.aiCollab.runId, runId);
+    assert.equal(error.metadata.temmo.runId, runId);
     const next = await handle.send({ text: "after" });
     await until(() => finished(events, next.runId));
     assert.equal(starts(logFile).length, 2);

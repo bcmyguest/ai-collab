@@ -36,8 +36,8 @@
   adrs: []
 
 - name: harness-surface
-  summary: Editable Harness² surfaces at standard project paths, AGENTS.local.md, .ai-collab memory, tool guidance and scripts, and .agents/skills.
-  roots: [lib/harness-surface.ts, lib/harness-surface-cli.ts, .ai-collab/**, .agents/skills/**, skills/**]
+  summary: Editable Harness² surfaces at standard project paths, AGENTS.local.md, .temmo memory, tool guidance and scripts, and .agents/skills.
+  roots: [lib/harness-surface.ts, lib/harness-surface-cli.ts, .temmo/**, .agents/skills/**, skills/**]
   adrs: []
 
 - name: lessons

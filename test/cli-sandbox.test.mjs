@@ -132,7 +132,7 @@ test("a Claude OpenShell session runs the CLI in the sandbox, and its close land
 
   const [created] = sandboxes(t);
   assert.equal(created.name, CLAUDE_BOX);
-  assert.equal(created.labels["ai-collab.owner"], "claude-demo");
+  assert.equal(created.labels["temmo.owner"], "claude-demo");
   assert.ok(existsSync(box(t, CLAUDE_BOX, "work", "repo", ".git")), "the worktree is uploaded as a git clone");
   assert.ok(existsSync(box(t, CLAUDE_BOX, "claude", "claude")), "the binary is installed at /sandbox/claude/claude");
   assert.equal(readFileSync(box(t, CLAUDE_BOX, "home", ".claude", ".credentials.json"), "utf8"), '{"claude":"never-print-me"}\n');
@@ -212,7 +212,7 @@ test("a plain Codex OpenShell start runs the uploaded app-server in the sandbox 
     const handle = await adapter.open(codexOptions(t), c);
     const [created] = sandboxes(t);
     assert.equal(created.name, CODEX_BOX);
-    assert.equal(created.labels["ai-collab.owner"], "codex-demo");
+    assert.equal(created.labels["temmo.owner"], "codex-demo");
     assert.ok(existsSync(box(t, CODEX_BOX, "codex", "codex-release", "bin", "codex")), "the release tree is uploaded");
     assert.equal(readFileSync(box(t, CODEX_BOX, "home", ".codex", "auth.json"), "utf8"), '{"codex":"never-print-me-either"}\n');
     assert.equal(existsSync(box(t, CODEX_BOX, "home", ".claude")), false, "only Codex's login goes in");

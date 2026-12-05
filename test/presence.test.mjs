@@ -88,7 +88,7 @@ test("an AFK Stop wait ends as soon as the operator queues a prompt in that Clau
 });
 
 const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 
 function runHook(args, input, env) {
   return new Promise((resolve) => {

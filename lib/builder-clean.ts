@@ -2,13 +2,15 @@
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { stateDir } from "./config.ts";
+import { hostCheckout, stateDir } from "./config.ts";
+import { worktreePath } from "./names.ts";
 
 export const BUILDER_DIR_CAP = 50;
 export const BUILDER_LIVE_CAP = 2;
 // Oldest finished go first, then oldest failed, then oldest stopped.
 const PHASE_RANK = { finished: 0, failed: 1, stopped: 2 } as const;
-export const PROTECTED_CHECKOUTS = ["/home/b/ai-collab", "/home/b/ai-collab-serving"];
+// The host checkout and its serving copy beside it (<checkout>-serving), wherever hostCheckout puts them.
+export const PROTECTED_CHECKOUTS = [hostCheckout(), `${hostCheckout()}-serving`];
 
 type Env = NodeJS.ProcessEnv;
 type Row = { id: string; phase: string; mtime: number; root?: string; worktree?: string };
@@ -52,7 +54,7 @@ export function buildersToRemove(rows: Row[], cap = BUILDER_DIR_CAP) {
 }
 
 function builderWorktree(id: string, env: Env) {
-  return path.join(env.TEMMO_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`);
+  return worktreePath(env.TEMMO_BUILDER_WORKTREES || path.join(stateDir(env), "worktrees"), id);
 }
 
 function buildersRoot(env: Env) {

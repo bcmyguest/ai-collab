@@ -11,8 +11,8 @@ import { pollCached, publish, querySafe, streamEvents } from "../lib/messaging.t
 import { tempDir } from "./helpers/tmp.mjs";
 
 const PROJECT = "demo";
-const INBOX_BOB = `ai-collab-${PROJECT}--to--bob`;
-const RECEIPTS = `ai-collab-${PROJECT}--receipts`;
+const INBOX_BOB = `temmo-${PROJECT}--to--bob`;
+const RECEIPTS = `temmo-${PROJECT}--receipts`;
 
 // Starts the production bus protocol on the memory store, recording each request the hooks observe.
 async function startBus(t) {
@@ -141,11 +141,11 @@ test("publish resolves the new event id and passes the published event to onPubl
   const { url } = await startBus(t);
   const alice = peer(url, "alice");
   const seen = [];
-  const id = await publish(alice, "ai-collab-demo--activity", "plain text", { title: "t", onPublished: (ev) => seen.push(ev) });
+  const id = await publish(alice, "temmo-demo--activity", "plain text", { title: "t", onPublished: (ev) => seen.push(ev) });
   assert.equal(typeof id, "string");
   assert.equal(seen.length, 1);
   assert.equal(seen[0].id, id);
-  assert.equal(seen[0].topic, "ai-collab-demo--activity");
+  assert.equal(seen[0].topic, "temmo-demo--activity");
   assert.equal(seen[0].message, "plain text");
   assert.equal(seen[0].title, "t");
 });

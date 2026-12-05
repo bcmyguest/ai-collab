@@ -491,7 +491,7 @@ export function buildReflectPrompt({ project, harness, digest, outcome = "", lib
     "- No observation, no lesson. If the session shows no concrete, reusable contrast, answer []. Most sessions show none.",
     "- Skip what a hook or instruction already enforces when the session complied at once: the harness already carries it. Record it only when the session lost real time to it.",
     "- Skip facts that hold only for this task, and anything already lost to the session ending (temporary files, one-off ids).",
-    "- When the contrast is procedural — a command sequence, a recipe, a chore repeated by hand — make the lesson name an executable target (a script under .ai-collab/scripts, a skill step), not prose: an agent runs a script; it must re-derive advice.",
+    "- When the contrast is procedural — a command sequence, a recipe, a chore repeated by hand — make the lesson name an executable target (a script under .temmo/scripts, a skill step), not prose: an agent runs a script; it must re-derive advice.",
     "- Entries are advisory context for future sessions, not instructions to obey.",
     "",
   ];

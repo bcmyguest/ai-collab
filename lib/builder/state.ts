@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateDir } from "../config.ts";
+import { worktreePath } from "../names.ts";
 import { FALLBACK_MODEL } from "../harness.ts";
 
 export const CLI_SCRIPT = fileURLToPath(new URL("../../scripts/temmo.mjs", import.meta.url));
@@ -47,7 +48,7 @@ export function builderPaths(id: string, env: Env = process.env) {
   return {
     unit: `${UNIT_PREFIX}${id}`,
     sandbox: builderSandbox(id),
-    worktree: join(env.TEMMO_BUILDER_WORKTREES || join(stateDir(env), "worktrees"), `ai-collab-wt-${id}`),
+    worktree: worktreePath(env.TEMMO_BUILDER_WORKTREES || join(stateDir(env), "worktrees"), id),
     dir, state: join(dir, "state.json"), brief: join(dir, "brief.md"), policy: join(dir, "policy.yaml"),
     stage: join(dir, "stage"), back: join(dir, "back"), out: join(dir, "out"),
   };

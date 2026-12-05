@@ -19,7 +19,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const base = "http://127.0.0.1:8797";
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 
 // The log a tag-started `codex exec --json` wrote on 2026-11-24 (reply text trimmed): it ended in 8 seconds on the usage limit.
 const LIMIT_TEXT = "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 1:14 PM.";
@@ -90,9 +90,9 @@ test("a refused tag start in a session's chat posts the system message in that c
 
   await send(address, "@codex:nope do X");
   await send("all", "@opencode:big-pickle do Y");
-  const direct = systemNotes(fake, "ai-collab-demo--to--claude").map((e) => e.body);
+  const direct = systemNotes(fake, "temmo-demo--to--claude").map((e) => e.body);
   assert.deepEqual(direct, ["@codex:nope did not start: codex lists no model named nope."]);
-  assert.equal(systemNotes(fake, "ai-collab-demo--to--claude").at(0).toSession, claude.session);
+  assert.equal(systemNotes(fake, "temmo-demo--to--claude").at(0).toSession, claude.session);
   assert.deepEqual(systemNotes(fake, ALL).map((e) => e.body), ["@opencode:big-pickle did not start: opencode is not available here."]);
 });
 

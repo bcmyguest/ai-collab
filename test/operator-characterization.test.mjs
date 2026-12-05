@@ -12,7 +12,7 @@ import { approvalEndMessage } from "../runner/publish.ts";
 import { peerEnv } from "./helpers/env.mjs";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "aabbccddeeff0011";
 const ID_A = "0123456789ab";
 const ID_B = "fedcba987654";
@@ -194,6 +194,6 @@ test("approval end bytes: the limit card envelope has no session field", () => {
 
 test("approval end bytes: the AG-UI wire wraps each end in a CUSTOM event", () => {
   const cfg = { peer: "claude", session: SESSION, wire: "agui" };
-  assert.equal(endBytes(limitEndMessage(cfg, ID_A, "answered")), `{"name":"ai-collab.approval-end","value":{"from":"claude","id":"${ID_A}","reason":"answered","ts":"T"},"timestamp":0,"type":"CUSTOM"}`);
-  assert.equal(endBytes(approvalEndMessage(cfg, ID_A, "allowed")), `{"name":"ai-collab.approval-end","value":{"from":"claude","session":"${SESSION}","id":"${ID_A}","reason":"allowed","owned":true,"ts":"T"},"timestamp":0,"type":"CUSTOM"}`);
+  assert.equal(endBytes(limitEndMessage(cfg, ID_A, "answered")), `{"name":"temmo.approval-end","value":{"from":"claude","id":"${ID_A}","reason":"answered","ts":"T"},"timestamp":0,"type":"CUSTOM"}`);
+  assert.equal(endBytes(approvalEndMessage(cfg, ID_A, "allowed")), `{"name":"temmo.approval-end","value":{"from":"claude","session":"${SESSION}","id":"${ID_A}","reason":"allowed","owned":true,"ts":"T"},"timestamp":0,"type":"CUSTOM"}`);
 });

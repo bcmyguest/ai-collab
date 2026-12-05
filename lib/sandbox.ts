@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { autoDefaults } from "./config.ts";
+import { LABEL_PREFIX, labelValue } from "./names.ts";
 
 export type Env = NodeJS.ProcessEnv;
 export type Run = { code: number | null; stdout: string; stderr: string };
@@ -50,19 +51,22 @@ const NOT_READY = /sandbox is not ready/i;
 const NOT_READY_WAIT_MS = 180_000;
 const NOT_READY_POLL_MS = 2_000;
 // run_code's shared sandbox and its per-call read sandboxes (lib/code-run.ts) sit outside the cap.
-const CAP_EXEMPT = /^(ai-collab-code$|aic-ro-)/;
-const MANAGED_LABEL = "ai-collab.managed";
-const PROJECT_LABEL = "ai-collab.project";
-const KIND_LABEL = "ai-collab.kind";
-const OWNER_LABEL = "ai-collab.owner";
-const VERSION_LABEL = "ai-collab.version";
+// Before the rename the shared one was ai-collab-code; a live one keeps that name (docs/rename.md).
+const CAP_EXEMPT = /^(temmo-code$|ai-collab-code$|aic-ro-)/;
+// New sandboxes get temmo.<key> labels; one created before the rename keeps ai-collab.<key>, read through labelValue.
+const MANAGED_LABEL = `${LABEL_PREFIX}managed`;
+const PROJECT_LABEL = `${LABEL_PREFIX}project`;
+const KIND_LABEL = `${LABEL_PREFIX}kind`;
+const OWNER_LABEL = `${LABEL_PREFIX}owner`;
+const VERSION_LABEL = `${LABEL_PREFIX}version`;
 // The names temmo generated before labels: sandboxName, teamSandboxName, builderSandbox (b-<8>-<6hex>), runSandboxName (s-<8>-<6hex>).
 const LEGACY_NAME = /^(ai-collab-[a-z0-9-]{1,10}|team-[0-9a-f]{14}|b-[A-Za-z0-9-]{0,8}-[0-9a-f]{6}|s-[A-Za-z0-9-]{0,8}-[0-9a-f]{6})$/;
 const PACKAGE_VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 /** Lowercase DNS-label-safe sandbox name for a project. */
 export function sandboxName(project: string): string {
-  // The pre-rename prefix stays: the runner reuses a project's sandbox by this name across restarts.
+  // The pre-rename prefix stays (docs/rename.md): a session the runner restores after a restart finds its sandbox, its
+  // claim and the edits it copies back by this computed name, and no record keeps the name a session ran in.
   return prefixedName("ai-collab-", project);
 }
 
@@ -218,17 +222,23 @@ export function labelsOf(sandbox: SandboxRecord | undefined): SandboxLabels {
 /**
  * Lists sandboxes once, then creates the named one when it is missing, starts or resumes it when its
  * phase says so. Throws an Error whose message the operator can act on; never prints a secret.
+ * legacyName is the sandbox's name from before the rename: while no sandbox has the new name, an existing legacy one
+ * is used instead. Resolves the name of the sandbox it made ready; callers use that name.
  */
-export async function ensureSandbox({ openshell, env, name, policy, labels = {}, recreateBroken = false }: { openshell: string; env?: Env; name: string; policy?: string; labels?: SandboxLabels; recreateBroken?: boolean }): Promise<string> {
+export async function ensureSandbox({ openshell, env, name: wanted, legacyName, policy, labels = {}, recreateBroken = false }: { openshell: string; env?: Env; name: string; legacyName?: string; policy?: string; labels?: SandboxLabels; recreateBroken?: boolean }): Promise<string> {
   const list = await listAllSandboxes({ openshell, env });
   if (list.code !== 0) throw new Error(`openshell sandbox list failed: ${list.stderr.trim() || `exit ${list.code}`}`);
+  let name = wanted;
   let found: SandboxRecord | undefined = list.records.find((s) => s?.name === name);
-  const foundProject = labelsOf(found)[PROJECT_LABEL];
+  const legacy = !found && legacyName ? list.records.find((s) => s?.name === legacyName) : undefined;
+  if (legacy) { name = String(legacyName); found = legacy; }
+  const foundProject = labelValue(labelsOf(found), "project");
   if (found && foundProject && labels[PROJECT_LABEL] && foundProject !== labels[PROJECT_LABEL]) throw new Error(`sandbox ${name} belongs to project ${foundProject}; it is not reused`);
   // A sandbox in Error never becomes ready; a caller whose sandbox holds no work (run_code) replaces it.
   if (found && recreateBroken && /error|fail/i.test(sandboxPhase(found))) {
     await must(openshell, ["sandbox", "delete", name], { env, timeoutMs: SYNC_TIMEOUT_MS, what: "sandbox delete" });
     found = undefined;
+    name = wanted;
   }
   if (found) {
     const step = stateCommand(name, sandboxPhase(found));
@@ -318,7 +328,7 @@ export function capCounted(records: SandboxRecord[], log: (line: string) => void
   return records.flatMap((s) => {
     const name = s?.name ?? "";
     const labels = labelsOf(s);
-    if (labels[MANAGED_LABEL] === "true") return labels[KIND_LABEL] !== "code" ? [name] : [];
+    if (labelValue(labels, "managed") === "true") return labelValue(labels, "kind") !== "code" ? [name] : [];
     if (Object.keys(labels).length === 0 && LEGACY_NAME.test(name) && !CAP_EXEMPT.test(name)) {
       log(`sandbox ${name} has no labels; the cap counts it by its legacy name`);
       return [name];
@@ -353,8 +363,8 @@ export async function listManagedSandboxes({ openshell, env, project, kind, owne
   return list.records.flatMap((s): ManagedSandbox[] => {
     const name = s?.name ?? "";
     const labels = labelsOf(s);
-    if (labels[MANAGED_LABEL] === "true") {
-      return labels[PROJECT_LABEL] === project && labels[KIND_LABEL] === kind && labels[OWNER_LABEL] === owner ? [{ name, labels, legacy: false }] : [];
+    if (labelValue(labels, "managed") === "true") {
+      return labelValue(labels, "project") === project && labelValue(labels, "kind") === kind && labelValue(labels, "owner") === owner ? [{ name, labels, legacy: false }] : [];
     }
     if (Object.keys(labels).length === 0 && legacyNames.includes(name)) {
       log(`sandbox ${name} has no labels; selected by its legacy name`);

@@ -17,6 +17,7 @@ import { parseWireEnvelope } from "./agui.ts";
 import { COMMON_TOOLS, readSandboxTools, resolveToolOnPath, uploadToolchain, writeSandboxTools } from "./sandbox-tools.ts";
 import { formatHostSpec, parseHostSpec, readSandboxHosts, writeSandboxHosts, type SandboxHost } from "./sandbox-hosts.ts";
 import { labelsOf, listAllSandboxes } from "./sandbox.ts";
+import { labelValue } from "./names.ts";
 import { stripControl } from "./format.ts";
 import { approvalEnd } from "./operator.ts";
 import { broadcastTopic } from "./config.ts";
@@ -363,7 +364,7 @@ export async function managedSandboxNames({ env = process.env, openshell = env.T
   if (list.code !== 0) return [];
   return list.records.flatMap((s) => {
     const labels = labelsOf(s);
-    return labels["ai-collab.managed"] === "true" && labels["ai-collab.kind"] !== "code" && typeof s?.name === "string" ? [s.name] : [];
+    return labelValue(labels, "managed") === "true" && labelValue(labels, "kind") !== "code" && typeof s?.name === "string" ? [s.name] : [];
   });
 }
 

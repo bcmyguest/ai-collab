@@ -19,7 +19,7 @@ chmodSync(OPENSHELL, 0o755);
 chmodSync(CURSOR, 0o755);
 const ID = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
 const managed = (project, kind, owner) => ({
-  "ai-collab.managed": "true", "ai-collab.project": project, "ai-collab.kind": kind, "ai-collab.owner": owner, "ai-collab.version": VERSION,
+  "temmo.managed": "true", "temmo.project": project, "temmo.kind": kind, "temmo.owner": owner, "temmo.version": VERSION,
 });
 
 // A home whose fake openshell holds the given sandbox records, a git project "demo", and a cursor tree.
@@ -52,8 +52,8 @@ test("ensureSandbox passes the full label set on create", async () => {
   assert.deepEqual(stored(l), [{
     name: "team-1", phase: "Ready",
     labels: {
-      "ai-collab.managed": "true", "ai-collab.project": "demo", "ai-collab.kind": "team",
-      "ai-collab.owner": "run1", "ai-collab.version": VERSION,
+      "temmo.managed": "true", "temmo.project": "demo", "temmo.kind": "team",
+      "temmo.owner": "run1", "temmo.version": VERSION,
     },
   }]);
 });
@@ -73,8 +73,8 @@ test("the cap pages through every sandbox on the gateway", async () => {
 });
 
 test("the cap is machine-wide: sandboxes of two projects together reach it; unmanaged and run_code ones do not count", async () => {
-  const unmanaged = record("b-zz-000001", { "ai-collab.owner": "someone" });
-  const codeSandbox = record("temmo-code", { "ai-collab.managed": "true", "ai-collab.kind": "code" });
+  const unmanaged = record("b-zz-000001", { "temmo.owner": "someone" });
+  const codeSandbox = record("temmo-code", { "temmo.managed": "true", "temmo.kind": "code" });
   const below = lab([...[1, 2, 3].map((n) => record(`a-${n}`, managed("alpha", "builder", `b${n}`))), ...[1, 2].map((n) => record(`c-${n}`, managed("beta", "builder", `b${n}`))), unmanaged, codeSandbox]);
   assert.equal(await sandboxCapRefusal({ openshell: OPENSHELL, env: below.env, name: "new" }), "", "five counted sandboxes leave one slot");
 
@@ -91,7 +91,7 @@ test("listManagedSandboxes selects by project, kind and owner; a legacy name is 
   const l = lab([
     record(demoRun1, managed("demo", "team", "run1")),
     record(otherRun2, managed("other", "team", "run2")),
-    record(unmanagedRun3, { "ai-collab.kind": "team", "ai-collab.owner": "run3" }),
+    record(unmanagedRun3, { "temmo.kind": "team", "temmo.owner": "run3" }),
     record(legacyRun4, {}),
   ]);
   const owned = (owner, legacyNames) => sandbox.listManagedSandboxes({ openshell: OPENSHELL, env: l.env, project: "demo", kind: "team", owner, legacyNames });

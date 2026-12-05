@@ -14,7 +14,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 import { sse } from "./helpers/ui-stream.mjs";
 
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 const SESSION = "0123456789abcdef";
 const BASE = "http://127.0.0.1:8795";
 const hostKeys = env => readSandboxHosts(env).map(h => `${h.host}:${h.port}`);

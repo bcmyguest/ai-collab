@@ -367,7 +367,7 @@ Detection (`lib/limits.ts`). "Typed" means the pattern appears in a type definit
 | Claude | Failed result text: "usage limit", "plan limit", "rate limit", "quota" | UNVERIFIED |
 | Codex | Turn error with `codexErrorInfo: "usageLimitExceeded"`, forwarded in RUN_ERROR metadata by `runner/adapters/codex.ts` | UNVERIFIED: the field name is not in the repo's schema snapshot. |
 | Codex | Turn error text | UNVERIFIED |
-| OpenCode | Provider error with HTTP 429 | UNVERIFIED. `runner/adapters/opencode.ts` forwards the provider's HTTP status in `RUN_ERROR` metadata (`aiCollab.status`) and `limitFromRunError` passes it to the classifier. The field names it reads are UNVERIFIED. |
+| OpenCode | Provider error with HTTP 429 | UNVERIFIED. `runner/adapters/opencode.ts` forwards the provider's HTTP status in `RUN_ERROR` metadata (`temmo.status`) and `limitFromRunError` passes it to the classifier. The field names it reads are UNVERIFIED. |
 | OpenCode | Provider error text | UNVERIFIED |
 | Cursor | ACP error text, error code and data, and the child's stderr tail: "usage limit", "You've reached your usage limit", a 429 with limit wording, or a structured limit code | UNVERIFIED. `runner/adapters/cursor.mjs` keeps `error.code`, `error.data` and a stderr tail on `RUN_ERROR`, and joins them into the message the classifier reads. |
 

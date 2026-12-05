@@ -13,7 +13,7 @@ flowchart LR
   UI -- AG-UI SSE --> Browser
 ```
 
-`threadId` is the session address (`<peer>#<label>`). Each accepted adapter turn has one `runId`, from `RUN_STARTED` to `RUN_FINISHED` or `RUN_ERROR`. A steered input stays in that run. Hook-observed inline subagent boundaries are `ai-collab.activity` events. Attributed text and tool events carry `subagentRunId`. Separately addressed child sessions have their own threads and report their parent address in status events.
+`threadId` is the session address (`<peer>#<label>`). Each accepted adapter turn has one `runId`, from `RUN_STARTED` to `RUN_FINISHED` or `RUN_ERROR`. A steered input stays in that run. Hook-observed inline subagent boundaries are `temmo.activity` events. Attributed text and tool events carry `subagentRunId`. Separately addressed child sessions have their own threads and report their parent address in status events.
 
 | Event | Fields Temmo uses |
 |---|---|
@@ -24,7 +24,7 @@ flowchart LR
 | `STEP_STARTED`, `STEP_FINISHED`, `STATE_DELTA` | `stepName` for compaction and JSON Patch `delta` for runner state such as context usage |
 | `CUSTOM` | `name` under `temmo.` and a `value` object. Names cover `msg`, `receipt`, `approval`, `approval-view`, `approval-end`, `question`, `mode`, `status`, and `alert`. |
 
-Approvals and questions can suspend harness work within the same turn. The approval events carry the existing card identifiers, choices, deadlines, and resolution. An observed session lifecycle, notification, or legacy activity that lacks the IDs needed for a standard event uses `CUSTOM` with `name: "ai-collab.activity"`. Standard events can carry `metadata.aiCollab` for routing and display context absent from the standard fields, such as sender, session label, harness, tool result status, and original observation time.
+Approvals and questions can suspend harness work within the same turn. The approval events carry the existing card identifiers, choices, deadlines, and resolution. An observed session lifecycle, notification, or legacy activity that lacks the IDs needed for a standard event uses `CUSTOM` with `name: "temmo.activity"`. Standard events can carry `metadata.temmo` (`metadata.aiCollab` in events recorded before the rename) for routing and display context absent from the standard fields, such as sender, session label, harness, tool result status, and original observation time.
 
 ## Rollout
 
@@ -33,7 +33,7 @@ Structured bus publishers default to AG-UI. Readers accept AG-UI and legacy `{v:
 1. Before deploying the AG-UI default, deploy 0.11.0 or later to the UI, runner, and every plugin reader. Restart or retire sessions that still run older plugin code.
 2. To keep or restore legacy publishing during rollout, set `"wire": "legacy"` on the project in `projects.json`, or set `TEMMO_WIRE=legacy` in the publisher environment. The environment overrides the project setting. Reload affected publishers after changing their configuration. Each publish uses one wire format.
 
-On connect, the UI sends one legacy `event: state` frame so older tabs can detect the new build and offer a reload. Current phone clients receive AG-UI `data:` frames. `STATE_SNAPSHOT` refreshes view state. Activity frames carry the bus event ID, time, and any attachment in `metadata.temmoUi`. A `CUSTOM` event named `ai-collab.activity-batch` commits the preceding activity frames as a history reset or an append. The browser projects activity into the timeline, turns, and project feed.
+On connect, the UI sends one legacy `event: state` frame so older tabs can detect the new build and offer a reload. Current phone clients receive AG-UI `data:` frames. `STATE_SNAPSHOT` refreshes view state. Activity frames carry the bus event ID, time, and any attachment in `metadata.temmoUi`. A `CUSTOM` event named `temmo.activity-batch` commits the preceding activity frames as a history reset or an append. The browser projects activity into the timeline, turns, and project feed.
 
 ## A2UI surfaces
 

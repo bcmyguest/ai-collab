@@ -9,11 +9,11 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { productionDistDir } from "./ui-build-output.ts";
-import { configDir } from "./config.ts";
+import { configDir, listProjects } from "./config.ts";
 import { ensureOperatorToken, operatorTokenFile } from "./operator-token.ts";
 import { pgReachable } from "./postgres.ts";
 import { inFlight } from "./deploy-tree.ts";
-import { legacyUnitsInstalled, migrateDirs, migrateUnits } from "./rename-migration.ts";
+import { legacyUnitsInstalled, migrateDirs, migrateRepoDirs, migrateUnits } from "./rename-migration.ts";
 import { readJson } from "./store.ts";
 import { PLUGIN_COPY_MAX_BYTES, packPluginCopy, pluginUpdateCommands } from "./plugin-copy.ts";
 
@@ -307,6 +307,8 @@ export async function setup(argv: string[] = [], { env = process.env, home = env
     if (busy.length) say(`rename: ${busy.length} runner turn(s) in flight (${busy.join(", ")}); the old units and dirs stay until a rerun when idle, or --force`);
     else for (const note of migrateUnits({ env: homeEnv, run, beforeStart: () => migrateDirs(homeEnv) })) say(`rename: ${note}`);
   } else for (const note of migrateDirs(homeEnv)) say(`rename: ${note}`);
+  // Each joined repo's .ai-collab folder; a session reads through the link it leaves, so the runner need not be idle.
+  for (const note of migrateRepoDirs(listProjects(homeEnv).map((project) => String(project.root)), run)) say(`rename: ${note}`);
   if (root.split(path.sep).includes("_npx")) return relocate(root, home, argv, { run, say });
   let found;
   try { found = chosenHarnesses(flags.agent, env, which); } catch (err) { say(`setup: ${(err as Error).message}`); return 2; }

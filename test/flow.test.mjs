@@ -27,7 +27,7 @@ test("send to a peer goes to its inbox topic with bearer auth and a small envelo
   await sendMessage(alice, "bob", "hello bob");
   assert.equal(fake.state.publishes.length, 1);
   const p = fake.state.publishes[0];
-  assert.equal(p.topic, "ai-collab-demo--to--bob");
+  assert.equal(p.topic, "temmo-demo--to--bob");
   assert.equal(p.auth, `Bearer ${TOKEN}`);
   const env = parseWireEnvelope(p.message);
   assert.deepEqual(Object.keys(env).sort(), ["body", "from", "kind", "to", "ts", "v"]);
@@ -44,7 +44,7 @@ test("send validates target, membership, and size; broadcast uses the all topic"
   await assert.rejects(sendMessage(alice, "bob", "x".repeat(16001)), /over 16000/);
   assert.equal(fake.state.publishes.length, 0);
   await sendMessage(alice, "all", "hi everyone");
-  assert.equal(fake.state.publishes[0].topic, "ai-collab-demo--to--all");
+  assert.equal(fake.state.publishes[0].topic, "temmo-demo--to--all");
 });
 
 test("claim delivers direct and broadcast messages once, skips own sends, and advances the cursor", async (t) => {
@@ -66,8 +66,8 @@ test("claim delivers direct and broadcast messages once, skips own sends, and ad
 
 test("phone broadcasts arrive as untrusted ntfy text without changing direct inbox rules", async (t) => {
   const { fake, alice, bob } = await setup(t);
-  fake.inject("ai-collab-demo--to--all", "Can someone post an update?");
-  fake.inject("ai-collab-demo--to--bob", "unstructured direct message");
+  fake.inject("temmo-demo--to--all", "Can someone post an update?");
+  fake.inject("temmo-demo--to--bob", "unstructured direct message");
   for (const peer of [alice, bob]) {
     const messages = await claimInbox(peer);
     assert.deepEqual(messages.map(({ from, body }) => [from, body]), [
@@ -85,7 +85,7 @@ test("messages already in the seen set are not redelivered even if the cursor is
 
   const file = statePath(bob);
   const s = JSON.parse(fs.readFileSync(file, "utf8"));
-  s.topics["ai-collab-demo--to--bob"].id = "m-unknown-cursor"; // unknown id makes the fake return everything
+  s.topics["temmo-demo--to--bob"].id = "m-unknown-cursor"; // unknown id makes the fake return everything
   fs.writeFileSync(file, JSON.stringify(s));
 
   await sendMessage(alice, "bob", "two");
@@ -148,7 +148,7 @@ test("status is metadata only and is readable by peers", async (t) => {
   await publishStatus(alice, { event: "start", harness: "claude" });
   const status = parseWireEnvelope(fake.state.publishes[0].message);
   assert.deepEqual(Object.keys(status).sort(), ["event", "from", "harness", "kind", "ts", "v"]);
-  assert.equal(fake.state.publishes[0].topic, "ai-collab-demo--status");
+  assert.equal(fake.state.publishes[0].topic, "temmo-demo--status");
   const seen = await readStatuses(bob);
   assert.equal(seen.get("alice").event, "start");
   assert.equal(seen.get("alice").harness, "claude");

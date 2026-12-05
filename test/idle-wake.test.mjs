@@ -19,7 +19,7 @@ import { join } from "node:path";
 const HOOK = fileURLToPath(new URL("../scripts/temmo-hook.mjs", import.meta.url));
 const SESSION_ID = "99999999-2222-3333-4444-555555555555";
 const LABEL = sessionLabel(SESSION_ID);
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 
 async function setup(t) {
   const fake = await startFakeNtfy();

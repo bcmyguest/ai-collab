@@ -8,6 +8,9 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+// The wire names (topics, event names, labels, metadata key) have no node dependency: the browser bundle reads them.
+export * from "./wire-names.ts";
+
 export const PRODUCT = "Temmo";
 export const NAME = "temmo";
 /** The npm package; npm refused the bare name temmo as too close to existing packages. */
@@ -22,8 +25,31 @@ export const SERVICE_ROLES = ["bus", "ui", "runner"] as const;
 export type ServiceRole = typeof SERVICE_ROLES[number];
 export const serviceName = (role: ServiceRole): string => `${NAME}-${role}`;
 export const legacyServiceName = (role: ServiceRole): string => `${LEGACY_NAME}-${role}`;
-// Bus topics keep the old prefix: they key stored history, and sessions started before the rename publish there.
-export const TOPIC_PREFIX = "ai-collab-";
+/** The per-repo folder (memory, scripts, teams, factory policy); `.ai-collab` before the rename. */
+export const REPO_DIR = ".temmo";
+export const LEGACY_REPO_DIR = ".ai-collab";
+
+/** A repo's folder: <root>/.temmo, or <root>/.ai-collab while only the old one exists (setup moves it). */
+export function repoDir(root: string): string {
+  const next = path.join(root, REPO_DIR);
+  const old = path.join(root, LEGACY_REPO_DIR);
+  return !existsSync(next) && existsSync(old) ? old : next;
+}
+
+/** Builder worktrees: <dir>/temmo-wt-<id>; builders started before the rename keep ai-collab-wt-<id>. */
+export const WORKTREE_PREFIX = "temmo-wt-";
+export const LEGACY_WORKTREE_PREFIX = "ai-collab-wt-";
+
+/** A builder worktree under dir: temmo-wt-<id>, or ai-collab-wt-<id> while only the old one exists. */
+export function worktreePath(dir: string, id: string): string {
+  const next = path.join(dir, WORKTREE_PREFIX + id);
+  const old = path.join(dir, LEGACY_WORKTREE_PREFIX + id);
+  return !existsSync(next) && existsSync(old) ? old : next;
+}
+
+/** Where prune archives refs; refs written before the rename stay under the old namespace and are still read. */
+export const ARCHIVE_NS = "refs/temmo/archive";
+export const LEGACY_ARCHIVE_NS = "refs/ai-collab/archive";
 
 /** The systemd user unit dir: $XDG_CONFIG_HOME/systemd/user. */
 export function unitsDir(env: NodeJS.ProcessEnv = process.env): string {

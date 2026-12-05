@@ -19,7 +19,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
 // The parent is a live owned session the runner started, so its address is known only at run time.
-const TO_CODEX = "ai-collab-demo--to--codex";
+const TO_CODEX = "temmo-demo--to--codex";
 
 // A throwaway HOME with projects.json, a state dir and a durable log, as test/runner.test.mjs sets up.
 function setup(t, fake) {

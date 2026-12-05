@@ -13,8 +13,8 @@ import { makeRunner, setup, until } from "./helpers/runner-ctx.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
 const FAKE_PI = fileURLToPath(new URL("./helpers/fake-pi.mjs", import.meta.url));
-const APPROVAL_REQUESTED_NAME = "ai-collab.approval-requested";
-const APPROVAL_RESOLVED_NAME = "ai-collab.approval-resolved";
+const APPROVAL_REQUESTED_NAME = "temmo.approval-requested";
+const APPROVAL_RESOLVED_NAME = "temmo.approval-resolved";
 // LINE SEPARATOR, which Node readline treats as a line end and JSON allows inside a string.
 const LS = String.fromCharCode(0x2028);
 
@@ -132,7 +132,7 @@ test("supervised asks before bash; the operator's answer reaches pi; full-access
     await handle.respond(asked.value.interruptId, { behavior: "deny" });
     await until(() => events.some((e) => e.type === EventType.RUN_FINISHED), "denied run end");
     assert.equal(events.find((e) => e.name === APPROVAL_RESOLVED_NAME).value.reason, "denied");
-    assert.equal(events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.aiCollab.failed, true);
+    assert.equal(events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.temmo.failed, true);
     await assert.rejects(handle.respond(asked.value.interruptId, { behavior: "allow" }), /no open pi approval/);
 
     events.length = 0;

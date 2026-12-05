@@ -575,7 +575,7 @@
     },
     {
       "name": "harness_surface",
-      "description": "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .ai-collab/memory/ OKF concepts (one fact per file, frontmatter type required), .ai-collab/tool-guidance.md, .agents/skills/<name>/SKILL.md, .ai-collab/scripts/<name>.mjs. action=list|ensure|read|write|memory_add|memory_edit|history|restore|log; memory_add files one fact in a call (name, text; optional type, title, description), memory_edit changes an existing one. Every write is archived: history lists a file's previous versions, restore puts one back, log shows the edit and verdict log (judge your edits: a write you later find wrong is one restore away). Edits apply on the next turn.",
+      "description": "Read or edit this project's Harness² surface: AGENTS.local.md (system overlay), .temmo/memory/ OKF concepts (one fact per file, frontmatter type required), .temmo/tool-guidance.md, .agents/skills/<name>/SKILL.md, .temmo/scripts/<name>.mjs. action=list|ensure|read|write|memory_add|memory_edit|history|restore|log; memory_add files one fact in a call (name, text; optional type, title, description), memory_edit changes an existing one. Every write is archived: history lists a file's previous versions, restore puts one back, log shows the edit and verdict log (judge your edits: a write you later find wrong is one restore away). Edits apply on the next turn.",
       "inputSchema": {
         "type": "object",
         "required": [

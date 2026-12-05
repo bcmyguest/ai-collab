@@ -33,8 +33,9 @@ async function runCode(args, signal, readOnly) {
   if (typeof session !== "string" || !SESSION.test(session)) throw new Error("Pass the session label supplied by the temmo hook");
   const sandbox = codeSandbox(process.env, { readOnly });
   try {
-    await prepareSandbox({ sandbox });
-    const argv = await programArgv(sandbox);
+    // prepareSandbox names the sandbox it readied: the shared one from before the rename while it is the only one.
+    const ready = await prepareSandbox({ sandbox });
+    const argv = await programArgv({ ...sandbox, name: ready.name });
     signal.throwIfAborted();
     const run = await runProgram({
       argv, code, env: process.env, timeoutMs, signal, readOnly,

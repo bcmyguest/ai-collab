@@ -22,6 +22,7 @@ import { agentsRoute, type AgentDirectory } from "./agents-route.ts";
 import { threadChannelRoute, type ThreadChannelStore } from "./thread-channel-store.ts";
 import { isOperatorCredential } from "./operator-token.ts";
 import { taskRoute, type TaskHost } from "./task-route.ts";
+import { canonicalTopic, topicAliases } from "./names.ts";
 
 export const DEFAULT_RETENTION_MS = 7 * 24 * 3_600_000;
 const MESSAGE_MAX_BYTES = 64 * 1024;
@@ -187,6 +188,20 @@ export function openMemoryStore() {
   return store;
 }
 
+/**
+ * One topic's poll from the reads of each of its stored names: in id order, each event once, named as the client asked.
+ * A store returns a name's whole history for an id it does not hold, so after an id cursor only later ids are kept.
+ */
+function mergeAliased(reads: BusEvent[][], since: string, topic: string): BusEvent[] {
+  const byId = new Map<string, BusEvent>();
+  for (const ev of reads.flat()) byId.set(ev.id, ev);
+  const s = parseSince(since || "all");
+  return [...byId.values()]
+    .filter((ev) => s.kind !== "id" || Number(ev.id) > s.value)
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .map((ev) => ({ ...ev, topic }));
+}
+
 async function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -235,10 +250,11 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
         res.writeHead(400);
         return res.end("missing topic or message");
       }
-      const ev = await store.publish({ topic: body.topic, message: body.message, title: body.title || "", ...(typeof body.thread_id === "string" ? { threadId: body.thread_id } : {}), verified: operator });
+      // An ai-collab- topic is stored under its temmo- name, so readers of either name see it (docs/rename.md).
+      const ev = await store.publish({ topic: canonicalTopic(body.topic), message: body.message, title: body.title || "", ...(typeof body.thread_id === "string" ? { threadId: body.thread_id } : {}), verified: operator });
       hooks.onPublish?.({ id: ev.id, topic: body.topic, message: body.message, title: body.title || "", auth: req.headers.authorization || "" });
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify(ev));
+      return res.end(JSON.stringify({ ...ev, topic: body.topic }));
     }
 
     const put = /^\/([^/]+)$/.exec(url.pathname);
@@ -255,12 +271,12 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
       const title = url.searchParams.get("title") || "";
       const threadId = url.searchParams.get("thread_id");
       const ev = await store.publish({
-        topic, message, title, ...(threadId ? { threadId } : {}), verified: operator,
+        topic: canonicalTopic(topic), message, title, ...(threadId ? { threadId } : {}), verified: operator,
         attachment: { name, type: saved.type, size: saved.size, url: `${base()}/file/${saved.file}` },
       });
       hooks.onPublish?.({ id: ev.id, topic, message, title, auth: req.headers.authorization || "", attachment: { name, size: data.length } });
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify(ev));
+      return res.end(JSON.stringify({ ...ev, topic }));
     }
 
     const fileMatch = /^\/file\/([^/]+)$/.exec(url.pathname);
@@ -284,8 +300,9 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
         res.writeHead(refused.status, refused.headers || {});
         return res.end(refused.body);
       }
-      const cursor = await store.resolve([topic], since);
-      const out = await store.poll(topic, cursor.since);
+      const stored = topicAliases(topic);
+      const cursor = await store.resolve(stored, since);
+      const out = mergeAliased(await Promise.all(stored.map((name) => store.poll(name, cursor.since))), cursor.since, topic);
       res.writeHead(200, { "content-type": "application/x-ndjson" });
       const line = (ev: BusEvent) => JSON.stringify(cursor.reset ? { ...ev, reset: true } : ev);
       const keep = out.map(line);
@@ -297,9 +314,13 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
       const names = json[1].split(",").map(decodeURIComponent);
       const since = url.searchParams.get("since") || "";
       hooks.onSubscribe?.({ topics: names, since });
+      // Each stored name (temmo- and its ai-collab- alias) maps back to the name the client asked for.
+      const asked = new Map<string, string>();
+      for (const name of names) for (const stored of topicAliases(name)) if (!asked.has(stored)) asked.set(stored, name);
+      const stored = [...asked.keys()];
       let cursor: { since: string; reset: boolean };
       try {
-        cursor = await store.resolve(names, since);
+        cursor = await store.resolve(stored, since);
       } catch {
         res.writeHead(500);
         return res.end();
@@ -310,11 +331,12 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
       // lastSeen only guards against a duplicate the store could hand us twice.
       let lastSeen = 0n;
       const send = (ev: BusEvent) => {
-        if (closed || !names.includes(ev.topic)) return;
+        const topic = asked.get(ev.topic);
+        if (closed || !topic) return;
         const id = BigInt(ev.id);
         if (id <= lastSeen) return;
         lastSeen = id;
-        res.write(`${JSON.stringify(ev)}\n`);
+        res.write(`${JSON.stringify({ ...ev, topic })}\n`);
       };
       const keepalive = setInterval(() => {
         if (!closed) res.write(`${JSON.stringify({ id: "keepalive", time: 0, event: "keepalive", topic: names.join(",") })}\n`);
@@ -329,7 +351,7 @@ export function createBusServer({ store, token = "", operatorToken = "", baseUrl
       // A store may await its backlog read, so a client that left meanwhile is unsubscribed on arrival.
       let stop: () => void;
       try {
-        stop = await store.stream(names, cursor.since, send);
+        stop = await store.stream(stored, cursor.since, send);
       } catch {
         clearInterval(keepalive);
         return res.end();

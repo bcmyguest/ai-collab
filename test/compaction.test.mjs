@@ -7,7 +7,7 @@ import { activityFor } from "../runner/publish.ts";
 import { compactionFields } from "../lib/compaction.ts";
 import { envelopeToEvent, eventToEnvelope, parseWireEnvelope } from "../lib/agui.ts";
 
-const step = (stepName, metadata) => ({ type: EventType.STEP_FINISHED, stepName, ...(metadata ? { metadata: { aiCollab: { compaction: metadata } } } : {}) });
+const step = (stepName, metadata) => ({ type: EventType.STEP_FINISHED, stepName, ...(metadata ? { metadata: { temmo: { compaction: metadata } } } : {}) });
 
 test("compactionFields keeps known phases and counts, drops anything the harness did not report", () => {
   assert.deepEqual(compactionFields({ trigger: "auto", phase: "started" }), { trigger: "auto", phase: "started" });
@@ -24,7 +24,7 @@ test("a finished compaction step publishes a compact row with its compaction fie
 });
 
 test("a started step keeps its compacting text and gains the compaction field", () => {
-  assert.deepEqual(activityFor({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { aiCollab: { compaction: { trigger: "manual", phase: "started" } } } }),
+  assert.deepEqual(activityFor({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { temmo: { compaction: { trigger: "manual", phase: "started" } } } }),
     [{ type: "compact", input: "compacting", compaction: { trigger: "manual", phase: "started" } }]);
 });
 
@@ -63,7 +63,7 @@ test("Claude's compact_boundary becomes one finished step with the SDK token cou
   stream.push({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 182000, post_tokens: 31000 } });
   for (let i = 0; i < 200 && !out.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(out.map(e => [e.type, e.stepName, e.metadata]), [[EventType.STEP_FINISHED, "compact",
-    { aiCollab: { compaction: { trigger: "auto", phase: "finished", tokensBefore: 182000, tokensAfter: 31000 } } }]]);
+    { temmo: { compaction: { trigger: "auto", phase: "finished", tokensBefore: 182000, tokensAfter: 31000 } } }]]);
   await adapter.shutdown?.();
 });
 

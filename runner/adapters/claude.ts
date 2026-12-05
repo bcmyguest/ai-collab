@@ -118,7 +118,7 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
     const finished = run;
     run = null;
     if (!finished) return;
-    if (error) ctx.emit({ type: EventType.RUN_ERROR, message: error, metadata: { aiCollab: { runId: finished.runId } } });
+    if (error) ctx.emit({ type: EventType.RUN_ERROR, message: error, metadata: { temmo: { runId: finished.runId } } });
     else ctx.emit({ type: EventType.RUN_FINISHED, threadId, runId: finished.runId, outcome: { type: finished.cancelled ? "cancelled" : "success" } });
   }
 
@@ -171,14 +171,14 @@ function startSession({ query, ctx, nativeId, address, cwd, model, permission, e
         ctx.emit({
           type: EventType.TOOL_CALL_RESULT, toolCallId: block.tool_use_id, messageId: `${block.tool_use_id}:result`, role: "tool",
           content: textOf(block.content),
-          metadata: { aiCollab: { toolCallName: toolNames.get(block.tool_use_id) || "tool", failed: block.is_error === true } },
+          metadata: { temmo: { toolCallName: toolNames.get(block.tool_use_id) || "tool", failed: block.is_error === true } },
           ...attribution,
         });
       }
     } else if (msg.type === "system" && msg.subtype === "compact_boundary") {
       // The SDK reports a compaction once it has finished, so only the finished step is emitted.
       const { trigger, pre_tokens: tokensBefore, post_tokens: tokensAfter } = msg.compact_metadata ?? {};
-      ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { trigger, phase: "finished", tokensBefore, tokensAfter } } } });
+      ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { trigger, phase: "finished", tokensBefore, tokensAfter } } } });
     } else if (msg.type === "rate_limit_event") {
       // sdk.d.ts:6224; only a rejected window is a limit (lib/limits.ts).
       const limit = classifyLimit("claude", { kind: "rate_limit_event", rate_limit_info: msg.rate_limit_info });

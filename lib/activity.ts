@@ -1,6 +1,6 @@
 /**
  * Activity events: what each harness's hooks expose about a session's work, published to
- * ai-collab-<project>--activity for the operator UI. Thinking is never read. Text is stripped of
+ * temmo-<project>--activity for the operator UI. Thinking is never read. Text is stripped of
  * control and bidi characters and truncated so each message stays under the 4095-byte wire limit;
  * a larger tool result also travels whole as a .txt attachment.
  */

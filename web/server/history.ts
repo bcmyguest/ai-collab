@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { LEGACY_TOPIC_PREFIX, TOPIC_PREFIX } from "../../lib/names.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- events are stored and returned as JSON
 type Json = any;
@@ -32,6 +33,14 @@ export function openHistory(cfg: { stateDir: string; url: string; token?: string
       conversation TEXT NOT NULL, reader TEXT NOT NULL, sequence INTEGER NOT NULL,
       PRIMARY KEY (conversation, reader)
     );
+  `);
+  // Rows cached under an ai-collab- topic move to its temmo- name once, keeping their rowid (the read sequence);
+  // a row the new name already holds is dropped (docs/rename.md).
+  db.exec(`
+    UPDATE OR IGNORE events SET topic = '${TOPIC_PREFIX}' || substr(topic, ${LEGACY_TOPIC_PREFIX.length + 1}),
+      payload = CASE WHEN json_valid(payload) THEN json_set(payload, '$.topic', '${TOPIC_PREFIX}' || substr(topic, ${LEGACY_TOPIC_PREFIX.length + 1})) ELSE payload END
+      WHERE substr(topic, 1, ${LEGACY_TOPIC_PREFIX.length}) = '${LEGACY_TOPIC_PREFIX}';
+    DELETE FROM events WHERE substr(topic, 1, ${LEGACY_TOPIC_PREFIX.length}) = '${LEGACY_TOPIC_PREFIX}';
   `);
   const insert = db.prepare("INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?)");
   const select = db.prepare("SELECT rowid AS sequence, payload FROM events WHERE topic = ? ORDER BY time, rowid");

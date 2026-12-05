@@ -8,7 +8,7 @@ import { decideStop } from "../lib/stop.ts";
 import { askQuestion, openQuestions, requestWait, waitRequestedAt } from "../lib/questions.ts";
 
 const SESSION = "aabbccddeeff0123";
-const ALL = "ai-collab-demo--to--all";
+const ALL = "temmo-demo--to--all";
 
 async function setup(t, extra = {}) {
   const fake = await startFakeNtfy();

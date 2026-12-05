@@ -9,7 +9,7 @@ import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { peerEnv } from "./helpers/env.mjs";
 
 const SESSION = "aabbccddeeff0123";
-const TOPIC = "ai-collab-demo--to--all";
+const TOPIC = "temmo-demo--to--all";
 
 test("MCP channel_history returns the channel oldest first without advancing the inbox", { timeout: 10000 }, async (t) => {
   const fake = await startFakeNtfy();

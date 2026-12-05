@@ -50,7 +50,7 @@ test("closing a spawned child with queued input starts no wake run", async () =>
     const parent = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
     const child = (await runner.start({ project: "demo", harness: "codex", prompt: "hang please", place: "folder", managed: true, parent, spawn: true, system: false })).session;
     await until(() => runner.get(child).status === "running", "the child running");
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(child.split("#")[1], "for later", { priority: "fyi" }));
+    const ev = fake.inject("temmo-demo--to--codex", direct(child.split("#")[1], "for later", { priority: "fyi" }));
     await new Promise((r) => setTimeout(r, 300));
     await runner.closeChild(child, parent);
     await until(() => runner.get(child).status === "ended", "the child ended");

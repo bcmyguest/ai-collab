@@ -178,7 +178,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
     s.ctx.emit({
       type: EventType.TOOL_CALL_RESULT, toolCallId: callId(data), messageId: `${callId(data)}:result`, role: "tool",
       content: failed ? errorText(data) : contentText(data.content),
-      metadata: { aiCollab: { toolCallName: s.tools.get(callId(data)) ?? "tool", failed } },
+      metadata: { temmo: { toolCallName: s.tools.get(callId(data)) ?? "tool", failed } },
     });
   }
 
@@ -237,7 +237,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
       case "session.execution.failed": {
         // The provider's HTTP status rides in the RUN_ERROR metadata, so lib/limits.ts can classify a bare 429 (UNVERIFIED field names).
         const status = statusOf(data);
-        return ours(s, data) && endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: errorText(data), metadata: { aiCollab: { runId, ...(status ? { status } : {}) } } }));
+        return ours(s, data) && endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: errorText(data), metadata: { temmo: { runId, ...(status ? { status } : {}) } } }));
       }
       case "session.text.ended":
         if (s.run) {
@@ -259,11 +259,11 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
       case "session.tool.success": return toolResult(s, data, false);
       case "session.tool.failed": return toolResult(s, data, true);
       case "session.compaction.started":
-        return s.ctx.emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { aiCollab: { compaction: { trigger: data.reason, phase: "started" } } } });
+        return s.ctx.emit({ type: EventType.STEP_STARTED, stepName: "compact", metadata: { temmo: { compaction: { trigger: data.reason, phase: "started" } } } });
       case "session.compaction.ended":
-        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { phase: "finished" } } } });
+        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { phase: "finished" } } } });
       case "session.compaction.failed":
-        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { phase: "failed" } } } });
+        return s.ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { phase: "failed" } } } });
     }
   }
 
@@ -296,7 +296,7 @@ export function createOpenCodeAdapter({ env = process.env, retryMs = RETRY_MS, e
     const mine = (m: Json) => m?.type === "assistant" && typeof m?.time?.completed === "number" && m.time.completed >= run.startedAt;
     const last = (r.ok && Array.isArray(r.body?.data) ? r.body.data : []).find(mine);
     if (!last || last.finish === "error") {
-      endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: "the OpenCode run ended while the event stream was down", metadata: { aiCollab: { runId } } }));
+      endRun(s, (runId: string) => ({ type: EventType.RUN_ERROR, message: "the OpenCode run ended while the event stream was down", metadata: { temmo: { runId } } }));
       return;
     }
     const text = (Array.isArray(last.content) ? last.content : [])

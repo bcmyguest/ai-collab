@@ -37,7 +37,7 @@ function writeTeam(dir, name, text) {
 test("a project team.dot overrides a global team.dot of the same name", () => {
   const { env, cfg, root, globalDir } = setup();
   writeTeam(globalDir, "shared", dot("shared", "Global role."));
-  writeTeam(path.join(root, ".ai-collab", "teams"), "shared", dot("shared", "Project role."));
+  writeTeam(path.join(root, ".temmo", "teams"), "shared", dot("shared", "Project role."));
   const entry = listPatterns(cfg, env).shared;
   assert.equal(entry.source, "project");
   assert.equal(entry.roles[0].responsibility, "Project role.");
@@ -89,7 +89,7 @@ test("saveTeamText writes canonical text and reads back as a project team", asyn
   const { env, cfg, root } = setup();
   const saved = await saveTeamText(cfg, "pipe", dot("pipe"), env, MODELS);
   assert.equal(saved.source, "project");
-  const file = path.join(root, ".ai-collab", "teams", "pipe", "team.dot");
+  const file = path.join(root, ".temmo", "teams", "pipe", "team.dot");
   assert.equal(saved.file, file);
   assert.equal(readFileSync(file, "utf8"), dot("pipe"), "the file keeps the text as written");
   assert.equal(listPatterns(cfg, env).pipe.roles[1].harness, "codex");

@@ -42,7 +42,7 @@ export function createFakeAdapter({ harness = "codex", capabilities = {}, openEr
           ctx.emit({
             type: EventType.TOOL_CALL_RESULT, toolCallId, messageId: `${toolCallId}:result`, role: "tool",
             content: failed ? "denied by the operator" : `ran ${approve[1]}`,
-            metadata: { aiCollab: { toolCallName: "Bash", failed } },
+            metadata: { temmo: { toolCallName: "Bash", failed } },
           });
         }
       } else if (/\bhang\b/.test(input.text)) {
@@ -87,7 +87,7 @@ export function createFakeAdapter({ harness = "codex", capabilities = {}, openEr
         async compact() {
           calls.push({ op: "compact", nativeId, running: Boolean(running) });
           if (running) throw new Error(`${harness}: finish the running turn before compacting`);
-          ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { aiCollab: { compaction: { trigger: "manual", phase: "finished", tokensBefore: 90000, tokensAfter: 20000 } } } });
+          ctx.emit({ type: EventType.STEP_FINISHED, stepName: "compact", metadata: { temmo: { compaction: { trigger: "manual", phase: "finished", tokensBefore: 90000, tokensAfter: 20000 } } } });
           return { before: 90000, after: 20000 };
         },
       } : {}),

@@ -119,7 +119,7 @@ test("an approve-allow decision reaches the agent as allow_once", async () => {
   const decision = readLines(t.env.FAKE_CURSOR_LOG).find((e) => e.kind === "decision");
   assert.equal(decision.response.outcome.optionId, "allow-once");
   const result = ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT);
-  assert.equal(result.metadata.aiCollab.failed, false);
+  assert.equal(result.metadata.temmo.failed, false);
   for (const e of ctx.events) assert.equal(eventProblem(e), null, `${e.type}: ${eventProblem(e)}`);
   await handle.close();
 });
@@ -137,7 +137,7 @@ test("an approval the operator denies reaches the agent as reject_once", async (
   await until(() => finished(ctx), "RUN_FINISHED");
   const decision = readLines(t.env.FAKE_CURSOR_LOG).find((e) => e.kind === "decision");
   assert.equal(decision.response.outcome.optionId, "reject-once");
-  assert.equal(ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.aiCollab.failed, true);
+  assert.equal(ctx.events.find((e) => e.type === EventType.TOOL_CALL_RESULT).metadata.temmo.failed, true);
   await handle.close();
 });
 
@@ -182,7 +182,7 @@ test("full-access creates the project sandbox and runs acp --force inside it", a
   const handle = await adapter.open(optionsFor(t, { place: "openshell", permissionMode: "full-access", permission: { force: true } }), ctx);
   const calls = readLines(t.env.FAKE_OPENSHELL_LOG);
   assert.deepEqual(calls[0], ["sandbox", "list", "-o", "json"]);
-  assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "ai-collab.managed=true", "--label", "ai-collab.project=demo", "--label", "ai-collab.kind=session", "--label", "ai-collab.owner=demo", "--label", `ai-collab.version=${VERSION}`]);
+  assert.deepEqual(calls[1], ["sandbox", "create", "--name", "ai-collab-demo", "--no-tty", "--detach", "--label", "temmo.managed=true", "--label", "temmo.project=demo", "--label", "temmo.kind=session", "--label", "temmo.owner=demo", "--label", `temmo.version=${VERSION}`]);
   const exec = calls.find((c) => c[1] === "exec" && c.includes("acp"));
   assert.deepEqual(exec.slice(0, 7), ["sandbox", "exec", "--no-tty", "-n", "ai-collab-demo", "--env", "TEMMO_OWNED=cursor"]);
   assert.deepEqual(exec.slice(exec.indexOf("--") + 1), ["cursor-agent", "--force", "acp"]);

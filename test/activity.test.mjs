@@ -174,7 +174,7 @@ test("claimInbox never reads the activity topic and ignores activity envelopes e
   const alice = loadConfig(peerEnv(fake, { peer: "alice" }));
   const bob = { ...loadConfig(peerEnv(fake, { peer: "bob" })), session: "0000000000000001" };
   await publishActivity(bob, "claude", [{ type: "prompt", input: "do the thing" }, { type: "text", output: "@alice look" }]);
-  fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "activity", from: "bob", session: bob.session, type: "text", output: "stray" }));
+  fake.inject("temmo-demo--to--all", JSON.stringify({ v: 1, kind: "activity", from: "bob", session: bob.session, type: "text", output: "stray" }));
   await sendMessage(bob, "alice", "real message");
   assert.deepEqual((await claimInbox(alice)).map((m) => m.body), ["real message"]);
   assert.ok(fake.state.polls.every((p) => p.topic !== TOPIC));
@@ -237,7 +237,7 @@ test("UI streams activity per session and as a project overview, never as chat, 
   assert.equal((await ui.file("../secret.txt")).status, 404);
 
   // A text file sent on a chat topic is never served, and images are never served from the activity topic.
-  await publish(bob, "ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "msg", from: "bob", to: "all", body: "notes" }),
+  await publish(bob, "temmo-demo--to--all", JSON.stringify({ v: 1, kind: "msg", from: "bob", to: "all", body: "notes" }),
     { attach: { filename: "notes.txt", data: Buffer.from("chat text file") } });
   const withText = await next(chat, "state", ({ messages }) => messages.some(({ body }) => body === "notes"));
   assert.deepEqual(withText.messages.map((m) => [m.body, m.attachment]), [["carol prompt", undefined], ["chat only", undefined], ["notes", undefined]]);

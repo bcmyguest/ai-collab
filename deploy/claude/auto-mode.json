@@ -22,7 +22,7 @@
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
       "### User-specific",
       "**Primary use of Claude Code**: software development",
-      "**Trusted repo**: /home/b/ai-collab and its git worktrees (~/ai-collab-wt-*, ~/ai-collab/.claude/worktrees/*), remote github.com/bcmyguest/temmo. Pushing a non-main branch there and opening a PR is routine; only the operator pushes main.",
+      "**Trusted repo**: /home/b/ai-collab and its git worktrees (~/temmo-wt-*, ~/ai-collab-wt-*, ~/ai-collab/.claude/worktrees/*), remote github.com/bcmyguest/temmo. Pushing a non-main branch there and opening a PR is routine; only the operator pushes main.",
       "**Org-specific CLIs**: None configured",
       "**Agent sandboxes**: OpenShell sandboxes named aic-* or temmo-* are the agents' own isolated workspaces. `openshell sandbox exec|upload|download|start|stop|list` on them is local work inside the trust boundary. Changing their network policy or egress hosts is not: the operator does that.",
       "**Scratch space**: /tmp/h2v2, /tmp/fh, /tmp/dbg and $CLAUDE_JOB_DIR are agent scratch directories inside project scope."

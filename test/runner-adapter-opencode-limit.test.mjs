@@ -48,10 +48,10 @@ async function failedRun(t, data) {
 
 test("a provider 429 on the failed execution reaches RUN_ERROR metadata and classifies as an UNVERIFIED bare rate limit", async (t) => {
   const { error, runId } = await failedRun(t, { status: 429, error: { message: "Too Many Requests" } });
-  assert.equal(error.metadata.aiCollab.runId, runId);
-  assert.equal(error.metadata.aiCollab.status, 429);
+  assert.equal(error.metadata.temmo.runId, runId);
+  assert.equal(error.metadata.temmo.status, 429);
   assert.equal(eventProblem(error), null);
-  const limit = limitFromRunError("opencode", error.message, error.metadata.aiCollab);
+  const limit = limitFromRunError("opencode", error.message, error.metadata.temmo);
   assert.equal(limit?.harness, "opencode");
   assert.equal(limit?.source, "UNVERIFIED HTTP 429 from provider");
   // A bare 429 names no window and no explicit limit wording: the card reads "Rate limited".
@@ -62,14 +62,14 @@ test("a provider 429 on the failed execution reaches RUN_ERROR metadata and clas
 
 test("a status nested in the provider error still reaches RUN_ERROR metadata", async (t) => {
   const { error } = await failedRun(t, { error: { message: "provider said no", statusCode: 429 } });
-  assert.equal(error.metadata.aiCollab.status, 429);
-  assert.equal(limitFromRunError("opencode", error.message, error.metadata.aiCollab)?.source, "UNVERIFIED HTTP 429 from provider");
+  assert.equal(error.metadata.temmo.status, 429);
+  assert.equal(limitFromRunError("opencode", error.message, error.metadata.temmo)?.source, "UNVERIFIED HTTP 429 from provider");
 });
 
 test("an execution failure without a status carries none, so only the text can classify it", async (t) => {
   const { error } = await failedRun(t, { error: { message: "provider quota exceeded" } });
-  assert.equal("status" in error.metadata.aiCollab, false);
-  const limit = limitFromRunError("opencode", error.message, error.metadata.aiCollab);
+  assert.equal("status" in error.metadata.temmo, false);
+  const limit = limitFromRunError("opencode", error.message, error.metadata.temmo);
   assert.equal(limit?.source, "UNVERIFIED provider error text");
   assert.equal(limit?.wording, true);
 });

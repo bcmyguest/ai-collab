@@ -3,6 +3,7 @@
  * (docs/roadmap.md stage 3, piece 3, decision 3). The runner buffers one tracker per session and flushes it at turn end.
  */
 import { stripControl } from "./format.ts";
+import { ourMetadata } from "./names.ts";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- adapter events are untrusted JSON, read field by field
 type Json = any;
@@ -72,7 +73,7 @@ function trackResult(a: PadActivity, e: Json): void {
   const entry = typeof id === "string" ? a.running.get(id) : undefined;
   if (!entry) return;
   a.running.delete(id);
-  const failed = e.metadata?.aiCollab?.failed === true;
+  const failed = ourMetadata(e.metadata)?.failed === true;
   if (entry.kind === "file" && !failed) for (const path of entry.paths) addChange(a, `${entry.verb} ${path}`);
   else if (entry.kind === "commit" && !failed) addChange(a, commitLine(entry.command));
   else if (entry.kind === "verify") a.verify.set(entry.command, `${oneLine(entry.command)}: ${outcomeOf(String(e.content ?? ""), failed)}`);

@@ -524,7 +524,7 @@ export default function cursorAdapter(config = {}) {
         session.ctx.emit({
           type: EventType.TOOL_CALL_RESULT, toolCallId: update.toolCallId, messageId: `${update.toolCallId}:result`, role: "tool",
           content: resultText(update, failed),
-          metadata: { aiCollab: { toolCallName: session.tools.get(update.toolCallId) ?? "tool", failed } },
+          metadata: { temmo: { toolCallName: session.tools.get(update.toolCallId) ?? "tool", failed } },
         });
         session.tools.delete(update.toolCallId);
         return;
@@ -623,7 +623,7 @@ export default function cursorAdapter(config = {}) {
     session.run = null;
     // The message carries the ACP code, data and stderr tail too, so a limit classifier sees everything the error had.
     const text = errorText(error);
-    session.ctx.emit({ type: EventType.RUN_ERROR, message: text, metadata: { aiCollab: { runId: run.runId, ...(error?.code !== undefined ? { code: error.code } : {}) } } });
+    session.ctx.emit({ type: EventType.RUN_ERROR, message: text, metadata: { temmo: { runId: run.runId, ...(error?.code !== undefined ? { code: error.code } : {}) } } });
   }
 
   const threadOf = (session) => `cursor#${sessionLabel(session.sessionId)}`;

@@ -144,6 +144,6 @@ test("a tag start naming an unknown thread is refused and starts nothing", async
   const sent = await send(ui, { thread: ID(9) })("all", "@pi hello");
   assert.doesNotMatch(String(sent.detail || ""), /starting a new session/);
   assert.equal(starts.length, 0, "a start never runs on a thread that does not exist");
-  const notes = fake.state.publishes.filter((p) => p.topic === "ai-collab-demo--to--all").map((p) => parseWireEnvelope(p.message)).filter((e) => e?.system === true);
+  const notes = fake.state.publishes.filter((p) => p.topic === "temmo-demo--to--all").map((p) => parseWireEnvelope(p.message)).filter((e) => e?.system === true);
   assert.ok(notes.some((e) => /did not start.*thread/i.test(e.body)), "the refusal is visible in the chat");
 });

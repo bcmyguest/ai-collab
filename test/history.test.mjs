@@ -6,7 +6,7 @@ import { claimInbox, sendMessage } from "../lib/messaging.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { peerEnv } from "./helpers/env.mjs";
 
-const TOPIC = "ai-collab-demo--to--all";
+const TOPIC = "temmo-demo--to--all";
 
 function run(argv, env) {
   let out = "";

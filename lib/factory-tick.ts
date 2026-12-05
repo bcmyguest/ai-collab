@@ -1,8 +1,9 @@
 // One scheduled factory tick: the merge sweep, then the factory run unless one is unsettled. Off until defaults.json
 // has "factory": true, so the schedule can point here before the operator turns it on.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { autoDefaults } from "./config.ts";
+import { REPO_DIR, repoDir } from "./names.ts";
 import { mergeSweep } from "./merge-sweep.ts";
 import { patternTick } from "./pattern-tick.ts";
 import { openTasks } from "./tasks.ts";
@@ -13,14 +14,20 @@ import type { Cfg } from "./messaging.ts";
 type Json = any;
 
 export const FACTORY_TASK = "Run the factory: groom the backlog from the CEO direction, build ready tasks in three lanes, blitz every 5 merges.";
-export const FACTORY_CONFIG = ".ai-collab/factory/factory.json";
+export const FACTORY_CONFIG = `${REPO_DIR}/factory/factory.json`;
+
+/** The repo-relative factory.json: under .temmo, or the old .ai-collab while setup has not moved it. */
+export function factoryConfig(root: string): string {
+  return `${basename(repoDir(root))}/factory/factory.json`;
+}
 export const DEFAULT_MISSION = "MISSION.md";
 
 /** The repo's mission file, repo-relative: factory.json "mission", else MISSION.md. Throws on a path that leaves the repo. */
 export function missionPath(root: string): string {
-  const file = join(root, FACTORY_CONFIG);
+  const config = factoryConfig(root);
+  const file = join(root, config);
   const mission = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).mission ?? DEFAULT_MISSION : DEFAULT_MISSION;
-  if (typeof mission !== "string" || !mission || mission.startsWith("/") || mission.split("/").includes("..")) throw new Error(`${FACTORY_CONFIG} mission must be a repo-relative path`);
+  if (typeof mission !== "string" || !mission || mission.startsWith("/") || mission.split("/").includes("..")) throw new Error(`${config} mission must be a repo-relative path`);
   return mission;
 }
 
@@ -30,7 +37,7 @@ export async function factoryTick({ cfg, root, runner, env = process.env, run, t
 }): Promise<string[]> {
   if (autoDefaults(env)?.factory !== true) return ['skipped: factory is off; set "factory": true in defaults.json to run it'];
   const mission = missionPath(root);
-  if (!existsSync(join(root, mission))) return [`skipped: no mission file ${mission}; write the product vision there or set "mission" in ${FACTORY_CONFIG}`];
+  if (!existsSync(join(root, mission))) return [`skipped: no mission file ${mission}; write the product vision there or set "mission" in ${factoryConfig(root)}`];
   const lines = (await mergeSweep({ cwd: root, tasks, ...(run ? { run } : {}) }))
     .filter((item) => item.action !== "skipped")
     .map((item) => `sweep: #${item.pr} ${item.action}${item.task ? ` (${item.task})` : ""}: ${item.detail}`);

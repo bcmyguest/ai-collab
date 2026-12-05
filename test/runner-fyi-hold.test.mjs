@@ -20,11 +20,11 @@ test("an fyi to an idle owned session starts no turn and joins the next input", 
     await new Promise((r) => setTimeout(r, 50));
     const { session, nativeId } = await runner.start({ project: "demo", harness: "codex", prompt: "first" });
     await until(() => runner.get(session).status === "idle", "idle");
-    fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "FYI: CI is green", { priority: "fyi" }));
+    fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "FYI: CI is green", { priority: "fyi" }));
     await new Promise((r) => setTimeout(r, 600));
     assert.deepEqual(sends(adapter, "CI is green"), [], "the fyi started a turn on the idle session");
     assert.equal(runner.get(session).status, "idle");
-    fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "please rebase"));
+    fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "please rebase"));
     await until(() => sends(adapter, "please rebase").length === 1, "the next direct message runs");
     const [turn] = sends(adapter, "please rebase");
     assert.match(turn.text, /CI is green[\s\S]*please rebase/, "the held fyi runs with the next input, first");
@@ -46,7 +46,7 @@ test("an fyi to an ended owned session does not wake it", async () => {
     await until(() => runner.get(session).status === "idle", "idle");
     await runner.close(session);
     await until(() => runner.get(session).status === "ended", "ended");
-    const ev = fake.inject("ai-collab-demo--to--codex", direct(sessionLabel(nativeId), "FYI: CI is green", { priority: "fyi" }));
+    const ev = fake.inject("temmo-demo--to--codex", direct(sessionLabel(nativeId), "FYI: CI is green", { priority: "fyi" }));
     await new Promise((r) => setTimeout(r, 600));
     assert.equal(durable.status(`${WAKE}:${session}:${ev.id}`) ?? null, null, "the fyi woke the ended session");
     assert.deepEqual(sends(adapter, "CI is green"), []);

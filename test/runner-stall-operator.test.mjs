@@ -12,7 +12,7 @@ import { createFakeAdapter } from "../runner/adapters/fake.ts";
 import { startFakeNtfy } from "./helpers/fake-ntfy.mjs";
 import { fileEnd, tempDir } from "./helpers/tmp.mjs";
 
-const TO_ALL = "ai-collab-demo--to--all";
+const TO_ALL = "temmo-demo--to--all";
 
 async function until(check, what, ms = 4000) {
   const end = Date.now() + ms;

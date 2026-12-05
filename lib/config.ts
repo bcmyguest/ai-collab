@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { readJson } from "./store.ts";
-import { appDir } from "./names.ts";
+import { TOPIC_PREFIX, appDir } from "./names.ts";
 import { claudePermissionError, FALLBACK_MODEL, formatHarnessModel, parseHarnessModel } from "./harness.ts";
 
 export const DEFAULT_URL = "http://127.0.0.1:8794";
@@ -58,15 +58,15 @@ export function isGithubLogin<T>(login: T): login is T & string {
 
 // Topics are project-scoped, use only [a-z0-9-], and stay within ntfy's 64-char limit
 // (worst case: 10 + 24 + 6 + 24 = 64).
-export const statusTopic = (project: string) => `ai-collab-${project}--status`;
-export const inboxTopic = (project: string, peer: string) => `ai-collab-${project}--to--${peer}`;
-export const broadcastTopic = (project: string) => `ai-collab-${project}--to--all`;
+export const statusTopic = (project: string) => `${TOPIC_PREFIX}${project}--status`;
+export const inboxTopic = (project: string, peer: string) => `${TOPIC_PREFIX}${project}--to--${peer}`;
+export const broadcastTopic = (project: string) => `${TOPIC_PREFIX}${project}--to--all`;
 // Read receipts for delivered messages; never read by claimInbox and never rendered as chat.
-export const receiptsTopic = (project: string) => `ai-collab-${project}--receipts`;
+export const receiptsTopic = (project: string) => `${TOPIC_PREFIX}${project}--receipts`;
 // Hook activity stream; never read by claimInbox and never rendered as chat.
-export const activityTopic = (project: string) => `ai-collab-${project}--activity`;
+export const activityTopic = (project: string) => `${TOPIC_PREFIX}${project}--activity`;
 // A thread channel's posts (docs/threads.md "Thread channels"); delivery reads the inboxes, never this topic.
-export const threadTopic = (project: string, threadId: string) => `ai-collab-${project}--th-${threadId.replace(/^th_/, "")}`;
+export const threadTopic = (project: string, threadId: string) => `${TOPIC_PREFIX}${project}--th-${threadId.replace(/^th_/, "")}`;
 
 function intEnv(raw: string | undefined, fallback: number, min: number, max: number): number {
   const n = Number.parseInt(raw ?? "", 10);
@@ -87,6 +87,15 @@ export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
 export function autoDefaults(env: NodeJS.ProcessEnv = process.env): Json {
   const value = readJson(path.join(configDir(env), "defaults.json"));
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+
+/**
+ * The host's temmo checkout, which deploy, landing and prune's protection use: TEMMO_HOST_CHECKOUT, else defaults.json
+ * "hostCheckout", else ~/ai-collab, where the first host keeps it (docs/rename.md). Set either one to move the checkout.
+ */
+export function hostCheckout(env: NodeJS.ProcessEnv = process.env): string {
+  const set = env.TEMMO_HOST_CHECKOUT || autoDefaults(env)?.hostCheckout;
+  return typeof set === "string" && path.isAbsolute(set) ? path.resolve(set) : path.join(env.HOME || homedir(), "ai-collab");
 }
 
 /** Whether the host deploys origin/main on a timer: TEMMO_AUTO_DEPLOY when set, else defaults.json autoDeploy; off by default. */

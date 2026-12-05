@@ -63,7 +63,7 @@ for (const managed of [true, false]) {
       const nativeId = `codex-thread-member-${managed}`;
       const label = sessionLabel(nativeId);
       await recordSession({ ...ctx.cfg, peer: "codex", session: label }, { id: nativeId, cwd: ctx.root, harness: "codex", event: "stop", managed });
-      const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "new work"));
+      const ev = fake.inject("temmo-demo--to--codex", direct(label, "new work"));
       await runner.pump();
       await until(() => durable.status(`${WAKE}:codex#${label}:${ev.id}`)?.status === "SUCCESS", "wake");
       assert.deepEqual(resumed, [{ managed, env: managed ? "1" : undefined }]);
@@ -89,7 +89,7 @@ test("a later wake of an adopted managed session, after a runner restart, keeps 
     try {
       // The hook writes the registry again at each Stop; a stale seenAt would skip the wake.
       await recordSession({ ...ctx.cfg, peer: "codex", session: label }, { id: nativeId, cwd: ctx.root, harness: "codex", event: "stop" });
-      const ev = fake.inject("ai-collab-demo--to--codex", direct(label, body));
+      const ev = fake.inject("temmo-demo--to--codex", direct(label, body));
       await runner.pump();
       await until(() => durable.status(`${WAKE}:codex#${label}:${ev.id}`)?.status === "SUCCESS", body);
       results.push(...resumed);
@@ -118,7 +118,7 @@ for (const [what, owned, registry] of [["owned record", true, false], ["registry
     const runner = createRunner({ projects: [ctx.cfg], adapters: new Map([["codex", adapter]]), durable, env: ctx.env, startGapMs: 0, watch: false, pumpMs: 0 });
     await runner.boot();
     try {
-      const ev = fake.inject("ai-collab-demo--to--codex", direct(label, "resume"));
+      const ev = fake.inject("temmo-demo--to--codex", direct(label, "resume"));
       await runner.pump();
       await until(() => durable.status(`${WAKE}:codex#${label}:${ev.id}`)?.status === "SUCCESS", "wake");
       assert.deepEqual(resumed, [{ managed: true, env: "1" }]);

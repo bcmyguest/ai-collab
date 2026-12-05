@@ -18,9 +18,9 @@ test("enabled with project and peer; default URL and scoped topics", () => {
   const cfg = loadConfig(base);
   assert.equal(cfg.enabled, true);
   assert.equal(cfg.url, "http://127.0.0.1:8794");
-  assert.equal(statusTopic("demo"), "ai-collab-demo--status");
-  assert.equal(inboxTopic("demo", "alice"), "ai-collab-demo--to--alice");
-  assert.equal(broadcastTopic("demo"), "ai-collab-demo--to--all");
+  assert.equal(statusTopic("demo"), "temmo-demo--status");
+  assert.equal(inboxTopic("demo", "alice"), "temmo-demo--to--alice");
+  assert.equal(broadcastTopic("demo"), "temmo-demo--to--all");
 });
 
 test("URL is normalised and must be http(s)", () => {

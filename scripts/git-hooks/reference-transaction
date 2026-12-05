@@ -12,8 +12,8 @@ loaded code live in this checkout. Commit on top of main, update it with
   git pull --ff-only
 and if local main is ahead of origin, push it: git push origin main.
 To merge, rebase or rewrite history, use a worktree:
-  git worktree add -b fix/<name> ~/ai-collab-wt-<name> origin/main
-  git -C ~/ai-collab-wt-<name> push origin HEAD:main
+  git worktree add -b fix/<name> ~/temmo-wt-<name> origin/main
+  git -C ~/temmo-wt-<name> push origin HEAD:main
   git pull --ff-only
 MSG
   exit 1

@@ -40,7 +40,7 @@ test("a Cursor hook run from home files its event under workspace_roots, not hom
     const [code] = await once(child, "close");
     assert.equal(code, 0);
     const topics = fake.state.publishes.map((p) => p.topic);
-    assert.ok(topics.includes("ai-collab-webshop--activity"), JSON.stringify(topics));
+    assert.ok(topics.includes("temmo-webshop--activity"), JSON.stringify(topics));
     assert.ok(!topics.some((t) => t.startsWith("temmo-" + path.basename(dir))), JSON.stringify(topics));
     const label = sessionLabel(input.conversation_id);
     assert.ok(existsSync(path.join(dir, ".local", "state", "temmo", "webshop", "sessions", "cursor", `${label}.json`)));

@@ -36,7 +36,7 @@ test("eventProblem accepts each supported AG-UI event and rejects malformed ones
     { type: EventType.STATE_DELTA, delta: [{ op: "replace", path: "/contextTokens", value: 5 }] },
     { type: EventType.CUSTOM, name: NOTICE, value: "hi" },
     { ...RUN, type: EventType.RUN_FINISHED, outcome: { type: "success" } },
-    { type: EventType.RUN_ERROR, message: "boom", metadata: { aiCollab: { runId: RUN.runId } } },
+    { type: EventType.RUN_ERROR, message: "boom", metadata: { temmo: { runId: RUN.runId } } },
   ];
   assert.deepEqual(good.map((e) => e.type), EVENT_TYPES);
   for (const e of good) assert.equal(eventProblem(e), null, e.type);
@@ -59,21 +59,21 @@ test("activityFor maps events onto the existing activity row types", () => {
   assert.deepEqual(activityFor({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m", delta: "x" }), []);
   assert.deepEqual(activityFor({
     type: EventType.TEXT_MESSAGE_CHUNK, messageId: "m", delta: "hi", subagentRunId: "a",
-    metadata: { aiCollab: { subagentType: "t" } },
+    metadata: { temmo: { subagentType: "t" } },
   }), [{ type: "text", output: "hi", callId: "m", agent: { id: "a", type: "t" } }]);
   assert.equal(activityFor({
     type: EventType.TOOL_CALL_RESULT, toolCallId: "c", messageId: "m", content: "no",
-    metadata: { aiCollab: { toolCallName: "Bash", failed: true } },
+    metadata: { temmo: { toolCallName: "Bash", failed: true } },
   })[0].type, "error");
   assert.deepEqual(activityFor({
     ...RUN, type: EventType.RUN_FINISHED, outcome: { type: "cancelled" },
-    metadata: { aiCollab: { reason: "runner restarted" } },
+    metadata: { temmo: { reason: "runner restarted" } },
   }), [{ type: "stop", input: "turn ended · interrupted · runner restarted" }]);
   assert.deepEqual(activityFor({
-    type: EventType.RUN_ERROR, message: "boom", metadata: { aiCollab: { runId: RUN.runId } },
+    type: EventType.RUN_ERROR, message: "boom", metadata: { temmo: { runId: RUN.runId } },
   }).map((r) => r.type), ["error", "stop"]);
   assert.deepEqual(activityFor({
-    type: EventType.STEP_STARTED, stepName: "compact", metadata: { aiCollab: { note: "auto" } },
+    type: EventType.STEP_STARTED, stepName: "compact", metadata: { temmo: { note: "auto" } },
   }), [{ type: "compact", input: "compacting · auto" }]);
 });
 

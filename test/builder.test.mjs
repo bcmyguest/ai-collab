@@ -87,7 +87,7 @@ async function withTask(l) {
 
 const readJsonLines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const task = (l) => JSON.parse(readFileSync(taskStoreFile("demo", l.env), "utf8")).tasks.find((t) => t.id === "smoke-task");
-const wtGit = (l, ...args) => execFileSync("git", ["-C", path.join(l.home, "ai-collab-wt-smoke-task"), ...args], { encoding: "utf8" });
+const wtGit = (l, ...args) => execFileSync("git", ["-C", path.join(l.home, "temmo-wt-smoke-task"), ...args], { encoding: "utf8" });
 
 test("builder start leaves a paused project’s task and worktree untouched", async () => {
   const l = lab();
@@ -144,9 +144,9 @@ test("builder start runs the agent in its own sandbox and lands its commit on th
   l.env.FAKE_OPENSHELL_UPLOAD_TASKS = taskFile;
   const res = await l.cli("builder", "start", "--task", "smoke-task", "--harness", "cursor", "--brief", l.brief);
   assert.equal(res.code, 0, res.err);
-  assert.match(res.out, new RegExp(`^builder-smoke-task\tsmoke-task\t${SANDBOX}\t.*ai-collab-wt-smoke-task\tbuilder/smoke-task\n$`));
+  assert.match(res.out, new RegExp(`^builder-smoke-task\tsmoke-task\t${SANDBOX}\t.*temmo-wt-smoke-task\tbuilder/smoke-task\n$`));
   const [run] = readJsonLines(l.env.FAKE_SYSTEMD_LOG).filter((a) => a[0] === "systemd-run");
-  for (const flag of ["--user", "--collect", "--unit=builder-smoke-task", `--working-directory=${path.join(l.home, "ai-collab-wt-smoke-task")}`, "--setenv=TEMMO_PROJECT=demo", "--setenv=TEMMO_BUILDER_TASK=smoke-task"]) assert.ok(run.includes(flag), flag);
+  for (const flag of ["--user", "--collect", "--unit=builder-smoke-task", `--working-directory=${path.join(l.home, "temmo-wt-smoke-task")}`, "--setenv=TEMMO_PROJECT=demo", "--setenv=TEMMO_BUILDER_TASK=smoke-task"]) assert.ok(run.includes(flag), flag);
   assert.deepEqual(run.slice(-3), ["builder", "run", "smoke-task"]);
   const uploads = readJsonLines(taskFile + ".uploads");
   assert.ok(uploads.length > 0);
@@ -185,7 +185,7 @@ test("builder start runs the agent in its own sandbox and lands its commit on th
   // The capture was replayed into oncebitten on the host with the host worktree path.
   const [capture] = readJsonLines(l.env.FAKE_ONCEBITTEN_LOG);
   assert.deepEqual(capture.args, ["capture", "--host", "cursor"]);
-  assert.equal(JSON.parse(capture.payload).cwd, path.join(l.home, "ai-collab-wt-smoke-task"));
+  assert.equal(JSON.parse(capture.payload).cwd, path.join(l.home, "temmo-wt-smoke-task"));
   // The auth token never reaches argv or a log.
   for (const file of [l.env.FAKE_OPENSHELL_LOG, l.env.FAKE_SYSTEMD_LOG, l.env.FAKE_SYSTEMD_UNIT_LOG, l.env.FAKE_BUILDER_LOG]) {
     assert.ok(!readFileSync(file, "utf8").includes(TOKEN), file);
@@ -370,7 +370,7 @@ test("builder start refuses a bad harness, a missing task and an existing worktr
   await withTask(l);
   assert.equal((await l.cli("builder", "start", "--task", "smoke-task", "--harness", "unknown", "--brief", l.brief)).code, 1);
   assert.match((await l.cli("builder", "start", "--task", "nope", "--harness", "cursor", "--brief", l.brief)).err, /no task nope/);
-  mkdirSync(path.join(l.home, "ai-collab-wt-smoke-task"));
+  mkdirSync(path.join(l.home, "temmo-wt-smoke-task"));
   assert.match((await l.cli("builder", "start", "--task", "smoke-task", "--harness", "cursor", "--brief", l.brief)).err, /already exists/);
   assert.equal(readJsonLines(l.env.FAKE_SYSTEMD_LOG).length, 0);
 });
@@ -562,7 +562,7 @@ async function ownedBuilderTest(t, prompt, { restart = false, restartFallback = 
   await runner.settle();
   const label = address.split("#")[1];
   const activity = ntfy.state.publishes
-    .filter(row => row.topic === "ai-collab-demo--activity")
+    .filter(row => row.topic === "temmo-demo--activity")
     .map(row => parseWireEnvelope(row.message))
     .filter(row => row?.session === label);
   assert.ok(activity.some(row => row.type === "prompt" && row.system === true && row.input?.startsWith("hang")));
@@ -799,7 +799,7 @@ for (const harness of ["cursor", "opencode"]) {
       "/sandbox/tools/node/bin/node",
       "/sandbox/tools/temmo/scripts/temmo-code-mcp.mjs",
       "--builder-local",
-      "/sandbox/work/ai-collab-wt-smoke-task",
+      "/sandbox/work/temmo-wt-smoke-task",
     ]);
     const [agent] = readJsonLines(l.env.FAKE_BUILDER_LOG);
     assert.match(agent.args.at(-1), /run_code to batch/);

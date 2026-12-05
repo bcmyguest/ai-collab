@@ -5,6 +5,7 @@ After=network-online.target
 
 [Service]
 Type=simple
+# %h/ai-collab is the first host's checkout; name yours here and in ExecStart, and set TEMMO_HOST_CHECKOUT to match.
 WorkingDirectory=%h/ai-collab
 Environment=NODE_ENV=production
 # Harness CLIs (codex, claude, cursor-agent, opencode) must be on this PATH.

@@ -150,7 +150,7 @@ export const USAGE = `usage: temmo <command>
                               approves here or in the UI, and the change applies to every live sandbox
                               (sandbox propose --help; docs/sandbox-proposals.md)
   harness-surface list|ensure|read|write|memory-add|memory-edit|history|restore|log [args]
-                              project's Harness² surface (AGENTS.local.md, .ai-collab/memory, tool guidance,
+                              project's Harness² surface (AGENTS.local.md, .temmo/memory, tool guidance,
                               .agents/skills, scripts); every write is archived and logged, history/restore
                               put a previous version back; AGENTS.local.md edits apply on the next turn
                               (docs/harness-improvement.md)

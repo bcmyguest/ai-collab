@@ -6,7 +6,7 @@
   "maxLines": 800,
   "only": [],
   "never": [
-    { "glob": ".ai-collab/factory/**", "reason": "the factory policy" },
+    { "glob": "{.temmo,.ai-collab}/factory/**", "reason": "the factory policy" },
     { "glob": ".github/**", "reason": "CI or workflows" },
     { "glob": "dangerfile.ts", "reason": "CI or workflows" },
     { "glob": ".pre-commit-config.yaml", "reason": "CI or workflows" },

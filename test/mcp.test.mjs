@@ -41,7 +41,7 @@ test("MCP asks and resumes waiting for a matching phone reply on the broadcast t
     question: "Which option?", wait_seconds: 0, session: "aabbccddeeff0123",
   });
   assert.equal(question.status, "pending");
-  const topic = "ai-collab-demo--to--all";
+  const topic = "temmo-demo--to--all";
   const posted = fake.state.publishes.at(-1);
   assert.equal(posted.topic, topic);
   assert.match(posted.title, /alice#aabbccddeeff0123/);

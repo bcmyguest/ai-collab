@@ -30,10 +30,10 @@ test("a plan-limit turn failure carries codexErrorInfo in RUN_ERROR and classifi
     const handle = await adapter.open({ project: "p", cwd: "/tmp", place: "folder", permissionMode: "auto", permission: permissionSettings("codex", "auto", "folder").settings, env }, ctx);
     const { runId } = await handle.send({ text: "limit" });
     const error = await until(() => events.find((e) => e.type === EventType.RUN_ERROR));
-    assert.equal(error.metadata.aiCollab.runId, runId);
-    assert.equal(error.metadata.aiCollab.codexErrorInfo, "usageLimitExceeded");
+    assert.equal(error.metadata.temmo.runId, runId);
+    assert.equal(error.metadata.temmo.codexErrorInfo, "usageLimitExceeded");
     assert.equal(eventProblem(error), null);
-    assert.equal(limitFromRunError("codex", error.message, error.metadata.aiCollab)?.verified, false);
+    assert.equal(limitFromRunError("codex", error.message, error.metadata.temmo)?.verified, false);
   } finally {
     await adapter.shutdown();
   }

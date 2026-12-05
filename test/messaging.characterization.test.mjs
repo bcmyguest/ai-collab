@@ -17,7 +17,7 @@ import { settleReceipts } from "../lib/receipts.ts";
 
 const SESSION_ID = "11111111-2222-3333-4444-555555555555";
 const LABEL = sessionLabel(SESSION_ID);
-const RECEIPTS = "ai-collab-demo--receipts";
+const RECEIPTS = "temmo-demo--receipts";
 const CODEX = "codex#0123456789abcdef";
 
 // Stands in for the stream waiter: a short pause, then the loop polls again.
@@ -146,7 +146,7 @@ test("stop: a message that arrives as the AFK wait times out is delivered with o
   const env = peerEnv(fake, { peer: "alice", TEMMO_SESSION: session, TEMMO_STOP_POLL_MS: "5000", TEMMO_AFK_WAIT_S: "120" });
   const cfg = loadConfig(env);
   const operator = loadConfig(peerEnv(fake, { peer: "operator" }));
-  fake.inject("ai-collab-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
+  fake.inject("temmo-demo--to--all", JSON.stringify({ v: 1, kind: "mode", from: "operator", mode: "on", ts: Date.now() }));
   await claimInbox(cfg);
   await requestWait(cfg);
   const wait = async () => {

@@ -75,12 +75,12 @@ test("describe-a-team drafts DOT through a writing agent and saves it only when 
   assert.equal(made.body.ok, true);
   assert.equal(made.body.pattern.name, "scout");
   assert.equal(made.body.exists, "");
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout", "team.dot")), false, "a draft writes nothing");
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout", "team.dot")), false, "a draft writes nothing");
 
   const saved = await post({ team: "scout", authorScope: "project", authorDot: made.body.dot });
   assert.equal(saved.status, 201);
   assert.equal(saved.body.source, "project");
-  assert.equal(readFileSync(path.join(root, ".ai-collab", "teams", "scout", "team.dot"), "utf8"), `${DOT.trimEnd()}\n`);
+  assert.equal(readFileSync(path.join(root, ".temmo", "teams", "scout", "team.dot"), "utf8"), `${DOT.trimEnd()}\n`);
 });
 
 test("a second save of the same name needs the confirm, and an invalid draft is refused with its line", async (t) => {
@@ -97,7 +97,7 @@ test("a second save of the same name needs the confirm, and an invalid draft is 
   const refused = await post({ team: "other", authorDot: bad });
   assert.equal(refused.status, 400);
   assert.match(refused.body.error, /agent harness must be one of/);
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "other")), false);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "other")), false);
 });
 
 test("a writing agent that fails reports the failure and writes nothing", async (t) => {
@@ -106,7 +106,7 @@ test("a writing agent that fails reports the failure and writes nothing", async 
   assert.equal(made.status, 201);
   assert.equal(made.body.status, "failed");
   assert.match(made.body.detail, /cursor-agent exited 3: nope/);
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout")), false);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout")), false);
 });
 
 test("a writing agent that exits 1 reports the usage-limit text from stderr", async (t) => {
@@ -116,7 +116,7 @@ test("a writing agent that exits 1 reports the usage-limit text from stderr", as
   assert.equal(made.body.status, "failed");
   assert.match(made.body.detail, /cursor-agent exited 1: ActionRequiredError: You've hit your usage limit/);
   assert.match(made.body.detail, /Switch to a different model/);
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout")), false);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout")), false);
 });
 
 test("the draft runs the harness and model the operator selected", async (t) => {
@@ -149,7 +149,7 @@ test("a project with no cursor-agent drafts through a harness it can run", async
   assert.equal(made.body.harness, "claude");
   const saved = await post({ team: "scout", authorDot: made.body.dot });
   assert.equal(saved.status, 201);
-  assert.equal(existsSync(path.join(root, ".ai-collab", "teams", "scout", "team.dot")), true);
+  assert.equal(existsSync(path.join(root, ".temmo", "teams", "scout", "team.dot")), true);
 });
 
 test("a name typed after the draft saves under that name, and a taken name needs the confirm", async (t) => {
@@ -164,7 +164,7 @@ test("a name typed after the draft saves under that name, and a taken name needs
   const saved = await post({ team: "finder", authorDot: renamed });
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   assert.equal(saved.body.name, "finder");
-  assert.match(readFileSync(path.join(root, ".ai-collab", "teams", "finder", "team.dot"), "utf8"), /^digraph "finder"/);
+  assert.match(readFileSync(path.join(root, ".temmo", "teams", "finder", "team.dot"), "utf8"), /^digraph "finder"/);
 
   // Typing the name of a team that already exists is refused once, so the UI can offer Replace instead of a dead end.
   const taken = await post({ team: "finder", authorDot: renamed });

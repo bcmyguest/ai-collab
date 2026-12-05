@@ -11,8 +11,8 @@ import { lessonsDir, storeLessons } from "../lib/lessons.ts";
 function tempRoot(t) {
   const root = mkdtempSync(join(tmpdir(), "probe-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, ".ai-collab"), { recursive: true });
-  writeFileSync(join(root, ".ai-collab", "tool-guidance.md"), "- poll CI before merging\n");
+  mkdirSync(join(root, ".temmo"), { recursive: true });
+  writeFileSync(join(root, ".temmo", "tool-guidance.md"), "- poll CI before merging\n");
   ensureSurface(root);
   return root;
 }

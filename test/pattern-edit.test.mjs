@@ -117,7 +117,7 @@ test("a project team can be copied into a second project and then appears as a m
   doer -> done [on="finished", kind="pair", required=true];
 }
 `;
-  const source = path.join(alpha, ".ai-collab", "teams", "crew");
+  const source = path.join(alpha, ".temmo", "teams", "crew");
   mkdirSync(source, { recursive: true });
   const sourceFile = path.join(source, "team.dot");
   writeFileSync(sourceFile, text);
@@ -125,7 +125,7 @@ test("a project team can be copied into a second project and then appears as a m
   assert.equal(listPatterns(cfgA, envA).crew.file, sourceFile);
 
   const copy = await copyPattern(cfgB, "crew", envB, MODELS);
-  const dest = path.join(beta, ".ai-collab", "teams", "crew", "team.dot");
+  const dest = path.join(beta, ".temmo", "teams", "crew", "team.dot");
   assert.equal(copy.source, "project");
   assert.equal(copy.file, dest);
   assert.equal(readFileSync(dest, "utf8"), text);

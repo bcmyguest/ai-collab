@@ -73,7 +73,7 @@ test("wait blocks until a message arrives and times out when none does", { timeo
   const got = await waiting;
   assert.equal(got.status, "messages");
   assert.deepEqual(got.messages.map((m) => m.body), ["ping"]);
-  assert.ok(fake.state.publishes.some((p) => p.topic === "ai-collab-demo--receipts"));
+  assert.ok(fake.state.publishes.some((p) => p.topic === "temmo-demo--receipts"));
 });
 
 test("set_identity is kept across hook writes and listed by list_agents", async (t) => {
