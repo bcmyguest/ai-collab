@@ -13,8 +13,6 @@ export function peerEnv(fake, { peer = "alice", stateDir, ...extra } = {}) {
     TEMMO_PEERS: "alice,bob,carol",
     TEMMO_STATE_DIR: stateDir || tempDir({ after }, "temmo-state-"),
     TEMMO_TIMEOUT_MS: "2000",
-    // The sandbox's node loads libatomic from LD_LIBRARY_PATH; without it a spawned hook exits before it reads stdin.
-    ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}),
     ...extra,
   };
 }
