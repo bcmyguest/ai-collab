@@ -228,6 +228,10 @@ try {
   // Spinners repaint every frame and the GIF stores each changed pixel; a still spinner keeps the file small.
   await page.addStyleTag({ content: ".animate-spin{animation:none!important}" });
   pings.show = (payload) => page.evaluate(banner, { payload, ms: PING_MS }).catch(() => {});
+  // Both sessions report and finish their startup turn before recording, so @claude and @codex reach them directly and no frame shows them working before the ask.
+  for (const a of [agents.claude, agents.codex]) await a.run({ hook_event_name: "SessionStart", source: "startup" }, true);
+  for (const a of [agents.claude, agents.codex]) await a.run({ hook_event_name: "Stop" }, true);
+  await page.getByRole("status").filter({ hasText: /working/i }).first().waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
   const rec = await recorder(page, frameDir);
   rec.t0 = Date.now();
   const { skipped, clipped } = await scenario({ page, rec, agents, fake, screenshot, project: PROJECT, pings });

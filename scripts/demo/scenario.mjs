@@ -34,9 +34,6 @@ export async function scenario({ page, rec, agents, fake, screenshot, project, p
 
   // 1. Ask: a broadcast with two @mentions, picked from the mention list; ticks go ✓ → ✓✓ → read.
   rec.caption("Ask your agents", "@mention them in the project chat");
-  // Both sessions report first, so @claude and @codex go to them directly instead of starting new ones.
-  await claude.run({ hook_event_name: "SessionStart", source: "startup" }, true);
-  await codex.run({ hook_event_name: "SessionStart", source: "startup" }, true);
   await composer.waitFor();
   await rec.wait(600);
   await composer.click();
