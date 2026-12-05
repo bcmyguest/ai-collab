@@ -362,10 +362,35 @@ function sentStream(confirmed: Json, complete: Json) {
   });
 }
 
-function failure(err: Json) {
+const BUS_ERROR_CODES = new Map([
+  ["ECONNREFUSED", "bus connection refused"], ["ECONNRESET", "bus connection reset"], ["ENOTFOUND", "bus host not found"],
+  ["EAI_AGAIN", "bus host not found"], ["ETIMEDOUT", "bus request timed out"], ["EHOSTUNREACH", "bus host unreachable"], ["UND_ERR_SOCKET", "bus connection closed"],
+]);
+
+// Masks credentials that a URL, header or message may carry before it reaches the log.
+function redact(text: unknown) {
+  return String(text ?? "").replace(/\/\/[^/@\s]+@/g, "//***@").replace(/(bearer\s+|(?:token|auth|key|secret|password)=)[^&\s"';,]+/gi, "$1***");
+}
+
+// A short reason built only from error codes, statuses and names, never from free-form messages.
+function failureReason(err: Json) {
+  const causes = [err, err?.cause, ...(Array.isArray(err?.cause?.errors) ? err.cause.errors : [])].filter(Boolean);
+  const code = causes.map((item: Json) => item.code).find((item: unknown) => typeof item === "string" && BUS_ERROR_CODES.has(item));
+  if (code) return BUS_ERROR_CODES.get(code);
+  if (causes.some((item: Json) => item.name === "TimeoutError" || item.name === "AbortError")) return "bus request timed out";
+  if (Number.isInteger(err?.ntfyStatus)) return `bus answered HTTP ${err.ntfyStatus}`;
+  return /^[A-Za-z]{1,40}$/.test(err?.name) ? `unexpected ${err.name}` : "unexpected error";
+}
+
+function failure(err: Json, route: string) {
   const status = err.status || ([401, 403].includes(err.ntfyStatus) ? 403 : err.ntfyStatus === 429 ? 429 : 502);
+  if (!err.status) {
+    const cause = err?.cause ? [err.cause.name, err.cause.code, err.cause.message].filter(Boolean).join(" ") : "none";
+    const frame = [err, err?.cause].flatMap((item: Json) => String(item?.stack ?? "").split("\n")).find(line => line.trim().startsWith("at "))?.trim() ?? "unknown";
+    console.error(redact(`temmo-ui: ${route} failed (${status}): ${err?.name}: ${err?.message}; cause: ${cause}; ${frame}`));
+  }
   const message = err.status ? err.message : status === 403 ? "The bus token cannot access that channel"
-    : status === 429 ? "The messaging service is rate limiting requests; try again shortly" : "Messaging service unavailable";
+    : status === 429 ? "The messaging service is rate limiting requests; try again shortly" : `Messaging service unavailable: ${failureReason(err)}`;
   return { status, message };
 }
 
@@ -1684,7 +1709,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       client.ready = true;
       push(client);
     } catch (err: Json) {
-      client.send(buildEvent(EventType.CUSTOM, { name: STREAM_ERROR, value: { error: failure(err).message } }));
+      client.send(buildEvent(EventType.CUSTOM, { name: STREAM_ERROR, value: { error: failure(err, "events").message } }));
     }
   }
 
@@ -2475,13 +2500,13 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       };
       if (request.headers.get("accept") === SEND_CONFIRMATION) {
         return sentStream(result(), () => complete().catch(error => {
-          notes.push("Mention delivery failed: " + failure(error).message);
+          notes.push("Mention delivery failed: " + failure(error, "mentions").message);
           return result();
         }));
       }
       return json(201, await complete());
     } catch (err: Json) {
-      const { status, message } = failure(err);
+      const { status, message } = failure(err, action);
       return json(status, { error: message });
     }
   }
@@ -2510,7 +2535,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const result = await notifier.send({ title: "Temmo test", body: "Notifications reach this device.", tag: "test", url: "/", important: false } as Notice, { endpoint });
       return json(result.sent ? 201 : 502, result.sent ? { sent: true } : { error: "The push service did not accept the test" });
     } catch (err: Json) {
-      const { status, message } = failure(err);
+      const { status, message } = failure(err, "push/" + action);
       return json(status, { error: message });
     }
   }
