@@ -1,10 +1,8 @@
-// One scheduled factory tick: the merge sweep, then a new factory run while fewer than concurrency.factoryRuns are
-// unsettled (default 1). Runs share one backlog; a lane's claim (lib/tasks.ts claimTask) keeps two runs off one task.
-// Off until defaults.json has "factory": true, so the schedule can point here before the operator turns it on.
+// One scheduled factory tick: the merge sweep, then the factory run unless one is unsettled. Off until defaults.json
+// has "factory": true, so the schedule can point here before the operator turns it on.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { autoDefaults } from "./config.ts";
-import { concurrencyLimits } from "./concurrency.ts";
 import { repoDir } from "./names.ts";
 import { mergeSweep } from "./merge-sweep.ts";
 import { runStatus } from "./pattern-runs.ts";
@@ -48,6 +46,6 @@ export async function factoryTick({ cfg, root, runner, env = process.env, run, t
   const lines = (await mergeSweep({ cwd: root, tasks, runOf: (id) => readRun(cfg, id), ...(run ? { run } : {}) }))
     .filter((item) => item.action !== "skipped")
     .map((item) => `sweep: #${item.pr} ${item.action}${item.task ? ` (${item.task})` : ""}: ${item.detail}`);
-  lines.push(await patternTick({ cfg, pattern: "factory", task: `${FACTORY_TASK} Mission file: ${mission}.`, runner, env, limit: concurrencyLimits(env).factoryRuns }));
+  lines.push(await patternTick({ cfg, pattern: "factory", task: `${FACTORY_TASK} Mission file: ${mission}.`, runner, env }));
   return lines;
 }

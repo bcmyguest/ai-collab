@@ -18,9 +18,6 @@ TraceInit == Init /\ l = 1
 TraceNext ==
   /\ l <= Len(Trace)
   /\ \/ Ev.action = "Admit" /\ Step(Admit(Ev.s))
-     \/ Ev.action = "Queue" /\ Step(Queue(Ev.s))
-     \/ Ev.action = "Dequeue" /\ Step(Dequeue(Ev.s))
-     \/ Ev.action = "Unqueue" /\ Step(Unqueue(Ev.s))
      \/ Ev.action = "Refuse" /\ Step(Refuse(Ev.s))
      \/ Ev.action = "OpenFail" /\ Step(OpenFail(Ev.s))
      \/ Ev.action = "Check" /\ aborted[Ev.s] = Ev.aborted /\ Step(Check(Ev.s))

@@ -797,7 +797,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
         .start({ project: cfg.project, harness: options.harness, prompt: checked.text, ...placed, system: options.system === true, ...(options.model ? { model: options.model } : {}) })
         .catch(() => null);
-      if (result?.status === 202) return " queued: " + result.body.detail;
       if (!result || result.status !== 201) return refuse(": " + (result?.body?.error || "the session runner is unavailable"));
       if (inThread) await report.project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
       return " starting a new session";
@@ -2289,8 +2288,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 300_000 })
             .start({ project: name, harness, prompt: checked.text, place: "openshell", ...(threadTree ? { worktreePath: threadTree } : {}), system: false, ...(chosen !== undefined ? { model: chosen } : {}) })
             .catch(() => reject(503, "The session runner is unavailable"));
-          // At a harness or model limit the runner queues the start; the session, and its thread claim, come when it opens.
-          if (result.status === 202) return json(202, result.body);
           if (result.status !== 201) reject(result.status, result.body.error || "The runner refused the start");
           await project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
           return json(201, result.body);
@@ -2302,8 +2299,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
             .start({ project: name, harness, prompt: checked.text, ...placed, system: false, ...(chosen !== undefined ? { model: chosen } : {}) })
             .catch(() => reject(503, "The session runner is unavailable"));
-          // At a harness or model limit the runner queues the start; the session, and its thread claim, come when it opens.
-          if (result.status === 202) return json(202, result.body);
           if (result.status !== 201) reject(result.status, result.body.error || "The runner refused the start");
           await project.threads?.claim(result.body.session, { thread: inThread, prompt: checked.text });
           return json(201, result.body);
@@ -2312,8 +2307,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
           const result = await runner({ socket: runnerSocket(env), timeoutMs: 120_000 })
             .start({ project: name, harness, prompt: checked.text, place: where, permissionMode: "supervised", codeMode: true, system: false, ...pick, ...(chosen !== undefined ? { model: chosen } : {}) })
             .catch(() => reject(503, "The session runner is unavailable"));
-          // At a harness or model limit the runner queues the start; the session, and its thread claim, come when it opens.
-          if (result.status === 202) return json(202, result.body);
           if (result.status !== 201) reject(result.status, result.body.error || "The runner refused the start");
           await project.threads?.claim(result.body.session, { prompt: checked.text });
           return json(201, result.body);
@@ -2636,49 +2629,23 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     }
   }
 
-  // GET: the concurrency limits from defaults.json (lib/concurrency.ts) and the starts waiting in the runner's start queue
-  // (null when the runner does not answer). PUT {concurrency}: replaces only that key, with the checks of the other
-  // operator writes (sign-in, not hosted, same origin, JSON), a backup and an atomic write.
+  // GET: the concurrency limits from defaults.json (lib/concurrency.ts). PUT {concurrency}: replaces only that key, with
+  // the checks of the other operator writes (sign-in, not hosted, same origin, JSON), a backup and an atomic write.
   async function concurrency(request: Request) {
     try {
       caller(request);
-      if (request.method === "GET") return json(200, { ...concurrencyView(env), queued: await queuedStarts() });
+      if (request.method === "GET") return json(200, concurrencyView(env));
       if (request.method !== "PUT") reject(405, "Method not allowed");
       if (hosted) reject(403, "Editing defaults.json is unavailable in hosted mode");
       assertSameOrigin(request, allowedOrigin);
       if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") reject(415, "JSON required");
       const { concurrency: value } = await payload(request);
       const written = writeConcurrency(value, env);
-      return json(200, { ...concurrencyView(env), queued: await queuedStarts(), backup: written.backup });
+      return json(200, { ...concurrencyView(env), backup: written.backup });
     } catch (err: Json) {
       if (err instanceof ConcurrencyWriteError) return json(err.status, { error: err.message, problems: err.problems });
       return json(err.status || 400, { error: err.message });
     }
-  }
-
-  // DELETE ?id=<queued start id>: cancels one waiting start in the runner's start queue, with the checks of the other
-  // operator writes; answers the concurrency view with the queue as it is now.
-  async function startQueue(request: Request) {
-    try {
-      caller(request);
-      if (request.method !== "DELETE") reject(405, "Method not allowed");
-      if (hosted) reject(403, "Cancelling a start is unavailable in hosted mode");
-      assertSameOrigin(request, allowedOrigin);
-      const id = new URL(request.url).searchParams.get("id") ?? "";
-      if (!/^start-queue-[0-9a-f-]{36}$/.test(id)) reject(400, "Invalid queued start id");
-      const result = await runner({ socket: runnerSocket(env) }).cancelQueued(id).catch(() => reject(503, "The session runner is unavailable"));
-      if (result.status !== 200) reject(result.status, result.body?.error || "The runner refused the cancel");
-      return json(200, { ...concurrencyView(env), queued: await queuedStarts() });
-    } catch (err: Json) {
-      return json(err.status || 400, { error: err.message });
-    }
-  }
-
-  // The runner's waiting starts, oldest first; null when the runner is down or answers otherwise.
-  async function queuedStarts(): Promise<Json[] | null> {
-    let reply;
-    try { reply = await runner({ socket: runnerSocket(env) }).queuedStarts(); } catch { return null; }
-    return reply?.status === 200 && Array.isArray(reply.body?.starts) ? reply.body.starts : null;
   }
 
   // Read-only runner schedules; ?runs=<name> returns that schedule's latest runs. Sign-in applies as to the event stream.
@@ -2700,7 +2667,6 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     schedules,
     lessons,
     concurrency,
-    startQueue,
     reviewDiff,
     threadDiff,
     refs,

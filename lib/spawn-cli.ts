@@ -31,8 +31,7 @@ export async function spawn(argv: string[], { env, cfg, out, err, readStdin, spa
   }
   try {
     const started = await start(cfg, { harness: rest[0], brief, worktree: values.worktree === true, ...(values.model ? { model: values.model } : {}) }, { env });
-    if (started.status === "queued") out.write(`queued ${started.queueId}: ${started.detail}\n`);
-    else out.write(`started ${started.session} (${started.harness}${started.model ? `:${started.model}` : ""}, ${started.cwd})\n`);
+    out.write(`started ${started.session} (${started.harness}${started.model ? `:${started.model}` : ""}, ${started.cwd})\n`);
     return 0;
   } catch (error) {
     err.write(`temmo: spawn: ${(error as Error).message}\n`);

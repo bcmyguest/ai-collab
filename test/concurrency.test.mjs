@@ -61,7 +61,7 @@ test("the view names the file, what was set, the spawn caps and every problem", 
   assert.deepEqual(view.set, ["lanes"]);
   assert.deepEqual(view.fallbacks, ["claude:claude-haiku-5-5", "bogus"]);
   assert.deepEqual(view.spawn, { children: 4, depth: 2 });
-  assert.equal("notApplied" in view, false, "the runner applies every limit, so the view marks none as not applied");
+  assert.deepEqual(view.notApplied, ["factoryRuns", "teamRuns", "lanes", "starts"]);
   assert.equal(view.problems.length, 2, view.problems.join("\n"));
   assert.equal(concurrencyView(envWith(t)).exists, false);
 });

@@ -11,24 +11,28 @@ export type ConcurrencyView = {
   exists: boolean;
   limits: { factoryRuns: number; teamRuns: number | null; lanes: number; starts: Record<string, number> };
   set: Key[];
+  notApplied: Key[];
   fallbacks: string[];
   spawn: { children: number; depth: number };
   problems: string[];
-  /** Starts waiting in the runner's start queue, oldest first; null when the runner did not answer. */
-  queued?: QueuedStart[] | null;
-};
-export type QueuedStart = {
-  id: string; project: string; harness: string; model: string | null; queuedAt: number; position: number;
-  state: "waiting" | "admitted"; waitingOn: string[]; parent: string | null; patternRun: string | null; patternRole: string | null;
 };
 type Loaded = { status: "loading" } | { status: "error"; error: string } | { status: "ready"; view: ConcurrencyView };
 
-function Row({ label, source, children }: { label: string; source: string; children: ReactNode }) {
+// What runs today when a limit the code does not read yet is set to something else.
+const TODAY: Record<Key, string> = {
+  factoryRuns: "the factory still starts a run only while none is unsettled",
+  teamRuns: "team runs are not capped",
+  lanes: "the factory team file sets three lanes",
+  starts: "starts are not counted per harness or model",
+};
+
+function Row({ label, source, note, children }: { label: string; source: string; note?: string; children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-0.5 border-b py-3 last:border-b-0">
     <dt className="text-sm">{label}</dt>
     <dd className="flex flex-col gap-0.5">
       <span className="break-words text-sm font-medium tabular-nums">{children}</span>
       <span className="text-xs text-muted-foreground">{source}</span>
+      {note && <span className="text-xs text-muted-foreground">Not applied yet: {note}.</span>}
     </dd>
   </div>;
 }
@@ -61,57 +65,18 @@ export function ConcurrencyLimits() {
   }
   return <>
     {saved && <p role="status" className="break-words px-4 pb-2 text-sm">{saved}</p>}
-    <ConcurrencyBody loaded={loaded} edit={() => { setSaved(null); setEditing(true); }} cancel={async (id) => {
-      const result = await cancelQueued(id);
-      if (result.ok) setLoaded({ status: "ready", view: result.view });
-      else setSaved("Not cancelled: " + result.error);
-    }}/>
+    <ConcurrencyBody loaded={loaded} edit={() => { setSaved(null); setEditing(true); }}/>
   </>;
 }
 
-/** DELETE /api/start-queue?id=<id>: cancels one waiting start; answers the refreshed concurrency view. */
-export async function cancelQueued(id: string, request: typeof fetch = fetch): Promise<{ ok: true; view: ConcurrencyView } | { ok: false; error: string }> {
-  try {
-    const response = await request("/api/start-queue?id=" + encodeURIComponent(id), { method: "DELETE" });
-    const body = await response.json().catch(() => ({}));
-    return response.ok ? { ok: true, view: body } : { ok: false, error: body.error || "HTTP " + response.status };
-  } catch {
-    return { ok: false, error: "the UI server did not answer" };
-  }
-}
-
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-
-/** What a waiting start is: a team role, a spawned child, or an operator start. */
-function startOf(start: QueuedStart): string {
-  if (start.patternRun) return `role ${start.patternRole ?? "?"} of run ${start.patternRun}`;
-  if (start.parent) return `child of ${start.parent}`;
-  return "operator start";
-}
-
-/** The starts waiting for a harness or model slot, each with what it waits on and a cancel for a waiting one. */
-function WaitingStarts({ queued, cancel }: { queued: QueuedStart[] | null | undefined; cancel?: (id: string) => void }) {
-  if (queued === undefined) return null;
-  return <section aria-label="Waiting starts" className="flex flex-col gap-1 border-b py-3">
-    <h3 className="text-sm">Starts waiting for a slot</h3>
-    {queued === null ? <p className="text-xs text-muted-foreground">The session runner did not answer, so waiting starts are unknown.</p>
-      : !queued.length ? <p className="text-xs text-muted-foreground">No start is waiting. A start past a harness or model limit waits here and opens when a session ends.</p>
-      : <ol className="flex flex-col gap-1">{queued.map((start) => <li key={start.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-        <span className="tabular-nums text-muted-foreground">{start.position}.</span>
-        <span className="font-mono">{start.model ? `${start.harness}:${start.model}` : start.harness}</span>
-        <span className="min-w-0 break-words text-xs text-muted-foreground">{startOf(start)} · {start.project} · since {clock.format(new Date(start.queuedAt))}
-          {start.state === "admitted" ? " · opening now" : start.waitingOn.length ? ` · ${start.waitingOn.join(", ")} full` : " · behind an earlier start"}</span>
-        {cancel && start.state === "waiting" && <button type="button" onClick={() => cancel(start.id)} className={cn(BUTTON, "ml-auto")}>Cancel</button>}
-      </li>)}</ol>}
-  </section>;
-}
-
-export function ConcurrencyBody({ loaded, edit, cancel }: { loaded: Loaded; edit?: () => void; cancel?: (id: string) => void }) {
+export function ConcurrencyBody({ loaded, edit }: { loaded: Loaded; edit?: () => void }) {
   if (loaded.status === "loading") return <p className="px-4 text-sm text-muted-foreground">Loading limits…</p>;
   if (loaded.status === "error") return <p className="px-4 text-sm text-destructive">Could not load limits: {loaded.error}</p>;
   const { view } = loaded;
   const { limits, set } = view;
   const source = (key: Key) => set.includes(key) ? "Set in defaults.json" : "Default";
+  // A limit the code does not read yet only misleads when it differs from what runs today.
+  const note = (key: Key, changed: boolean) => view.notApplied.includes(key) && set.includes(key) && changed ? TODAY[key] : undefined;
   const starts = Object.entries(limits.starts);
   return <div className="flex flex-col gap-3 px-4 pb-6">
     {!view.exists && <p className="text-sm text-muted-foreground">No defaults.json yet, so every limit is its default.</p>}
@@ -120,10 +85,10 @@ export function ConcurrencyBody({ loaded, edit, cancel }: { loaded: Loaded; edit
       <ul className="flex list-disc flex-col gap-0.5 pl-5">{view.problems.map((line) => <li key={line} className="break-words">{line}</li>)}</ul>
     </section>}
     <dl className="flex flex-col">
-      <Row label="Factory runs at once" source={source("factoryRuns")}>{limits.factoryRuns}</Row>
-      <Row label="Team runs at once, per project" source={source("teamRuns")}>{limits.teamRuns ?? "No limit"}</Row>
-      <Row label="Feature lanes per factory run" source={source("lanes")}>{limits.lanes}</Row>
-      <Row label="Live sessions per harness or model" source={source("starts")}>
+      <Row label="Factory runs at once" source={source("factoryRuns")} note={note("factoryRuns", limits.factoryRuns !== 1)}>{limits.factoryRuns}</Row>
+      <Row label="Team runs at once, per project" source={source("teamRuns")} note={note("teamRuns", limits.teamRuns !== null)}>{limits.teamRuns ?? "No limit"}</Row>
+      <Row label="Feature lanes per factory run" source={source("lanes")} note={note("lanes", limits.lanes !== 3)}>{limits.lanes}</Row>
+      <Row label="Live sessions per harness or model" source={source("starts")} note={note("starts", starts.length > 0)}>
         {starts.length ? <ul className="flex flex-col">{starts.map(([label, limit]) => <li key={label}>{label}: {limit}</li>)}</ul> : "No limit"}
       </Row>
       <Row label="Fallback models, in order" source={view.fallbacks.length ? "Set in defaults.json; a team's own fallbacks come first" : "None set; each team's own fallbacks apply"}>
@@ -131,7 +96,6 @@ export function ConcurrencyBody({ loaded, edit, cancel }: { loaded: Loaded; edit
       </Row>
       <Row label="Spawned agents per session" source="Fixed in the runner">{view.spawn.children} live, {view.spawn.depth} levels deep</Row>
     </dl>
-    <WaitingStarts queued={view.queued} cancel={cancel}/>
     {edit && <button type="button" onClick={edit} className={cn(BUTTON, "self-start border")}>Edit limits</button>}
     <p className="break-words text-xs text-muted-foreground">Edit <code>concurrency</code> and <code>fallbacks</code> in {view.file}.</p>
   </div>;

@@ -18,7 +18,7 @@ new Function("require", "exports", code)(require, exports);
 const { ConcurrencyBody } = exports;
 const render = (loaded) => renderToStaticMarkup(createElement(ConcurrencyBody, { loaded }));
 const VIEW = {
-  file: "/home/op/.config/temmo/defaults.json", exists: true, set: [],
+  file: "/home/op/.config/temmo/defaults.json", exists: true, set: [], notApplied: ["factoryRuns", "teamRuns", "lanes", "starts"],
   limits: { factoryRuns: 1, teamRuns: null, lanes: 3, starts: {} }, fallbacks: [], spawn: { children: 4, depth: 2 }, problems: [],
 };
 
@@ -39,10 +39,10 @@ test("defaults show as defaults, with no not-applied note", () => {
   assert.match(render({ status: "ready", view: { ...VIEW, exists: false } }), /No defaults.json yet/);
 });
 
-test("a set limit shows as set, with no not-applied note: the runner applies every limit", () => {
+test("a set limit the code does not read yet says what runs today", () => {
   const html = render({ status: "ready", view: { ...VIEW, set: ["factoryRuns", "starts"], limits: { ...VIEW.limits, factoryRuns: 2, starts: { "claude:claude-opus-5-5": 2 } }, fallbacks: ["claude:claude-haiku-5-5"] } });
   assert.match(html, /Set in defaults.json/);
-  assert.doesNotMatch(html, /Not applied yet/);
+  assert.match(html, /Not applied yet: the factory still starts a run only while none is unsettled\./);
   assert.match(html, /<li>claude:claude-opus-5-5: 2<\/li>/);
   assert.match(html, /<ol[^>]*><li>claude:claude-haiku-5-5<\/li><\/ol>/);
 });

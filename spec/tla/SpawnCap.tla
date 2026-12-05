@@ -5,9 +5,7 @@
 (* Check and Register are two steps. A start that times out (504) cancels the workflow, and its finally drops the    *)
 (* pending entry; a claim that already passed its check still registers, and releaseCancelled ends it once the run   *)
 (* stops. DeferRelease = TRUE keeps a cancelled spawn in `spawning` until its workflow ends (Settle), the fix this   *)
-(* models. A spawn at a harness or model limit (defaults.json concurrency.starts) waits in the start queue: it holds  *)
-(* its parent's slot from Queue, and Dequeue moves it to pending in one step (runner start() hands its queue entry   *)
-(* over and adds it to `spawning` with no await between). SpawnCapTrace.tla checks runner traces against this spec.  *)
+(* models. SpawnCapTrace.tla checks runner traces against this spec.                                               *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Starts, Cap, DeferRelease
@@ -16,10 +14,9 @@ VARIABLES phase, waiting, aborted, stopped, spawning
 
 vars == <<phase, waiting, aborted, stopped, spawning>>
 
-(* idle: not started; queued: waiting for a harness slot; pending: admitted, opening; checked: claim passed its      *)
-(* abort check; live: in `sessions`; ended: session ended or claim failed; refused: over the cap; failed: open    *)
-(* failed; unqueued: cancelled while queued.                                                                       *)
-Phases == {"idle", "queued", "pending", "checked", "live", "ended", "refused", "failed", "unqueued"}
+(* idle: not started; pending: admitted, opening; checked: claim passed its abort check; live: in `sessions`;   *)
+(* ended: session ended or claim failed; refused: over the cap; failed: open failed.                            *)
+Phases == {"idle", "pending", "checked", "live", "ended", "refused", "failed"}
 
 TypeOK ==
   /\ phase \in [Starts -> Phases]
@@ -37,8 +34,8 @@ Init ==
 
 Live == {s \in Starts : phase[s] = "live"}
 
-(* liveChildren(parent): live sessions, pending starts whose session has not claimed yet, and queued spawns. *)
-Count == Cardinality(Live) + Cardinality({s \in spawning : phase[s] # "live"}) + Cardinality({s \in Starts : phase[s] = "queued"})
+(* liveChildren(parent): live sessions, plus pending starts whose session has not claimed yet. *)
+Count == Cardinality(Live) + Cardinality({s \in spawning : phase[s] # "live"})
 
 Admit(s) ==
   /\ phase[s] = "idle" /\ Count < Cap
@@ -46,26 +43,6 @@ Admit(s) ==
   /\ waiting' = [waiting EXCEPT ![s] = TRUE]
   /\ spawning' = spawning \cup {s}
   /\ UNCHANGED <<aborted, stopped>>
-
-(* Admitted under the child cap, but its harness or model is at its limit: it waits in the start queue. *)
-Queue(s) ==
-  /\ phase[s] = "idle" /\ Count < Cap
-  /\ phase' = [phase EXCEPT ![s] = "queued"]
-  /\ UNCHANGED <<waiting, aborted, stopped, spawning>>
-
-(* A slot freed: the queued start runs start() again, which hands its queue entry over to `spawning`. *)
-Dequeue(s) ==
-  /\ phase[s] = "queued"
-  /\ phase' = [phase EXCEPT ![s] = "pending"]
-  /\ waiting' = [waiting EXCEPT ![s] = TRUE]
-  /\ spawning' = spawning \cup {s}
-  /\ UNCHANGED <<aborted, stopped>>
-
-(* The operator cancels the waiting start, or its workflow is cancelled: it leaves the queue and the count. *)
-Unqueue(s) ==
-  /\ phase[s] = "queued"
-  /\ phase' = [phase EXCEPT ![s] = "unqueued"]
-  /\ UNCHANGED <<waiting, aborted, stopped, spawning>>
 
 Refuse(s) ==
   /\ phase[s] = "idle" /\ Count >= Cap
@@ -128,7 +105,7 @@ End(s) ==
   /\ UNCHANGED <<waiting, aborted, stopped, spawning>>
 
 Next == \E s \in Starts :
-  \/ Admit(s) \/ Queue(s) \/ Dequeue(s) \/ Unqueue(s) \/ Refuse(s) \/ OpenFail(s) \/ Check(s) \/ Register(s) \/ Return(s) \/ Timeout(s) \/ Settle(s) \/ ReleaseCancelled(s) \/ End(s)
+  \/ Admit(s) \/ Refuse(s) \/ OpenFail(s) \/ Check(s) \/ Register(s) \/ Return(s) \/ Timeout(s) \/ Settle(s) \/ ReleaseCancelled(s) \/ End(s)
 
 Spec == Init /\ [][Next]_vars
 

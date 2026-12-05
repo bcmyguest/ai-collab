@@ -1,8 +1,6 @@
 // Runner core: one durable "session" workflow per owned session; control calls and bus input become durable messages.
 import { isProjectPaused, PROJECT_PAUSED } from "../lib/project-pause.ts";
 import { adaptSqlite } from "../lib/workflows.ts";
-import { concurrencyLimits, lanesFor } from "../lib/concurrency.ts";
-import { START_QUEUE, countsAgainst, createStartQueue, startQueueWorkflow, type QueuedInput } from "../lib/start-queue.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
@@ -207,8 +205,6 @@ export function isStreamIdleTimeout(error: Json): boolean {
 /** Creates the runner over project configs, a Map harness → Adapter and a durable log (lib/durable.ts). */
 // The stall reaper's pass interval: a gone role fails over within about this long after its offline limit.
 const REAP_MS = 60_000;
-// How often the start queue re-checks its limits without an event that frees a slot.
-const QUEUE_PUMP_MS = 2_000;
 
 export function createRunner({ projects, adapters, durable: rawDurable, env = process.env, git = runGit, now = Date.now, startGapMs = START_GAP_MS, approvalMs = approvalTimeoutMs(env), stallMs = stallLimitMs(env), restartTokens = padRestartTokens(env), watch = true, log: writeLog = () => {}, scheduleErrors = [], scheduleEntries = [], pumpMs = PUMP_MS, reapMs = REAP_MS, delivery = {}, startTimeoutMs = START_TIMEOUT_MS, spawnTrace, landRun = execRun, prIdleCloseMs = PR_IDLE_CLOSE_MS }: RunnerOptions) {
   // Every runner log line goes out with the known secrets masked (lib/redact.ts).
@@ -244,16 +240,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   const adapterOf = (harness: string) => adapters.get(harness) || fail(400, `No ${harness} adapter is loaded`);
   // Spawn workflow ids per parent, from the child-cap check until start() returns.
   const spawning = new Map<Json, Set<string>>();
-  // Session workflow id -> harness and model, from the start-limit check until start() returns (lib/start-queue.ts).
-  const opening = new Map<string, { harness: string; model?: string }>();
-  // Live sessions and opening starts that count against a defaults.json concurrency.starts key.
-  const inUse = (key: string) => {
-    const live = [...sessions.values()].filter(({ record }) => record.status !== "ended" && countsAgainst(key, record.harness, record.model));
-    const claimed = new Set(live.map(({ record }) => record.workflowId));
-    return live.length + [...opening].filter(([id, start]) => !claimed.has(id) && countsAgainst(key, start.harness, start.model)).length;
-  };
-  const startQueue = createStartQueue({ limits: () => concurrencyLimits(env).starts, inUse });
-  let queueTimer: Json = null;
   // Session workflow id -> managed, from the workflow's durable input; the owned record file is writable by the session itself.
   const managedByWorkflow = new Map();
   const ownedEnv = (managed: Json, harness: Json) => {
@@ -622,7 +608,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     s.record.run = null;
     if (wasLive && s.record.spawn) traceSpawn(s.released ? "ReleaseCancelled" : "End", s.record.parent, s.record.workflowId);
     save(s);
-    startQueue.pump();
     await recordSession(s.cfg, { id: s.record.nativeId, cwd: s.record.cwd, harness: s.record.harness, event: "ended" })
       .catch((error: Json) => log(`${s.record.harness}: could not record ${s.record.address} ended: ${error.message}`));
     await enqueuePublish(s, () => publishEnded(s.cfg, s.record.harness, reason));
@@ -1345,7 +1330,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const started = [];
     if (now() - lastPruneAt >= PRUNE_EVERY_MS) {
       lastPruneAt = now();
-      await durable.prune([DELIVERY, WAKE, START_QUEUE], now() - PRUNE_AFTER_MS);
+      await durable.prune([DELIVERY, WAKE], now() - PRUNE_AFTER_MS);
     }
     let wakes = 0;
     // One poll per topic and read position per tick, shared by every session that reads it; a 429 skips its topic for the tick. One tick time keeps first reads on one position.
@@ -1408,13 +1393,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
 
   durable.register("session", sessionWorkflow);
 
-  /**
-   * Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. A start that would pass a
-   * concurrency.starts limit resolves {status:"queued", queueId, ...} instead and runs from the start queue when a slot
-   * frees; queued is that queue entry's id when it does.
-   */
-  async function start(request: Json = {}, patternRun?: Json, continuation?: Json, queued?: string) {
-    let { project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, ownBranch: ownBranchInput, patternRole }: Json = request;
+  /** Starts an owned session; resolves {status:"started", session, nativeId, workflowId, detail}. */
+  async function start({ project, harness, prompt, model, place: named, permissionMode, claudePermission, codeMode, taskId, builder: builderId, system = true, managed: managedInput, parent, spawn, pad, padRestart, base: pickBase, branch: pickBranch, worktreePath, mergeInto, ownBranch: ownBranchInput, patternRole }: Json = {}, patternRun?: Json, continuation?: Json) {
     if (!configs.has(project)) fail(400, "Unknown project");
     const spawned = spawn === true;
     const depth = spawned ? spawnDepth(configs.get(project), parent) : 0;
@@ -1481,27 +1461,19 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       const capped = await sandboxCapRefusal({ openshell: env.TEMMO_OPENSHELL_BIN || "openshell", env, name: patternRun && harness === "cursor" ? teamSandboxName(project, patternRun) : harnessSandboxName(harness, project) });
       if (capped) fail(409, capped);
     }
-    // Spawns skip the gap; the per-parent child cap bounds their rate. A queued start passed the gap when it was queued.
-    if (!patternRun && !builder && !spawned && !queued && now() - lastStartAt < startGapMs) fail(429, "Wait 10 seconds between starts");
-    if (!patternRun && !builder && !spawned && !queued) lastStartAt = now();
-    const workflowId = queued ? queuedSessionId(queued) : `session-${randomUUID()}`;
-    // From the handoff to opening.set nothing awaits: the queue's reservation and the parent's queued child become this
-    // start's opening entry and spawning entry in one step (spec/tla/SpawnCap.tla Dequeue).
-    if (queued) startQueue.handoff(queued);
-    if (spawned && liveChildren(parent) >= SPAWN_MAX_CHILDREN) {
-      traceSpawn("Refuse", parent, workflowId);
-      fail(429, `this session already has ${SPAWN_MAX_CHILDREN} live spawned agents`);
-    }
-    // At a harness or harness:model limit the start waits in the durable start queue; a builder or a continuation holds a
-    // worktree its caller waits on, so it counts but never waits.
-    const waitsOn = queued || builder || continuation ? [] : startQueue.waitsOn(harness, model);
-    if (waitsOn.length) return await enqueueStart(request, patternRun, { harness, model, parent: spawned ? parent : null, waitsOn });
+    // Spawns skip the gap; the per-parent child cap bounds their rate.
+    if (!patternRun && !builder && !spawned && now() - lastStartAt < startGapMs) fail(429, "Wait 10 seconds between starts");
+    if (!patternRun && !builder && !spawned) lastStartAt = now();
+    const workflowId = `session-${randomUUID()}`;
     if (spawned) {
+      if (liveChildren(parent) >= SPAWN_MAX_CHILDREN) {
+        traceSpawn("Refuse", parent, workflowId);
+        fail(429, `this session already has ${SPAWN_MAX_CHILDREN} live spawned agents`);
+      }
       const ids = spawning.get(parent) ?? new Set<string>();
       spawning.set(parent, ids.add(workflowId));
-      traceSpawn(queued ? "Dequeue" : "Admit", parent, workflowId);
+      traceSpawn("Admit", parent, workflowId);
     }
-    opening.set(workflowId, { harness, ...(model ? { model } : {}) });
     const managed = Boolean(builder || patternRun || continuation || spawned || managedInput === true);
     // Harness² phase 3: the note rides in the workflow input so a replay sends the same first prompt; the workflow appends it only for an OpenShell sandbox.
     const lessons = lessonsNote(configs.get(project)?.stateDir, project, harness, env);
@@ -1537,8 +1509,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     } finally {
       timer.abort();
       claims.drop(workflowId);
-      opening.delete(workflowId);
-      startQueue.pump();
       if (spawned) {
         const drop = () => {
           const ids = spawning.get(parent);
@@ -1595,90 +1565,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     // A start counts once: as its pending workflow until its session claims, then as that live session.
     const live = [...sessions.values()].filter(({ record }) => record.parent === parent && record.spawn && record.status !== "ended");
     const claimed = new Set(live.map(({ record }) => record.workflowId));
-    // A queued spawn holds its parent's slot while it waits for a harness slot.
-    return live.length + [...(spawning.get(parent) ?? [])].filter((id) => !claimed.has(id)).length + startQueue.childrenOf(parent).length;
-  }
-
-  // The session workflow id a queued start opens with, so its spawn trace and its session share one id.
-  const queuedSessionId = (queueId: string) => `session-${queueId.slice(`${START_QUEUE}-`.length)}`;
-
-  // Queues a start at its limit: the entry takes its place before the workflow's first step, so no later start passes it.
-  async function enqueueStart(request: Json, patternRun: Json, { harness, model, parent, waitsOn }: Json) {
-    const queueId = `${START_QUEUE}-${randomUUID()}`;
-    const input: QueuedInput = { request, harness, ...(model ? { model } : {}), ...(patternRun ? { patternRun } : {}), queuedAt: now() };
-    startQueue.expect(queueId, input);
-    if (parent) traceSpawn("Queue", parent, queuedSessionId(queueId));
-    try {
-      await durable.startWorkflowOnce(START_QUEUE, queueId, input);
-    } catch (error: Json) {
-      startQueue.drop(queueId);
-      if (parent) traceSpawn("Unqueue", parent, queuedSessionId(queueId));
-      throw error;
-    }
-    const limits = concurrencyLimits(env).starts;
-    const position = startQueue.list().findIndex((entry) => entry.id === queueId) + 1;
-    return {
-      status: "queued", queueId, harness, ...(model ? { model } : {}), waitingOn: waitsOn, position,
-      detail: `${waitsOn.map((key: string) => `${key} is at its limit of ${limits[key]}`).join("; ")}; this start waits in the queue (place ${position}) and starts when a session ends`,
-    };
-  }
-
-  // The queued workflow's wait step. A pattern role whose run settled while it waited is skipped, not started.
-  async function waitTurn(queueId: string, input: QueuedInput, signal: AbortSignal) {
-    try {
-      await startQueue.wait(queueId, input, signal);
-    } catch (error) {
-      const parent = input.request?.spawn === true ? input.request.parent : null;
-      if (parent && !stopped) traceSpawn("Unqueue", parent, queuedSessionId(queueId));
-      throw error;
-    }
-    const { project } = input.request ?? {};
-    if (input.patternRun && configs.has(project)) {
-      let status = "missing";
-      try { status = runStatus(patternConfig(project), input.patternRun).status; } catch { /* a missing run is settled */ }
-      if (status !== "running" && status !== "suspended") {
-        startQueue.drop(queueId);
-        return { skip: `run ${input.patternRun} is ${status}` };
-      }
-    }
-    return {};
-  }
-
-  // The queued workflow's start step: the start it waited for, past the gap and the limit it already passed.
-  async function startQueued(queueId: string, input: QueuedInput) {
-    try {
-      return await start(input.request, input.patternRun, undefined, queueId);
-    } catch (error: Json) {
-      return { status: "failed", detail: error.message, ...(typeof error.status === "number" ? { code: error.status } : {}) };
-    } finally {
-      startQueue.drop(queueId);
-    }
-  }
-
-  durable.register(START_QUEUE, startQueueWorkflow({ wait: waitTurn, start: startQueued }));
-
-  /** A pattern role's start: a queued one is awaited here, so the role gets its session when the slot frees. */
-  async function startAndWait(options: Json, patternRun?: Json) {
-    const reply: Json = await start(options, patternRun);
-    if (reply?.status !== "queued") return reply;
-    const out: Json = await durable.result(reply.queueId);
-    if (out?.status === "started") return out;
-    throw Object.assign(new Error(out?.detail ?? `queued start ${reply.queueId} ended without a session`), { status: out?.code ?? 502 });
-  }
-
-  /** The waiting starts, oldest first. */
-  function queuedStarts() {
-    return { starts: startQueue.list() };
-  }
-
-  /** Cancels a waiting start; one already opening finishes. */
-  async function cancelQueued(queueId: string) {
-    const entry = startQueue.list().find((item) => item.id === queueId);
-    if (!entry) fail(404, "No waiting start with that id");
-    if (entry.state !== "waiting") fail(409, "That start already has its slot and is opening");
-    await durable.cancel(queueId);
-    startQueue.drop(queueId);
-    return { status: "cancelled", queueId };
+    return live.length + [...(spawning.get(parent) ?? [])].filter((id) => !claimed.has(id)).length;
   }
 
   async function continueBuilder({ project, taskId, harness }: Json) {
@@ -1733,7 +1620,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     const { project, patternRun, address } = s.record;
     try {
       const cfg = patternConfig(project);
-      const result = await failoverRole(cfg, patternRun, address, reason, { env, start: (_cfg: Json, { patternRun: run, ...options }: Json) => startAndWait({ ...options, project }, run) });
+      const result = await failoverRole(cfg, patternRun, address, reason, { env, start: (_cfg: Json, { patternRun: run, ...options }: Json) => start({ ...options, project }, run) });
       if (result.status === "ignored") return false;
       log(`pattern ${patternRun}: ${address} ${result.status === "replaced" ? `replaced by ${result.session} (${result.label})` : `failed: ${result.detail}`}`);
       if (result.status === "replaced") s.replacedBy = result.session;
@@ -1816,7 +1703,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         for (const reported of await reportCalls(cfg.project, run)) acted.push(reported);
         for (const item of stale.filter((entry) => entry.action === "failover")) {
           const result = await failoverRole(patternConfig(cfg.project), run.id, item.address, `session gone since ${new Date(item.since).toISOString()}`, {
-            env, start: (_cfg: Json, { patternRun: id, ...options }: Json) => startAndWait({ ...options, project: cfg.project }, id),
+            env, start: (_cfg: Json, { patternRun: id, ...options }: Json) => start({ ...options, project: cfg.project }, id),
           }).catch((error: Json) => ({ status: "failed", detail: error.message }));
           if (result.status === "failed") await endPatternWorkflow(cfg.project, run.id);
           log(`pattern ${run.id}: ${item.address} ${result.status}${"detail" in result ? `: ${result.detail}` : ""}`);
@@ -1966,7 +1853,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       for (;;) {
         wf.signal.throwIfAborted();
         try {
-          return await startAndWait({ ...options, project }, patternRun);
+          return await start({ ...options, project }, patternRun);
         } catch (error: Json) {
           if (error.status !== 429) throw error;
           await wf.pause(Math.max(1, startGapMs - (now() - lastStartAt)));
@@ -2073,15 +1960,9 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   async function startPattern({ project, name, task }: Json = {}, { parent }: Json = {}) {
     const cfg = patternConfig(project);
     if (isProjectPaused(cfg)) fail(409, PROJECT_PAUSED);
-    // concurrency.teamRuns caps top-level runs; a child run started by a call role belongs to its parent's run.
-    const { teamRuns } = concurrencyLimits(env);
-    if (!parent && teamRuns !== null) {
-      const unsettled = listRuns(cfg).filter((run: Json) => !run.parent && (run.status === "running" || run.status === "suspended")).length;
-      if (unsettled >= teamRuns) fail(429, `${unsettled} team runs are unsettled in ${project}, the concurrency.teamRuns limit of ${teamRuns}`);
-    }
     let initial: Json;
     try {
-      const pattern = lanesFor(getPattern(cfg, name, env), env);
+      const pattern = getPattern(cfg, name, env);
       if (!pattern.file && pattern.source !== "built-in") throw new Error("A team.dot pattern is required");
       initial = { ...(await preparePatternRun(cfg, pattern, task, env, { now, openshell: true })), runner: true, ...(parent ? { parent } : {}) };
       for (const { harness, pattern: call } of initial.definition.roles) {
@@ -2385,14 +2266,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     for (const id of pending) if (await isSession(id)) sessionIds.push(id);
     for (const r of await durable.listNamed(DELIVERY, 100)) deliveryIds.add(r.id); // the pump's fresh filter survives restarts for the recent window
     const claimed = sessionIds.map((id) => claims.take(id));
-    // Waiting starts keep their places: each is expected before recovery re-runs its wait step. One whose wait finished
-    // was opening when the runner stopped; its start step answers the cut, so it takes no place.
-    for (const row of await durable.listNamed(START_QUEUE, 1000)) {
-      if (row.status !== "PENDING") continue;
-      const steps = await durable.steps(row.id).catch(() => []);
-      if (steps.some((step: Json) => step.name === "queue.wait" && step.status === "done")) continue;
-      startQueue.expect(row.id, row.input as QueuedInput);
-    }
     const ids = await durable.recover();
     for (const id of sessionIds) watchBuilderFailure(id, durable.result(id));
     const waits = sessionIds.map((id, i) => Promise.race([claimed[i], durable.result(id).catch(() => {})]));
@@ -2406,10 +2279,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       for (const record of listOwned(cfg)) await reconcileFailedBuilder(record);
     }
     await reconcileGhostRuns();
-    startQueue.open();
-    // Most slots free through endSession and start(); this pass also catches an edited limit and any other way a session ends.
-    queueTimer = setInterval(() => startQueue.pump(), QUEUE_PUMP_MS);
-    queueTimer.unref();
     if (watch) for (const cfg of configs.values()) void watchProject(cfg);
     if (watch && pumpMs > 0) {
       pumpTimer = setInterval(() => pumpDeliveries().catch((error: Json) => log(`delivery pump failed: ${error.message}`)), pumpMs);
@@ -2618,8 +2487,6 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
     pumpTimer = null;
     clearInterval(reapTimer);
     reapTimer = null;
-    clearInterval(queueTimer);
-    queueTimer = null;
     watchers.abort();
     for (const s of sessions.values()) clearTimeout(s.prClose);
     await durable.close();
@@ -2645,7 +2512,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, queuedStarts, cancelQueued, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, restart, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
+    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, wakeOnFailedChecks, send, restart, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),

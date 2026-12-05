@@ -1,8 +1,6 @@
 // Concurrency limits: the "concurrency" object and the "fallbacks" chain in defaults.json, read field by field.
-// docs/configuration.md#concurrency names each key. A missing key keeps the behaviour from before the key existed (one
-// factory run, three lanes, no team-run or start cap); an invalid one falls back to its default
-// and is reported, so a typo never widens a limit. The runner applies them: lib/factory-tick.ts (factoryRuns),
-// runner startPattern (teamRuns, lanes) and lib/start-queue.ts (starts).
+// docs/configuration.md#concurrency names each key. A missing key keeps today's behaviour (one factory run, three lanes,
+// no team-run or start cap); an invalid one falls back to its default and is reported, so a typo never widens a limit.
 import { autoDefaults, configDir } from "./config.ts";
 import { formatHarnessModel, parseHarnessModel } from "./harness.ts";
 import { configuredFallbacks } from "./pattern-runs.ts";
@@ -85,17 +83,13 @@ export function concurrencyLimits(env: NodeJS.ProcessEnv = process.env): Concurr
   return parseConcurrency(autoDefaults(env)?.concurrency).value;
 }
 
-/** The factory pattern's roles whose count is the lane count: the lanes and the child feature run each lane calls. */
-const LANE_ROLES = new Set(["lane", "feature"]);
+/**
+ * Limits the code does not read yet. The durable start queue and concurrent factory runs land in a later change; until
+ * then the factory runs one at a time with the three lanes its team.dot names, and a start at a cap is refused, not queued.
+ */
+export const NOT_APPLIED_YET: ConcurrencyKey[] = ["factoryRuns", "teamRuns", "lanes", "starts"];
 
-/** The pattern to run: the factory's lane and feature roles take concurrency.lanes (default 3, the built-in team file's count). */
-export function lanesFor<P extends { name: string; roles: { id: string; count?: number }[] }>(pattern: P, env: NodeJS.ProcessEnv = process.env): P {
-  if (pattern.name !== "factory") return pattern;
-  const { lanes } = concurrencyLimits(env);
-  return { ...pattern, roles: pattern.roles.map((role) => (LANE_ROLES.has(role.id) ? { ...role, count: lanes } : role)) };
-}
-
-/** What the Concurrency sheet shows: every limit and where it came from. */
+/** What the Concurrency sheet shows: every limit, where it came from, and whether the code applies it yet. */
 export function concurrencyView(env: NodeJS.ProcessEnv = process.env) {
   const defaults = autoDefaults(env);
   const { value, set, problems } = parseConcurrency(defaults?.concurrency);
@@ -104,6 +98,7 @@ export function concurrencyView(env: NodeJS.ProcessEnv = process.env) {
     exists: defaults !== null,
     limits: value,
     set,
+    notApplied: NOT_APPLIED_YET,
     fallbacks: configuredFallbacks(env),
     spawn: { children: SPAWN_MAX_CHILDREN, depth: SPAWN_MAX_DEPTH },
     problems: [...problems, ...fallbackProblems(defaults?.fallbacks)],

@@ -28,9 +28,6 @@ export interface ControlRunner {
   continueBuilder(input: Json): Awaitable<Json>;
   list(): Json;
   start(input: Json): Awaitable<Json>;
-  /** Starts waiting in the durable start queue (lib/start-queue.ts), oldest first. */
-  queuedStarts(): Awaitable<Json>;
-  cancelQueued(id: string): Awaitable<Json>;
   get(target: string): Json;
   close(target: string): Awaitable<Json>;
   context(target: string): Awaitable<Json>;
@@ -114,22 +111,10 @@ export async function route(runner: ControlRunner, method: string | undefined, u
   if (area === "builder-continuations" && !a && method === "POST") return [201, await runner.continueBuilder(input)];
   // A host-side sandbox-change approval asks every harness adapter to re-put its policy on the sandboxes that exist.
   if (area === "sandbox" && a === "reapply-policies" && !b && method === "POST") return [200, await runner.reapplyPolicies()];
-  if (area === "start-queue" && !b) {
-    if (!a && method === "GET") return [200, await runner.queuedStarts()];
-    if (a && method === "DELETE") {
-      if (!/^start-queue-[0-9a-f-]{36}$/.test(a)) fail(400, "Invalid queued start id");
-      return [200, await runner.cancelQueued(a)];
-    }
-    fail(405, "Method not allowed");
-  }
   if (area !== "sessions") fail(404, "Not found");
   if (!a) {
     if (method === "GET") return [200, { sessions: runner.list() }];
-    if (method === "POST") {
-      // A start at a harness or model limit waits in the start queue: 202 with its queue id, no session yet.
-      const started = await runner.start(input);
-      return [started?.status === "queued" ? 202 : 201, started];
-    }
+    if (method === "POST") return [201, await runner.start(input)];
     fail(405, "Method not allowed");
   }
   const target = address(a, b);
