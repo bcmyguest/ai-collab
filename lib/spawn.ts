@@ -18,7 +18,9 @@ const CHILD_ADDRESS = /^(claude|codex|cursor|opencode|pi)#([a-f0-9]{16})$/;
 const DOWN_CODES = new Set(["ECONNREFUSED", "ENOENT"]);
 
 export type SpawnInput = { harness: string; model?: string; brief: string; worktree?: boolean; pad?: boolean; padRestart?: boolean };
-export type SpawnResult = { status: "started"; session: string; harness: string; model: string; cwd: string; note: string };
+export type SpawnResult = { status: "started"; session: string; harness: string; model: string; cwd: string; note: string }
+  | { status: "queued"; queueId: string; harness: string; model: string; detail: string; note: string };
+export const SPAWN_QUEUED_NOTE = "It starts when a session of that harness or model ends; its report reaches you by message when its first run ends.";
 type SpawnCfg = { project: string; peer: string; session?: string };
 type Request = (method: string, path: string, body: unknown, options: { socket: string }) => Promise<{ status: number; body: Record<string, unknown> | null }>;
 
@@ -44,6 +46,10 @@ export async function spawnAgent(cfg: SpawnCfg, input: SpawnInput, { env = proce
   } catch (error) {
     if (DOWN_CODES.has((error as NodeJS.ErrnoException).code ?? "")) throw new Error(RUNNER_DOWN);
     throw error;
+  }
+  // At a concurrency.starts limit the runner queues the child (lib/start-queue.ts); it holds one of this session's child slots.
+  if (reply.status === 202 && reply.body?.status === "queued" && typeof reply.body.queueId === "string") {
+    return { status: "queued", queueId: reply.body.queueId, harness: parsed.harness, model, detail: String(reply.body.detail ?? ""), note: SPAWN_QUEUED_NOTE };
   }
   if (reply.status !== 201 || typeof reply.body?.session !== "string") {
     const message = typeof reply.body?.error === "string" ? reply.body.error : `runner start returned HTTP ${reply.status}`;
