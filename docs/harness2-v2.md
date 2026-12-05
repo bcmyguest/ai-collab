@@ -79,8 +79,11 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
    (contributing, primitives catalog, decisions, shipping a PR, filing friction). The child-agent rules
    move to the stage file or doc that owns each; `.harness/primitives.yaml` and `docs/adr/` start with
    this repo's entries.
-2. **Recorded verify.** `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
-   PR body; a CI job fails when the recorded sha differs from the head.
+2. **Recorded verify.** (Built 2026-12-05) `harness verify` runs the prek `manual` stage and writes output and HEAD sha into the
+   PR body; a CI job fails when the recorded sha differs from the head. Core: `harness-core/verify.mjs`;
+   the declared checks are the `manual` hooks in `.pre-commit-config.yaml`; CI: `.github/workflows/recorded-verify.yml`,
+   a passing no-op until the repo variable `HARNESS_VERIFY_REQUIRED` is `true`. Open: land and `request_pr` do not write the
+   record yet (sandboxes have no gh); turn the variable on in the PR that wires them.
 3. **CI watcher.** A script waits for every run, reruns a flake once, and wakes the author only on a real failure.
 4. **Risk and review.** A script computes the floor from `.harness/risk.yaml`; a reviewer on another model
    raises it if warranted and posts `harness/review`; low and medium auto-merge.
