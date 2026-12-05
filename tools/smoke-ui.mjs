@@ -207,25 +207,24 @@ async function threadFixture({ cfg, root, address, label, inject, settled = 0 })
   ];
 }
 
-// Home points to the Decision inbox with a count; the inbox is the one place that answers.
 async function checkDecisions(page, fixture) {
-  const link = page.locator("[data-decisions-link]");
-  await link.getByText("2 decisions wait on you", { exact: true }).waitFor();
+  const home = page.getByRole("region", { name: "Operator decisions" });
+  await home.getByText("Operator decisions · 2", { exact: true }).waitFor();
   await page.reload();
-  await link.getByText("2 decisions wait on you", { exact: true }).waitFor();
-  assert.equal(await link.evaluate(node => node.getBoundingClientRect().top < innerHeight && node.scrollWidth <= node.clientWidth), true);
-  await link.click();
+  await home.getByText("Operator decisions · 2", { exact: true }).waitFor();
+  await home.getByRole("link", { name: "Mobile layout" }).waitFor();
+  await home.getByRole("link", { name: "Publish draft" }).waitFor();
+  assert.equal(await home.evaluate(node => node.getBoundingClientRect().top < innerHeight && node.scrollWidth <= node.clientWidth), true);
+  await home.getByRole("button", { name: "Open decision inbox" }).click();
   const inbox = page.getByRole("region", { name: "Decision inbox" });
   await page.reload();
   await inbox.getByText("Waiting on you · 2", { exact: true }).waitFor();
-  await inbox.getByRole("link", { name: "Mobile layout" }).waitFor();
-  await inbox.getByRole("link", { name: "Publish draft" }).waitFor();
   await inbox.getByRole("textbox", { name: "Answer", exact: true }).fill("Yes");
   await inbox.getByRole("button", { name: "Submit", exact: true }).click();
   await inbox.getByText("Waiting on you · 1", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Home", exact: true }).click();
-  await link.getByText("1 decision waits on you", { exact: true }).waitFor();
-  await link.click();
+  await home.getByText("Operator decisions · 1", { exact: true }).waitFor();
+  await home.getByRole("button", { name: "Open decision inbox" }).click();
   await inbox.getByRole("button", { name: "Allow", exact: true }).click();
   await inbox.getByText("No unresolved decisions.").waitFor();
   assert.deepEqual(fixture.published(), fixture.expected);
@@ -345,7 +344,8 @@ async function checkInactive(page, fixture) {
 }
 
 async function checkOperatorWorkflow(page) {
-  await page.locator("[data-decisions-link]").click();
+  const home = page.getByRole("region", { name: "Operator decisions" });
+  await home.getByRole("button", { name: "Open decision inbox" }).click();
   const inbox = page.getByRole("region", { name: "Decision inbox" });
   await inbox.getByRole("heading", { name: /^Waiting on you · \d+$/ }).waitFor();
   await page.setViewportSize({ width: 1280, height: 900 });

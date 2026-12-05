@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ageOf, boardClock, columnsOf, countsOf, COLUMNS, FILTERS, statusLabel } from "@/lib/task-board";
-import { priorityOf } from "../../lib/task-order.mjs";
+import { priorityOf, sortTasks } from "../../lib/task-order.mjs";
 import { cn } from "@/lib/utils";
 import { views } from "@/lib/view-memory";
 import { TaskGraph } from "./task-graph";
@@ -187,8 +187,7 @@ function BuilderRecovery({ task, recover }) {
   </section>;
 }
 
-/** A task question with its choices and answer field; the Decision inbox is the one place it renders. */
-export function TaskQuestionCard({ task, decide, skip, compose, fullId }) {
+function Decision({ task, decide, skip, compose, fullId }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const send = async answer => {
@@ -243,7 +242,7 @@ const Column = memo(function Column({ status, list, now, compose, open, fullId, 
   </section>;
 });
 
-export function TaskBoard({ project, board, now, open, compose, linkDecisions, review: decideReview, taskId, back, continuation, recover, inspect, move, landControl, outcomeControls }) {
+export function TaskBoard({ project, board, now, open, compose, decide, skip, review: decideReview, taskId, back, continuation, recover, inspect, move, landControl, outcomeControls }) {
   const filterKey = "task filter " + project;
   const [filter, setFilter] = useState(() => views.get(filterKey, "all"));
   const [view, setView] = useState("board");
@@ -325,13 +324,13 @@ export function TaskBoard({ project, board, now, open, compose, linkDecisions, r
   const message = useCallback(id => composeRef.current(id), []);
   const recoverTask = useCallback((id, harness) => recoverRef.current?.(id, harness), []);
   const task = taskId && tasks.find(item => item.id === taskId);
-  const waiting = useMemo(() => tasks.filter(item => item.question && !item.question.answer && item.status !== "done").length, [tasks]);
+  const waiting = useMemo(() => sortTasks(tasks.filter(item => item.question && !item.question.answer)), [tasks]);
   return <section aria-label="Task board" className={cn("mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 px-3 py-4",
     taskId ? "max-w-6xl overflow-y-auto overscroll-contain" : "overflow-hidden")}>
     {board?.error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">Task store is invalid: {board.error}</p>}
     {taskId ? <>
       <Button type="button" size="sm" variant="outline" className="self-start" onClick={back}>Back to board</Button>
-      {task?.question && !task.question.answer && linkDecisions?.(1, "This task waits on your answer")}
+      {task?.question && !task.question.answer && decide && <ul><Decision task={task} decide={decide} skip={skip} compose={message} fullId/></ul>}
       {task?.review && decideReview && <ul><ReviewTask task={task} review={task.review} decide={decideReview}/></ul>}
       {task ? <Column status={task.status} list={[task]} fullId now={clock} compose={message} open={openOwner} continuation={continuation} recover={recover && recoverTask}/>
         : board && !board.error && <p role="status">Task #{taskId} was not found.</p>}
@@ -339,7 +338,12 @@ export function TaskBoard({ project, board, now, open, compose, linkDecisions, r
       <div className="flex max-h-[30dvh] shrink-0 flex-col gap-4 overflow-y-auto overscroll-y-contain empty:hidden">
         {landControl}
         {outcomeControls && <OutcomeCards outcomes={board?.outcomes} tasks={tasks} inspect={inspect} controls={outcomeControls}/>}
-        {waiting > 0 && linkDecisions?.(waiting, waiting === 1 ? "1 task waits on your answer" : waiting + " tasks wait on your answer")}
+        {waiting.length > 0 && decide && <section aria-label="Needs your decision" className="flex flex-col gap-2">
+          <h2 className="flex items-center gap-2 text-xs font-medium text-primary">
+            <span aria-hidden className="inline-block size-2 rounded-full bg-primary"/>Needs you · {waiting.length}
+          </h2>
+          <ul className="flex flex-col gap-2 md:grid md:grid-cols-2">{waiting.map(item => <Decision key={item.id} task={item} decide={decide} skip={skip} compose={message}/>)}</ul>
+        </section>}
       </div>
       <div role="group" aria-label="View" className="flex shrink-0 gap-2">
         {VIEWS.map(([id, name]) => <Button key={id} type="button" size="sm" variant={view === id ? "default" : "outline"}
