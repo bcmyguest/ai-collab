@@ -188,7 +188,7 @@ function ThreadItem({ row, all, selected, now, navigate, project, listen, disabl
       <button type="button" data-thread={row.id} data-working={busy || undefined} aria-current={open ? "true" : undefined} onClick={() => navigate({ project, level: "thread", thread: row.id })}
         className={cn("flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent max-md:py-2.5", open && "bg-sidebar-accent/60")}>
       <span className="flex min-w-0 items-center gap-2">
-        {waiting && <span role="img" aria-label="Waiting on you" className="size-1.5 shrink-0 rounded-full bg-primary"/>}
+        {waiting && <span role="img" aria-label="Needs you" className="size-1.5 shrink-0 rounded-full bg-primary"/>}
         <span className={cn("min-w-0 flex-1 truncate", (open || waiting) && "font-medium")} title={row.title || row.branch || row.id}>{row.title || row.branch || row.id}</span>
         <span className={cn("shrink-0 text-xs tabular-nums", working ? "text-foreground" : "text-muted-foreground")} title={working ? "Working for " + working : undefined}>
           {working || (row.updatedAt ? elapsed(now - row.updatedAt) : "")}
@@ -357,7 +357,7 @@ export function ThreadSidebar(props: SidebarProps) {
   const all = home ? [] : data.agents || [];
   const agents = all.filter(agent => !agent.gone);
   const threads = home ? [] : data.threads || [];
-  const groups = threadGroups(threads, all, now);
+  const groups = threadGroups(threads, all, now, data.tasks?.tasks || []);
   const loose = unthreaded(agents, threads);
   const live = loose.filter(agent => isLive(agent, now) || agent.online);
   const idle = loose.filter(agent => !(isLive(agent, now) || agent.online));

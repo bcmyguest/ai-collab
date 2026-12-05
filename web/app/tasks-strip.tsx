@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { statusLabel } from "@/lib/task-board";
 import { priorityOf, sortTasks } from "../../lib/task-order.mjs";
 
-type Task = { id: string; title?: string; status?: string; priority?: unknown; updated?: number; question?: { answer?: string } };
+type Task = { id: string; title?: string; status?: string; priority?: unknown; updated?: number; owner?: string; question?: { answer?: string; by?: string } };
 // Tasks the strip shows before pointing at the board.
 const STRIP_TASKS = 4;
 const PRIORITY_TONE = { P0: "text-destructive", P1: "text-primary" } satisfies Record<string, string>;

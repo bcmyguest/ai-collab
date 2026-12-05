@@ -69,6 +69,8 @@ The stored status holds only what the operator sets: `active`, `snoozed`, `settl
 
 A snoozed or archived thread whose session asks a question shows `waiting` again, so a blocked agent never hides.
 
+The sidebar's **Needs you** group sits at the top, above Pinned, and holds every thread with a session that waits on the operator (`web/lib/thread-groups.ts` `needsYou`): a `waiting` or `afk` session, any open question or approval card (a usage-limit card included, an `ask_question` without IMPORTANT too), or an unanswered task question the session asked or whose task it owns. It wins over pinned, snoozed and archived; the thread returns to its usual group once answered.
+
 ## Assignment
 
 The thread store's `sync` (`lib/threads.ts`) gives every unassigned session a thread. It runs in one transaction under an advisory lock and assigns only sessions without a `thread_sessions` row, so a second run assigns nothing; it also gives a thread without a worktree the folder of its first session. Parents go before children.
