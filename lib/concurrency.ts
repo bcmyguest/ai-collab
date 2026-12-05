@@ -5,9 +5,7 @@ import { autoDefaults, configDir } from "./config.ts";
 import { formatHarnessModel, parseHarnessModel } from "./harness.ts";
 import { configuredFallbacks } from "./pattern-runs.ts";
 import { SPAWN_MAX_CHILDREN, SPAWN_MAX_DEPTH } from "./spawn.ts";
-import { copyFileSync, constants, readFileSync } from "node:fs";
 import path from "node:path";
-import { withLockSync, writeFileAtomic } from "./store.ts";
 
 export type Concurrency = {
   /** Factory runs unsettled at once. */
@@ -103,61 +101,4 @@ export function concurrencyView(env: NodeJS.ProcessEnv = process.env) {
     spawn: { children: SPAWN_MAX_CHILDREN, depth: SPAWN_MAX_DEPTH },
     problems: [...problems, ...fallbackProblems(defaults?.fallbacks)],
   };
-}
-
-/** A refused concurrency write: status is the HTTP status, problems the parse lines when the value was invalid. */
-export class ConcurrencyWriteError extends Error {
-  status: number;
-  problems: string[];
-  constructor(status: number, message: string, problems: string[] = []) {
-    super(message);
-    this.status = status;
-    this.problems = problems;
-  }
-}
-
-/** What writeConcurrency did: the file, its backup (null when it created the file), and the value now under "concurrency". */
-export type ConcurrencyWrite = { file: string; backup: string | null; concurrency: Partial<Concurrency> };
-
-/** Copies file to <file>.bak-<unix seconds>, or .bak-<unix seconds>-<n> when that name is taken; returns the backup path. */
-function backup(file: string, now: number): string {
-  const stamp = Math.floor(now / 1000);
-  for (let n = 0; ; n++) {
-    const target = `${file}.bak-${stamp}${n ? "-" + n : ""}`;
-    try {
-      copyFileSync(file, target, constants.COPYFILE_EXCL);
-      return target;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    }
-  }
-}
-
-/**
- * Replaces the "concurrency" key of defaults.json with raw, leaving every other key as it was. raw must parse with no
- * problem; only the fields it sets are written. The old file is copied to <file>.bak-<unix seconds> first, and the new one
- * lands through a temp file and a rename under the file's lock. A missing defaults.json is created and needs no backup;
- * one that is not a JSON object is refused, since rewriting it would drop whatever it holds.
- */
-export function writeConcurrency(raw: unknown, env: NodeJS.ProcessEnv = process.env, now = Date.now()): ConcurrencyWrite {
-  const { value, set, problems } = parseConcurrency(raw);
-  if (raw === undefined || raw === null || problems.length) throw new ConcurrencyWriteError(400, problems.length ? "defaults.json was not changed: " + problems.join("; ") : "concurrency must be an object", problems);
-  const concurrency = Object.fromEntries(set.map((key) => [key, value[key]])) as Partial<Concurrency>;
-  const file = path.join(configDir(env), "defaults.json");
-  const locked = withLockSync(file, () => {
-    let text: string | null = null;
-    try { text = readFileSync(file, "utf8"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err; }
-    let current: Record<string, unknown> = {};
-    if (text !== null) {
-      let parsed: unknown;
-      try { parsed = JSON.parse(text); } catch { parsed = undefined; }
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new ConcurrencyWriteError(409, `${file} is not a JSON object; fix it by hand first`);
-      current = parsed as Record<string, unknown>;
-    }
-    const saved = text === null ? null : backup(file, now);
-    writeFileAtomic(file, JSON.stringify({ ...current, concurrency }, null, 2) + "\n");
-    return saved;
-  });
-  if (!locked.locked) throw new ConcurrencyWriteError(409, `${file} is busy; retry`);
-  return { file, backup: locked.value, concurrency };
 }

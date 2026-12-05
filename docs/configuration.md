@@ -37,8 +37,6 @@ A session in a git repo without a `projects.json` entry then joins under a proje
 
 A value out of range or of the wrong type falls back to its default, so a typo never widens a limit. The menu's **Concurrency limits** sheet shows each value, whether it came from `defaults.json`, the `"fallbacks"` chain, the fixed spawn caps (4 live children per session, 2 levels deep), and every value it could not use (`lib/concurrency.ts`). The code does not read `factoryRuns`, `teamRuns`, `lanes` and `starts` yet: the durable start queue and concurrent factory runs arrive in a later change, and until then the sheet marks a set value that differs from today's behaviour as not applied.
 
-**Edit limits** on the sheet opens a form that saves through `PUT /api/concurrency`. The route takes the same checks as the operator's other writes (GitHub sign-in when it is on, same origin, JSON, refused in hosted mode); agents have no tool for it. The value must parse with no problem, or the write is refused with each problem listed and `defaults.json` is left as it was. A valid write copies `defaults.json` to `defaults.json.bak-<unix seconds>`, then replaces only the `"concurrency"` key through a temp file and a rename under the file's lock. A `defaults.json` that is not a JSON object is refused rather than rewritten. `"fallbacks"` stays a hand edit.
-
 ## Per-workspace settings (projects.json)
 
 `projects.json` enables the hooks for listed workspaces:

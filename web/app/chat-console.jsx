@@ -492,7 +492,7 @@ export function Console({ account }) {
     <Sheet open={concurrencyOpen} onOpenChange={setConcurrencyOpen}>
       <SheetContent side={wide ? "right" : "bottom"} className="max-h-dvh overflow-y-auto p-0 max-md:max-h-[85dvh]">
         <div className="px-4 pt-4"><SheetTitle>Concurrency limits</SheetTitle>
-        <SheetDescription>How many runs and sessions go at once</SheetDescription></div>
+        <SheetDescription>How many runs and sessions go at once, read-only</SheetDescription></div>
         <div className="pt-3">{concurrencyOpen && <ConcurrencyLimits/>}</div>
       </SheetContent>
     </Sheet>
