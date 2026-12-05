@@ -69,7 +69,7 @@ function policyRun(paths) {
 
 test("the merge policy comes from .temmo on main, else from the old .ai-collab path, else the sweep refuses", async () => {
   const old = policyRun([".ai-collab/factory/merge-policy.json"]);
-  assert.equal((await basePolicy(old.run, "/repo")).mode, "shadow");
+  assert.equal((await basePolicy(old.run, "/repo")).mode, "live");
   assert.deepEqual(old.shown, ["origin/main:.temmo/factory/merge-policy.json", "origin/main:.ai-collab/factory/merge-policy.json"]);
   const both = policyRun([".temmo/factory/merge-policy.json", ".ai-collab/factory/merge-policy.json"]);
   await basePolicy(both.run, "/repo");

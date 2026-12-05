@@ -202,19 +202,25 @@ Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A s
 3. Every check on that head must pass (`gh pr checks`).
 4. The operator taps Merge or Hold on a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, when the PR changes a `never` path, a test that exists on `main`, a path outside a non-empty `only` list, more than `maxFiles` files or more than `maxLines` lines. A rename is checked on both paths. The answer binds to that head.
 5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
-6. Each open `team/*` PR stacked on the merged head is rebased onto `origin/main` and force-pushed with a lease. When the rebased diff has the same `git patch-id --stable`, the sweep records `restacked <old> as <new>` and the approval carries to the new head. When the rebase conflicts or the diff changed, it records `dropped approval <old>` and blocks the task, which wakes the PM to reopen or rebuild it.
+6. Every other open `team/*` PR for the same task closes with the comment `Superseded by #<n>`. A PR's task is the task approving its head, else the run file's `taskId`, else the one task its run's reviewer approved at any head, else the one task a session of its run owns; a PR whose task is unclear stays open. PRs on other branches are never closed.
+7. Each open `team/*` PR stacked on the merged head is rebased onto `origin/main` and force-pushed with a lease. When the rebased diff has the same `git patch-id --stable`, the sweep records `restacked <old> as <new>` and the approval carries to the new head. When the rebase conflicts or the diff changed, it records `dropped approval <old>` and blocks the task, which wakes the PM to reopen or rebuild it.
 
-The policy is a repo file, `.ai-collab/factory/merge-policy.json`, read from `origin/main`, never from the PR, so a PR cannot loosen its own gate; a PR that edits it needs a tap.
+Before those steps, each tick also cleans up:
+
+- An open `team/*` PR whose diff is already on `main` closes with a comment saying why: every commit has a patch-equivalent on `main` (`git cherry`), or the PR's whole diff has the `git patch-id --stable` of one commit `main` gained since the merge base (a squash).
+- When a `team/*` PR's checks on its current head conclude failure, its task goes back to `building` (from `review` or `decided`; a `done` task is left alone) with the progress note `bounced #<n> at <head sha>: failing checks: <names>; failing tests: <names>`. Test names are the `✖` lines of `gh run view --job <id> --log-failed`. The run file's `engineer` (else `builder`) session gets the same failure as a system message. The note is the record, so each head bounces once; a new push that fails again bounces again.
+
+The policy is a repo file, `.temmo/factory/merge-policy.json` (`.ai-collab/factory/merge-policy.json` on older checkouts), read from `origin/main`, never from the PR, so a PR cannot loosen its own gate; a PR that edits it needs a tap.
 
 | Key | Meaning | Shipped |
 |---|---|---|
-| `mode` | `disabled`, `shadow` (logs `would merge`, `would ask`, `would withdraw`; writes nothing) or `live` | `shadow` |
+| `mode` | `disabled`, `shadow` (logs `would merge`, `would ask`, `would withdraw`, `would close`, `would bounce`; writes, closes and sends nothing) or `live` | `live` |
 | `blockSeverity` | lowest open finding severity that blocks: `low`, `medium`, `high`, `critical` | `medium` |
 | `maxFiles`, `maxLines` | blast-radius cap; over it needs a tap | 25, 800 |
 | `only` | globs every changed path must match to merge without a tap; empty means any | `[]` |
 | `never` | `{glob, reason}` paths that always need a tap | the policy, CI, `.oncebitten/`, goldens, `runner/`, the bus, approval and sandbox code, config defaults, `.harness/` |
 
-To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.config/temmo/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
+To pause merging, change `mode` to `shadow` or `disabled` in a PR. The tick does nothing until `~/.config/temmo/defaults.json` has `"factory": true`; it logs `skipped: factory is off`.
 
 ### Factory config per repo
 
