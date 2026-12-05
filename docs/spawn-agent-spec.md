@@ -14,7 +14,7 @@ Line numbers below refer to `81129778`. Rebase first and re-check each anchor be
 ## Constraints
 
 - `lib/*.mjs` and `scripts/*.mjs` import only node builtins and relative paths. Put new core code in TypeScript (`lib/spawn.ts`, `lib/subagent-guard.ts`).
-- `test/golden/dbos-step-sequences*` pins the workflow step sequence for `DBOS_APP_VERSION = "temmo-1"` (`lib/workflows.ts:19`). Add no `wf.step` to `sessionWorkflow`. The completion report runs inside the existing `run.wait` step.
+- `test/golden/dbos-step-sequences*` pins the workflow step sequence for `DBOS_APP_VERSION = "ai-collab-1"` (`lib/workflows.ts:19`). Add no `wf.step` to `sessionWorkflow`. The completion report runs inside the existing `run.wait` step.
 - The operator applies every change to an existing test or golden as a patch. The list is in [Existing tests and goldens touched](#existing-tests-and-goldens-touched). New test files need no patch.
 - Never write to the Postgres database `ai_collab` and never touch the `dbos` schema. Run tests with `TMPDIR=$(mktemp -d -p /home/b/.cache)` and delete that directory afterwards.
 

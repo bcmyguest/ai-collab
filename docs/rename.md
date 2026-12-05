@@ -41,7 +41,7 @@ These names are stored data, or other processes rely on them:
 - Bus event types and OpenShell sandbox labels such as `ai-collab.msg` and `ai-collab.owner`. Cleanup finds existing sandboxes by these labels.
 - Sandbox names: each project's sandbox `ai-collab-<project>` and the shared `run_code` sandbox `ai-collab-code`. The runner reuses existing sandboxes by name. The sandbox policy entry `ai_collab` also stays, so a policy reapplied to a live sandbox does not change.
 - The Postgres database and user `ai_collab`, the `ai_collab` schema, the `bus` schema, and the compose project `ai-collab-postgres`, which names the data container.
-- The DBOS application name, so workflows recorded before the rename still recover.
+- The DBOS application name and `DBOS_APP_VERSION` (`ai-collab-1`), so workflows recorded before the rename still recover. A new version makes the runner refuse to boot while old runs are pending.
 - The per-repo `.ai-collab/` folder (memory, scripts, teams, factory policy). Every joined repo has its own copy.
 - `refs/ai-collab/archive`, the builder worktree prefix `ai-collab-wt-`, and the AG-UI metadata key `aiCollab`. Each is stored in repos, state or transcripts.
 - The operator's checkout path `~/ai-collab`.
