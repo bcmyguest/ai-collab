@@ -1,0 +1,9 @@
+{
+  "rule": "no-main-second-worktree",
+  "dir_sha256": "3000664ac6fb4973f9029e67a45988bf04ea9aa3b047eeb5971b7c8df253846e",
+  "checker_version": "0.5.0",
+  "checker_sha256": "f19d1cf8c686d66085f6645a0e2e0b3578f65db91ea1e470b46755d3419c74fb",
+  "backend": "matcher",
+  "timestamp": 1796432900,
+  "result": "proven"
+}

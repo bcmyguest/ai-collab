@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"cd /home/b/ai-collab && git merge feat/x"}

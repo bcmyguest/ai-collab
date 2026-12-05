@@ -1,0 +1,13 @@
+id = "no-merge-in-checkout"
+description = "Agents merge, rebase and resolve conflicts in a worktree, never in the main checkout ~/ai-collab, which the CLI, hooks and agents load code from."
+mode = "steer"
+status = "active"
+engine = "steer"
+
+[steer]
+action = "deny"
+message = "Conflict markers in ~/ai-collab break every agent: the CLI, hooks and agents load code from that checkout. Merge or rebase in a worktree (git worktree add -b <branch> <path> origin/main, or one under .claude/worktrees/), push the branch, and let the operator land it; the main checkout only takes fast-forwards (git -C ~/ai-collab pull --ff-only)."
+
+[steer.trigger]
+tool = "{bash,shell,run_shell_command}"
+command = '(^|[;&|(\n\x60]|(^|\s)(-c|eval)\s+[\x22\x27])\s*(env\s+(\S+=\S+\s+)*)?(git\s+((-C|-c)\s+\S+\s+)*-C\s+[\x22\x27]?(/home/b|~|\$HOME|\$\{HOME\})/ai-collab/?[\x22\x27]?\s+((-C|-c)\s+\S+\s+)*((merge|pull)(\s+(([^-\s;&|]|-[^-\s;&|]|--[^f\s;&|]|--f[^f\s;&|]|--ff[^-\s;&|]|--ff-[^o\s;&|])[^\s;&|]*|--ff))*\s*($|[;&|)\x22\x27\x60])|(rebase|cherry-pick|am)(\s|$|[;&|)\x22\x27\x60]))|cd\s+[\x22\x27]?(/home/b|~|\$HOME|\$\{HOME\})/ai-collab/?[\x22\x27]?\s*(&&|;)\s*(([^c\s;&|\n]|c[^d;&|\n]|cd[^\s;&|\n])[^;&|\n]*(&&|;|\|\|)\s*)*(env\s+(\S+=\S+\s+)*)?git\s+((-C|-c)\s+\S+\s+)*((merge|pull)(\s+(([^-\s;&|]|-[^-\s;&|]|--[^f\s;&|]|--f[^f\s;&|]|--ff[^-\s;&|]|--ff-[^o\s;&|])[^\s;&|]*|--ff))*\s*($|[;&|)\x22\x27\x60])|(rebase|cherry-pick|am)(\s|$|[;&|)\x22\x27\x60])))'

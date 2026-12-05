@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"cd ~/ai-collab && git merge --ff-only feat/x && git push origin main"}

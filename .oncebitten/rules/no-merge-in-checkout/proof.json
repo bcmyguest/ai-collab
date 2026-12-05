@@ -1,0 +1,9 @@
+{
+  "rule": "no-merge-in-checkout",
+  "dir_sha256": "eb09a9d43ec670aed676bcedf303222f0f6b70c787e897d33a4dde781c16cdc4",
+  "checker_version": "0.5.0",
+  "checker_sha256": "f19d1cf8c686d66085f6645a0e2e0b3578f65db91ea1e470b46755d3419c74fb",
+  "backend": "matcher",
+  "timestamp": 1796432901,
+  "result": "proven"
+}

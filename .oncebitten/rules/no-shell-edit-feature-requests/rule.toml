@@ -1,0 +1,13 @@
+id = "no-shell-edit-feature-requests"
+description = "Agents never write docs/feature-requests.md from the shell: it is rendered from the task store."
+mode = "steer"
+status = "active"
+engine = "steer"
+
+[steer]
+action = "deny"
+message = "docs/feature-requests.md is a snapshot rendered from the task store, so a hand edit is lost on the next render. Change the task with task_update (or temmo task), then run temmo task render and commit the result."
+
+[steer.trigger]
+tool = "{bash,shell,run_shell_command}"
+command = '(>>?|\btee\b|\bsed\s+-i|\bperl\s+-\S*i|\bcp\b|\bmv\b|\btruncate\b)[^;&|\n]*docs/feature-requests\.md'

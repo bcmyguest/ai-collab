@@ -1,0 +1,1 @@
+{"event":"tool","tool":"Bash","command":"git diff origin/main -- docs/feature-requests.md"}
