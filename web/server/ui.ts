@@ -331,6 +331,41 @@ function outcomes(events: Json) {
   return { ends, endMeta, replies, senders };
 }
 
+// The id an approval or question event opens, or a reply or end closes; null for any other event. Cached per event.
+const promptIdCache = new WeakMap<object, string | null>();
+const closerIdCache = new WeakMap<object, string | null>();
+function promptId(event: Json): string | null {
+  if (!promptIdCache.has(event)) {
+    const item = entry(event);
+    promptIdCache.set(event, item?.kind === "Approval" && !item.approval.terminal ? item.approval.id : item?.kind === "Question" && item.question ? item.question : null);
+  }
+  return promptIdCache.get(event) as string | null;
+}
+function closerId(event: Json): string | null {
+  if (!closerIdCache.has(event)) {
+    const match = readReply(event);
+    const e = match && !match.skipped ? null : parseEnvelope(event.message);
+    closerIdCache.set(event, match && !match.skipped ? match.id : e?.kind === "approval-end" && typeof e.id === "string" ? e.id : null);
+  }
+  return closerIdCache.get(event) as string | null;
+}
+
+/**
+ * The hub's hold for a project channel: approvals and questions that no reply or end closed stay readable past the event
+ * window, so an open decision is never dropped for its age or for how much was posted after it.
+ */
+export function holdOpenPrompts(candidates: Json[], later: Json[]): Json[] {
+  const closed = new Set<string>();
+  for (const event of [...candidates, ...later]) {
+    const id = closerId(event);
+    if (id) closed.add(id);
+  }
+  return candidates.filter(event => {
+    const id = promptId(event);
+    return id !== null && !closed.has(id);
+  });
+}
+
 // The base, branch and worktreePath a start names; empty values count as unnamed.
 function pickOf(given: Json) {
   return Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined && value !== null && value !== ""));
@@ -568,7 +603,8 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     // Projects on the same bus URL and token share one hub, hence one streaming subscription.
     const key = JSON.stringify([item.url, item.token]);
     if (!hubs.has(key)) {
-      const hub = createHub(item, { keep: name => known.has(name) });
+      const hub = createHub(item, { keep: name => known.has(name),
+        hold: (name, candidates, later) => [...projects.values()].some(project => project.topic === name) ? holdOpenPrompts(candidates, later) : [] });
       hubs.set(key, hub);
       hub.listen((name, events) => {
         for (const project of projects.values()) {
@@ -943,16 +979,23 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     return latest;
   }
 
-  // Open approvals and unanswered questions per sender address, as chat entries the cards render.
-  function pendingBySender(project: Json, list: Json, persistent = false) {
-    const { ends, replies } = outcomes(project.hub.events(project.topic));
+  // The project channel's events with the open prompts the hub held from before its window, oldest first.
+  function channel(project: Json) {
+    const held = project.hub.held(project.topic);
+    return held.length ? [...held, ...project.hub.events(project.topic)] : project.hub.events(project.topic);
+  }
+
+  // Open approvals and unanswered questions per sender address, as chat entries the cards render. relevant(item) keeps an
+  // ended session's open ask_question listed while the work it asked about goes on (an open task).
+  function pendingBySender(project: Json, list: Json, persistent = false, relevant: (item: Json) => boolean = () => false) {
+    const { ends, replies } = outcomes(channel(project));
     const online = new Set(list.filter((agent: Json) => agent.online).map((agent: Json) => agent.id));
     const liveMode = projectModeReader(project);
     let posts: Map<string, number> | undefined;
     // An ask_question the asker still lists as open (lib/questions.ts) waits on the phone alone, whatever the asker posts meanwhile.
     const stillAsked = (item: Json, id: string) => {
       const [peer, session] = String(item.from).split("#");
-      if (!session || ownedRecord(project.cfg, item.from)?.status === "ended") return false;
+      if (!session || (ownedRecord(project.cfg, item.from)?.status === "ended" && !relevant(item))) return false;
       return openQuestions({ stateDir: project.cfg.stateDir, project: project.cfg.project, peer, session } as Cfg).some(q => q.id === id);
     };
     // The sender posted after this prompt: it moved on, so the prompt was answered elsewhere (its terminal).
@@ -960,7 +1003,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       && !stillAsked(item, item.question ?? item.approval?.id);
     const out = new Map();
     const add = (sender: string, item: Json) => { if (!out.has(sender)) out.set(sender, []); out.get(sender).push(item); };
-    for (const item of entries(project.hub.events, project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
+    for (const item of entries(() => channel(project), project.topic, (e: Json) => e.kind === "Approval" || e.kind === "Question")) {
       if (item.kind === "Approval") {
         const approval = withModeControl(project.cfg, item.from, approvalState(liveMode, item.approval, ends, replies));
         if (approval.state !== "pending" || (approval.expiresAt && approval.expiresAt < Date.now()) || movedOn(item)) continue;
@@ -977,21 +1020,28 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
     const { tasks } = taskBoard(project.tasks, list, runs, project.tasks ? listOwned(project.cfg) : []);
     const agentsById = new Map<string, Json>(list.map((agent: Json) => [agent.id, agent]));
     const decisions = new Map();
-    function add(key: Json, item: Json, run: Json) {
+    // The task a decision is about: one its text tags, its run's task, else the asker's only open task.
+    function taskOf(item: Json, run: Json) {
       const tags = taskTags(item.body || "").map(match => match[2]);
       const owned = tasks.filter(task => task.owner === item.from && task.status !== "done");
-      const task = tasks.find(task => tags.includes(task.id) || (run && (task.run === run.id || task.id === run.task)))
+      return tasks.find(task => tags.includes(task.id) || (run && (task.run === run.id || task.id === run.task)))
         ?? (owned.length === 1 ? owned[0] : null);
+    }
+    const runOf = (from: Json) => runs.find((run: Json) => Object.values(run.instances ?? {}).flat().includes(from)
+      || Object.values(run.sessions ?? {}).includes(from));
+    function add(key: Json, item: Json, run: Json) {
+      const task = taskOf(item, run);
+      // A done task closes the decisions asked about it.
+      if (task?.status === "done") return;
       decisions.set(key, { ...item, key, project: project.cfg.project, agentName: agentsById.get(item.from)?.name,
         ...(run ? { run: run.id } : {}),
         ...(task ? { task: { id: task.id, title: task.title, priority: priorityOf(task) } } : {}) });
     }
-    for (const items of pendingBySender(project, [], true).values()) {
+    const openTask = (item: Json) => { const task = taskOf(item, runOf(item.from)); return Boolean(task) && task.status !== "done"; };
+    for (const items of pendingBySender(project, [], true, openTask).values()) {
       for (const item of items) {
         if (item.approval?.terminal || (hosted && item.approval?.tool === LIMIT_TOOL)) continue;
-        const run = runs.find((run: Json) => Object.values(run.instances ?? {}).flat().includes(item.from)
-          || Object.values(run.sessions ?? {}).includes(item.from));
-        add(item.question ?? item.approval.id, item, run);
+        add(item.question ?? item.approval.id, item, runOf(item.from));
       }
     }
     if (!hosted) for (const run of runs) {
@@ -1282,10 +1332,11 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
 
   function findApproval(project: Json, id: Json) {
     if (typeof id !== "string" || !APPROVAL_ID.test(id)) reject(400, "Invalid approval");
-    const item = project.hub.events(project.topic).map(entry).find((e: Json) => e?.kind === "Approval" && e.approval.id === id);
+    const events = channel(project);
+    const item = events.map(entry).find((e: Json) => e?.kind === "Approval" && e.approval.id === id);
     if (!item) reject(404, "Unknown approval");
     if (item.approval.terminal) reject(409, "Answer this in the terminal");
-    const { ends } = outcomes(project.hub.events(project.topic));
+    const { ends } = outcomes(events);
     if (ends.has(id) || (item.approval.expiresAt && item.approval.expiresAt < Date.now())) reject(409, "This request has closed");
     return item.approval;
   }
@@ -1437,7 +1488,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
       return result;
     }
     if (typeof id !== "string" || !APPROVAL_ID.test(id)) reject(400, "Invalid decision");
-    const items = project.hub.events(project.topic).map(entry);
+    const items = channel(project).map(entry);
     const hasApproval = items.some((e: Json) => e?.kind === "Approval" && e.approval.id === id);
     if (!hasApproval && !items.some((e: Json) => e?.kind === "Question" && e.question === id)) return { status: "Skipped" };
     await resolveDecision(project, id, async (_events: Json, replies: Json) => {
@@ -1459,7 +1510,7 @@ export function createUi({ cfg, projects: configs = cfg ? [cfg] : [], allowedOri
 
   async function resolveDecision(project: Json, id: Json, resolve: Json) {
     const pending = project.publishingDecisions ??= new Set();
-    const events = project.hub.events(project.topic);
+    const events = channel(project);
     const { ends, replies } = outcomes(events);
     if (pending.has(id) || ends.has(id)) reject(409, "This request has closed");
     pending.add(id);
