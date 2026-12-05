@@ -4,7 +4,9 @@ name: recorded-verify
 # `harness verify --pr <number>`; this check fails when its sha is not the PR head or its checks failed.
 # "edited" reruns it when the author records a new verify after pushing.
 # Off until the repo variable HARNESS_VERIFY_REQUIRED is 'true': land and request_pr do not write a
-# record yet (sandboxes have no gh), so an always-on job would fail every PR. The check itself stays strict.
+# record yet (sandboxes have no gh), so an always-on check would fail every PR. The check itself stays strict.
+# The guard is in the step, not a job-level if: a skipped job reports SKIPPED, which the merge sweep
+# (lib/land.ts checkOutcome) counts as a failure.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -14,7 +16,6 @@ permissions:
 
 jobs:
   recorded-verify:
-    if: vars.HARNESS_VERIFY_REQUIRED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,4 +23,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      - run: node harness-core/bin/harness.mjs verify --check --event "$GITHUB_EVENT_PATH"
+      - env:
+          REQUIRED: ${{ vars.HARNESS_VERIFY_REQUIRED }}
+        run: |
+          if [ "$REQUIRED" != true ]; then echo 'recorded-verify: off (set the repo variable HARNESS_VERIFY_REQUIRED to true)'; exit 0; fi
+          node harness-core/bin/harness.mjs verify --check --event "$GITHUB_EVENT_PATH"
