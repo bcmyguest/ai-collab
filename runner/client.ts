@@ -13,6 +13,7 @@ const sessionPath = (address: unknown): string => {
 export const runnerClient = (options: ClientOptions = {}) => ({
   startPattern: (input: unknown) => runnerRequest("POST", "/v1/pattern-runs", input, options),
   advancePattern: (input: unknown) => runnerRequest("POST", "/v1/pattern-runs/advance", input, options),
+  cancelPattern: (input: unknown) => runnerRequest("POST", "/v1/pattern-runs/cancel", input, options),
   health: () => runnerRequest("GET", "/v1/health", undefined, options),
   harnesses: () => runnerRequest("GET", "/v1/harnesses", undefined, options),
   models: (harness: string) => runnerRequest("GET", `/v1/harnesses/${encodeURIComponent(harness)}/models`, undefined, options),

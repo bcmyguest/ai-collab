@@ -17,6 +17,8 @@ export interface ControlRunner {
   harnesses(): Awaitable<Array<{ harness: string } & Json>>;
   startPattern(input: Json): Awaitable<Json>;
   advancePattern(input: Json): Awaitable<Json>;
+  /** The operator's cancel: settle the run, cancel its workflow and child runs, close its sessions. */
+  cancelPattern(input: Json): Awaitable<Json>;
   schedules(): Awaitable<Json>;
   scheduleRuns(name: string): Awaitable<Json>;
   runSchedule(name: string, caller: string): Awaitable<Json>;
@@ -79,6 +81,7 @@ export async function route(runner: ControlRunner, method: string | undefined, u
   if (area === "pattern-runs" && method === "POST" && !b) {
     if (!a) return [201, await runner.startPattern(input)];
     if (a === "advance") return [200, await runner.advancePattern(input)];
+    if (a === "cancel") return [200, await runner.cancelPattern(input)];
   }
   if (area === "schedules") {
     if (!a && method === "GET") return [200, await runner.schedules()];

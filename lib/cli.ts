@@ -96,6 +96,8 @@ export const USAGE = `usage: temmo <command>
   pattern status <run-id>     show a run's active role and handoff log
   pattern advance <run-id> "<event>" ["note"]
                               take the active role's handoff named by event, and message or start the next role
+  pattern cancel <run-id> "<reason>"
+                              operator only: fail a run, cancel its workflow and child runs, and close its sessions
   task list [status]          list project tasks by priority: id, status, priority, owner, run, title
   task show <id>              print a task as JSON
   task add "<title>"          add an open task; --priority P0|P1|P2|P3 (default P2)
@@ -500,7 +502,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   if (cmd === "interrupt") return interrupt(rest, env, { out, err });
   if (cmd === "mode") return sessionMode(rest, env, { out, err, agent: io.agent ?? agentCaller(env) });
   if (cmd === "team") return team(rest, { env, cfg: configOf(env), out, err, io });
-  if (cmd === "pattern") return pattern(rest, { env, cfg: configOf(env), out, err, io });
+  if (cmd === "pattern") return pattern(rest, { env, cfg: configOf(env), out, err, io, agent: io.agent ?? agentCaller(env) });
   if (cmd === "task") return task(rest, { env, cfg: configOf(env), out, err });
   if (cmd === "analyze") return rest[0] === "run-code" ? analyze(rest.slice(1), { env, stdout: out, stderr: err }) : (err.write("temmo: usage: analyze run-code [flags]\n"), 2);
   if (cmd === "mission") return mission(rest, { env, cfg: configOf(env), out, err });

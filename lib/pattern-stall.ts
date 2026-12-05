@@ -8,7 +8,7 @@ type Json = any;
 export const OFFLINE_MINUTES = 10;
 export const IDLE_HOURS = 6;
 
-export type Stale = { role: string; index: number; address: string; state: "dead" | "idle"; since: number; action: "failover" | "fail" | "wait" };
+export type Stale = { role: string; index: number; address: string; state: "dead" | "idle" | "stuck"; since: number; action: "failover" | "fail" | "wait" };
 export type StallLimits = { offlineMs: number; idleMs: number };
 
 /** defaults.json `patternOfflineMinutes` and `patternIdleHours`, else 10 minutes and 6 hours. */
@@ -31,10 +31,13 @@ function enteredAt(run: Json, role: string, index: number): number {
 
 /**
  * The live instances of a running run that stopped. A session whose owned record is missing or ended is dead: it fails over
- * after offlineMs. An idle session (no turn running) with no handoff since is stuck: past idleMs the run is settled. A dead
- * session past idleMs settles the run too, so an old run never launches fresh agents. `owned` maps address to owned record.
+ * after offlineMs. An idle session (no turn running) with no handoff or turn since is idle: past idleMs the run is settled.
+ * A session in a turn with no harness event for idleMs is stuck (a hung harness, or a turn whose run events were dropped)
+ * and settles the run the same way. A dead session past idleMs settles the run too, so an old run never launches fresh
+ * agents. `owned` maps address to owned record; `activity` gives the runner's last harness event for an address.
+ * The clock reads the record's lastTurnAt, not updatedAt: a runner restart or resume rewrites the record without progress.
  */
-export function staleRoles(run: Json, owned: Map<string, Json>, { now, offlineMs, idleMs }: { now: number } & StallLimits): Stale[] {
+export function staleRoles(run: Json, owned: Map<string, Json>, { now, offlineMs, idleMs, activity }: { now: number; activity?: (address: string) => number | undefined } & StallLimits): Stale[] {
   if (run?.status !== "running") return [];
   const out: Stale[] = [];
   for (const { role, index } of run.live ?? []) {
@@ -49,8 +52,14 @@ export function staleRoles(run: Json, owned: Map<string, Json>, { now, offlineMs
       out.push({ role, index, address, state: "dead", since, action: age >= idleMs ? "fail" : age >= offlineMs ? "failover" : "wait" });
       continue;
     }
+    const lastTurn = record.lastTurnAt ?? record.updatedAt ?? 0;
+    if (record.status === "running") {
+      const since = Math.max(entered, activity?.(address) ?? lastTurn);
+      if (now - since >= idleMs) out.push({ role, index, address, state: "stuck", since, action: "fail" });
+      continue;
+    }
     if (record.status !== "idle" || record.run) continue;
-    const since = Math.max(entered, record.updatedAt ?? 0);
+    const since = Math.max(entered, lastTurn);
     out.push({ role, index, address, state: "idle", since, action: now - since >= idleMs ? "fail" : "wait" });
   }
   return out;

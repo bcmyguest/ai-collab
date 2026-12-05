@@ -81,7 +81,8 @@ Does not load (the file shows `invalid` with the line):
 - `fallbacks` (graph): replaces `defaults.json` `fallbacks` for every role of this team; a role's own model is skipped, so `fallbacks="claude:claude-opus-5-5,claude:claude-haiku-5-5"` moves an Opus role to Haiku and a Haiku role to Opus and never leaves Claude. The factory, feature, blitz and release templates set it. Other teams keep `defaults.json` `fallbacks`.
 - A start that fails with `sandbox is not ready` (OpenShell still bringing a sandbox up after a restart) is tried once more on the same model before the chain. The upload itself retries that error for up to 3 minutes first.
 - A role whose chain is spent fails the run with every reason and notifies the operator.
-- A live role idle with no handoff for `patternIdleHours` (default 6), or gone that long, fails the run ("role pm idle since <date>"). The runner checks once a minute (`reapPatternRuns`), cancels the run's workflow and closes its sessions, so an old run never launches fresh agents.
+- A live role idle with no handoff or turn for `patternIdleHours` (default 6), or gone that long, fails the run ("role pm idle since <date>"). The clock reads the turn the owned record last started or ended (`lastTurnAt`), not `updatedAt`: a runner restart or resume rewrites the record without moving the run. A role in a turn with no harness event for that long fails the run too ("role pm stuck in a turn since <date>"): a hung harness, or a turn whose run events never reached the runner. A child run whose parent run is no longer running fails ("parent run <id> is failed"). The runner checks once a minute (`reapPatternRuns`), cancels the run's workflow and closes its sessions, so an old run never launches fresh agents.
+- A turn that ends with `PATTERN_ADVANCE` does not take the pad threshold restart (`TEMMO_PAD_RESTART_TOKENS`): the restart opens a fresh conversation, and before this change the handoff in the old one was dropped (factory run mx9hytstf762a2, 2026-12-04).
 - A scheduled pattern tick (`runner/pattern-tick.mjs <pattern> "<task>"`) starts a run unless an earlier run of the same pattern and task is unsettled, and then logs which: `skipped: run <id> stuck since <date> (role <role> idle: <session>)` or `skipped: run <id> running since <date>`.
 - Only a live instance's session can advance a run. The operator's UI can override and records the operator's login on the handoff.
 - A run uses the pattern snapshot taken at start; later edits to the file do not change it.
@@ -144,6 +145,8 @@ A role with `count` N runs N live instances; each has its own session and its br
 DOT patterns start through the local runner. It checkpoints the compiled graph and queues advances in its durable log. A run waiting for an event resumes after a restart. If a restart interrupts a start or handoff, the run fails when repeating the operation could duplicate an agent launch or a message.
 
 Each new DOT run shares one worktree (`.claude/worktrees/team-<run>`, branch `team/<run>`) across all its roles. Every role needs an OpenShell-capable adapter: Cursor roles share the run's team sandbox; Claude roles run in the project box `aic-cl-<project>` and share the clone `/sandbox/work/team-<run>`. A role requests a handoff by ending its reply with `PATTERN_ADVANCE {"event":"<event>","note":"<optional note>"}`. The runner verifies that the session belongs to a live role. Operators can advance or confirm handoffs from the UI.
+
+`pattern cancel <run> "<reason>"` is operator-only (the CLI refuses an agent session; there is no MCP tool). It goes through the runner's control socket (`POST /v1/pattern-runs/cancel`): the runner fails the run with `operator: <reason>`, cancels its DBOS workflow, closes its role sessions and cancels its running child runs the same way. A run already settled by hand keeps its first error and still loses its workflow and sessions, so cancel is also the cleanup for a run settled outside the runner. It prints one line per run: id, status, workflow status, sessions closed, error.
 
 The runner stores run state in `<stateDir>/runner/pattern-runs/<project>/<run>.json` and still reads earlier project run records. `pattern status <run>` lists the role sessions, notes and handoff log.
 
@@ -252,7 +255,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 
 ## Surfaces
 
-- CLI: `temmo pattern list|show|create|delete|start|runs|status|advance`. `pattern start` is for the operator's shell.
+- CLI: `temmo pattern list|show|create|delete|start|runs|status|advance|cancel`. `pattern start` and `pattern cancel` are for the operator's shell.
 - MCP: `pattern_list` and `pattern_status` read; `pattern_advance` acts for the calling session; `pattern_start` returns an error to agents (operator-only).
 - Chat: `@<pattern> <task>` starts a run; the text after the tag is the task.
 - Web, Patterns page (the project's **Teams** view in the rail or the phone's bottom bar):

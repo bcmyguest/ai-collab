@@ -141,6 +141,9 @@ const merge = (batch: Json) => ({ text: batch.map((i: Json) => i.text).join("\n\
 // The code-mode setting a record and adapter options carry; omitted when unknown (records from before the setting).
 const codeModeField = (codeMode: Json) => (typeof codeMode === "boolean" ? { codeMode } : {});
 
+// The reaper's words for a stale role's state, in the reason it settles the run with.
+const STALE_WORDS = { dead: "session gone", idle: "idle", stuck: "stuck in a turn" } as const;
+
 function patternHandoff(reply: Json) {
   const line = reply?.trimEnd().split("\n").at(-1);
   const prefix = "PATTERN_ADVANCE ";
@@ -389,6 +392,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       case EventType.RUN_STARTED:
         r.status = "running";
         r.run = { id: e.runId, startedAt: now() };
+        // The pattern reaper's clock: updatedAt moves on every save (a restart, a resume), a turn only here.
+        r.lastTurnAt = now();
         s.lastReply = undefined;
         delete r.cut;
         save(s);
@@ -405,6 +410,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         flushPadActivity(s);
         r.status = "idle";
         r.run = null;
+        r.lastTurnAt = now();
         for (const card of [...r.approvals]) closeApproval(s, card.id, "cancelled");
         save(s);
         if (e.type === EventType.RUN_ERROR) s.finished.set(ourMetadata(e.metadata).runId, { outcome: "error", message: e.message, ...(r.builder && isBlockingLimit(limit) ? { usageLimit: true } : {}) });
@@ -956,7 +962,8 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         if (reports) await reportToParent(s, done);
         // Piece 5: the threshold restart is decided inside this step, so a replay answers from the recorded result.
         if (done?.outcome === "success") await recordFirstTurnContext(s);
-        if (done?.outcome === "success" && await restartWithPad(s, wf)) done.restart = true;
+        // A turn that hands off does not restart: the restart's continue below would skip its handoff.
+        if (done?.outcome === "success" && !done.handoff && await restartWithPad(s, wf)) done.restart = true;
         // A pattern role whose turn errored or hit a usage limit continues on the next model of its fallback chain.
         const stopped = patternRun && done && !done.cut ? (done.outcome === "error" ? `turn failed: ${done.message ?? "error"}` : s.patternLimit) : undefined;
         delete s.patternLimit;
@@ -1598,16 +1605,18 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
    */
   async function reapPatternRuns() {
     const limits = stallLimits(env);
+    const activity = (address: string) => sessions.get(address)?.lastActivityAt;
     const acted: Json[] = [];
     for (const cfg of configs.values()) {
       if (!cfg.enabled) continue;
       const owned = new Map(listOwned(cfg).map((record: Json) => [record.address, record]));
       for (const run of listRuns(cfg)) {
         if (run.status !== "running" || !run.runner) continue;
-        const stale = staleRoles(run, owned, { now: now(), ...limits });
+        const parent = endedParent(cfg.project, run);
+        const stale = parent ? [] : staleRoles(run, owned, { now: now(), activity, ...limits });
         const fail = stale.find((item) => item.action === "fail");
-        if (fail) {
-          const reason = `role ${fail.role} ${fail.state === "dead" ? "session gone" : "idle"} since ${new Date(fail.since).toISOString()} (${fail.address})`;
+        const reason = parent ?? (fail ? `role ${fail.role} ${STALE_WORDS[fail.state]} since ${new Date(fail.since).toISOString()} (${fail.address})` : null);
+        if (reason) {
           await settleRun(patternConfig(cfg.project), run.id, reason);
           await endPatternWorkflow(cfg.project, run.id);
           log(`pattern ${run.id}: settled as failed: ${reason}`);
@@ -1627,6 +1636,46 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
       }
     }
     return acted;
+  }
+
+  // A child run whose parent run is no longer running has no one to report to: why, or null while the parent runs.
+  function endedParent(project: string, run: Json): string | null {
+    const id = run.parent?.run;
+    if (typeof id !== "string") return null;
+    let status = "missing";
+    try { status = runStatus(patternConfig(project), id).status; } catch { /* the parent's run file is gone */ }
+    return status === "running" || status === "suspended" ? null : `parent run ${id} is ${status}`;
+  }
+
+  /**
+   * The operator's cancel (temmo pattern cancel): settles the run as failed with the reason, cancels its workflow, closes
+   * its sessions and cancels its running child runs. A run already settled (by hand, say) still loses its workflow and
+   * sessions; its first error stays.
+   */
+  async function cancelPattern({ project, id, reason }: Json = {}): Promise<Json> {
+    const cfg = patternConfig(project);
+    if (typeof id !== "string" || !RUN_ID.test(id)) fail(400, "Invalid pattern run id");
+    const text = typeof reason === "string" ? reason.trim().slice(0, NOTE_MAX) : "";
+    if (!text) fail(400, "Give a reason for the cancel");
+    try { runStatus(cfg, id); } catch { fail(404, "Unknown pattern run"); }
+    return cancelRunTree(project, id, `operator: ${text}`, text);
+  }
+
+  async function cancelRunTree(project: string, id: string, reason: string, text: string): Promise<Json> {
+    const cfg = patternConfig(project);
+    const run = await settleRun(cfg, id, reason);
+    const workflow = patternWorkflowId(id);
+    const before = (await durable.status(workflow).catch(() => null))?.status ?? null;
+    if (before === "PENDING" || before === "ENQUEUED") await durable.cancel(workflow).catch((error: Json) => log(`could not cancel pattern ${id}: ${error.message}`));
+    const released = await releasePatternSessions(project, id) ?? 0;
+    const children: Json[] = [];
+    for (const child of listRuns(cfg)) {
+      if (child.parent?.run !== id || (child.status !== "running" && child.status !== "suspended")) continue;
+      children.push(await cancelRunTree(project, child.id, `parent run ${id} cancelled: ${text}`, text));
+    }
+    const after = (await durable.status(workflow).catch(() => null))?.status ?? null;
+    log(`pattern ${id}: cancelled by the operator (${run.status}: ${run.error ?? ""}); workflow ${after ?? "none"}, ${released} session(s) closed`);
+    return { id, status: run.status, error: run.error ?? null, workflow: after, released, children };
   }
 
   /** Advances each live call role whose child run ended, on "done" or "failed"; a parent with no matching handoff fails. */
@@ -2318,7 +2367,7 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
   };
 
   return {
-    start, continueBuilder, startPattern, advancePattern, reapPatternRuns, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
+    start, continueBuilder, startPattern, advancePattern, cancelPattern, reapPatternRuns, send, interrupt, compact, respond, setModel, setMode, close, closeChild, boot, stop, harnesses, deliveries, pump: pumpDeliveries, reapplyPolicies,
     list: () => [...sessions.values()].map(view),
     // Each schedule with the command and folder its schedules.json entry names, and the session it resumes.
     schedules: async () => ({ schedules: (await durable.schedules()).map((s: Json) => ({ ...s, ...entryOf(s.name) })), configError: scheduleErrors }),
