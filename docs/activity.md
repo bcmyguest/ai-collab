@@ -66,6 +66,10 @@ See [Phone UI](phone-ui.md#chat-and-activity-views) for how the UI renders activ
 
 `temmo activity <peer#session> [--limit N] [--since 1h|ID] [--follow]` prints one session's last steps from the activity topic, oldest first: prompts, text, tool calls, results and errors, one line each, cut to 240 characters (`lib/session-activity.ts`). `--limit` defaults to 20, at most 200; `--since` defaults to `1h`. Streamed chunks of one text or tool call merge into one step, and MCP `[{"type":"text",...}]` results print as their text. `--follow` keeps printing new steps until interrupted. It is read-only, so a parent agent can watch a child it spawned without the phone.
 
+## Approval provenance
+
+Activity does not record who allowed a call. The activity hook is a separate process from the gate that decides, so a `tool_call` row looks the same whether the terminal prompt, a phone approval or a signed approval let it run. The id of a phone approval is kept on the broadcast topic, not the activity topic: the `approval` card and its `approval-end` (`id`, `reason`, `session`, `lib/operator.ts` `approvalEnd`) carry the card's 12-hex id ([Approvals and questions](approvals.md#phone-approvals)). A signed approval names its `requestId` (the card id) and the signer's GitHub login only in the `permissionDecisionReason` that Claude Code receives (`lib/signed-approval.ts` `claudePreToolUse`). Its burnt-nonce marker under `approvals/used/` holds only the expiry. To tie a call to the card that allowed it, match the session and time of the `approval-end` with reason `allowed` against the next `tool_call` row of that session.
+
 ## Running jobs
 
 Wrap a foreground build, test, or other command in `temmo job run -- <command> [args...]` to report it as active work for your session. Use the session's usual project configuration and set `TEMMO_PEER` and `TEMMO_SESSION` to the two parts of its registered address. For example, replace the label below with yours.
