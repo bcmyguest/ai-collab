@@ -86,4 +86,3 @@ export function changeSummary(numstat: unknown): ChangeSummary {
   }
   return { files, insertions, deletions, more };
 }
-
