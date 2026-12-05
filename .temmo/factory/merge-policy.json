@@ -1,6 +1,6 @@
 {
   "$comment": "Read from origin/main by the factory merge sweep, never from the PR. Modes: disabled, shadow (log only), live. A PR that touches a never path, a test that exists on main, a path outside a non-empty only list, or more than maxFiles files or maxLines lines waits for the operator's tap. An open review finding at or above blockSeverity blocks the merge outright. docs/teams.md#merge-policy",
-  "mode": "shadow",
+  "mode": "live",
   "blockSeverity": "medium",
   "maxFiles": 25,
   "maxLines": 800,
