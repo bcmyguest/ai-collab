@@ -157,3 +157,12 @@ test("harness verify exits non-zero and still records when a check fails", (t) =
   assert.equal(r.status, 3);
   assert.equal(parseRecord(r.stdout).exitCode, 3);
 });
+
+test("the recorded-verify CI job stays strict and runs only when the repo turns it on", () => {
+  const wf = readFileSync(fileURLToPath(new URL("../.github/workflows/recorded-verify.yml", import.meta.url)), "utf8");
+  // Until land and request_pr write a record, an always-on job would fail every PR; HARNESS_VERIFY_REQUIRED turns it on.
+  assert.match(wf, /^\s+if: vars\.HARNESS_VERIFY_REQUIRED == 'true'$/m);
+  assert.match(wf, /harness\.mjs verify --check --event "\$GITHUB_EVENT_PATH"/);
+  assert.doesNotMatch(wf, /continue-on-error/);
+  assert.match(wf, /types: \[opened, edited, synchronize, reopened\]/);
+});
