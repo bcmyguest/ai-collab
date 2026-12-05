@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { toDot, toGraph } from "@/lib/pattern-graph";
+import { teamCallGraph, toDot, toGraph } from "@/lib/pattern-graph";
 import { SCOPE_LABELS, canCopy, canDelete, handoffLine, firedCounts, pendingEvents, runsOf } from "@/lib/pattern-view";
 import { SuspensionCard } from "./cards";
 import { ConfirmButton, HandoffDiagram, RoleGraph } from "./pattern-graph";
@@ -79,6 +79,7 @@ function TeamRoster({ pattern, members, editing, go, act, busy, disabled, notice
 
 function PatternInspect({ pattern, own, go, act, busy, disabled, notice, raw }) {
   const graph = toGraph(pattern);
+  const openTeam = name => go({ pattern: name });
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 text-sm">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="min-w-0 truncate font-mono text-base font-semibold">@{pattern.name}</h2>
@@ -93,7 +94,10 @@ function PatternInspect({ pattern, own, go, act, busy, disabled, notice, raw }) 
       <h3 className="text-xs font-medium text-muted-foreground">Roles</h3>
       <ul className="flex flex-col gap-1.5">
         {pattern.roles.map(role => <li key={role.id} className="rounded-lg border p-2 text-xs">
-          <div className="flex flex-wrap gap-2 font-mono"><span className="font-semibold">{role.id}</span><span className="text-muted-foreground">{[role.harness, role.model].filter(Boolean).join(" · ")}</span></div>
+          <div className="flex flex-wrap gap-2 font-mono"><span className="font-semibold">{role.id}</span>
+            {role.pattern
+              ? <button type="button" className="text-muted-foreground underline-offset-2 hover:underline" onClick={() => openTeam(role.pattern)}>runs @{role.pattern}</button>
+              : <span className="text-muted-foreground">{[role.harness, role.model].filter(Boolean).join(" · ")}</span>}</div>
           <p className="mt-1 text-muted-foreground">{role.responsibility || "No responsibility."}</p>
         </li>)}
       </ul>
@@ -101,7 +105,7 @@ function PatternInspect({ pattern, own, go, act, busy, disabled, notice, raw }) 
 
     <section className="flex flex-col gap-2">
       <h3 className="text-xs font-medium text-muted-foreground">Graph</h3>
-      <div className="rounded-xl bg-card shadow-surface p-2"><RoleGraph graph={graph} label={`Graph of ${pattern.name}`}/></div>
+      <div className="rounded-xl bg-card shadow-surface p-2"><RoleGraph graph={graph} label={`Graph of ${pattern.name}`} openTeam={openTeam}/></div>
       {pattern.handoffs.length ? <HandoffDiagram handoffs={pattern.handoffs}/> : <p className="text-xs text-muted-foreground">No handoffs. A team starts its members directly.</p>}
     </section>
 
@@ -189,6 +193,7 @@ export function PatternsPage({ data, project, selected, navigate, call, disabled
 
   const projectCount = patterns.filter(item => !item.legacy).length;
   const running = runs.filter(run => run.status === "running").length;
+  const calls = teamCallGraph(patterns);
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground">{projectCount} patterns · {patterns.length - projectCount} teams · {running} running</p>
@@ -212,6 +217,10 @@ export function PatternsPage({ data, project, selected, navigate, call, disabled
         </button>
       </li>)}
     </ul>
+    {calls.edges.length > 0 && <section className="flex flex-col gap-2">
+      <h2 className="text-xs font-medium text-muted-foreground">How teams call each other</h2>
+      <div className="rounded-xl bg-card shadow-surface p-2"><RoleGraph graph={calls} label="Map of which teams call which" openTeam={name => go({ pattern: name })}/></div>
+    </section>}
     {runs.length > 0 && <section className="flex flex-col gap-2">
       <h2 className="text-xs font-medium text-muted-foreground">Recent runs</h2>
       <ul className="flex flex-col gap-1.5">{runs.map(run => <RunRow key={run.id} run={run} open={item => go({ run: item.id })}/>)}</ul>
