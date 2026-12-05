@@ -53,21 +53,6 @@ const reports = (fake) => fake.state.publishes.filter((p) => p.topic === TO_CODE
 let PARENT = "";
 const spawnInput = (prompt, parent = PARENT) => ({ project: "demo", harness: "codex", prompt, place: "folder", managed: true, parent, spawn: true, system: false });
 
-async function withRunner(t, run, options = {}) {
-  const fake = await startFakeNtfy();
-  const ctx = setup(t, fake);
-  const adapter = createFakeAdapter({ harness: "codex", capabilities: { places: ["folder", "worktree", "openshell"], openshellStarts: true } });
-  const runner = makeRunner(ctx, adapter, options);
-  await runner.boot();
-  try {
-    PARENT = (await runner.start({ project: "demo", harness: "codex", prompt: "parent", place: "folder" })).session;
-    await run({ fake, ctx, adapter, runner });
-  } finally {
-    await runner.stop();
-    await fake.close();
-  }
-}
-
 const listed = (ctx, ids) => listSessions(ctx.cfg).filter((s) => ids.includes(s.id));
 
 test("closed spawned children are offline in the registry and free the cap, after a runner restart too", async (t) => {
