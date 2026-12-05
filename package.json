@@ -1,7 +1,7 @@
 {
   "name": "@temmo/cli",
   "version": "0.24.0",
-  "description": "Best-effort messaging and status between coding-agent peers over a private local message bus (Postgres-backed, loopback only).",
+  "description": "Safely steer Claude Code, Codex, Cursor and OpenCode from your phone. Self-hosted, sandboxed in OpenShell.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
