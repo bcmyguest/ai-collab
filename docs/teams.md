@@ -202,6 +202,7 @@ Agents never merge ([ADR 0004](adr/0004-factory-merge-policy-from-main.md)). A s
 3. Every check on that head must pass (`gh pr checks`).
 4. The operator taps Merge or Hold on a task question, `Merge #<n> (<sha>)? It touches <reasons>.`, when the PR changes a `never` path, a test that exists on `main`, a path outside a non-empty `only` list, more than `maxFiles` files or more than `maxLines` lines. A rename is checked on both paths. The answer binds to that head.
 5. The merge runs `gh pr ready` for a draft, then `gh pr merge <n> --rebase --match-head-commit <sha>`, and the task moves to `done`.
+6. Each open `team/*` PR stacked on the merged head is rebased onto `origin/main` and force-pushed with a lease. When the rebased diff has the same `git patch-id --stable`, the sweep records `restacked <old> as <new>` and the approval carries to the new head. When the rebase conflicts or the diff changed, it records `dropped approval <old>` and blocks the task, which wakes the PM to reopen or rebuild it.
 
 The policy is a repo file, `.ai-collab/factory/merge-policy.json`, read from `origin/main`, never from the PR, so a PR cannot loosen its own gate; a PR that edits it needs a tap.
 
