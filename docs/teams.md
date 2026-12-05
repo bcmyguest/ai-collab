@@ -282,6 +282,7 @@ A model-based test drives these rules with random advances, overrides, member cr
 A writing agent turns a plain-language request into one `team.dot`; the operator confirms before anything is written.
 
 - "Describe a team" on the Patterns list opens the composer (`#level=patterns&author=1`). "Refine with agent" on a project or global team's page opens it on that team (`&pattern=<name>`), so the agent sees the team as it is now and changes only what you ask.
+- A node that runs another team (`pattern="<name>"`) is a link in the team's graph and its role list: click or press Enter on it to open that team's own graph. When any team calls another, the Patterns list draws "How teams call each other", one arrow per call node from the caller to the team it runs (factory → feature, blitz, antimemetics, release); each team in it opens that team.
 - The brief carries the `team.dot` rules, the name and scope, the current team, and the operator's messages. It is one start prompt, so it has the same 4000-character cap; the oldest history is dropped first, then the current team is cut, then the request.
 - The writing agent answers with one fenced ```dot block. The reply is checked by `checkTeamText`, the same parse and validate a save uses; the draft shows its graph, roles and DOT, and nothing is written.
 - The name is what you typed, else the team being refined, else the digraph the agent wrote. A name typed after the draft renames the digraph on save, as the editor does. A name already in use needs the confirm, which replaces it (`authorReplace`).
