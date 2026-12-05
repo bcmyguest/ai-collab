@@ -61,7 +61,7 @@ Import reads the status word of a status cell only when it ends the cell or prec
   - `query`: every word must appear in the id, title or detail (case-insensitive), at most 200 characters.
   - `limit`: rows returned, 1-200, default 30.
   - `ids`: up to 50 ids, returned in full (detail, progress, question, review packet); the other arguments are ignored. `temmo task show` reads through it.
-- `task_update` (`id`, plus any of `priority`, `status`, `title`, `detail`, `run`, `owner`, `block_on`, `progress`, `ask` with `options`, `clear_question`): one change; the result returns the task and a note when progress text was clipped.
+- `task_update` (`id`, plus any of `priority`, `status`, `title`, `detail`, `run`, `owner`, `block_on`, `progress`, `ask` with `options`, `clear_question`): one change; the result returns the task and a note when progress text was clipped. `owner` set to your own address with `status: building` is a claim: one write under the store lock that is refused while another owner holds the task in `building` or `review`, so two factory lanes or two factory runs never take the same task. Setting `owner` to another address is a reassignment and is not checked.
 
 ## Sandboxed sessions
 
