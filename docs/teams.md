@@ -224,6 +224,15 @@ To go live, change `mode` to `live` in a PR. The tick does nothing until `~/.con
 
 `.github/workflows/prepare-release.yml` runs on every push to `main`. git-cliff computes the next version from the Conventional Commits since the last tag (`cliff.toml`); when nothing is releasable (docs, `chore`, the release commit itself) the push run skips, and a manual run still fails loudly. It bumps the manifests, commits `chore(release): vX.Y.Z`, tags, pushes and dispatches `release.yml`. The release commit uses `GITHUB_TOKEN`, which starts no new workflow run.
 
+When `release.yml` has published, its `smoke` job installs `@temmo/cli@X.Y.Z` from npm into a fresh `HOME`, as a user would, checks the installed version and runs `temmo help`. If the smoke fails, the `rollback` job runs `tools/release-revert.mjs vX.Y.Z`. A failed publish skips the smoke and the rollback.
+
+- It reverts every commit the release shipped since the previous tag, newest first, onto `origin/main`. The `chore(release)` version bump stays, so versions only go up. The result is one `revert: vX.Y.Z (post-release smoke failed)` commit.
+- It pushes only the `revert-vX.Y.Z` branch and opens a PR into `main` that lists the reverted commits. CI never pushes `main`. A rerun while that PR is open does nothing. If a revert conflicts with `main`, the job fails and asks for a revert by hand.
+- Merging the PR is a releasable push. git-cliff counts the `revert:` commit as a patch, so `prepare-release.yml` cuts vX.Y.(Z+1). Drop any revert from the branch that is not the cause before merging.
+- A PR opened with `GITHUB_TOKEN` starts no workflow runs. Close and reopen it, or push to it, to run `tests.yml`. The repo setting "Allow GitHub Actions to create and approve pull requests" must be on.
+
+`node tools/release-revert.mjs vX.Y.Z --dry-run` prints the revert path (the commits, the push and the `gh pr create`) and changes nothing. `node --test test/release-revert.test.mjs` runs that path against a scratch origin with a fake `gh`.
+
 ## Verify a pattern without launching agents
 
 The graph declares the available moves. A trace supplies the events agents would emit. The product team trace below reaches `done` after the three required handoffs fire.
