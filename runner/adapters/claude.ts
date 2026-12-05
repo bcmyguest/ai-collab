@@ -434,7 +434,7 @@ export function createClaudeAdapter({ query = sdkQuery, handshakeMs = HANDSHAKE_
       })));
     },
     restore: (record: Json) => sandbox?.restore(record),
-    reapplyPolicy: (projects: string[]) => sandbox?.reapplyPolicy(projects) ?? Promise.resolve(),
+    reapplyPolicy: (projects: string[], log?: (line: string) => void) => sandbox?.reapplyPolicy(projects, log) ?? Promise.resolve(),
     release: (record: Json) => (sandbox ? sandbox.release(record) : Promise.resolve(true)),
     // Sandboxes outlive the runner, so their sessions resume after a restart.
     async shutdown() {},
