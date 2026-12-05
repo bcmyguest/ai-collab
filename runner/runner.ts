@@ -20,7 +20,7 @@ import { openQuestions, parsePhoneReply, parseQuestionText } from "../lib/questi
 import { replyDecision, APPROVAL_ID } from "../lib/approvals.ts";
 import { fetchOriginEnd } from "../lib/fetch-origin.ts";
 import { execRun, type LandRun } from "../lib/land.ts";
-import { PR_NOTE_MAX, SANDBOX_GIT_NOTE, prRequestEnd, pushSessionPr } from "../lib/sandbox-pr.ts";
+import { PR_NOTE_MAX, SANDBOX_GIT_NOTE, prRequestEnd, prState, prStatePhrase, pushSessionPr } from "../lib/sandbox-pr.ts";
 import { formatInbox } from "../lib/format.ts";
 import { attachmentOf, cacheAttachmentsWithin, localizedAttachment } from "../lib/attachment-cache.ts";
 import { operatorVerified, streamEvents } from "../lib/messaging.ts";
@@ -693,9 +693,10 @@ export function createRunner({ projects, adapters, durable: rawDurable, env = pr
         return;
       }
       const minutes = Math.round(prIdleCloseMs / 60_000);
-      log(`${address}: closing; its PR ${url} is open and no message came in ${minutes} min`);
+      log(`${address}: closing; no message came in ${minutes} min since its PR ${url}`);
       await close(address).catch((error: Json) => log(`${address}: PR idle close failed: ${error.message}`));
-      await sendMessage(cfg, s.record.parent, `${REPORT_PREFIX} ${address} closed: its PR ${url} is open and no message came in ${minutes} min`)
+      const state = prStatePhrase(await prState(url, { run: landRun }));
+      await sendMessage(cfg, s.record.parent, `${REPORT_PREFIX} ${address} closed: its PR ${url} ${state} and no message came in ${minutes} min`)
         .catch((error: Json) => log(`${address}: could not tell its parent about the close: ${error.message}`));
     };
     s.prClose = setTimeout(fire, prIdleCloseMs);

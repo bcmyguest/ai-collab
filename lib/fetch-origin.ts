@@ -10,7 +10,7 @@ import { pollCached, publish, type Cfg } from "./messaging.ts";
 
 export const FETCH_REF_DEFAULT = "main";
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
-export type FetchOriginResult = { id: string; status: "done" | "failed" | "pending"; sha?: string; count?: number; why?: string };
+export type FetchOriginResult = { id: string; status: "done" | "failed" | "pending"; sha?: string; count?: number; why?: string; note?: string };
 
 /** Publish the request to the project's broadcast topic and return its id; the runner owning the session answers. */
 export async function requestFetchOrigin(cfg: Cfg, { ref = FETCH_REF_DEFAULT }: { ref?: string } = {}): Promise<string> {
@@ -44,6 +44,7 @@ export async function waitForFetchOrigin(cfg: Cfg, id: string, { seconds = 25, s
         ...(typeof e.sha === "string" ? { sha: e.sha } : {}),
         ...(Number.isSafeInteger(e.count) ? { count: e.count as number } : {}),
         ...(typeof e.why === "string" ? { why: e.why } : {}),
+        ...(e.reason === "done" && e.count === 0 ? { note: "already up to date: origin has no commits the clone lacks" } : {}),
       };
     }
     if (Date.now() >= deadline) return { id, status: "pending" };

@@ -224,10 +224,15 @@ export async function fetchIntoSandbox(a: {
   const sha = (await git(a.cwd, ["rev-parse", `refs/remotes/origin/${ref}`], a.env)).trim();
   const repo = `${WORK}/${basename(a.cwd)}`;
   const sandboxGit = `${TOOLS}/bin/git`;
-  const marker = `${WORK}/.fetched/${ref.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+  // Per clone: clones of other worktrees share the sandbox and its WORK folder.
+  const marker = `${WORK}/.fetched/${basename(a.cwd)}/${ref.replace(/[^A-Za-z0-9._-]/g, "_")}`;
   const have = await a.exec(a.sandbox, ["cat", marker]);
   const since = /^[a-f0-9]{40}$/.test(have.stdout.trim()) ? have.stdout.trim() : "";
   // A shared history lets the bundle carry only what the clone lacks; a force-push or the first fetch ships the ref whole.
+  if (since === sha) {
+    a.log(`origin/${ref} ${sha.slice(0, 8)} is already in ${a.sandbox}`);
+    return { sha, count: 0 };
+  }
   const ancestor = since !== "" && (await runTool("git", ["-C", a.cwd, "merge-base", "--is-ancestor", since, sha], { env: a.env })).code === 0;
   const count = Number((await git(a.cwd, ["rev-list", "--count", ancestor ? `${since}..${sha}` : sha], a.env)).trim()) || 0;
   const dir = mkdtempSync(join(tmpdir(), "temmo-sandbox-fetch-"));
