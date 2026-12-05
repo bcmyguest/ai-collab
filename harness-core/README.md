@@ -65,6 +65,34 @@ record of the rerun, so the watcher keeps no state between looks.
 Exit codes: 0 every check passed or was skipped; 10 a real failure needs the author; 20 still
 waiting (after `--once` or at `--timeout`); 2 a usage or gh error.
 
+## Risk floor and gating review
+
+```
+harness risk <pr> [--json]                    the floor and the rules that set it, from .harness/risk.yaml
+harness review <pr> --level <low|medium|high> --reason <text> --author <model> --reviewer <model> [--dry-run]
+harness gate <pr> [--json]                    whether the PR may merge on its own
+```
+
+`.harness/risk.yaml` is a small YAML subset (`key: value`, indented `key:` blocks, `- item` lists) so the
+core needs no dependency. It sets `paths` per level (globs: `*` stays in one segment, `**` crosses them),
+`diff` thresholds in changed lines (additions plus deletions), and what a failed check and a missing recorded
+verify raise to. The highest level any fired rule sets is the floor; no rule fired is low. `harness risk`
+prints every rule that fired and the file it matched.
+
+`harness review` is the reviewer's verdict. The reviewer must run on a model other than the author's
+(`--author` and `--reviewer` are both required and must differ). It may set the level at or above the floor;
+a raise must give `--reason`, and a lower level is refused. It posts the verdict as a PR comment and a
+`harness/review` commit status: `success` for low and medium, `pending` for high. The status description starts
+`risk <level>:`, which `gate` reads back.
+
+`harness gate` decides from the PR's facts and that status: exit 0 when the reviewed level is at or above the
+floor, CI has passed and the recorded verify matches the head, and the level is low or medium; exit 10 for high
+(the operator decides); exit 20 while CI is pending or failed, the verify does not match, or no review status
+exists at the head. It does not merge. Wiring `gate` into `temmo land` is a separate step.
+
+Exit codes: `risk` and `review` exit 0 on success, 1 when the verdict is refused, 2 on a usage or gh error;
+`gate` exits 0, 10 or 20 as above, 2 on a usage or gh error.
+
 ## Layering, first hit wins
 
 1. `<git root of cwd>/.harness/stages/<stage>.md` (outside a repo, `<cwd>/.harness/stages/<stage>.md`)

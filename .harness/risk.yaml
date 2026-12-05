@@ -1,0 +1,28 @@
+# Harness² v2 risk floor (docs/harness2-v2.md R2.1; docs/adr/0002-separate-risk-map.md).
+# `harness risk` sets the floor from these facts; a reviewer on another model may raise it, never lower it.
+# The highest level any rule sets wins; no rule fired is low. Globs: "*" stays in one path segment, "**" crosses them.
+# Levels: low and medium merge when CI is green and the recorded verify matches the head; high waits for the operator.
+
+paths:
+  high:
+    - .github/workflows/**
+    - harness-core/bin/**
+    - harness-core/risk.mjs
+    - harness-core/verify.mjs
+    - .harness/risk.yaml
+    - lib/land.ts
+    - lib/land-cli.ts
+  medium:
+    - harness-core/**
+    - lib/**
+    - runner/**
+    - scripts/**
+
+# Changed lines (additions plus deletions) at or over the threshold raise the floor.
+diff:
+  medium: 300
+  high: 1000
+
+checks:
+  failed: high
+  unverified: medium

@@ -90,7 +90,11 @@ risk tiers with auto-merge, flags and rollback runbook, restore-tested backups, 
    10 a real failure (with the `--log-failed` excerpt), 20 still waiting (`--once` or `--timeout`), 2 a gh error.
    Open: the temmo layer does not call it yet; a lane that runs it delivers exit 10 to the author.
 4. **Risk and review.** A script computes the floor from `.harness/risk.yaml`; a reviewer on another model
-   raises it if warranted and posts `harness/review`; low and medium auto-merge.
+   raises it if warranted and posts `harness/review`; low and medium auto-merge. Built in `harness-core/`
+   (`harness risk`, `harness review`, `harness gate`; see its README): the floor, the raise-only verdict, the
+   reviewer-model check, the status and the merge decision. Not yet built: `harness gate` is not wired into
+   `temmo land` (`lib/land.ts` `mergePr`), so merges still go through the existing path; the status is not yet
+   a required branch-protection check.
 5. **Shared lessons.** One library with harness tags; the per-harness libraries migrate into it.
 
 ## Flow
@@ -124,6 +128,6 @@ flowchart LR
 
 ## Open
 
-- The risk rules: paths and facts per level.
+- The risk rules: paths and facts per level. (First set in `.harness/risk.yaml`; the operator should confirm them.)
 - PR template contents and where the reviewer's verdict is posted.
 - Rollout order and what ships first.

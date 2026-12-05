@@ -5,13 +5,19 @@
  * harness verify [--body-file <f> | --pr <n>]   run the prek manual stage, record output and HEAD sha
  * harness verify --check (--event <f> | --body-file <f> --sha <sha> | --pr <n>)   fail unless the record is a pass at the head
  * harness ci <pr> [--once] [--json] [--interval <s>] [--timeout <s>]   wait for CI, rerun a flake once, exit 10 on a real failure
+ * harness risk <pr> [--json]   print the risk floor and the rules that set it (.harness/risk.yaml)
+ * harness review <pr> --level <low|medium|high> --reason <text> --author <model> --reviewer <model> [--dry-run]
+ *                                post the verdict as a PR comment and the harness/review status
+ * harness gate <pr> [--json]     exit 0 low/medium may merge, 10 high waits for the operator, 20 not ready
  * See harness-core/README.md for the contract and exit codes.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { EXIT, formatTick, tick } from "../ci.mjs";
 import { resolveStage, stageForCommand } from "../stage.mjs";
 import { checkRecord, formatRecord, runVerify, upsertRecord } from "../verify.mjs";
+import { checkReviewer, checkVerdict, decide, floor, gatherFacts, LEVELS, loadRules, reviewStatus, RISK_FILE } from "../risk.mjs";
 
 const [sub, ...rest] = process.argv.slice(2);
 
@@ -29,6 +35,103 @@ function gh(args, input) {
   const r = spawnSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] });
   if (r.status !== 0) fail(`harness verify: gh ${args.join(" ")} failed: ${(r.stderr || r.error?.message || "").trim()}`, 2);
   return r.stdout;
+}
+
+function ghRaw(args, input) {
+  const r = spawnSync("gh", args, { encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+  return { status: r.status ?? 127, stdout: r.stdout || "", stderr: r.stderr || r.error?.message || "" };
+}
+
+function prNumber(usage) {
+  const pr = rest[0];
+  if (!pr || !/^\d+$/.test(pr)) fail(usage, 2);
+  return pr;
+}
+
+function rulesFile() {
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  const root = top.status === 0 ? top.stdout.trim() : process.cwd();
+  const file = path.join(root, RISK_FILE);
+  if (!fs.existsSync(file)) fail(`harness risk: no ${RISK_FILE} at ${root}`, 2);
+  return loadRules(fs.readFileSync(file, "utf8"));
+}
+
+function facts(pr) {
+  try {
+    return gatherFacts({ pr, gh: ghRaw });
+  } catch (e) {
+    return fail(`harness: ${e.message}`, 2);
+  }
+}
+
+function risk() {
+  const pr = prNumber("usage: harness risk <pr-number> [--json]");
+  const f = facts(pr);
+  const result = floor(f, rulesFile());
+  if (rest.includes("--json")) return process.stdout.write(`${JSON.stringify({ pr, sha: f.sha, ciState: f.ciState, verifyOk: f.verifyOk, ...result })}\n`);
+  process.stdout.write(`risk ${result.level} (PR ${pr} at ${f.sha.slice(0, 12)})\n`);
+  for (const r of result.rules) process.stdout.write(`- ${r.rule}: ${r.detail}\n`);
+}
+
+function repoName() {
+  const r = ghRaw(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
+  if (r.status !== 0) fail(`harness: gh repo view failed: ${(r.stderr || r.stdout).trim()}`, 2);
+  return r.stdout.trim();
+}
+
+function review() {
+  const usage = "usage: harness review <pr-number> --level <low|medium|high> --reason <text> --author <model> --reviewer <model> [--dry-run]";
+  const pr = prNumber(usage);
+  const level = flag("--level") || "";
+  const reason = flag("--reason") || "";
+  const same = checkReviewer({ author: flag("--author"), reviewer: flag("--reviewer") });
+  if (!same.ok) fail(`harness review: ${same.reason}`, 2);
+  if (!LEVELS.includes(level)) fail(usage, 2);
+  const f = facts(pr);
+  const result = floor(f, rulesFile());
+  const verdict = checkVerdict({ floor: result.level, verdict: level, reason });
+  if (!verdict.ok) fail(`harness review: ${verdict.reason}`);
+  const status = reviewStatus(verdict.level);
+  const body = [
+    "### Harness review",
+    "",
+    `- risk: ${verdict.level} (floor ${result.level})`,
+    `- reviewer: ${flag("--reviewer")} (author ${flag("--author")})`,
+    `- head: \`${f.sha}\``,
+    `- reason: ${verdict.reason || "none: at the floor"}`,
+    ...result.rules.map((r) => `- floor rule ${r.rule}: ${r.detail}`),
+    "",
+    `status harness/review: ${status.state}, ${status.description}`,
+  ].join("\n");
+  if (rest.includes("--dry-run")) return process.stdout.write(`${body}\n`);
+  const c = ghRaw(["pr", "comment", pr, "--body-file", "-"], body);
+  if (c.status !== 0) fail(`harness review: gh pr comment failed: ${(c.stderr || c.stdout).trim()}`, 2);
+  const s = ghRaw(["api", "-X", "POST", `repos/${repoName()}/statuses/${f.sha}`, "-f", `state=${status.state}`, "-f", "context=harness/review", "-f", `description=${status.description}`]);
+  if (s.status !== 0) fail(`harness review: gh api status failed: ${(s.stderr || s.stdout).trim()}`, 2);
+  process.stdout.write(`harness review: ${verdict.level} posted on PR ${pr} at ${f.sha.slice(0, 12)}\n`);
+}
+
+function gate() {
+  const pr = prNumber("usage: harness gate <pr-number> [--json]");
+  const f = facts(pr);
+  const reviewed = reviewedLevel(f.sha);
+  const floorLevel = floor(f, rulesFile()).level;
+  const level = reviewed && LEVELS.indexOf(reviewed) >= LEVELS.indexOf(floorLevel) ? reviewed : null;
+  const d = level ? decide({ level, ciState: f.ciState, verifyOk: f.verifyOk }) : { action: "wait", reason: reviewed ? "the review is below the floor" : "no harness/review status at the head" };
+  const code = { merge: 0, operator: 10, wait: 20 }[d.action];
+  const out = { pr, sha: f.sha, level, action: d.action, reason: d.reason };
+  if (rest.includes("--json")) process.stdout.write(`${JSON.stringify(out)}\n`);
+  else process.stdout.write(`${d.action}: ${d.reason}\n`);
+  process.exit(code);
+}
+
+/** The level of the newest harness/review status at sha, or null. The description starts "risk <level>:". */
+function reviewedLevel(sha) {
+  const r = ghRaw(["api", `repos/${repoName()}/commits/${sha}/statuses`]);
+  if (r.status !== 0) fail(`harness gate: gh api statuses failed: ${(r.stderr || r.stdout).trim()}`, 2);
+  const latest = JSON.parse(r.stdout).find((s) => s.context === "harness/review");
+  const m = latest?.description?.match(/^risk (low|medium|high):/);
+  return m ? m[1] : null;
 }
 
 function stage() {
@@ -104,4 +207,7 @@ async function ci() {
 if (sub === "stage") stage();
 else if (sub === "verify") (rest.includes("--check") ? check : verify)();
 else if (sub === "ci") await ci();
-else fail(`usage: harness stage <name>|--command "<cmd>"; harness verify [--check]; harness ci <pr>`);
+else if (sub === "risk") risk();
+else if (sub === "review") review();
+else if (sub === "gate") gate();
+else fail(`usage: harness stage <name>|--command "<cmd>"; harness verify [--check]; harness ci <pr>; harness risk <pr>; harness review <pr>; harness gate <pr>`);
