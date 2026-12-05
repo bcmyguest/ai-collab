@@ -12,7 +12,7 @@ npm run build
 
 ### Waiting for async work
 
-- **When** a test or a CI-wait script must wait for background work, **then** replace the fixed sleep with a settle loop that polls a completion invariant (the state the work leaves behind) until a deadline, and fails with the last observed state when the deadline passes. This applies in tests and in CI-wait scripts alike.
+- **When** a test or a CI-wait script must wait for background work, **then** replace the fixed sleep with a settle loop that polls a completion invariant (the state the work leaves behind) until a deadline, and fails with the last observed state when the deadline passes, because fixed sleeps race under parallel load (fixed `delay(50)` and 1100 ms waits made the approvals and home tests fail in CI until settle polling replaced them). This applies in tests and in CI-wait scripts alike.
 
 ## Publish build
 
