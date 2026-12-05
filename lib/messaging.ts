@@ -7,8 +7,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_BODY_CHARS, MESSAGE_MAX_BYTES, SEND_MAX_BYTES, SESSION_LABEL, isGithubLogin, isValidName, statusTopic, inboxTopic, broadcastTopic, threadTopic, type loadConfig } from "./config.ts";
+import { autoDefaults, MAX_BODY_CHARS, MESSAGE_MAX_BYTES, SEND_MAX_BYTES, SESSION_LABEL, isGithubLogin, isValidName, statusTopic, inboxTopic, broadcastTopic, threadTopic, type loadConfig } from "./config.ts";
 import { deepLink } from "./deep-link.ts";
+import { redactSecrets, secretSeeds } from "./redact.ts";
 import { alertPriority, readAlertLevel } from "./alerts.ts";
 import { parsePhoneReply, parseQuestionText } from "./questions.ts";
 import { readState, writeState, statePath, withLock } from "./state.ts";
@@ -534,7 +535,9 @@ export function urgentSince(cfg: Cfg, at: number): boolean {
 }
 
 async function sendEnvelope(cfg: Cfg, topic: string, fields: Record<string, unknown>, { attachment, onPublished, threadId }: { attachment?: AttachmentInput; onPublished?: (ev: TransportEvent) => void; threadId?: string } = {}) {
-  const msg = envelope(cfg, "msg", fields);
+  // A known secret in the body (the bus token, an env secret) goes out masked, never as typed.
+  const body = typeof fields.body === "string" ? redactSecrets(fields.body, secretSeeds(process.env, [autoDefaults()?.tokenFile], [cfg.token, cfg.operatorToken])) : fields.body;
+  const msg = envelope(cfg, "msg", { ...fields, body });
   // With an attachment the message travels in the query string, respelled by querySafe.
   const limit = attachment === undefined ? SEND_MAX_BYTES : MESSAGE_MAX_BYTES;
   if (Buffer.byteLength(attachment === undefined ? msg : querySafe(msg)) > limit) {
