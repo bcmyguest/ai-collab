@@ -1,10 +1,6 @@
 // Thread helpers shared by the sidebar and its tests: the shown status and the session rows a thread nests.
 import { isLive, sessionState } from "./session-state.js";
 
-export const THREAD_STATUS_LABELS = {
-  waiting: "Waiting on you", working: "Working", active: "Active", snoozed: "Snoozed", settled: "Settled", archived: "Archived",
-};
-
 /**
  * The shown status: waiting when a session waits on the operator, working when one works, else the stored status. An active
  * thread that lists sessions (listed counts those the server no longer knows) but has none live shows as settled.
